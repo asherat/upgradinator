@@ -5,7 +5,7 @@ import ProfessionGuideChecklistLine from "../../web/src/components/ProfessionGui
 import { planning } from "../../web/src/ui/planning.ts";
 
 function patternLine(skipNote: SkipNote | null) {
-  const pattern: LessonRow = { key: 7, itemId: 5633, patternItemId: 13492, name: "Great Rage Potion", where: "from skill 186", cost: 1800, hasCost: true, source: { text: "", lines: [] }, skipNote: skipNote, fromVendor: false };
+  const pattern: LessonRow = { key: 7, itemId: 5633, patternItemId: 13492, name: "Great Rage Potion", where: "from skill 186", cost: 1800, hasCost: true, source: { text: "", lines: [] }, skipNote: skipNote, fromVendor: false, heldBy: null };
   return mount(ProfessionGuideChecklistLine, {
     props: { line: { key: "Expert:pattern:7", tick: "task", done: false, label: "Buy and learn", labelStart: "Buy and learn", person: "", personClass: "", labelEnd: "", note: "", items: [], hasCost: true, hasPrice: true, cost: 1800, postage: 0, pattern: pattern } },
     global: { stubs: { CraftingItemLabel: true, MoneyAmount: true, RecipeSourceLines: true } }

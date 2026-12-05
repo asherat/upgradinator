@@ -1,5 +1,5 @@
-import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, limitedVendorOffer, madeEarlierUsed } from "./crafting-plan.ts";
-import type { Offer, Plan, PlanNode, ShoppingLine, Supply, TakingLine } from "./crafting-plan.ts";
+import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, createStockPool, limitedVendorOffer, madeEarlierUsed } from "./crafting-plan.ts";
+import type { Holding, Offer, Plan, PlanNode, ShoppingLine, StockPool, Supply, TakingLine } from "./crafting-plan.ts";
 import { preferredOffer } from "./prices.ts";
 import type { SavedGuide } from "./types.ts";
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
@@ -12,10 +12,11 @@ import { itemsCraftedForSkill, planStepMaterials, stepCraftCheck } from "./profe
 import { mergeSameCraftSteps, planSteps, unlearnedRecipesOf } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
-import type { AltCraft, CharacterTally } from "./profession-tallies.ts";
+import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
 
 export interface PlannedLesson extends GuideLesson {
   fromVendor: boolean;
+  heldBy: Holding | null;
 }
 
 export interface PlannedStage {
@@ -189,9 +190,10 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
     }
     total += cost - back;
   });
+  const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   for (const lesson of guide.lessons) {
     if (context.knownRecipeIds.indexOf(lesson.recipeId) === -1) {
-      total += lessonCostToday(lesson, supply);
+      total += lessonCostToday(lesson, patternHolding(lesson, pool), supply);
     }
   }
   return total + rankFeesFor(guide.profession, fromSkill, guide.to, supply);
@@ -222,7 +224,21 @@ function lessonOfferToday(lesson: GuideLesson, supply: Supply): Offer | null {
   return buyOneOffer(lesson.teachingItemId, supply);
 }
 
-export function lessonCostToday(lesson: GuideLesson, supply: Supply): number {
+function patternHolding(lesson: GuideLesson, pool: StockPool): Holding | null {
+  if (lesson.teachingItemId === null) {
+    return null;
+  }
+  const holdings = pool.get(lesson.teachingItemId);
+  if (holdings === undefined) {
+    return null;
+  }
+  return holdings[0];
+}
+
+export function lessonCostToday(lesson: GuideLesson, heldBy: Holding | null, supply: Supply): number {
+  if (lesson.teachingItemId !== null && heldBy !== null) {
+    return heldValueOf(lesson.teachingItemId, supply);
+  }
   const offer = lessonOfferToday(lesson, supply);
   if (offer === null) {
     return lesson.cost;
@@ -230,12 +246,12 @@ export function lessonCostToday(lesson: GuideLesson, supply: Supply): number {
   return offer.price;
 }
 
-function pricedLesson(lesson: GuideLesson, supply: Supply): PlannedLesson {
+function pricedLesson(lesson: GuideLesson, heldBy: Holding | null, supply: Supply): PlannedLesson {
   const offer = lessonOfferToday(lesson, supply);
   if (offer === null) {
-    return Object.assign({}, lesson, { fromVendor: false });
+    return Object.assign({}, lesson, { fromVendor: false, heldBy: heldBy });
   }
-  return Object.assign({}, lesson, { cost: offer.price, fromVendor: offer.where === "vendor" });
+  return Object.assign({}, lesson, { cost: offer.price, fromVendor: offer.where === "vendor", heldBy: heldBy });
 }
 
 interface StageMoney {
@@ -251,12 +267,26 @@ function stepsInRank(steps: PlannedStep[], rank: SkillRank): PlannedStep[] {
   });
 }
 
-function lessonsInRank(lessons: GuideLesson[], rank: SkillRank, supply: Supply): PlannedLesson[] {
+function lessonsInRank(lessons: GuideLesson[], rank: SkillRank, knownRecipeIds: number[], pool: StockPool, supply: Supply): PlannedLesson[] {
   return lessons.filter(function isInRank(lesson) {
     return skillRankAt(lesson.learnAt) === rank;
   }).map(function pricedToday(lesson) {
-    return pricedLesson(lesson, supply);
+    let heldBy: Holding | null = null;
+    if (knownRecipeIds.indexOf(lesson.recipeId) === -1) {
+      heldBy = patternHolding(lesson, pool);
+    }
+    return pricedLesson(lesson, heldBy, supply);
   });
+}
+
+function mailedPatternsOf(lessons: PlannedLesson[], crafterName: string): MailedPattern[] {
+  const mailed: MailedPattern[] = [];
+  for (const lesson of lessons) {
+    if (lesson.heldBy !== null && lesson.teachingItemId !== null && lesson.heldBy.character !== crafterName) {
+      mailed.push({ itemId: lesson.teachingItemId, holding: lesson.heldBy });
+    }
+  }
+  return mailed;
 }
 
 function stageCost(stageSteps: PlannedStep[], lessons: PlannedLesson[], trainingCost: number): number {
@@ -340,7 +370,7 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
     shopping: totals.shopping,
     taking: totals.taking,
     altCrafts: altCraftsOf(plans, crafterName),
-    tallies: characterTallies(plans, crafterName, totals.shopping),
+    tallies: characterTallies(plans, crafterName, totals.shopping, mailedPatternsOf(lessons, crafterName)),
     vendorTips: vendorTipsOf(stageSteps, supply)
   };
 }
@@ -350,11 +380,12 @@ export function planStages(saved: SavedGuide, context: CrafterContext, supply: S
   const marketSupply = withoutStock(supply);
   const marketPlans = stepMaterialPlans(saved, context, marketSupply, guide.steps);
   const steps = pricedToday(planSteps(saved, context, supply), stepsToday(marketPlans, marketSupply, guide.steps, Boolean(guide.countsAuctionSales)));
+  const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   const stages: PlannedStage[] = [];
   let runningTotal = 0;
   for (const rank of SKILL_RANKS) {
     const stageSteps = stepsInRank(steps, rank);
-    const lessons = lessonsInRank(guide.lessons, rank, supply);
+    const lessons = lessonsInRank(guide.lessons, rank, context.knownRecipeIds, pool, supply);
     if (stageSteps.length === 0 && lessons.length === 0) {
       continue;
     }
