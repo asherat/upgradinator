@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
+import { givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
 import type { RecipeColor, RecipeLevels, SkillRank } from "../profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "../profession-guide.ts";
 import { INVENTORY_PLACES, craftingItem } from "../crafting-plan.ts";
@@ -15,7 +15,7 @@ import { trainerSource } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
 import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
-import { craftsNote, isTaskDone, taskKey, taskLine } from "./profession-checklist.ts";
+import { craftsNote, isTaskDone, partLine, taskKey } from "./profession-checklist.ts";
 import type { ChecklistItem, ChecklistLine } from "./profession-checklist.ts";
 import { nameClassOf } from "./profession-page.ts";
 import { currentSupply } from "./price-scope.ts";
@@ -185,6 +185,7 @@ export interface StepRow {
 
 export interface FirstCraftRow {
   line: ChecklistLine;
+  tick: PrepTick;
   materialTree: MaterialTreeRow[];
 }
 
@@ -545,65 +546,82 @@ function partCooldownText(part: StepPart): string {
   return cooldownText(part.cooldowns);
 }
 
-function firstCraftRows(saved: SavedGuide, rankName: string, planned: PlannedStep, context: CrafterContext): FirstCraftRow[] {
+function pointsNote(craft: CraftRun): string {
+  if (!craft.mayGivePoints) {
+    return "no skill";
+  }
+  if (craft.crafts === 1) {
+    return "may give a point";
+  }
+  return "may give points";
+}
+
+function firstCraftRows(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): FirstCraftRow[] {
   return planned.firstCrafts.map(function rowOf(craft: CraftRun) {
-    const note = [craftsNote(craft.crafts, craft.made), "no skill"].filter(Boolean).join(", ");
+    const note = [craftsNote(craft.crafts, craft.made), pointsNote(craft)].filter(Boolean).join(", ");
     return {
-      line: taskLine(saved, taskKey(rankName, ["first", planned.index, craft.itemId]), "First craft", note, [{ key: "first|" + craft.itemId, itemId: craft.itemId, quantity: craft.crafts + "×", detail: "" }]),
+      line: partLine("first:" + planned.index + ":" + craft.itemId + ":" + craft.ticked, craft.ticked, "First craft", note, [{ key: "first|" + craft.itemId, itemId: craft.itemId, quantity: craft.crafts + "×", detail: "" }]),
+      tick: craft.tick,
       materialTree: materialTreeRows(prepMaterials(planned, craft.itemId), context, saved.guide.profession, "first:" + craft.itemId + ":")
     };
   });
 }
 
 
-function isSure(saved: SavedGuide, planned: PlannedStep): boolean {
+type Sureness = "sure" | "partsAdd" | "unsure";
+
+function everyCraftGivesAPoint(saved: SavedGuide, planned: PlannedStep): boolean {
   const levels = recipeLevels(planned.step.recipeId);
-  if (levels === null) {
-    return false;
-  }
-  const bonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
-  for (let skill = planned.from; skill < planned.step.to; skill += 1) {
-    if (skillUpChance(levels, skill, bonus) < 1) {
-      return false;
-    }
-  }
-  return true;
+  return levels !== null && givesAPointEveryCraft(levels, planned.from, planned.step.to, workingOvertimeBonus(saved.guide.workingOvertimeRank));
 }
 
-function craftsText(sure: boolean, planned: PlannedStep): string {
-  if (sure) {
+function surenessOf(saved: SavedGuide, planned: PlannedStep): Sureness {
+  if (!everyCraftGivesAPoint(saved, planned)) {
+    return "unsure";
+  }
+  if (planned.step.crafts < planned.step.to - planned.from) {
+    return "partsAdd";
+  }
+  return "sure";
+}
+
+function craftsText(sureness: Sureness, planned: PlannedStep): string {
+  if (sureness === "sure") {
     return planned.step.crafts + "×";
   }
   return "about " + planned.step.crafts + "×";
 }
 
-function craftsHint(sure: boolean, planned: PlannedStep): string {
-  if (sure) {
+function craftsHint(sureness: Sureness, planned: PlannedStep): string {
+  if (sureness === "sure") {
     return "Every craft gives a point";
+  }
+  if (sureness === "partsAdd") {
+    return "Every craft gives a point and the parts above may give more: this is the average, craft until you reach " + planned.step.to;
   }
   return "Yellow and green crafts don't always give a point: this is the average, craft until you reach " + planned.step.to;
 }
 
-export function stepRow(saved: SavedGuide, rankName: string, planned: PlannedStep, context: CrafterContext): StepRow {
+export function stepRow(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): StepRow {
   const profession = saved.guide.profession;
   const step = planned.step;
   const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
-  const sure = isSure(saved, planned);
+  const sureness = surenessOf(saved, planned);
   const part = combinedPart(planned.parts);
   return {
     key: planned.index + ":" + step.recipeId,
     indexes: planned.indexes,
     step: step,
     from: planned.from,
-    craftsText: craftsText(sure, planned),
-    craftsHint: craftsHint(sure, planned),
+    craftsText: craftsText(sureness, planned),
+    craftsHint: craftsHint(sureness, planned),
     learn: [],
     prep: planned.prep.map(function rowOf(part) {
       return prepRow(part, planned, context, profession, chanceBonus);
     }),
     bar: skillBar(recipeLevels(step.recipeId), planned.from, step.to, step.color, stepName(step.recipeId, step.itemId), chanceBonus),
     done: planned.done,
-    firstCrafts: firstCraftRows(saved, rankName, planned, context),
+    firstCrafts: firstCraftRows(saved, planned, context),
     keep: keptText(part),
     uses: usedText(part),
     moneyBack: moneyBackView(planned.moneyBack, step.cost),
