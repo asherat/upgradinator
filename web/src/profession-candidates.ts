@@ -1,8 +1,8 @@
-import { moneyBackOf } from "./money-back.ts";
+import { heldValueOf, moneyBackOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
 import { MAX_RECIPE_DEPTH, buyOffer, cheapestRecipeFor } from "./crafting-plan.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
-import { learnCost, professionRecipes, recipeLevels, skillUpChance } from "./profession-recipes.ts";
+import { learnCost, patternOf, professionRecipes, recipeLevels, skillUpChance } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 
 export interface RecipeInfo {
@@ -55,17 +55,21 @@ export function chanceOf(info: RecipeInfo, skill: number): number {
   return skillUpChance(info.levels, skill, info.chanceBonus);
 }
 
-function learnCostUnlessSkipped(recipe: Recipe, skippedRecipeIds: number[], supply: Supply): number | null {
+function learnCostUnlessSkipped(recipe: Recipe, skippedRecipeIds: number[], held: Map<number, number>, supply: Supply): number | null {
   if (skippedRecipeIds.indexOf(recipe.id) !== -1) {
     return null;
+  }
+  const pattern = patternOf(recipe);
+  if (pattern !== null && held.has(pattern)) {
+    return heldValueOf(pattern, supply);
   }
   return learnCost(recipe, supply);
 }
 
-export function recipeInfos(profession: string, knownRecipeIds: number[], chanceBonus: number, skippedRecipeIds: number[], supply: Supply): Map<number, RecipeInfo> {
+export function recipeInfos(profession: string, knownRecipeIds: number[], chanceBonus: number, skippedRecipeIds: number[], held: Map<number, number>, supply: Supply): Map<number, RecipeInfo> {
   const infos = new Map<number, RecipeInfo>();
   for (const recipe of professionRecipes(profession)) {
-    infos.set(recipe.id, { recipe: recipe, levels: recipeLevels(recipe.id) as RecipeLevels, learnCost: learnCostUnlessSkipped(recipe, skippedRecipeIds, supply), isKnown: knownRecipeIds.indexOf(recipe.id) !== -1, chanceBonus: chanceBonus });
+    infos.set(recipe.id, { recipe: recipe, levels: recipeLevels(recipe.id) as RecipeLevels, learnCost: learnCostUnlessSkipped(recipe, skippedRecipeIds, held, supply), isKnown: knownRecipeIds.indexOf(recipe.id) !== -1, chanceBonus: chanceBonus });
   }
   return infos;
 }

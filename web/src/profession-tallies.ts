@@ -1,5 +1,5 @@
 import { MADE_EARLIER, collectNodes, stackSize } from "./crafting-plan.ts";
-import type { Plan, PlanNode, ShoppingLine, TakingLine } from "./crafting-plan.ts";
+import type { Holding, Plan, PlanNode, ShoppingLine, TakingLine } from "./crafting-plan.ts";
 import { madeBy } from "./profession-material-tree.ts";
 
 export interface CraftedItem {
@@ -20,6 +20,11 @@ export interface CharacterTally {
   sends: Map<string, Map<string, CountedItem>>;
   bank: Map<string, CountedItem>;
   bags: Map<string, CountedItem>;
+}
+
+export interface MailedPattern {
+  itemId: number;
+  holding: Holding;
 }
 
 export interface AltCraft {
@@ -107,9 +112,12 @@ function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
   }
 }
 
-export function characterTallies(plans: Plan[], ownName: string, shopping: ShoppingLine[]): CharacterTally[] {
+export function characterTallies(plans: Plan[], ownName: string, shopping: ShoppingLine[], patterns: MailedPattern[]): CharacterTally[] {
   const tallies = new Map<string, CharacterTally>();
   tallyOf(tallies, ownName);
+  for (const pattern of patterns) {
+    addSend(tallies, pattern.holding.character, ownName, pattern.itemId, 1, pattern.holding.place);
+  }
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
       tallyTaken(tallies, node, ownName);

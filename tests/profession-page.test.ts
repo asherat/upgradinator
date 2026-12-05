@@ -81,7 +81,7 @@ test("Refresh aims the form at the plan's target or the next rank's end once the
 });
 
 function patternRow(recipeId: number, fromVendor: boolean): LessonRow {
-  return { key: recipeId, itemId: recipeId + 1000, patternItemId: recipeId + 1000, name: "Formula " + recipeId, where: "from skill 290", cost: 90000, hasCost: true, source: { text: "", lines: [] }, skipNote: null, fromVendor: fromVendor };
+  return { key: recipeId, itemId: recipeId + 1000, patternItemId: recipeId + 1000, name: "Formula " + recipeId, where: "from skill 290", cost: 90000, hasCost: true, source: { text: "", lines: [] }, skipNote: null, fromVendor: fromVendor, heldBy: null };
 }
 
 function materialRow(itemId: number, fromVendor: boolean): MaterialRow {

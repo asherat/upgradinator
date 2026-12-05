@@ -263,7 +263,7 @@ test("a checklist line stacks several items and is marked when ticked", function
 });
 
 function patternLine(skipNote: SkipNote | null): ChecklistLine {
-  const pattern: LessonRow = { key: 7, itemId: 5633, patternItemId: 13492, name: "Great Rage Potion", where: "from skill 186", cost: 1800, hasCost: true, source: { text: "", lines: [] }, skipNote: skipNote, fromVendor: false };
+  const pattern: LessonRow = { key: 7, itemId: 5633, patternItemId: 13492, name: "Great Rage Potion", where: "from skill 186", cost: 1800, hasCost: true, source: { text: "", lines: [] }, skipNote: skipNote, fromVendor: false, heldBy: null };
   return checklistLine({ tick: "task", pattern: pattern });
 }
 
