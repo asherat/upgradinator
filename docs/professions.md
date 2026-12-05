@@ -4,7 +4,7 @@
 
 ## Making a plan
 
-- Pick a character, a profession and a target skill (by default the end of your next trainer rank), then **Make plans**. The plan uses your auction house's prices and picks the cheapest recipe for each skill point. Materials your characters already have in their bags, bank or mailbox count at what they would sell for, so cheap ones get used and expensive ones are kept for you to sell when a cheaper route exists. Pick up auction house mail and open your bank before you /reload, so the addon sees them.
+- Pick a character, a profession and a target skill (by default the end of your next trainer rank), then **Make plans**. The plan uses your auction house's prices and picks the cheapest recipe for each skill point. Parts a later step needs are made early, while they still give points. Materials your characters already have in their bags, bank or mailbox count at what they would sell for, so cheap ones get used and expensive ones are kept for you to sell when a cheaper route exists. Pick up auction house mail and open your bank before you /reload, so the addon sees them.
 - Every plan comes as two tabs:
   - **Easy leveling** keeps what you spend low. It only counts what a vendor pays for what you make.
   - **Profit: sell what you make** also counts selling on the auction house and disenchanting. It can cost less in the end, but it spends more up front and you have to sell. The tab says how much of what selling pays you depends on auction house sales, or "same as Easy" when the auction house wouldn't change the plan.
@@ -19,7 +19,7 @@
 - Materials your characters already have are used first, and the plan says who has them. Untick an alt in the side list to keep its materials out of this plan.
 - In a step's materials, click another way to get one (auction house, vendor or crafting it) to use it for the whole plan.
 - Some vendors sell a material only a few at a time, so the plan doesn't count on them. The shopping list says which of those to buy if a vendor has them and which to avoid. What you buy is used once the addon sees it in your bags.
-- Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too.
+- Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too. A part gets its own skill range only when every craft of it gives a point; otherwise it says whether it may give one.
 - Patterns, vendors and trainers link to Wowhead. A pattern shows the item it makes and links to the pattern.
 - **Skip this pattern** makes the plan again without it, and says first what that costs.
 - Buy lists can be copied for TSM, Auctionator or as plain text.

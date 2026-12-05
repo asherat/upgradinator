@@ -106,10 +106,12 @@ function materialNodes(nodes: PlanNode[], madeAbove: number[]): MaterialNode[] {
   });
 }
 
-function prepItemIds(planned: PlannedStep): number[] {
-  return planned.prep.map(function itemOf(part) {
-    return part.itemId;
-  });
+function itemIdOf(part: { itemId: number }): number {
+  return part.itemId;
+}
+
+function madeAboveItemIds(planned: PlannedStep): number[] {
+  return planned.prep.map(itemIdOf).concat(planned.firstCrafts.map(itemIdOf));
 }
 
 function isForTheRecipe(plan: Plan): boolean {
@@ -119,7 +121,7 @@ function isForTheRecipe(plan: Plan): boolean {
 export function stepMaterials(planned: PlannedStep): MaterialNode[] {
   return materialNodes(planned.plans.filter(isForTheRecipe).map(function rootOf(plan) {
     return plan.root;
-  }), prepItemIds(planned));
+  }), madeAboveItemIds(planned));
 }
 
 export function prepMaterials(planned: PlannedStep, itemId: number): MaterialNode[] {
