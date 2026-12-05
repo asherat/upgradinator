@@ -1457,6 +1457,85 @@ test("an odd point after crafting a recipe with its own component takes one more
   assert.deepEqual(stages[0].materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "12×"]]);
 });
 
+function boltsForSureShirts(boltsPerCraft: number): ProfessionData {
+  return {
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: boltsPerCraft, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 20, 30, 40], 5: [1, 1, 1, 20] },
+    prices: { [LINEN]: auction(10) }
+  };
+}
+
+test("a component that may not give a point is a first craft, and the step it is for keeps the whole range", function keepsRangeForUnsureComponent() {
+  const character = setUp(boltsForSureShirts(3));
+  const guide = buildGuide("Tailoring", 10, 13, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[1, 10, 13, 3]]);
+  const row = stageRows(savedPlan(guide), null, character)[0].steps[0];
+  assert.deepEqual(row.prep, []);
+  assert.deepEqual(row.firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.items[0].itemId, craft.line.note]; }), [["1×", BOLT, "makes 3, 3 per craft, may give a point"]]);
+  assert.deepEqual([row.from, row.craftsText, row.craftsHint], [10, "3×", "Every craft gives a point"]);
+});
+
+test("a ticked first craft counts as made, every item its crafts make, and stays on the page to untick", function ticksFirstCraft() {
+  const character = setUp(boltsForSureShirts(3));
+  const guide = buildGuide("Tailoring", 10, 13, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide);
+  togglePrep(saved, stageRows(saved, null, character)[0].steps[0].firstCrafts[0].tick);
+  const ticked = stageRows(saved, null, character)[0];
+  assert.deepEqual(ticked.steps[0].firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.done]; }), [["1×", true]]);
+  assert.deepEqual(describeTree(ticked.steps[0].materialTree).map(function itemOf(entry) { return [entry.item, entry.count, entry.fixed]; }), [[BOLT, "3 / 3 ×", "Made in the step above"]]);
+  assert.deepEqual(ticked.materials, []);
+  togglePrep(saved, ticked.steps[0].firstCrafts[0].tick);
+  const unticked = stageRows(saved, null, character)[0];
+  assert.deepEqual(unticked.steps[0].firstCrafts.map(function lineOf(craft) { return craft.line.done; }), [false]);
+  assert.deepEqual(unticked.materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "1×"]]);
+});
+
+test("a ticked first craft of another profession's recipe stays ticked and gives no skill", function ticksOtherProfessionCraft() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 7, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 20, 30, 40] },
+    prices: { [LINEN]: auction(10) }
+  });
+  const guide = buildGuide("Tailoring", 10, 13, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide);
+  const before = stageRows(saved, null, character)[0].steps[0];
+  assert.deepEqual(before.firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.note, craft.line.done]; }), [["3×", "no skill", false]]);
+  togglePrep(saved, before.firstCrafts[0].tick);
+  const after = stageRows(saved, null, character)[0];
+  assert.deepEqual(after.steps[0].firstCrafts.map(function lineOf(craft) { return [craft.line.note, craft.line.done]; }), [["no skill", true]]);
+  assert.deepEqual([after.steps[0].from, after.steps[0].prep], [10, []]);
+  assert.deepEqual(after.materials, []);
+});
+
+test("a step whose sure crafts are fewer than its points, because its components may add some, is about that many", function countsUnsureComponentPoints() {
+  const character = setUp(boltsForSureShirts(1));
+  const guide = buildGuide("Tailoring", 10, 14, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[1, 10, 14, 3]]);
+  const row = stageRows(savedPlan(guide), null, character)[0].steps[0];
+  assert.deepEqual(row.firstCrafts.map(function noteOf(craft) { return craft.line.note; }), ["may give points"]);
+  assert.deepEqual([row.from, row.craftsText, row.craftsHint], [10, "about 3×", "Every craft gives a point and the parts above may give more: this is the average, craft until you reach 14"]);
+});
+
+test("makes a component while it still gives points when a later step needs more of it", function makesComponentsEarly() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[WOOL, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 3]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] }
+    ],
+    levels: { 1: [1, 1, 10, 60], 2: [20, 30, 35, 40], 5: [10, 10, 15, 20] },
+    prices: { [LINEN]: auction(10), [WOOL]: auction(50) }
+  });
+  const guide = buildGuide("Tailoring", 10, 30, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(guide.steps.map(function span(step) { return [step.recipeId, step.from, step.to]; }), [[5, 10, 20], [2, 20, 30]]);
+});
+
 test("crafts a component it could buy cheaper when the extra skill makes up for it", function craftsComponentForSkill() {
   const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(15) } }));
   const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());

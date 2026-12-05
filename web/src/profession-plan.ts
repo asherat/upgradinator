@@ -2,7 +2,7 @@ import { MADE_EARLIER, collectNodes } from "./crafting-plan.ts";
 import type { CrafterLookup, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import type { MoneyBack } from "./money-back.ts";
-import { recipeById, recipeLevels, skillAfterCrafts, workingOvertimeBonus } from "./profession-recipes.ts";
+import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
@@ -33,6 +33,9 @@ export interface CraftRun {
   itemId: number;
   crafts: number;
   made: number;
+  mayGivePoints: boolean;
+  ticked: boolean;
+  tick: PrepTick;
 }
 
 export interface CraftCount {
@@ -123,9 +126,9 @@ function prepTicksOf(saved: SavedGuide, stepIndex: number): PrepTick[] {
 function tickedComponents(saved: SavedGuide, stepIndex: number): CraftedComponent[] {
   const components: CraftedComponent[] = [];
   for (const tick of prepTicksOf(saved, stepIndex)) {
-    const recipe = recipeById(saved.guide.profession, tick.recipeId);
+    const recipe = anyRecipeById(tick.recipeId);
     if (recipe !== null) {
-      components.push({ itemId: tick.itemId, recipe: recipe, count: tick.count, givesSkill: true, ticked: true });
+      components.push({ itemId: tick.itemId, recipe: recipe, count: tick.count, givesSkill: recipe.profession === saved.guide.profession && !isToolItem(tick.itemId), ticked: true });
     }
   }
   return components;
@@ -155,10 +158,11 @@ function isAfterInventory(tickedAt: number | undefined, inventoryAt: number): bo
 }
 
 function madeCount(tick: PrepTick, inventoryAt: number): number {
-  if (isAfterInventory(tick.at, inventoryAt)) {
-    return tick.count;
+  const recipe = anyRecipeById(tick.recipeId);
+  if (recipe === null || !isAfterInventory(tick.at, inventoryAt)) {
+    return 0;
   }
-  return 0;
+  return tick.count * recipe.quantity;
 }
 
 function madeForSteps(saved: SavedGuide, stepsPlanned: PlannedStep[], inventoryAt: number): MadeForStep[] {
@@ -176,25 +180,38 @@ function isTickedSinceInventory(saved: SavedGuide, planned: PlannedStep, context
   return planned.done && !reached && saved.doneSteps.indexOf(planned.index) !== -1 && isAfterInventory((saved.doneStepsAt || {})[String(planned.index)], context.inventoryAt || 0);
 }
 
-function skillAfterComponent(component: CraftedComponent, from: number, step: GuideStep, chanceBonus: number): number {
+function componentChance(component: CraftedComponent, skill: number, chanceBonus: number): number {
   const levels = recipeLevels(component.recipe.id);
   if (!component.givesSkill || levels === null) {
+    return 0;
+  }
+  return skillUpChance(levels, skill, chanceBonus);
+}
+
+function skillAfterSureComponent(component: CraftedComponent, from: number, step: GuideStep, chanceBonus: number): number {
+  const levels = recipeLevels(component.recipe.id);
+  const reached = Math.min(step.to - 1, from + component.count);
+  if (!component.givesSkill || levels === null || !givesAPointEveryCraft(levels, from, reached, chanceBonus)) {
     return from;
   }
-  return Math.min(step.to - 1, Math.round(skillAfterCrafts(levels, from, component.count, chanceBonus)));
+  return reached;
+}
+
+function prepTickOf(planned: PlannedStep, component: CraftedComponent): PrepTick {
+  return { step: planned.index, itemId: component.itemId, recipeId: component.recipe.id, count: component.count };
 }
 
 function splitOffComponents(planned: PlannedStep, components: CraftedComponent[], chanceBonus: number, context: CrafterContext): void {
   let skill = planned.step.from;
   for (const component of components) {
-    const reached = skillAfterComponent(component, skill, planned.step, chanceBonus);
+    const reached = skillAfterSureComponent(component, skill, planned.step, chanceBonus);
     if (reached > skill) {
-      planned.prep.push({ itemId: component.itemId, recipe: component.recipe, count: component.count, from: skill, to: reached, ticked: component.ticked, tick: { step: planned.index, itemId: component.itemId, recipeId: component.recipe.id, count: component.count } });
+      planned.prep.push({ itemId: component.itemId, recipe: component.recipe, count: component.count, from: skill, to: reached, ticked: component.ticked, tick: prepTickOf(planned, component) });
       skill = reached;
       continue;
     }
-    if (!component.ticked && context.crafterElsewhere(component.recipe) === null) {
-      planned.firstCrafts.push({ itemId: component.itemId, crafts: component.count, made: component.count * component.recipe.quantity });
+    if (component.ticked || context.crafterElsewhere(component.recipe) === null) {
+      planned.firstCrafts.push({ itemId: component.itemId, crafts: component.count, made: component.count * component.recipe.quantity, mayGivePoints: componentChance(component, skill, chanceBonus) > 0, ticked: component.ticked, tick: prepTickOf(planned, component) });
     }
   }
   planned.from = skill;

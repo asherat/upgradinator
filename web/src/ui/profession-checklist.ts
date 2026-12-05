@@ -46,7 +46,7 @@ export interface ChecklistItem {
   detail: string;
 }
 
-type TickKind = "bought" | "task";
+type TickKind = "bought" | "task" | "made";
 
 export interface ChecklistLine {
   key: string;
@@ -152,8 +152,16 @@ function countedItems(items: Map<string, CountedItem>, keyPrefix: string, withDe
   return list;
 }
 
-export function taskLine(saved: SavedGuide, key: string, label: string, note: string, items: ChecklistItem[]): ChecklistLine {
-  return { key: key, tick: "task", done: isTaskDone(saved, key), label: label, labelStart: label, person: "", personClass: "", labelEnd: "", note: note, items: items, hasCost: false, hasPrice: false, cost: 0, postage: 0, pattern: null };
+function plainLine(key: string, tick: TickKind, done: boolean, label: string, note: string, items: ChecklistItem[]): ChecklistLine {
+  return { key: key, tick: tick, done: done, label: label, labelStart: label, person: "", personClass: "", labelEnd: "", note: note, items: items, hasCost: false, hasPrice: false, cost: 0, postage: 0, pattern: null };
+}
+
+function taskLine(saved: SavedGuide, key: string, label: string, note: string, items: ChecklistItem[]): ChecklistLine {
+  return plainLine(key, "task", isTaskDone(saved, key), label, note, items);
+}
+
+export function partLine(key: string, done: boolean, label: string, note: string, items: ChecklistItem[]): ChecklistLine {
+  return plainLine(key, "made", done, label, note, items);
 }
 
 function buyLine(row: MaterialRow): ChecklistLine {

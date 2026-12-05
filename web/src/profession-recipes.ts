@@ -70,12 +70,8 @@ export function skillUpChance(levels: RecipeLevels, skill: number, chanceBonus: 
   return Math.min(1, (levels[3] - skill) / (levels[3] - levels[1]) * (1 + chanceBonus));
 }
 
-export function skillAfterCrafts(levels: RecipeLevels, from: number, crafts: number, chanceBonus: number): number {
-  let skill = from;
-  for (let craft = 0; craft < crafts; craft += 1) {
-    skill += skillUpChance(levels, Math.floor(skill), chanceBonus);
-  }
-  return skill;
+export function givesAPointEveryCraft(levels: RecipeLevels, from: number, to: number, chanceBonus: number): boolean {
+  return to <= from || skillUpChance(levels, to - 1, chanceBonus) >= 1;
 }
 
 export function professionRecipes(profession: string): Recipe[] {
@@ -206,6 +202,20 @@ function leveledRecipesById(): Map<number, Recipe> {
     }
   }
   return byId;
+}
+
+const allRecipesById = keyedCache<Recipe>();
+
+export function anyRecipeById(recipeId: number): Recipe | null {
+  const byId = entriesFor(allRecipesById, [window.FOREVER_RECIPES]);
+  if (byId.size === 0) {
+    for (const recipe of window.FOREVER_RECIPES) {
+      if (!byId.has(recipe.id)) {
+        byId.set(recipe.id, recipe);
+      }
+    }
+  }
+  return byId.get(recipeId) || null;
 }
 
 export function recipeById(profession: string, recipeId: number): Recipe | null {
