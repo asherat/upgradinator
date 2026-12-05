@@ -79,10 +79,10 @@ function shownLessonItemId(lesson: PatternLesson): number {
 function lessonRow(guide: Guide, lesson: PatternLesson): LessonRow {
   const recipe = recipeById(guide.profession, lesson.recipeId);
   let source: RecipeSourceView = { text: "", lines: [] };
-  if (recipe !== null) {
+  if (recipe !== null && lesson.heldBy === null) {
     source = recipeSource(recipe, false);
   }
-  return { key: lesson.recipeId, itemId: shownLessonItemId(lesson), patternItemId: lesson.teachingItemId, name: stepName(lesson.recipeId, lesson.itemId), where: "from skill " + lesson.learnAt, cost: lesson.cost, hasCost: lesson.cost > 0, source: source, skipNote: skipNote(guide, lesson.recipeId), fromVendor: lesson.fromVendor };
+  return { key: lesson.recipeId, itemId: shownLessonItemId(lesson), patternItemId: lesson.teachingItemId, name: stepName(lesson.recipeId, lesson.itemId), where: "from skill " + lesson.learnAt, cost: lesson.cost, hasCost: lesson.cost > 0, source: source, skipNote: skipNote(guide, lesson.recipeId), fromVendor: lesson.fromVendor, heldBy: lesson.heldBy };
 }
 
 function buyerSuffix(buyer: string): string {

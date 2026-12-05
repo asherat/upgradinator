@@ -21,6 +21,7 @@
 - Some vendors sell a material only a few at a time, so the plan doesn't count on them. The shopping list says which of those to buy if a vendor has them and which to avoid. What you buy is used once the addon sees it in your bags.
 - Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too. A part gets its own skill range only when every craft of it gives a point; otherwise it says whether it may give one.
 - Patterns, vendors and trainers link to Wowhead. A pattern shows the item it makes and links to the pattern.
+- A pattern one of your characters already has counts at what it would sell for, and the list says to take it from the bank, or which alt mails it, instead of buying it.
 - **Skip this pattern** makes the plan again without it, and says first what that costs.
 - Buy lists can be copied for TSM, Auctionator or as plain text.
 

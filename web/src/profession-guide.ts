@@ -250,9 +250,10 @@ function unlearnedRecipeIds(options: GuideOptions): number[] {
 }
 
 function planBasis(profession: string, from: number, options: GuideOptions, supply: Supply): PlanBasis {
-  const pricing: Pricing = { profession: profession, canCraft: options.canCraft, usesCooldowns: Boolean(options.usesCooldowns), countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), supply), cache: new Map() };
+  const held = options.held || new Map<number, number>();
+  const pricing: Pricing = { profession: profession, canCraft: options.canCraft, usesCooldowns: Boolean(options.usesCooldowns), countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), held, supply), cache: new Map() };
   const candidates = candidatesFor(pricing, from, supply);
-  return { pricing: pricing, candidates: candidates, held: heldStockOf(options.held || new Map(), candidates, supply) };
+  return { pricing: pricing, candidates: candidates, held: heldStockOf(held, candidates, supply) };
 }
 
 function heldStockOf(held: Map<number, number>, candidates: Candidate[], supply: Supply): HeldStock {

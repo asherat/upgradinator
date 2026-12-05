@@ -1,4 +1,5 @@
 import { craftingItem } from "../crafting-plan.ts";
+import type { Holding } from "../crafting-plan.ts";
 import { mailPostage } from "../profession-tallies.ts";
 import type { CharacterTally, CountedItem, CraftedItem, Postage } from "../profession-tallies.ts";
 import type { VendorTip } from "../profession-stages.ts";
@@ -37,6 +38,7 @@ export interface LessonRow {
   source: RecipeSourceView;
   skipNote: SkipNote | null;
   fromVendor: boolean;
+  heldBy: Holding | null;
 }
 
 export interface ChecklistItem {
@@ -172,9 +174,32 @@ function buyLine(row: MaterialRow): ChecklistLine {
   return { key: row.key, tick: "bought", done: row.bought, label: "Buy", labelStart: "Buy", person: "", personClass: "", labelEnd: "", note: note, items: [{ key: row.key, itemId: row.itemId, quantity: row.quantity, detail: "" }], hasCost: true, hasPrice: row.hasPrice, cost: row.cost, postage: 0, pattern: null };
 }
 
-function patternLine(saved: SavedGuide, checklist: StageChecklist, lesson: LessonRow): ChecklistLine {
+function patternLine(saved: SavedGuide, checklist: StageChecklist, lesson: LessonRow, label: string, note: string): ChecklistLine {
   const key = taskKey(checklist.rankName, ["pattern", lesson.key]);
-  return { key: key, tick: "task", done: isTaskDone(saved, key) || checklist.knownRecipeIds.indexOf(lesson.key) !== -1, label: "Buy and learn", labelStart: "Buy and learn", person: "", personClass: "", labelEnd: "", note: "", items: [], hasCost: lesson.hasCost, hasPrice: lesson.hasCost, cost: lesson.cost, postage: 0, pattern: lesson };
+  const hasCost = lesson.hasCost && lesson.heldBy === null;
+  return { key: key, tick: "task", done: isTaskDone(saved, key) || checklist.knownRecipeIds.indexOf(lesson.key) !== -1, label: label, labelStart: label, person: "", personClass: "", labelEnd: "", note: note, items: [], hasCost: hasCost, hasPrice: hasCost, cost: lesson.cost, postage: 0, pattern: lesson };
+}
+
+function heldPatternLine(saved: SavedGuide, checklist: StageChecklist, lesson: LessonRow): ChecklistLine {
+  const holding = lesson.heldBy as Holding;
+  if (holding.character === checklist.ownName && holding.place !== "bags") {
+    return patternLine(saved, checklist, lesson, "Take and learn", wherePlaced({ [holding.place]: 1 }, 1));
+  }
+  return patternLine(saved, checklist, lesson, "Learn", "");
+}
+
+function isNotHeld(lesson: LessonRow): boolean {
+  return lesson.heldBy === null;
+}
+
+function isHeld(lesson: LessonRow): boolean {
+  return lesson.heldBy !== null;
+}
+
+function heldPatternLines(saved: SavedGuide, checklist: StageChecklist): ChecklistLine[] {
+  return checklist.patterns.filter(isHeld).map(function lineOf(lesson) {
+    return heldPatternLine(saved, checklist, lesson);
+  });
 }
 
 function receivedFrom(items: Map<string, CountedItem>): Map<string, Map<string, CountedItem>> {
@@ -401,11 +426,12 @@ function crafterGroup(checklist: StageChecklist, key: string, place: string): Ch
 
 function shopGroup(saved: SavedGuide, checklist: StageChecklist): ChecklistGroup {
   const rows = shopRows(checklist.materials, "");
-  const lines = rows.map(buyLine).concat(checklist.patterns.map(function lineOf(lesson) {
-    return patternLine(saved, checklist, lesson);
+  const patterns = checklist.patterns.filter(isNotHeld);
+  const lines = rows.map(buyLine).concat(patterns.map(function lineOf(lesson) {
+    return patternLine(saved, checklist, lesson, "Buy and learn", "");
   }));
   const vendorTips = checklist.vendorTips.filter(isBoughtByCharacter(""));
-  return Object.assign(crafterGroup(checklist, "shop", shopPlace(rows, checklist.patterns, vendorTips)), { lines: lines, vendorTips: vendorTips, isShop: true, folds: true });
+  return Object.assign(crafterGroup(checklist, "shop", shopPlace(rows, patterns, vendorTips)), { lines: lines, vendorTips: vendorTips, isShop: true, folds: true });
 }
 
 function sentToCrafter(tallies: CharacterTally[], ownName: string): Map<string, Map<string, CountedItem>> {
@@ -428,6 +454,7 @@ function bankGroup(saved: SavedGuide, checklist: StageChecklist, own: CharacterT
     }
     bags = countedItems(own.bags, "bags|", false);
   }
+  lines.push(...heldPatternLines(saved, checklist));
   return Object.assign(crafterGroup(checklist, "bank", "· bank and mailbox"), { lines: lines, bags: bags });
 }
 

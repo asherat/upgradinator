@@ -18,6 +18,7 @@ import { mailPostage } from "../web/src/profession-tallies.ts";
 import { lessonCostToday, salesPartOf } from "../web/src/profession-stages.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
 import type { CrafterContext, PrepPart, StepPart } from "../web/src/profession-plan.ts";
+import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipPattern, skippedPatternRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipPattern } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
@@ -251,6 +252,47 @@ test("a pattern you haven't bought yet counts in what's still to buy, and the bu
   assert.ok(shop);
   assert.equal(groupSummary(shop).cost, stage.stillToBuy);
   assert.equal(groupSummary(shop).progress, "0 of 2 done");
+});
+
+const WOOL_FROM_PATTERN: ProfessionData = {
+  recipes: [{ id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN }],
+  levels: { 2: [1, 40, 45, 50] },
+  prices: { [WOOL]: auction(10), [PATTERN]: auction(500) }
+};
+
+test("a pattern your crafter holds costs the plan what it would sell for, and is taken from the bank instead of bought", function takesHeldPattern() {
+  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Test Hero", { bank: { [PATTERN]: 1 } })]) }, WOOL_FROM_PATTERN));
+  const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [], held: new Map([[PATTERN, 1]]) }, currentSupply());
+  assert.deepEqual(guide.lessons.map(function lessonOf(lesson) { return [lesson.recipeId, lesson.cost]; }), [[2, heldValueOf(PATTERN, currentSupply())]]);
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(describeGroups(stage.groups), [
+    [1, "Test Hero · auction house", "", [["Buy", "on the auction house", [["10×", WOOL]]]], []],
+    [2, "Test Hero · bank and mailbox", "", [["Take and learn", "in bank", []]], []]
+  ]);
+  assert.equal(stage.stillToBuy, 10 * 10);
+});
+
+test("a pattern in your crafter's bags is just learned, says nowhere to buy it, and a bind-on-pickup one on an alt is bought", function learnsPatternInBags() {
+  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [PATTERN]: 1 } })]) }, WOOL_FROM_PATTERN));
+  const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [], held: new Map([[PATTERN, 1]]) }, currentSupply());
+  const bank = stageRows(savedPlan(guide), null, character)[0].groups.find(function isBank(group) { return group.key === "bank"; });
+  assert.ok(bank);
+  assert.deepEqual(bank.lines.map(function lineOf(line) { return [line.label, line.note, line.hasCost, line.pattern && line.pattern.source.lines.length]; }), [["Learn", "", false, 0]]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Smith", { bags: { [PATTERN]: 1 } })]);
+  window.FOREVER_CRAFTING_ITEMS[PATTERN].bindOnPickup = true;
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(describeGroups(stage.groups), [[1, "Test Hero · auction house", "", [["Buy", "on the auction house", [["10×", WOOL]]], ["Buy and learn", "", []]], []]]);
+});
+
+test("a pattern an alt holds is mailed to the crafter, who learns it", function mailsHeldPattern() {
+  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Smith", { bank: { [PATTERN]: 1 } })]) }, WOOL_FROM_PATTERN));
+  const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [], held: new Map([[PATTERN, 1]]) }, currentSupply());
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(describeGroups(stage.groups), [
+    [1, "Alt Smith", "log in, mail", [["Mail to Test Hero (your crafter)", "postage for 1 stack", [["1×", PATTERN, "in bank"]]]], []],
+    [2, "Test Hero · auction house", "", [["Buy", "on the auction house", [["10×", WOOL]]]], []],
+    [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["1×", PATTERN]]], ["Learn", "", []]], []]
+  ]);
 });
 
 test("a known recipe needs no pattern and no learning level", function knownRecipeNeedsNoPattern() {
@@ -592,9 +634,11 @@ test("without anything to sell back, the plan is the one it was before", functio
 
 test("a pattern is priced at today's price, and a trainer fee or a pattern no one sells keeps the plan's price", function pricesPatternsToday() {
   setUp({ recipes: [], levels: {}, prices: { [PATTERN]: auction(700) } });
-  assert.equal(lessonCostToday({ recipeId: 1, itemId: 100, learnAt: 10, teachingItemId: PATTERN, cost: 500 }, currentSupply()), 700);
-  assert.equal(lessonCostToday({ recipeId: 2, itemId: 101, learnAt: 10, teachingItemId: 9999, cost: 500 }, currentSupply()), 500);
-  assert.equal(lessonCostToday({ recipeId: 3, itemId: 102, learnAt: 10, teachingItemId: null, cost: 300 }, currentSupply()), 300);
+  assert.equal(lessonCostToday({ recipeId: 1, itemId: 100, learnAt: 10, teachingItemId: PATTERN, cost: 500 }, null, currentSupply()), 700);
+  assert.equal(lessonCostToday({ recipeId: 2, itemId: 101, learnAt: 10, teachingItemId: 9999, cost: 500 }, null, currentSupply()), 500);
+  assert.equal(lessonCostToday({ recipeId: 3, itemId: 102, learnAt: 10, teachingItemId: null, cost: 300 }, null, currentSupply()), 300);
+  const held = { character: "Test Hero", place: "bank", count: 1 };
+  assert.equal(lessonCostToday({ recipeId: 1, itemId: 100, learnAt: 10, teachingItemId: PATTERN, cost: 500 }, held, currentSupply()), heldValueOf(PATTERN, currentSupply()));
 });
 
 test("counts trainer fees: each new trainer recipe, and each rank trained during the plan", function countsTrainerFees() {
