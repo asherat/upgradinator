@@ -102,7 +102,7 @@ Alongside the rebuild, **addon-update** keeps the addon loadable after a Forever
 
 Last, **item-scan** (after release, on the `develop` it left) runs `check-item-scan-due.ts`: when a rescan is due it opens a "Rescan the hidden items" issue or updates the open one, and closes it once the scan is current.
 
-By hand: steps 2, 3 and 5 when Forever changes maps, vendors or professions (until step 5 runs, a new recipe starts at yellow or its pattern's skill, and one without a pattern counts as untaught), and the item scan (`/fpscan`, `/reload`, `node tools/check-item-scan.ts "<WoW folder>"`). After a Forever patch, follow the `patch-notes` skill.
+By hand: steps 2, 3 and 5 when Forever changes maps, vendors or professions (until step 5 runs, a new recipe starts at yellow or its pattern's skill, and one without a pattern counts as untaught), and the item scan (`/fpscan`, `/reload`, `node tools/check-item-scan.ts "<WoW folder>"`). After each scheduled refresh, and after a Forever patch, follow the `patch-notes` skill; its `log.md` says what it last processed and decided.
 
 ### Companion addon
 
