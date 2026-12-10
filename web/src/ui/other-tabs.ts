@@ -1,5 +1,5 @@
 import { STORAGE_KEYS, reloadSettings } from "../state.ts";
-import { loadCraftingList } from "./crafting-settings.ts";
+import { reloadCraftingList } from "./crafting-settings.ts";
 import { redrawPage } from "./page-redraw.ts";
 
 export function takeChangeFromOtherTab(key: string | null): void {
@@ -7,7 +7,7 @@ export function takeChangeFromOtherTab(key: string | null): void {
     reloadSettings();
     redrawPage();
   } else if (key === STORAGE_KEYS.crafting) {
-    loadCraftingList();
+    reloadCraftingList();
     redrawPage();
   }
 }

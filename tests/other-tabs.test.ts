@@ -19,9 +19,13 @@ test("settings another tab saved are taken over and the page redraws, keeping th
   assert.equal(state.settings.lookaheadLevels, 7);
   assert.equal(state.settings.selectedCharacterSlug, "test-hero");
   assert.equal(redraws, 1);
-  localStorage.setItem(STORAGE_KEYS.crafting, JSON.stringify({ useInventory: false }));
+  crafting.list.scope = "Normal|Horde";
+  const entries = crafting.list.entries;
+  localStorage.setItem(STORAGE_KEYS.crafting, JSON.stringify({ useInventory: false, scope: "Normal|Alliance" }));
   takeChangeFromOtherTab(STORAGE_KEYS.crafting);
   assert.equal(crafting.list.useInventory, false);
+  assert.equal(crafting.list.scope, "Normal|Horde");
+  assert.equal(crafting.list.entries, entries);
   assert.equal(redraws, 2);
   takeChangeFromOtherTab("something else");
   assert.equal(redraws, 2);

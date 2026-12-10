@@ -11,6 +11,11 @@ export function loadCraftingList(): void {
   crafting.list.overrides = {};
 }
 
+export function reloadCraftingList(): void {
+  const kept = { entries: crafting.list.entries, overrides: crafting.list.overrides, scope: crafting.list.scope };
+  crafting.list = Object.assign(defaultCraftingList(), readStorage(STORAGE_KEYS.crafting, {}), kept);
+}
+
 export function saveCraftingList(): void {
   const saved: Partial<CraftingList> = Object.assign({}, crafting.list);
   delete saved.entries;
