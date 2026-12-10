@@ -6,7 +6,7 @@ import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, o
 import { isAuctionPreferred, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { freeSourceLeg, reachProblem } from "../upgrades.ts";
+import { reachProblem, routeAvailability } from "../upgrades.ts";
 import { reachNote } from "./upgrade-card.ts";
 
 export interface PlanPick {
@@ -332,10 +332,11 @@ function routePlacement(item: Item, snapshot: Snapshot, character: Character, so
   if (!isRouteActive(character)) {
     return null;
   }
-  const leg = freeSourceLeg(item, snapshot, character, state);
-  if (leg === null || leg.dungeon) {
+  const availability = routeAvailability(item, snapshot, character, state);
+  if (availability === null || availability.leg === null || availability.leg.dungeon) {
     return null;
   }
+  const leg = availability.leg;
   const source = sourceInZone(sources, leg.zone as string);
   if (source === null) {
     return null;

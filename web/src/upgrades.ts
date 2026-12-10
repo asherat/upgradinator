@@ -50,9 +50,17 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
   if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
-    return { level: usableLevel, leg: null };
+    return { level: usableLevel, leg: freeSourceLeg(sources, usableLevel, context.pathLegs) };
   }
   return bestLegOnPath(sources, usableLevel, context.pathLegs);
+}
+
+function freeSourceLeg(sources: ItemSource[], usableLevel: number, pathLegs: RouteLeg[]): RouteLeg | null {
+  const best = bestLegOnPath(sources.filter(isFreeSource), usableLevel, pathLegs);
+  if (best === null) {
+    return null;
+  }
+  return best.leg;
 }
 
 function bestLegOnPath(sources: ItemSource[], usableLevel: number, pathLegs: RouteLeg[]): Availability | null {
@@ -80,15 +88,6 @@ export function routeAvailability(item: Item, snapshot: Snapshot, character: Cha
 
 function isFreeSource(source: ItemSource): boolean {
   return source.type === "quest" || source.type === "drop";
-}
-
-export function freeSourceLeg(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): RouteLeg | null {
-  const freeSources = obtainableSources(item, snapshot, character, folder).filter(isFreeSource);
-  const best = bestLegOnPath(freeSources, itemUsableLevel(item, snapshot, folder), activeRouteLegs(character, snapshot));
-  if (best === null) {
-    return null;
-  }
-  return best.leg;
 }
 
 function isZoneLeg(leg: RouteLeg): boolean {
