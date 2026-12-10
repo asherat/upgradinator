@@ -266,6 +266,7 @@ class ReagentTest(unittest.TestCase):
 
     def test_leaves_out_reagents_battle_net_lists_with_a_quantity_of_zero(self):
         self.assertEqual(build.recipe_reagents(battle_net_recipe(55461, [(4305, 6), (11082, 0)]), {}), [[4305, 6]])
+        self.assertEqual(build.recipe_reagents(battle_net_recipe(55461, [(4305, 6), (11082, 0)]), {55461: [[11082, 2]]}), [[4305, 6]])
 
 
 def not_found(request, timeout):

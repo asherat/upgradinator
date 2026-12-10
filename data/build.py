@@ -486,8 +486,8 @@ def left_out_reagents_by_recipe():
 
 
 def recipe_reagents(recipe, left_out_by_recipe):
+    listed = set(reagent["reagent"]["id"] for reagent in recipe.get("reagents", []))
     reagents = [[reagent["reagent"]["id"], reagent["quantity"]] for reagent in recipe.get("reagents", []) if reagent["quantity"] > 0]
-    listed = set(item_id for item_id, quantity in reagents)
     for item_id, quantity in left_out_by_recipe.get(recipe["id"], []):
         if item_id not in listed:
             reagents.append([item_id, quantity])
