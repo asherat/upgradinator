@@ -34,6 +34,7 @@ ZONE_MAP_TYPES = {"3", "4"}
 LEARN_SPELL_TRIGGER = "6"
 LEARN_SPELL_EFFECT = "36"
 SKILL_RANK_EFFECT = "118"
+CREATE_ITEM_EFFECT = "24"
 REAGENT_SLOTS = 8
 TEACHING_ITEM_PREFIXES = ["Pattern: ", "Plans: ", "Formula: ", "Recipe: ", "Schematic: ", "Design: ", "Manual: "]
 
@@ -539,10 +540,32 @@ def record_id(record):
     return record["id"]
 
 
-def build_recipe_list(left_out_by_recipe):
+def game_file_crafted_amounts():
+    amounts_by_spell = {}
+    for row in wago_table("SpellEffect"):
+        if row["Effect"] == CREATE_ITEM_EFFECT:
+            amounts_by_spell.setdefault(row["SpellID"], {})[int(row["EffectItemType"] or 0)] = int(float(row["EffectBasePointsF"] or 0))
+    amounts = {}
+    for recipe_id, spell_id in recipe_spells().items():
+        if spell_id in amounts_by_spell:
+            amounts[int(recipe_id)] = amounts_by_spell[spell_id]
+    return amounts
+
+
+def crafted_quantity(recipe, crafted_item_id, game_file_amounts):
+    battle_net_amount = recipe.get("crafted_quantity") or {}
+    for key in ("value", "minimum"):
+        if battle_net_amount.get(key):
+            return max(1, int(battle_net_amount[key]))
+    return max(1, game_file_amounts.get(recipe["id"], {}).get(crafted_item_id, 1))
+
+
+def build_recipe_list(left_out_by_recipe, game_file_amounts):
     profession_index = cached_get("profession-index", "/data/wow/profession/index")
     recipes = []
     for profession in profession_index.get("professions", []):
+        if UNFINISHED_RECIPE_MARK in profession["name"]:
+            continue
         profession_detail = cached_get(f"profession/{profession['id']}", f"/data/wow/profession/{profession['id']}")
         if profession_detail is None:
             continue
@@ -570,7 +593,7 @@ def build_recipe_list(left_out_by_recipe):
                         "name": recipe.get("name", ""),
                         "profession": profession["name"],
                         "itemId": crafted_item_id,
-                        "quantity": max(1, int(recipe.get("crafted_quantity", {}).get("value", 1))),
+                        "quantity": crafted_quantity(recipe, crafted_item_id, game_file_amounts),
                         "reagents": reagents,
                     })
     return recipes
@@ -700,7 +723,24 @@ def tool_item_ids(tools):
     return item_ids
 
 
+def vendor_bundle_sizes():
+    sizes = {}
+    for row in wago_table("ItemSparse"):
+        size = int(row["VendorStackCount"] or 1)
+        if size > 1:
+            sizes[int(row["ID"])] = size
+    return sizes
+
+
+def price_per_item(bundle_price, bundle_size):
+    price = bundle_price / bundle_size
+    if price == int(price):
+        return int(price)
+    return price
+
+
 def build_crafting_items(recipes, extra_item_ids, books):
+    bundle_sizes = vendor_bundle_sizes()
     item_ids = set(extra_item_ids) | set(books)
     for recipe in recipes:
         if recipe["itemId"] is not None:
@@ -716,7 +756,7 @@ def build_crafting_items(recipes, extra_item_ids, books):
         record = {
             "name": item["name"],
             "quality": item["quality"]["type"],
-            "vendorPrice": item.get("purchase_price", 0),
+            "vendorPrice": price_per_item(item.get("purchase_price", 0), bundle_sizes.get(item_id, 1)),
         }
         if item.get("preview_item", {}).get("binding", {}).get("type") == "ON_ACQUIRE":
             record["bindOnPickup"] = True
@@ -1107,6 +1147,43 @@ def dungeon_sort_key(dungeon):
     return (dungeon["minLevel"], dungeon["name"])
 
 
+def top_level_area(area_id, parents):
+    seen = set()
+    while parents.get(area_id, 0) and area_id not in seen:
+        seen.add(area_id)
+        area_id = parents[area_id]
+    return area_id
+
+
+def zones_of_subzones(zone_names_by_id):
+    parents = {}
+    names = {}
+    for row in wago_table("AreaTable"):
+        area_id = int(row["ID"])
+        parents[area_id] = int(row["ParentAreaID"] or 0)
+        names[area_id] = row["AreaName_lang"]
+    zone_names_of_subzone = {}
+    zone_level_names = set()
+    for area_id, name in names.items():
+        if parents[area_id] == 0:
+            zone_level_names.add(name)
+            continue
+        zone_id = top_level_area(area_id, parents)
+        zone_names_of_subzone.setdefault(name, set()).add(zone_names_by_id.get(zone_id) or names.get(zone_id, ""))
+    subzones = {}
+    for name, zone_names_found in zone_names_of_subzone.items():
+        if name not in zone_level_names and len(zone_names_found) == 1 and "" not in zone_names_found:
+            subzones[name] = zone_names_found.pop()
+    return subzones
+
+
+def name_quest_zones(items, subzones):
+    for item in items:
+        for source in item.get("sources", []):
+            if source["type"] == "quest" and source.get("zone") in subzones:
+                source["zone"] = subzones[source["zone"]]
+
+
 def zone_names():
     area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
     names = {}
@@ -1165,15 +1242,17 @@ def main():
     known_item_ids = set(record["id"] for record in compact_items)
     compact_items.extend(simulator_items(known_item_ids, reputation_names_by_id))
     compact_items.sort(key=record_id)
+    zone_names_by_id = zone_names()
+    name_quest_zones(compact_items, zones_of_subzones(zone_names_by_id))
 
-    recipes = build_recipe_list(left_out_by_recipe)
+    recipes = build_recipe_list(left_out_by_recipe, game_file_crafted_amounts())
     add_teaching_items(recipes)
     add_recipe_tools(recipes)
     add_recipe_cooldowns(recipes)
     tools = build_tools(recipes)
     outputs = [
         ("items.js", "FOREVER_ITEMS", compact_items),
-        ("zones.js", "FOREVER_ZONES", zone_names()),
+        ("zones.js", "FOREVER_ZONES", zone_names_by_id),
         ("dungeons.js", "FOREVER_DUNGEONS", build_dungeons()),
         ("maps.js", "FOREVER_MAPS", build_maps()),
         ("reputations.js", "FOREVER_REPUTATIONS", reputation_names()),
