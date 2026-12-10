@@ -465,32 +465,36 @@ def reagents_after_empty_slot(row):
     return reagents
 
 
-def recipe_reagents_after_empty_slots():
+def recipe_spells():
+    spells = {}
+    for ability in wago_table("SkillLineAbility"):
+        spells[ability["ID"]] = ability["Spell"]
+    return spells
+
+
+def left_out_reagents_by_recipe():
     reagents_by_spell = {}
     for row in wago_table("SpellReagents"):
         reagents = reagents_after_empty_slot(row)
         if reagents:
             reagents_by_spell[row["SpellID"]] = reagents
-    reagents_by_recipe = {}
-    for ability in wago_table("SkillLineAbility"):
-        if ability["Spell"] in reagents_by_spell:
-            reagents_by_recipe[int(ability["ID"])] = reagents_by_spell[ability["Spell"]]
-    return reagents_by_recipe
+    left_out = {}
+    for recipe_id, spell in recipe_spells().items():
+        if spell in reagents_by_spell:
+            left_out[int(recipe_id)] = reagents_by_spell[spell]
+    return left_out
 
 
-def left_out_reagents(reagents, after_empty_slot):
+def recipe_reagents(recipe, left_out_by_recipe):
+    reagents = [[reagent["reagent"]["id"], reagent["quantity"]] for reagent in recipe.get("reagents", [])]
     listed = set(item_id for item_id, quantity in reagents)
-    return [[item_id, quantity] for item_id, quantity in after_empty_slot if item_id not in listed]
+    for item_id, quantity in left_out_by_recipe.get(recipe["id"], []):
+        if item_id not in listed:
+            reagents.append([item_id, quantity])
+    return reagents
 
 
-def game_item_names():
-    names = {}
-    for row in wago_table("ItemSparse"):
-        names[int(row["ID"])] = row["Display_lang"]
-    return names
-
-
-def build_crafting_sources():
+def build_crafting_sources(left_out_by_recipe):
     profession_index = cached_get("profession-index", "/data/wow/profession/index")
     recipe_profession = {}
     for profession in profession_index.get("professions", []):
@@ -509,20 +513,11 @@ def build_crafting_sources():
                     recipe_profession[recipe["id"]] = profession["name"]
 
     recipes = fetch_many("recipe", "/data/wow/recipe/{}", recipe_profession.keys(), "recipes")
-    after_empty_slots = recipe_reagents_after_empty_slots()
-    item_names = game_item_names()
     sources = {}
     for recipe_id, recipe in recipes.items():
         reagents = []
-        for reagent in recipe.get("reagents", []):
-            reagents.append({
-                "id": reagent["reagent"]["id"],
-                "name": reagent["reagent"]["name"],
-                "quantity": reagent["quantity"],
-            })
-        pairs = [[reagent["id"], reagent["quantity"]] for reagent in reagents]
-        for item_id, quantity in left_out_reagents(pairs, after_empty_slots.get(recipe_id, [])):
-            reagents.append({"id": item_id, "name": item_names.get(item_id, ""), "quantity": quantity})
+        for item_id, quantity in recipe_reagents(recipe, left_out_by_recipe):
+            reagents.append({"id": item_id, "quantity": quantity})
         for crafted_key in ("crafted_item", "alliance_crafted_item", "horde_crafted_item"):
             crafted_item = recipe.get(crafted_key)
             if crafted_item is None:
@@ -541,9 +536,8 @@ def record_id(record):
     return record["id"]
 
 
-def build_recipe_list():
+def build_recipe_list(left_out_by_recipe):
     profession_index = cached_get("profession-index", "/data/wow/profession/index")
-    after_empty_slots = recipe_reagents_after_empty_slots()
     recipes = []
     for profession in profession_index.get("professions", []):
         profession_detail = cached_get(f"profession/{profession['id']}", f"/data/wow/profession/{profession['id']}")
@@ -567,10 +561,7 @@ def build_recipe_list():
                     crafted_item_id = None
                     if crafted_item is not None:
                         crafted_item_id = crafted_item["id"]
-                    reagents = []
-                    for reagent in recipe["reagents"]:
-                        reagents.append([reagent["reagent"]["id"], reagent["quantity"]])
-                    reagents.extend(left_out_reagents(reagents, after_empty_slots.get(recipe["id"], [])))
+                    reagents = recipe_reagents(recipe, left_out_by_recipe)
                     recipes.append({
                         "id": recipe["id"],
                         "name": recipe.get("name", ""),
@@ -645,9 +636,7 @@ def chosen_teaching_item(item_ids, named_item_id, items_in_game_files):
 
 def add_teaching_items(recipes):
     by_name = teaching_items()
-    spells = {}
-    for ability in wago_table("SkillLineAbility"):
-        spells[ability["ID"]] = ability["Spell"]
+    spells = recipe_spells()
     by_spell = teaching_items_by_spell()
     items_in_game_files = set(int(row["ID"]) for row in wago_table("ItemSparse"))
     for recipe in recipes:
@@ -658,9 +647,7 @@ def add_teaching_items(recipes):
 
 
 def add_recipe_tools(recipes):
-    spells = {}
-    for ability in wago_table("SkillLineAbility"):
-        spells[ability["ID"]] = ability["Spell"]
+    spells = recipe_spells()
     required = {}
     for row in wago_table("SpellTotems"):
         categories = []
@@ -762,9 +749,7 @@ def reputation_names():
 
 
 def add_recipe_cooldowns(recipes):
-    spells = {}
-    for ability in wago_table("SkillLineAbility"):
-        spells[ability["ID"]] = ability["Spell"]
+    spells = recipe_spells()
     cooldowns = {}
     for row in wago_table("SpellCooldowns"):
         milliseconds = max(int(row["RecoveryTime"] or 0), int(row["CategoryRecoveryTime"] or 0))
@@ -1136,7 +1121,8 @@ def write_javascript_global(file_name, global_name, payload):
 def main():
     quests, quest_zone = battle_net_quests()
     quest_sources = build_quest_sources(quests, quest_zone)
-    crafting_sources = build_crafting_sources()
+    left_out_by_recipe = left_out_reagents_by_recipe()
+    crafting_sources = build_crafting_sources(left_out_by_recipe)
     sources = merge_sources(quest_sources, crafting_sources)
 
     item_ids = search_equippable_item_ids()
@@ -1177,7 +1163,7 @@ def main():
     compact_items.extend(simulator_items(known_item_ids, reputation_names_by_id))
     compact_items.sort(key=record_id)
 
-    recipes = build_recipe_list()
+    recipes = build_recipe_list(left_out_by_recipe)
     add_teaching_items(recipes)
     add_recipe_tools(recipes)
     add_recipe_cooldowns(recipes)
