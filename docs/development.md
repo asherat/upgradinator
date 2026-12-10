@@ -51,3 +51,11 @@ A new Upgradinator version changes `## Version` in its `.toc`, `ADDON_VERSION` i
 ## Branches and releases
 
 git-flow: work happens on `feature/*`, which merges into `develop`. A release merges into `main` with a `vX.Y.Z` tag; every push to `main` publishes the site through GitHub Pages, and the version shows in the page header.
+
+Git hooks keep to that flow. They refuse commits outside `feature/*`, and merges or pushes of `develop` and `main` outside a release. Turn them on once per clone, in Git Bash:
+
+```bash
+git config core.hooksPath "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.githooks"
+```
+
+A release takes the release lock first (`node tools/git-guard.ts lock feature/<name>`, then `unlock` when it's done), so two releases never run at once.
