@@ -1,12 +1,12 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { dungeonForArea, isRouteActive, routeLegs } from "../route.ts";
+import { activeRouteLegs, dungeonForArea, isRouteActive, routeLegs } from "../route.ts";
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
-import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, itemUsableLevel, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
-import { preferredOffer, unitCost } from "../prices.ts";
+import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
+import { isAuctionPreferred, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { reachProblem, routeAvailability } from "../upgrades.ts";
+import { freeSourceLeg, reachProblem } from "../upgrades.ts";
 import { reachNote } from "./upgrade-card.ts";
 
 export interface PlanPick {
@@ -332,11 +332,10 @@ function routePlacement(item: Item, snapshot: Snapshot, character: Character, so
   if (!isRouteActive(character)) {
     return null;
   }
-  const availability = routeAvailability(item, snapshot, character, state);
-  if (availability === null || availability.leg === null || availability.leg.dungeon) {
+  const leg = freeSourceLeg(item, snapshot, character, state);
+  if (leg === null || leg.dungeon) {
     return null;
   }
-  const leg = availability.leg;
   const source = sourceInZone(sources, leg.zone as string);
   if (source === null) {
     return null;
@@ -355,8 +354,8 @@ function legPlacement(leg: RouteLeg, character: Character, snapshot: Snapshot, s
   };
 }
 
-function zonePlacement(zoneName: string, source: ItemSource, snapshot: Snapshot, character: Character, level: number): Placement {
-  const leg = routeLegOfZone(character, snapshot, zoneName, level);
+function zonePlacement(zoneName: string, source: ItemSource, snapshot: Snapshot, character: Character): Placement {
+  const leg = routeLegOfZone(character, snapshot, zoneName);
   if (leg !== null) {
     return legPlacement(leg, character, snapshot, source);
   }
@@ -367,7 +366,7 @@ function vendorPlacement(vendor: ItemSource, snapshot: Snapshot, character: Char
   if (!vendor.zone) {
     return { key: "vendors", title: "Vendors", order: ELSEWHERE_ORDER, sortName: "~Vendors", kind: "vendor", source: vendor };
   }
-  return zonePlacement(vendor.zone, vendor, snapshot, character, 0);
+  return zonePlacement(vendor.zone, vendor, snapshot, character);
 }
 
 function zoneOfDungeon(dungeonName: string): string | null {
@@ -381,23 +380,13 @@ function zoneOfDungeon(dungeonName: string): string | null {
   return null;
 }
 
-function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string, level: number): RouteLeg | null {
-  if (!isRouteActive(character)) {
-    return null;
-  }
-  let first: RouteLeg | null = null;
-  for (const leg of routeLegs(character, snapshot)) {
-    if (leg.zone !== zoneName) {
-      continue;
-    }
-    if (level <= leg.toLevel + 1) {
+function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string): RouteLeg | null {
+  for (const leg of activeRouteLegs(character, snapshot)) {
+    if (leg.zone === zoneName) {
       return leg;
     }
-    if (first === null) {
-      first = leg;
-    }
   }
-  return first;
+  return null;
 }
 
 function dungeonPlacement(dungeonName: string, source: ItemSource, snapshot: Snapshot, character: Character): Placement {
@@ -407,14 +396,14 @@ function dungeonPlacement(dungeonName: string, source: ItemSource, snapshot: Sna
     return { key: key, title: dungeonName + " (dungeon)", order: ELSEWHERE_ORDER, sortName: dungeonName, kind: source.type as PlanKind, source: source };
   }
   const title = dungeonName + " (dungeon in " + zoneName + ")";
-  const leg = routeLegOfZone(character, snapshot, zoneName, 0);
+  const leg = routeLegOfZone(character, snapshot, zoneName);
   if (leg === null) {
     return { key: key, title: title, order: ELSEWHERE_ORDER, sortName: zoneName + " ~" + dungeonName, kind: source.type as PlanKind, source: source };
   }
   return { key: key, title: title, order: ROUTE_ORDER + routeLegIndex(character, snapshot, leg) + DUNGEON_AFTER_ZONE, sortName: title, kind: source.type as PlanKind, source: source };
 }
 
-function freePlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
+function freePlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
   const source = questsThenDrops(sources)[0];
   if (source === undefined || !source.zone) {
     return null;
@@ -423,17 +412,16 @@ function freePlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, ch
   if (dungeon !== null) {
     return dungeonPlacement(dungeon.name, source, snapshot, character);
   }
-  return zonePlacement(source.zone, source, snapshot, character, Math.max(itemUsableLevel(item, snapshot, state), source.level || 0));
+  return zonePlacement(source.zone, source, snapshot, character);
 }
 
 function isAuctionHouseMuchCheaper(item: Item, vendor: ItemSource, snapshot: Snapshot, character: Character): boolean {
-  const vendorPrice = sourceCost(vendor, snapshot, state);
-  const auctionPrice = unitCost(state.tsm, item.id);
-  if (vendorPrice === null || auctionPrice === null || !isBuyableOnAuctionHouse(item, character, state)) {
+  if (!isBuyableOnAuctionHouse(item, character, state)) {
     return false;
   }
-  const auction = { price: auctionPrice };
-  return preferredOffer({ price: vendorPrice }, auction) === auction;
+  const vendorPrice = sourceCost(vendor, snapshot, state);
+  const auctionPrice = unitCost(state.tsm, item.id);
+  return vendorPrice !== null && auctionPrice !== null && isAuctionPreferred(vendorPrice, auctionPrice);
 }
 
 function auctionPlacement(): Placement {
@@ -457,7 +445,7 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (onRoute !== null) {
     return onRoute;
   }
-  const free = freePlacement(item, sources, snapshot, character);
+  const free = freePlacement(sources, snapshot, character);
   if (free !== null) {
     return free;
   }

@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { dungeonForArea, guideZone } from "./route.ts";
+import { dungeonForArea, dungeonStartLevel, guideZone } from "./route.ts";
 import type { Character, CraftSource, FolderData, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isVendorSourceFor, priceFor, unitCost } from "./prices.ts";
 import { marketCost } from "./crafting-plan.ts";
@@ -666,7 +666,7 @@ function dungeonEntryLevel(source: ItemSource): number {
   if (dungeon === null) {
     return 0;
   }
-  return dungeon.minLevel;
+  return dungeonStartLevel(dungeon);
 }
 
 function freeSourceLevel(source: ItemSource, usableLevel: number): number {
@@ -681,7 +681,7 @@ function freeSourceLevel(source: ItemSource, usableLevel: number): number {
 }
 
 function sourceLevel(source: ItemSource, usableLevel: number): number {
-  if (source.type !== "quest" && source.type !== "drop") {
+  if (FREE_SOURCE_TYPES.indexOf(source.type) === -1) {
     return usableLevel;
   }
   return Math.max(freeSourceLevel(source, usableLevel), dungeonEntryLevel(source));
