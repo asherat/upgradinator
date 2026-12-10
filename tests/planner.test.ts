@@ -5,7 +5,7 @@ import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieIt
 import { bestArmorType, bestSuffixVariant, canUseItem, characterWeights, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, cheapestCost, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
-import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
+import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
@@ -399,6 +399,36 @@ test("slots are ordered by their biggest improvement, even if it needs a level o
   assert.deepEqual([feet, head].sort(compareUpgradeOptions).map(function slotKeyOf(options) { return options.slotDefinition.key; }), ["HEAD", "FEET"]);
 });
 
+function weaponBests(items: Item[], wornMainHand: Item, wornOffHand: Item): Record<string, string> {
+  const { character, snapshot, state } = resetPlanner(items);
+  snapshot.equipment.MAIN_HAND = wornMainHand;
+  snapshot.equipment.OFF_HAND = wornOffHand;
+  resetSourceCaches();
+  const bests: Record<string, string> = {};
+  for (const [slotKey, options] of Object.entries(rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot)) {
+    bests[slotKey] = options.best.item.name;
+  }
+  return bests;
+}
+
+test("the weapon slots suggest one style: a two-hander, or a one-hander with an off-hand, whichever gains more", function suggestsOneWeaponStyle() {
+  function weapon(id: number, name: string, slot: string, subclass: string, agility: number): Item {
+    return sampleItem({ id: id, name: name, slot: slot, itemClass: "Weapon", itemSubclass: subclass, stats: { AGILITY: agility }, sources: [questSource(id, "Quest " + id, "Tanaris")] });
+  }
+  function holdable(id: number, name: string, agility: number): Item {
+    return sampleItem({ id: id, name: name, slot: "HOLDABLE", itemSubclass: "Miscellaneous", stats: { AGILITY: agility }, sources: [questSource(id, "Quest " + id, "Tanaris")] });
+  }
+  const wornMace = weapon(120, "Worn Mace", "WEAPON", "Mace", 10);
+  const wornOrb = holdable(121, "Worn Orb", 5);
+  const bigStaff = weapon(122, "Big Staff", "TWOHWEAPON", "Staff", 40);
+  const smallOrb = holdable(123, "Small Orb", 8);
+  assert.deepEqual(weaponBests([bigStaff, smallOrb], wornMace, wornOrb), { MAIN_HAND: "Big Staff" });
+  const smallStaff = weapon(124, "Small Staff", "TWOHWEAPON", "Staff", 20);
+  const goodMace = weapon(125, "Good Mace", "WEAPON", "Mace", 14);
+  const goodOrb = holdable(126, "Good Orb", 15);
+  assert.deepEqual(weaponBests([smallStaff, goodMace, goodOrb], wornMace, wornOrb), { MAIN_HAND: "Good Mace", OFF_HAND: "Good Orb" });
+});
+
 test("upgrades under 5% of the item they replace are not suggested, however big the weapon", function hidesSmallUpgrades() {
   function quest(questId: number): ItemSource[] {
     return [questSource(questId, "Quest " + questId, "Stranglethorn Vale")];
@@ -522,6 +552,20 @@ test("a craft's materials are priced like the crafting tool: vendor thread alway
   assert.deepEqual(averageMaterialCost(bound, snapshot, state), { total: 0, missing: 1 });
 });
 
+test("a craft's material that nobody lists is priced as crafted from its own materials, like the crafting tool does", function craftCostCraftsUnlistedMaterials() {
+  const { snapshot, state } = resetPlanner([]);
+  const recipes = window.FOREVER_RECIPES;
+  window.FOREVER_CRAFTING_ITEMS = {};
+  window.FOREVER_RECIPES = [{ id: 5, profession: "Tailoring", itemId: 2996, quantity: 1, reagents: [[2589, 2]] }];
+  try {
+    state.tsm = tsmPrices({ prices: { 2589: tsmPrice(10, 10, 50) } });
+    const shirt: CraftSource = { type: "craft", profession: "Tailoring", recipeId: 6, reagents: [{ id: 2996, quantity: 3 }] };
+    assert.deepEqual(averageMaterialCost(shirt, snapshot, state), { total: 60, missing: 0 });
+  } finally {
+    window.FOREVER_RECIPES = recipes;
+  }
+});
+
 test("a pick is off your path when no zone on it has it, but a dungeon or the auction house still counts", function picksOffPathNeedNoZone() {
   const valeHelm = sampleItem({ id: 140, name: "Vale Helm", slot: "HEAD", stats: { AGILITY: 15 }, sources: [questSource(995, "Vale Quest", "Stranglethorn Vale")] });
   const auctionHelm = sampleItem({ id: 141, name: "Auction Helm", slot: "HEAD", stats: { AGILITY: 12 }, sources: [] });
@@ -565,6 +609,28 @@ test("a pick that only drops in a dungeon you skipped is marked in the plan", fu
   character.skippedDungeons = ["The Deadmines"];
   assert.equal(offPathCandidates(finger, snapshot, character, [ring], state)[0].item.name, "Jeweled Ring");
   assert.equal(offPathText(ring, snapshot, character), "Only from The Deadmines, which you skipped");
+});
+
+test("a pick with no way left to get it, like a finished quest's bound reward, is marked in the plan", function marksPickWithoutSource() {
+  const helm = sampleItem({ id: 165, name: "Quest Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 }, sources: [questSource(996, "Helm Quest", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  const head = slotOf("HEAD");
+  assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state), []);
+  snapshot.completedQuestIds = [996];
+  resetSourceCaches();
+  assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "no-source" });
+  assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state).map(candidateName), ["Quest Helm"]);
+  assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
+});
+
+test("a pick that can be sold on the auction house is never marked as gone, listed today or not, and whatever the gold limit", function keepsAuctionPicksUnmarked() {
+  const helm = sampleItem({ id: 166, name: "Traded Helm", slot: "HEAD", binding: "ON_EQUIP", stats: { AGILITY: 15 } });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  assert.equal(reachProblem(helm, snapshot, character, state), null);
+  state.tsm = tsmPrices({ prices: { 166: tsmPrice(50000, 50000, 3) } });
+  character.maxGoldPerUpgrade = 1;
+  resetSourceCaches();
+  assert.equal(reachProblem(helm, snapshot, character, state), null);
 });
 
 test("a card only offers to skip a dungeon when skipping would change something", function offersSkipOnlyWhenItMatters() {

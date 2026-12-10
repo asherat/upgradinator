@@ -71,6 +71,11 @@ export interface Supply {
   hasEnchanter: boolean;
 }
 
+export function supplyInputs(supply: Supply): unknown[] {
+  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.disenchant, supply.hasEnchanter];
+  return inputs.concat(supply.stock);
+}
+
 export interface Holding {
   character: string;
   place: string;

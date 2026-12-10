@@ -35,11 +35,19 @@ function zoneAllowedForFaction(zone: GuideZone, factionType: string): boolean {
   return zone.faction === "both" || zone.faction === String(factionType).toLowerCase();
 }
 
+function emptyRoute(): SavedRoute {
+  return { startLevel: null, legs: [] };
+}
+
 function characterRoute(character: Character): SavedRoute {
   if (!character.route) {
-    character.route = { startLevel: null, legs: [] };
+    character.route = emptyRoute();
   }
   return character.route;
+}
+
+function savedRouteOf(character: Character): SavedRoute {
+  return character.route || emptyRoute();
 }
 
 export function dungeonByName(dungeonName: string): GuideDungeon | null {
@@ -77,7 +85,7 @@ function dungeonStartLevel(dungeon: GuideDungeon): number {
 }
 
 export function routeLegs(character: Character, snapshot: Snapshot): RouteLeg[] {
-  const route = characterRoute(character);
+  const route = savedRouteOf(character);
   const legs: RouteLeg[] = [];
   let level = route.startLevel || snapshot.level;
   for (const leg of route.legs) {

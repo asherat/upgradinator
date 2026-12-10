@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { dungeonForArea, guideZone } from "./route.ts";
 import type { Character, CraftSource, FolderData, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isVendorSourceFor, priceFor, unitCost } from "./prices.ts";
-import { buyOffer } from "./crafting-plan.ts";
+import { marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
@@ -581,11 +581,18 @@ export function isWithinGoldLimit(price: number | null | undefined, character: C
   return price <= limit;
 }
 
+const BOUND_WHEN_GOT = ["ON_ACQUIRE", "QUEST"];
+
+function canBeOnAuctionHouse(item: Item): boolean {
+  return !item.suffix && BOUND_WHEN_GOT.indexOf(item.binding || "") === -1;
+}
+
 export function isBuyableOnAuctionHouse(item: Item, character: Character, folder: FolderData): boolean {
-  if (item.suffix) {
-    return false;
-  }
-  return isListedOnAuctionHouse(item, folder) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
+  return canBeOnAuctionHouse(item) && isListedOnAuctionHouse(item, folder) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
+}
+
+export function hasNoSourceLeft(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+  return !canBeOnAuctionHouse(item) && obtainableSources(item, snapshot, character, folder).length === 0;
 }
 
 function isCraftSource(source: ItemSource): source is CraftSource {
@@ -719,19 +726,12 @@ function materialSupply(snapshot: Snapshot, folder: FolderData): Supply {
   return { tsm: folder.tsm, questie: folder.questie, factionLetter: factionLetterOf(snapshot.factionType), barteringRank: perkRank(snapshot, "Bartering"), stock: [], disenchant: null, hasEnchanter: false };
 }
 
-function materialUnitPrice(itemId: number, snapshot: Snapshot, folder: FolderData): number | null {
-  const offer = buyOffer(itemId, materialSupply(snapshot, folder));
-  if (offer === null) {
-    return null;
-  }
-  return offer.price;
-}
-
 export function averageMaterialCost(source: CraftSource, snapshot: Snapshot, folder: FolderData): { total: number; missing: number } {
   let total = 0;
   let missing = 0;
+  const supply = materialSupply(snapshot, folder);
   for (const reagent of source.reagents) {
-    const price = materialUnitPrice(reagent.id, snapshot, folder);
+    const price = marketCost(reagent.id, supply);
     if (price === null) {
       missing += 1;
     } else {

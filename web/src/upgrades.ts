@@ -2,12 +2,12 @@ import "./legacy.ts";
 import { activeRouteLegs, isRouteActive, legsForSource } from "./route.ts";
 import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
-import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
+import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "./types.ts";
 
 const QUICKER_PASSES = ["easy-now", "easy-soon", "own-profession", "usable-now"];
 
-export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | { kind: "off-path" };
+export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | { kind: "no-source" } | { kind: "off-path" };
 
 export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "hidden" | "unusable" | "unsuited-armor" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
 
@@ -92,6 +92,9 @@ export function reachProblem(item: Item, snapshot: Snapshot, character: Characte
   const skipped = onlySkippedDungeons(item, snapshot, character, folder);
   if (skipped.length > 0) {
     return { kind: "skipped", dungeons: skipped };
+  }
+  if (hasNoSourceLeft(item, snapshot, character, folder)) {
+    return { kind: "no-source" };
   }
   if (isOffPath(item, snapshot, character, folder)) {
     return { kind: "off-path" };
@@ -356,8 +359,12 @@ export function emptyBlockList(): BlockList {
 }
 
 export function upgradeOptions(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, blocked: BlockList, lookaheadLevels: number, folder: FolderData): UpgradeOptions | null {
+  return optionsAmong(slotDefinition, rankedCandidatesForSlot(slotDefinition, snapshot, character, lookaheadLevels, folder), snapshot, character, blocked, folder);
+}
+
+function optionsAmong(slotDefinition: SlotDefinition, ranked: Candidate[], snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): UpgradeOptions | null {
   const candidates: Candidate[] = [];
-  for (const candidate of rankedCandidatesForSlot(slotDefinition, snapshot, character, lookaheadLevels, folder)) {
+  for (const candidate of ranked) {
     if (!isBlockedByPartner(candidate.item, snapshot, character, blocked, folder)) {
       candidates.push(candidate);
     }
@@ -417,7 +424,17 @@ interface RankingRun extends SlotRanking {
   lookaheadLevels: number;
   folder: FolderData;
   handledPairs: Set<string>;
-  weaponQuests: BlockList;
+}
+
+interface WeaponOptions {
+  main: UpgradeOptions | null;
+  off: UpgradeOptions | null;
+}
+
+interface WeaponSlots {
+  mainHand: SlotDefinition;
+  offHand: SlotDefinition;
+  offCandidates: Candidate[];
 }
 
 function rankPairedSlots(ranking: RankingRun, slotDefinition: SlotDefinition, pairedWith: string): void {
@@ -432,34 +449,74 @@ function rankPairedSlots(ranking: RankingRun, slotDefinition: SlotDefinition, pa
   }
 }
 
-function blockedQuestsFor(slotDefinition: SlotDefinition, weaponQuests: BlockList): BlockList {
-  if (slotDefinition.key === "MAIN_HAND" || slotDefinition.key === "OFF_HAND") {
-    return weaponQuests;
-  }
-  return emptyBlockList();
-}
-
-function rankSlot(ranking: RankingRun, slotDefinition: SlotDefinition): void {
-  const blocked = blockedQuestsFor(slotDefinition, ranking.weaponQuests);
-  const options = upgradeOptions(slotDefinition, ranking.snapshot, ranking.character, blocked, ranking.lookaheadLevels, ranking.folder);
+function addOptions(ranking: RankingRun, options: UpgradeOptions | null): void {
   if (options === null) {
     return;
   }
-  if (slotDefinition.key === "MAIN_HAND") {
-    blockQuestPicks(options, ranking.snapshot, ranking.character, ranking.weaponQuests, ranking.folder);
-  }
-  ranking.optionsBySlot[slotDefinition.key] = options;
+  ranking.optionsBySlot[options.slotDefinition.key] = options;
   ranking.allOptions.push(options);
 }
 
+function rankSlot(ranking: RankingRun, slotDefinition: SlotDefinition): void {
+  addOptions(ranking, upgradeOptions(slotDefinition, ranking.snapshot, ranking.character, emptyBlockList(), ranking.lookaheadLevels, ranking.folder));
+}
+
+function isOneHanded(candidate: Candidate): boolean {
+  return !isTwoHanded(candidate.item);
+}
+
+function weaponOptions(ranking: RankingRun, slots: WeaponSlots, mainCandidates: Candidate[]): WeaponOptions {
+  const mainQuests = emptyBlockList();
+  const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, mainQuests, ranking.folder);
+  if (main !== null) {
+    blockQuestPicks(main, ranking.snapshot, ranking.character, mainQuests, ranking.folder);
+  }
+  return { main: main, off: optionsAmong(slots.offHand, slots.offCandidates, ranking.snapshot, ranking.character, mainQuests, ranking.folder) };
+}
+
+function bestGainOf(options: UpgradeOptions | null): number {
+  if (options === null) {
+    return 0;
+  }
+  return options.best.gain;
+}
+
+function weaponStyle(ranking: RankingRun, mainHand: SlotDefinition, offHand: SlotDefinition): WeaponOptions {
+  const mainCandidates = rankedCandidatesForSlot(mainHand, ranking.snapshot, ranking.character, ranking.lookaheadLevels, ranking.folder);
+  const slots: WeaponSlots = { mainHand: mainHand, offHand: offHand, offCandidates: rankedCandidatesForSlot(offHand, ranking.snapshot, ranking.character, ranking.lookaheadLevels, ranking.folder) };
+  const anyStyle = weaponOptions(ranking, slots, mainCandidates);
+  if (anyStyle.main === null || anyStyle.off === null || !isTwoHanded(anyStyle.main.best.item)) {
+    return anyStyle;
+  }
+  const oneHanded = weaponOptions(ranking, slots, mainCandidates.filter(isOneHanded));
+  if (bestGainOf(oneHanded.main) + bestGainOf(oneHanded.off) > anyStyle.main.best.gain) {
+    return oneHanded;
+  }
+  return { main: anyStyle.main, off: null };
+}
+
+function rankWeapons(ranking: RankingRun, mainHand: SlotDefinition): void {
+  const offHand = slotDefinitionByKey("OFF_HAND");
+  if (offHand === null) {
+    rankSlot(ranking, mainHand);
+    return;
+  }
+  ranking.handledPairs.add(offHand.key);
+  const weapons = weaponStyle(ranking, mainHand, offHand);
+  addOptions(ranking, weapons.main);
+  addOptions(ranking, weapons.off);
+}
+
 export function rankEverySlot(snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): SlotRanking {
-  const ranking: RankingRun = { character: character, snapshot: snapshot, lookaheadLevels: lookaheadLevels, folder: folder, optionsBySlot: {}, allOptions: [], handledPairs: new Set<string>(), weaponQuests: emptyBlockList() };
+  const ranking: RankingRun = { character: character, snapshot: snapshot, lookaheadLevels: lookaheadLevels, folder: folder, optionsBySlot: {}, allOptions: [], handledPairs: new Set<string>() };
   for (const slotDefinition of window.GAME_RULES.equipmentSlots) {
     if (slotDefinition.cosmetic || ranking.handledPairs.has(slotDefinition.key)) {
       continue;
     }
     if (slotDefinition.pairedWith) {
       rankPairedSlots(ranking, slotDefinition, slotDefinition.pairedWith);
+    } else if (slotDefinition.key === "MAIN_HAND") {
+      rankWeapons(ranking, slotDefinition);
     } else {
       rankSlot(ranking, slotDefinition);
     }

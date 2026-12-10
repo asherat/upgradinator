@@ -200,3 +200,9 @@ test("the dungeon of an area follows a new dungeon list", function dungeonAreasF
   assert.equal(dungeonForArea("Vault Halls"), null);
   assert.equal(dungeonForArea(undefined), null);
 });
+
+test("reading the path of a character without one leaves the character as it was", function readsPathWithoutWriting() {
+  const { character, snapshot } = resetPlanner();
+  assert.deepEqual(routeLegs(character, snapshot), []);
+  assert.equal(character.route, undefined);
+});

@@ -351,7 +351,7 @@ test("a doll slot's label says what you wear, the best gain and your pick", func
 });
 
 test("only a pick you can't reach says why", function offPathNotes() {
-  const helm = sampleItem({ id: 50, name: "Lost Helm" });
+  const helm = sampleItem({ id: 50, name: "Lost Helm", sources: [{ type: "vendor", npcId: 7, npc: "Helm Seller", zone: "Tanaris" }] });
   const { character, snapshot } = resetPlanner([helm]);
   const head = slotOf("HEAD");
   const best = upgradeOptionView("best", candidateOf(helm), character, snapshot, head);

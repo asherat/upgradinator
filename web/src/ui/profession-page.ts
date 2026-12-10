@@ -7,9 +7,8 @@ import { buildGuide } from "../profession-guide.ts";
 import { buildGuideCheckingPatterns } from "../profession-patterns.ts";
 import type { Guide, GuideOptions } from "../profession-guide.ts";
 import { entriesFor, keyedCache } from "../keyed-cache.ts";
-import { INVENTORY_PLACES, createStockPool, stockAvailable } from "../crafting-plan.ts";
-import { includedInventoryCharacters } from "./price-scope.ts";
-import type { CrafterLookup, InventoryCharacter, Recipe } from "../crafting-plan.ts";
+import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
+import type { CrafterLookup, Recipe, StockPool } from "../crafting-plan.ts";
 import { skippedRecipesOf, toggledPrepTicks } from "../profession-plan.ts";
 import { remainingNetCost } from "../profession-stages.ts";
 import type { CrafterContext } from "../profession-plan.ts";
@@ -187,16 +186,12 @@ export function refreshGuideForm(): void {
   }
 }
 
-function ownedToolCategories(): number[] {
+function ownedToolCategories(pool: StockPool): number[] {
   const categories: number[] = [];
-  for (const character of includedInventoryCharacters()) {
-    for (const place of INVENTORY_PLACES) {
-      for (const itemId of Object.keys(character[place])) {
-        const categoryId = toolCategoryOfItem(Number(itemId));
-        if (categoryId !== undefined && categories.indexOf(categoryId) === -1) {
-          categories.push(categoryId);
-        }
-      }
+  for (const itemId of pool.keys()) {
+    const categoryId = toolCategoryOfItem(itemId);
+    if (categoryId !== undefined && categories.indexOf(categoryId) === -1) {
+      categories.push(categoryId);
     }
   }
   return categories;
@@ -212,9 +207,8 @@ interface GuideRequest {
   skippedRecipeIds: number[];
 }
 
-function heldStock(character: Character, ignored: string[]): Map<number, number> {
+function heldStock(pool: StockPool): Map<number, number> {
   const held = new Map<number, number>();
-  const pool = createStockPool(nameOf(character), ignored, currentSupply());
   for (const itemId of pool.keys()) {
     held.set(itemId, stockAvailable(pool, itemId));
   }
@@ -222,7 +216,8 @@ function heldStock(character: Character, ignored: string[]): Map<number, number>
 }
 
 function guideOptions(character: Character, request: GuideRequest, ignored: string[]): GuideOptions {
-  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession, ignored), ownedTools: ownedToolCategories(), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(character, ignored) };
+  const pool = createStockPool(nameOf(character), ignored, currentSupply());
+  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession, ignored), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(pool) };
 }
 
 function plannedGuide(character: Character, request: GuideRequest, ignored: string[]): Guide {
@@ -312,15 +307,12 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number)
   return { from: from, text: "A new plan from " + from + " would cost about " + formatMoney(Math.round(saving / COPPER_PER_SILVER) * COPPER_PER_SILVER) + " less with today's prices, counting the money back." };
 }
 
-function inventoryName(character: InventoryCharacter): string {
-  return character.name;
-}
-
 export function newPlanHint(saved: SavedGuide | null, character: Character | null, skill: number | null): NewPlanHint | null {
   if (saved === null || character === null || skill === null || state.tsm === null || state.tsm.scope === null) {
     return null;
   }
-  const entries = entriesFor(newPlanHints, [saved, saved.guide, state.tsm, state.disenchant, state.inventory, includedInventoryCharacters().map(inventoryName).join("|"), snapshotOf(character), skill, barteringRankOf(character), ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})]);
+  const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
+  const entries = entriesFor(newPlanHints, planInputs.concat(supplyInputs(currentSupply())));
   if (!entries.has(0)) {
     entries.set(0, comparedNewPlan(saved, character, skill));
   }
