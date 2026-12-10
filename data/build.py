@@ -560,15 +560,20 @@ def game_file_crafted_amounts():
     return amounts
 
 
-def crafted_quantity(recipe, crafted_item_id, game_file_amounts):
-    game_file_amount = game_file_amounts.get(recipe["id"], {}).get(crafted_item_id, 0)
-    if game_file_amount > 1:
-        return game_file_amount
+def battle_net_crafted_amount(recipe):
     battle_net_amount = recipe.get("crafted_quantity") or {}
     for key in ("value", "minimum"):
         if battle_net_amount.get(key):
-            return max(1, int(battle_net_amount[key]))
-    return 1
+            return int(battle_net_amount[key])
+    return 0
+
+
+def crafted_quantity(recipe, crafted_item_id, game_file_amounts):
+    stated = battle_net_crafted_amount(recipe)
+    game_file_amount = game_file_amounts.get(recipe["id"], {}).get(crafted_item_id, 0)
+    if stated <= 1 and game_file_amount > 1:
+        return game_file_amount
+    return max(1, stated)
 
 
 def build_recipe_list(left_out_by_recipe, game_file_amounts):
