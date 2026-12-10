@@ -258,7 +258,7 @@ test("without a quest giver or a place, a source has nothing to show on a map", 
 });
 
 function leatherCraft(): CraftSource {
-  return { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [{ id: 2318, name: "Light Leather", quantity: 6 }, { id: 2320, name: "Coarse Thread", quantity: 2 }] };
+  return { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [{ id: 2318, quantity: 6 }, { id: 2320, quantity: 2 }] };
 }
 
 test("a crafted upgrade shows what its materials cost, and says when some or all have no price yet", function craftPrices() {

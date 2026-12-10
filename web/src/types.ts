@@ -277,7 +277,7 @@ export interface CraftSource extends ItemSource {
   type: "craft";
   profession: string;
   recipeId: number;
-  reagents: { id: number; name: string; quantity: number }[];
+  reagents: { id: number; quantity: number }[];
 }
 
 export interface ItemScan {

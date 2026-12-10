@@ -499,7 +499,7 @@ test("a craft's cost counts every material at market price, even ones you have",
   window.FOREVER_CRAFTING_ITEMS = {};
   snapshot.faction = "Horde";
   state.tsm = tsmPrices({ prices: { 2318: tsmPrice(100, 100, 5), 2320: tsmPrice(20, 20, 5) } });
-  const craft: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [{ id: 2318, name: "Light Leather", quantity: 6 }, { id: 2320, name: "Coarse Thread", quantity: 2 }] };
+  const craft: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [{ id: 2318, quantity: 6 }, { id: 2320, quantity: 2 }] };
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 2318: 4 }, bank: { 2320: 5 } })]);
   assert.deepEqual(averageMaterialCost(craft, snapshot, state), { total: 640, missing: 0 });
 });
@@ -509,8 +509,8 @@ test("a craft's materials are priced like the crafting tool: vendor thread alway
   window.FOREVER_CRAFTING_ITEMS = { 2320: { name: "Coarse Thread", vendorPrice: 10 }, 4000: { name: "Bound Shard", bindOnPickup: true } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
   state.questie = questieDetails({ items: { 2320: questieItem([{ type: "vendor", npc: "Trader", friendlyTo: "AH" }]) } });
   state.tsm = tsmPrices({ prices: { 2320: tsmPrice(5, 5, 9), 4000: tsmPrice(300, 300, 2) } });
-  const thread: CraftSource = { type: "craft", profession: "Tailoring", recipeId: 1, reagents: [{ id: 2320, name: "Coarse Thread", quantity: 2 }] };
-  const bound: CraftSource = { type: "craft", profession: "Tailoring", recipeId: 2, reagents: [{ id: 4000, name: "Bound Shard", quantity: 1 }] };
+  const thread: CraftSource = { type: "craft", profession: "Tailoring", recipeId: 1, reagents: [{ id: 2320, quantity: 2 }] };
+  const bound: CraftSource = { type: "craft", profession: "Tailoring", recipeId: 2, reagents: [{ id: 4000, quantity: 1 }] };
   assert.deepEqual(averageMaterialCost(thread, snapshot, state), { total: 20, missing: 0 });
   assert.deepEqual(averageMaterialCost(bound, snapshot, state), { total: 0, missing: 1 });
 });
