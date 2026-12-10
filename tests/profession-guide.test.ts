@@ -583,7 +583,7 @@ test("a new plan is only suggested when it saves on what you still have to buy, 
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 10 } })]);
   state.tsm = auctionHouse({ [LINEN]: auction(3000), [WOOL]: auction(300) }, { saleRates: { [LINEN]: 1 }, soldPerDay: { [LINEN]: 100 } });
   assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 2g 55s less with today's prices, counting the money back.");
-  crafting.list.useInventory = false;
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero")]);
   assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 2g 70s less with today's prices, counting the money back.");
 });
 
@@ -856,6 +856,33 @@ test("a character left out of a plan isn't used, shows as ignored, and the plan 
   const restored = stageRows(saved, null, character);
   assert.equal(restored[0].taking[0].character, "Alt");
   assert.deepEqual(otherCharacterTaking(restored, character, ignoredCharactersOf(saved)).map(function groupOf(group) { return [group.character, group.included]; }), [["Alt", true]]);
+});
+
+test("the crafting page's stock switch and unticked characters don't change a profession plan", function ignoresCraftingStockSettings() {
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 4 } }), inventoryCharacter("Alt", { mail: { [LINEN]: 3 } })]) }));
+  crafting.list.useInventory = false;
+  crafting.list.excludedCharacters = ["Alt"];
+  startTailoringAt70(character);
+  makeGuide("easy");
+  const saved = tailoringGuide(character, "easy");
+  assert.deepEqual(stepSpans(saved.guide), [[1, 70, 75], [1, 75, 77], [2, 77, 80]]);
+  const stages = stageRows(saved, null, character);
+  assert.deepEqual(stages[0].taking.map(function row(entry) { return [entry.character, entry.count]; }), [["Test Hero", 4], ["Alt", 1]]);
+});
+
+test("an enchanter left out of a plan doesn't count for disenchanting what the plan makes", function leavesOutIgnoredEnchanter() {
+  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Enchanter", { professions: [{ name: "Enchanting", level: 100, maxLevel: 150 }] })]) }, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [DUST]: auction(100) } }));
+  state.tsm = auctionHouse({ [LINEN]: auction(10), [DUST]: auction(100) }, { saleRates: { [DUST]: 1 } });
+  state.disenchant = { materials: [{ itemId: DUST, sources: [{ kind: "armor", quality: 2, minItemLevel: 5, maxItemLevel: 15, amount: 1 }] }], excluded: [] };
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [30, 2, 10, "armor"] };
+  try {
+    const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [], countsAuctionSales: true }, currentSupply());
+    assert.equal(stageRows(savedPlan(guide), null, character)[0].steps[0].moneyBack?.label, "Money back (disenchant)");
+    assert.equal(stageRows(savedPlan(guide, { ignoredCharacters: ["Enchanter"] }), null, character)[0].steps[0].moneyBack?.label, "Money back (vendor)");
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+    state.disenchant = null;
+  }
 });
 
 test("your crafter's own stock stays in even when its name is on the ignored list", function keepsCrafterStock() {
@@ -1706,6 +1733,24 @@ test("uses what an earlier step made, and says on that step to keep it", functio
   assert.equal(stages[0].steps[1].uses, "Uses 4× Bolt of Linen Cloth you made earlier");
   assert.deepEqual(stages[0].taking, []);
   assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "8×"], [WOOL, "2×"]]);
+});
+
+test("uses what an earlier step made before an alt's stock of the same item", function usesEarlierProductsBeforeAltStock() {
+  const character = setUp({
+    recipes: [
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] },
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 2], [WOOL, 1]] }
+    ],
+    levels: { 5: [1, 100, 120, 140], 1: [5, 100, 120, 140] },
+    prices: { [LINEN]: auction(10), [WOOL]: auction(5) }
+  });
+  const guide = buildGuide("Tailoring", 1, 7, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[5, 1, 5, 4], [1, 5, 7, 2]]);
+  state.inventory = alt({ [BOLT]: 4 });
+  const stages = stageRows(savedPlan(guide), null, character);
+  assert.equal(stages[0].steps[0].keep, "Keep 4 for Recipe 1 (5 → 7)");
+  assert.equal(stages[0].steps[1].uses, "Uses 4× Bolt of Linen Cloth you made earlier");
+  assert.deepEqual(stages[0].taking, []);
 });
 
 test("what to keep for one recipe split over steps in a row is said once, for the whole range", function keepsForOneRange() {

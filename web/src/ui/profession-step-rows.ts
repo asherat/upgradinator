@@ -2,8 +2,8 @@ import "../legacy.ts";
 import { givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
 import type { RecipeColor, RecipeLevels, SkillRank } from "../profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "../profession-guide.ts";
-import { INVENTORY_PLACES, craftingItem } from "../crafting-plan.ts";
-import { includedInventoryCharacters } from "./price-scope.ts";
+import { INVENTORY_PLACES, craftingItem, isIgnoredCharacter } from "../crafting-plan.ts";
+import { inventoryCharactersInScope } from "./price-scope.ts";
 import type { PlanNode } from "../crafting-plan.ts";
 import { combinedPart } from "../profession-plan.ts";
 import { craftedHere, isCraftedInThisPlan, madeAboveCount, materialOptions, prepMaterials, stepMaterials } from "../profession-material-tree.ts";
@@ -18,7 +18,7 @@ import type { RecipeSourceView } from "./recipe-sources.ts";
 import { craftsNote, isTaskDone, partLine, taskKey } from "./profession-checklist.ts";
 import type { ChecklistItem, ChecklistLine } from "./profession-checklist.ts";
 import { nameClassOf } from "./profession-page.ts";
-import { currentSupply } from "./price-scope.ts";
+import { planSupply } from "./price-scope.ts";
 
 interface SkillRange {
   key: string;
@@ -229,14 +229,10 @@ function sourceOption(option: MaterialOption): SourceOption {
   return { key: option.source, source: option.source, label: optionLabel(option), cost: option.cost, classes: classes };
 }
 
-function isLeftOut(name: string, context: CrafterContext): boolean {
-  return name !== context.name && context.ignoredCharacters.indexOf(name) !== -1;
-}
-
 function ownersTooltip(itemId: number, context: CrafterContext): Tooltip {
   const lines: TooltipLine[] = [];
-  for (const owner of includedInventoryCharacters()) {
-    if (isLeftOut(owner.name, context)) {
+  for (const owner of inventoryCharactersInScope()) {
+    if (isIgnoredCharacter(owner.name, context.name, context.ignoredCharacters)) {
       continue;
     }
     const counts: Record<string, number> = {};
@@ -304,7 +300,7 @@ function materialTreeRow(material: MaterialNode, context: CrafterContext, profes
   if (material.madeAbove) {
     return madeAboveRow(node, key, context);
   }
-  const options = materialOptions(node, context, profession, currentSupply()).map(sourceOption);
+  const options = materialOptions(node, context, profession, planSupply(context.name, context.ignoredCharacters)).map(sourceOption);
   const children = material.children.map(function childRow(child, index) {
     return materialTreeRow(child, context, profession, key + "." + index);
   });
