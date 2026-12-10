@@ -486,8 +486,9 @@ def left_out_reagents_by_recipe():
 
 
 def recipe_reagents(recipe, left_out_by_recipe):
-    reagents = [[reagent["reagent"]["id"], reagent["quantity"]] for reagent in recipe.get("reagents", [])]
-    listed = set(item_id for item_id, quantity in reagents)
+    battle_net_reagents = recipe.get("reagents", [])
+    listed = {reagent["reagent"]["id"] for reagent in battle_net_reagents}
+    reagents = [[reagent["reagent"]["id"], reagent["quantity"]] for reagent in battle_net_reagents if reagent["quantity"] > 0]
     for item_id, quantity in left_out_by_recipe.get(recipe["id"], []):
         if item_id not in listed:
             reagents.append([item_id, quantity])
@@ -518,6 +519,8 @@ def build_crafting_sources(left_out_by_recipe):
         reagents = []
         for item_id, quantity in recipe_reagents(recipe, left_out_by_recipe):
             reagents.append({"id": item_id, "quantity": quantity})
+        if not reagents:
+            continue
         for crafted_key in ("crafted_item", "alliance_crafted_item", "horde_crafted_item"):
             crafted_item = recipe.get(crafted_key)
             if crafted_item is None:
@@ -556,12 +559,12 @@ def build_recipe_list(left_out_by_recipe):
                     if recipe is None:
                         continue
                     crafted_item = recipe.get("crafted_item") or recipe.get("horde_crafted_item") or recipe.get("alliance_crafted_item")
-                    if not recipe.get("reagents") or UNFINISHED_RECIPE_MARK in recipe.get("name", ""):
+                    reagents = recipe_reagents(recipe, left_out_by_recipe)
+                    if not reagents or UNFINISHED_RECIPE_MARK in recipe.get("name", ""):
                         continue
                     crafted_item_id = None
                     if crafted_item is not None:
                         crafted_item_id = crafted_item["id"]
-                    reagents = recipe_reagents(recipe, left_out_by_recipe)
                     recipes.append({
                         "id": recipe["id"],
                         "name": recipe.get("name", ""),

@@ -76,7 +76,7 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
    ```bash
    git tag refresh-$(date +%F) develop && git push origin refresh-$(date +%F) && git tag -d refresh-$(date +%F)
    ```
-   It downloads everything from Battle.net again (about 2½ hours). Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It releases by itself when something changed. Then pull `develop` and run step 3 again: each change it brought in should now be in our data.
+   It downloads everything from Battle.net again (about 40 minutes). Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It releases by itself when something changed. Then pull `develop` and run step 3 again: each change it brought in should now be in our data.
 3. **Waiting items**: tell the user which, and that running step 3 again after the next build shows whether they're out.
 
 ## Stat weights
