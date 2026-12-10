@@ -3,6 +3,8 @@ import path from "node:path";
 import type { Item } from "../web/src/types.ts";
 import { parseLuaValue } from "../web/src/lua.ts";
 import { publicData, writePublicData } from "./public-data.ts";
+import { ROOT } from "./wago.ts";
+import { scannedItemIds } from "./build-scan-list.ts";
 
 type Reputations = ReturnType<typeof publicData<"FOREVER_REPUTATIONS">>;
 
@@ -31,7 +33,8 @@ interface ReputationCheck {
   itemsById: Map<number, Item>;
 }
 
-const OUTPUT_FILE = "item-scan.js";
+export const ITEM_SCAN_FILE = "item-scan.js";
+export const SCANNED_ITEMS_FILE = path.join(ROOT, "data", "scanned-items.json");
 const SAVED_VARIABLES_FILE = "ForeverPlannerScanner.lua";
 const NO_REQUIREMENT = "none";
 const NO_ANSWER = "unanswered";
@@ -127,17 +130,23 @@ function reputationDifferences(scan: Scan, data: PlannerData): ReputationCheck {
   return { found: found, lines: lines, itemsById: itemsById };
 }
 
+function byNumber(first: number, second: number): number {
+  return first - second;
+}
+
 function notInGame(scan: Scan): number[] {
   return Object.keys(scan.results).filter(function wasUnanswered(itemId) {
     return scan.results[itemId] === NO_ANSWER;
-  }).map(Number).sort(function byNumber(first, second) {
-    return first - second;
-  });
+  }).map(Number).sort(byNumber);
+}
+
+function scannedIds(scan: Scan): number[] {
+  return Object.keys(scan.results).map(Number).sort(byNumber);
 }
 
 function unscannedCount(scan: Scan, data: PlannerData): number {
-  return data.items.filter(function isUnscanned(item) {
-    return item.fromSimulator === true && scan.results[item.id] === undefined;
+  return scannedItemIds(data.items).filter(function isUnscanned(itemId) {
+    return scan.results[itemId] === undefined;
   }).length;
 }
 
@@ -171,16 +180,19 @@ function main(): void {
   }
   const unscanned = unscannedCount(scan, data);
   if (unscanned > 0) {
-    console.log(unscanned + " items from wowsims weren't in this scan: run tools/build-scan-list.ts and scan again");
+    throw new Error(unscanned + " listed items weren't in this scan, so nothing was written. Copy addons/ForeverPlannerScanner to the game again, /fpscan, /reload and run this again.");
   }
   const output = { gameVersion: scan.gameVersion, gameBuild: scan.gameBuild, scannedAt: dateOf(scan.scannedAt), notInGame: missing };
-  writePublicData(OUTPUT_FILE, { FOREVER_ITEM_SCAN: output });
-  console.log("Wrote web/public/data/" + OUTPUT_FILE);
+  writePublicData(ITEM_SCAN_FILE, { FOREVER_ITEM_SCAN: output });
+  fs.writeFileSync(SCANNED_ITEMS_FILE, JSON.stringify(scannedIds(scan)) + "\n");
+  console.log("Wrote web/public/data/" + ITEM_SCAN_FILE + " and data/" + path.basename(SCANNED_ITEMS_FILE));
 }
 
-try {
-  main();
-} catch (error) {
-  console.error((error as Error).message);
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    main();
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exitCode = 1;
+  }
 }
