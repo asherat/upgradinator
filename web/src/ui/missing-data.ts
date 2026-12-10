@@ -15,13 +15,29 @@ export interface MissingDataNotice {
   after: string;
 }
 
+export function folderPermissionNotice(): MissingDataNotice | null {
+  if (!state.folderNeedsPermission) {
+    return null;
+  }
+  return {
+    key: "folder-permission",
+    className: "data-notice data-notice-warning",
+    icon: "warning",
+    title: "Chrome asks again before reading your WoW folder.",
+    text: " Until you allow it, quest rewards, drops, vendors and prices are missing. ",
+    linkLabel: "",
+    linkUrl: "",
+    after: ""
+  };
+}
+
 function questieNotice(): MissingDataNotice {
   return {
     key: "questie",
     className: "data-notice data-notice-warning",
     icon: "warning",
     title: "QuestieDB isn't installed",
-    text: ", so drops, vendors and quest rewards can't be suggested: you only see crafted and auction house items. ",
+    text: ", so drops, vendors and some quest rewards can't be suggested. ",
     linkLabel: "Get QuestieDB",
     linkUrl: QUESTIE_DB_URL,
     after: ", then press Refresh."

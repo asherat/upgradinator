@@ -378,6 +378,7 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
   state.wowFolderConnected = true;
   assert.deepEqual(keys(), ["questie", "prices"]);
   assert.equal(missingDataNotices()[0].linkUrl, "https://www.curseforge.com/wow/addons/questiedb");
+  assert.equal(missingDataNotices()[0].text, ", so drops, vendors and some quest rewards can't be suggested. ");
   state.tsm = tsmPrices({ scope: null });
   assert.deepEqual(keys(), ["questie", "price-scope"]);
   state.questie = questieDetails({ items: {} });

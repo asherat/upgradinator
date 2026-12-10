@@ -115,7 +115,7 @@ test("a quicker option says so", function quickerRow() {
 });
 
 test("the quicker and on-your-way badges say what they mean on hover", function explainsPills() {
-  expect(row("quicker").find(".upgrade-pill").attributes("title")).toBe("A smaller gain, but you can get it now");
+  expect(row("quicker").find(".upgrade-pill").attributes("title")).toBe("A smaller gain that's easier to get");
   expect(row("onTheWay").find(".upgrade-pill").attributes("title")).toBe("Free, from a quest or drop on your leveling path");
 });
 

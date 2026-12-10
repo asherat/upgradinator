@@ -21,7 +21,7 @@ interface KindPill {
 
 const KIND_PILLS: Record<OptionKind, KindPill | null> = {
   best: null,
-  quicker: { icon: "quicker", text: "Quicker", title: "A smaller gain, but you can get it now" },
+  quicker: { icon: "quicker", text: "Quicker", title: "A smaller gain that's easier to get" },
   onTheWay: { icon: "onTheWay", text: "On your way", title: "Free, from a quest or drop on your leveling path" },
   offPath: null
 };

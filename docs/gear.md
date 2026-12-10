@@ -12,6 +12,7 @@
 - Item effects such as procs and trinkets count where they can be valued. Hover an item to see how.
 - **Not interested** hides an item, and **Skip <dungeon>** stops counting a dungeon. Both can be undone.
 - If QuestieDB or TradeSkillMaster is missing, a note above the upgrades says what you're missing and where to get it.
+- If Chrome asks again before reading your WoW folder, a note says so on every page: click **Allow**. Choosing "Allow on every visit" in Chrome's prompt stops it asking.
 
 ## Leveling path
 

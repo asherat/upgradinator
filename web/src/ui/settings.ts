@@ -205,6 +205,7 @@ export async function disconnectWowFolder(): Promise<void> {
   state.questie = null;
   state.inventory = null;
   state.wowFolderConnected = false;
+  state.folderNeedsPermission = false;
   state.folderCheck = null;
   forgetAddonCharacters();
   setStatus("WoW folder disconnected.", "info");
