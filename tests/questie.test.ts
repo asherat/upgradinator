@@ -106,6 +106,23 @@ test("joins values split into numbered chunks", function joinsValuesSplitIntoNum
   assert.equal(details.items[700].sources[0].npc, "Vendor");
 });
 
+test("a record that can't be read, or misses a chunk, counts as missing and leaves the rest of Questie as it is", function skipsBrokenRecords() {
+  const encoded = encodeBase64({ 1: "A fairly long item name used to test chunking" });
+  const toc = buildToc([
+    tocLine("Item-100-S", encodeBase64({ 1: "Test Band" })),
+    tocLine("Item-100-14", encodeBase64([1])),
+    tocLine("Npc-1-S", encodeBase64({ 1: "Vendor", 13: "AH" })),
+    tocLine("Item-200-S", encodeBase64({ 1: "Broken Band" })),
+    tocLine("Item-200-14", "!!not base64!!"),
+    tocLine("Item-300-S", "~2~"),
+    tocLine("Item-300-S-1", encoded.slice(0, 10))
+  ]);
+  const details = questie.buildDetails(toc, [100, 200, 300], zones, []);
+  assert.equal(details.items[100].sources[0].npc, "Vendor");
+  assert.equal(details.items[200], undefined);
+  assert.equal(details.items[300], undefined);
+});
+
 test("decodes half-precision floats used for coordinates", function decodesHalfPrecisionFloatsUsed() {
   assert.equal(questie.decodeCbor(Uint8Array.from([0xf9, 0x3e, 0x00])), 1.5);
   assert.equal(questie.decodeCbor(Uint8Array.from([0xf9, 0xc0, 0x00])), -2);

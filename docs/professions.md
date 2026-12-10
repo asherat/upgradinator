@@ -9,7 +9,7 @@
   - **Easy leveling** keeps what you spend low. It only counts what a vendor pays for what you make.
   - **Profit: sell what you make** also counts selling on the auction house and disenchanting. It can cost less in the end, but it spends more up front and you have to sell. The tab says how much of what selling pays you depends on auction house sales, or "same as Easy" when the auction house wouldn't change the plan.
 - The line under the form says whether to use crafts with a cooldown, and shows the Working Overtime and Bartering ranks your character has.
-- **Compare professions** shows what each crafting profession costs a new character to reach 150, 225 and 300.
+- **Compare professions** shows what each crafting profession costs a new character to reach 150, 225 and 300, trainer ranks included.
 
 ## Following the plan
 

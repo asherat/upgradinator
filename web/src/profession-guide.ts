@@ -501,8 +501,8 @@ function planGuide(basis: PlanBasis, from: number, to: number, options: GuideOpt
 
 export const COMPARED_SKILLS = [150, 225, 300];
 
-function costUpTo(guide: Guide, skill: number): number {
-  let total = 0;
+function costUpTo(guide: Guide, skill: number, supply: Supply): number {
+  let total = rankFeesFor(guide.profession, guide.from, skill, supply);
   let back = 0;
   for (const step of guide.steps) {
     if (step.to <= skill) {
@@ -525,6 +525,6 @@ export function levelingCosts(profession: string, canCraft: CraftCheck, usesCool
     if (guide.stuckAt !== null && guide.stuckAt < skill) {
       return null;
     }
-    return costUpTo(guide, skill);
+    return costUpTo(guide, skill, supply);
   });
 }

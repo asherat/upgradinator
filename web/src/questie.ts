@@ -235,9 +235,21 @@ function rawTocValue(reader: QuestieReader, key: string): string | null {
   }
   let combined = "";
   for (let part = 1; part <= Number(chunkMatch[1]); part += 1) {
-    combined += reader.entries.get(key + "-" + part) || "";
+    const chunk = reader.entries.get(key + "-" + part);
+    if (chunk === undefined) {
+      return null;
+    }
+    combined += chunk;
   }
   return combined;
+}
+
+function decodedRecord(raw: string): CborValue | null {
+  try {
+    return decodeCbor(base64Bytes(raw));
+  } catch {
+    return null;
+  }
 }
 
 function decodedTocValue(reader: QuestieReader, key: string): CborValue | null {
@@ -248,7 +260,7 @@ function decodedTocValue(reader: QuestieReader, key: string): CborValue | null {
   const raw = rawTocValue(reader, key);
   let value: CborValue | null = null;
   if (raw !== null) {
-    value = decodeCbor(base64Bytes(raw));
+    value = decodedRecord(raw);
   }
   reader.cache.set(key, value);
   return value;
