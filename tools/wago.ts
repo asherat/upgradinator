@@ -34,9 +34,22 @@ export async function download(url: string): Promise<Buffer> {
   throw new Error("Still rate limited after " + MAX_ATTEMPTS + " attempts: " + url);
 }
 
+export interface WagoBuild {
+  version: string;
+  is_bgdl?: boolean;
+}
+
+function isReleased(build: WagoBuild): boolean {
+  return !build.is_bgdl;
+}
+
+export async function wagoBuilds(): Promise<WagoBuild[]> {
+  const builds: Record<string, WagoBuild[]> = JSON.parse((await download(WAGO_HOST + "/api/builds")).toString("utf8"));
+  return builds[WAGO_PRODUCT].filter(isReleased);
+}
+
 export async function latestBuild(): Promise<string> {
-  const builds: Record<string, { version: string }[]> = JSON.parse((await download(WAGO_HOST + "/api/builds")).toString("utf8"));
-  return builds[WAGO_PRODUCT][0].version;
+  return (await wagoBuilds())[0].version;
 }
 
 function csvRecords(text: string): string[][] {

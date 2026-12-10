@@ -80,7 +80,7 @@ GAME_STAT_NAMES = {
 
 SIMULATOR_COMMIT = "403367c88847b972dfa4363b963f72fcf77c04e7"
 SIMULATOR_DATABASE_URL = f"https://raw.githubusercontent.com/wowsims/forever/{SIMULATOR_COMMIT}/assets/database/db.json"
-MISSING_RETRY_SECONDS = 7 * 24 * 60 * 60
+ANSWER_MAX_AGE_SECONDS = 2 * 24 * 60 * 60
 DOWNLOAD_ATTEMPTS = 5
 RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
 SIMULATOR_CURRENT_PHASE = 1
@@ -185,9 +185,7 @@ def write_atomically(path, text):
 def is_fresh_cache(cache_file):
     if not cache_file.exists():
         return False
-    if cache_file.read_text().strip() != "null":
-        return True
-    return time.time() - cache_file.stat().st_mtime < MISSING_RETRY_SECONDS
+    return time.time() - cache_file.stat().st_mtime < ANSWER_MAX_AGE_SECONDS
 
 
 def cached_get(cache_key, path, parameters=None):
@@ -218,7 +216,7 @@ def current_wago_build():
     global wago_build
     if wago_build is None:
         builds = json.loads(download_text(f"{WAGO_HOST}/api/builds", 30))
-        wago_build = builds[WAGO_PRODUCT][0]["version"]
+        wago_build = [build for build in builds[WAGO_PRODUCT] if not build.get("is_bgdl")][0]["version"]
     return wago_build
 
 
