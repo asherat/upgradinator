@@ -21,8 +21,8 @@ function reagents(spell: string, counts: [string, string][]): Record<string, str
   return row;
 }
 
-function item(id: string, name: string, sellPrice: string): Record<string, string> {
-  return { ID: id, Display_lang: name, SellPrice: sellPrice };
+function item(id: string, name: string, sellPrice: string, inventoryType = "0"): Record<string, string> {
+  return { ID: id, Display_lang: name, SellPrice: sellPrice, InventoryType: inventoryType };
 }
 
 const ITEMS = [item("4339", "Bolt of Mageweave", "600"), item("8343", "Heavy Silken Thread", "500"), item("254043", "Black Cord", "10189")];
@@ -67,7 +67,12 @@ test("lists a recipe's new reagent counts and skill levels by name", function li
 
 test("lists new recipes of the planner's professions and recipes taken out", function listsNewRecipes() {
   const current = gameFiles({
-    abilities: [ability("55502", "9001", TAILORING, "195", "215"), ability("55504", "9003", TAILORING, "250", "270"), ability("55505", "9004", ENGINEERING, "1", "30")],
+    abilities: [
+      ability("55502", "9001", TAILORING, "195", "215"),
+      ability("55504", "9003", TAILORING, "250", "270"),
+      ability("55505", "9004", ENGINEERING, "1", "30"),
+      ability("55506", "9005", TAILORING, "0", "0")
+    ],
     reagents: OLD.reagents
   });
   const changes = recipeChanges(OLD, current, RECIPES);
@@ -83,9 +88,11 @@ test("leaves out recipes the planner doesn't have and columns a new build added"
   assert.deepEqual(recipeChanges(old, current, RECIPES), { changed: [], added: [], removed: [] });
 });
 
-test("lists changed columns of items the planner knows, and every new item", function listsChangedItems() {
-  const old = gameFiles({ items: [item("254043", "Black Cord", "10189"), item("4339", "Bolt of Mageweave", "600")] });
-  const current = gameFiles({ items: [item("254043", "Black Cord", "5000"), item("4339", "Bolt of Mageweave", "700"), item("280000", "Shadow Cord", "20000")] });
+test("lists changed columns of items the planner knows, and new gear", function listsChangedItems() {
+  const old = gameFiles({ items: [item("254043", "Black Cord", "10189", "6"), item("4339", "Bolt of Mageweave", "600")] });
+  const current = gameFiles({
+    items: [item("254043", "Black Cord", "5000", "6"), item("4339", "Bolt of Mageweave", "700"), item("280000", "Shadow Cord", "20000", "6"), item("280001", "Shadow Thread", "100")]
+  });
   assert.deepEqual(itemChanges(old, current, new Set(["254043"])), {
     changed: ["Black Cord (254043): SellPrice 10189 → 5000"],
     added: ["Shadow Cord (280000)"],
@@ -93,9 +100,17 @@ test("lists changed columns of items the planner knows, and every new item", fun
   });
 });
 
-test("lists recipes whose reagents in the planner's data differ from the game files", function listsReagentMismatches() {
-  const ours = [recipe(55502, "Tailoring", [[4339, 28], [8343, 4]]), recipe(55503, "Tailoring", [[4339, 5]])];
-  assert.deepEqual(reagentMismatches(OLD, ours), ["Mageweave Bag (55503, Tailoring): ours 5 Bolt of Mageweave; game files 6 Bolt of Mageweave"]);
+test("lists recipes whose reagents in the planner's data differ from the game files, or that the game files lack", function listsReagentMismatches() {
+  const ours = [recipe(55502, "Tailoring", [[4339, 28], [8343, 4]]), recipe(55503, "Tailoring", [[4339, 5]]), recipe(60000, "Tailoring", [[4339, 1]])];
+  assert.deepEqual(reagentMismatches(OLD, ours), [
+    "Mageweave Bag (55503, Tailoring): ours 5 Bolt of Mageweave; game files 6 Bolt of Mageweave",
+    "Tailoring recipe 60000: not in the game files"
+  ]);
+});
+
+test("adds up a reagent that fills two slots", function addsUpAReagent() {
+  const twoSlots = gameFiles({ abilities: OLD.abilities, reagents: [reagents("9001", [["4339", "20"], ["8343", "4"], ["4339", "8"]]), reagents("9002", [["4339", "6"]])] });
+  assert.deepEqual(reagentMismatches(twoSlots, [recipe(55502, "Tailoring", [[4339, 28], [8343, 4]])]), []);
 });
 
 test("prints each kind of change under its own heading with a count", function printsEachKind() {

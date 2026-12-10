@@ -242,6 +242,14 @@ class WagoBuildTest(unittest.TestCase):
         self.assertEqual(build.current_build_released_at(), 1796777887)
         self.assertEqual(download_text.call_count, 1)
 
+    @mock.patch.object(build, "download_text", return_value=json.dumps({"wowf": [
+        {"version": "1.61.0.72000", "created_at": "2026-12-20T01:00:00Z", "is_bgdl": True},
+        {"version": "1.60.1.71346", "created_at": "2026-12-09T00:58:07Z", "is_bgdl": False},
+    ]}))
+    def test_skips_builds_that_are_only_downloaded_ahead_of_a_patch(self, download_text):
+        self.assertEqual(build.current_wago_build(), "1.60.1.71346")
+        self.assertEqual(build.current_build_released_at(), 1796777887)
+
 
 def not_found(request, timeout):
     raise build.urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)

@@ -37,11 +37,16 @@ export async function download(url: string): Promise<Buffer> {
 export interface WagoBuild {
   version: string;
   created_at: string;
+  is_bgdl?: boolean;
+}
+
+function isReleased(build: WagoBuild): boolean {
+  return !build.is_bgdl;
 }
 
 export async function wagoBuilds(): Promise<WagoBuild[]> {
   const builds: Record<string, WagoBuild[]> = JSON.parse((await download(WAGO_HOST + "/api/builds")).toString("utf8"));
-  return builds[WAGO_PRODUCT];
+  return builds[WAGO_PRODUCT].filter(isReleased);
 }
 
 export async function latestBuild(): Promise<string> {

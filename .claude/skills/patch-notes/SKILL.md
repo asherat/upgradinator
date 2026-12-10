@@ -43,11 +43,13 @@ argument-hint: "<patch notes text or link>"
 node tools/game-build-changes.ts
 ```
 
-It compares the game files of the build that was current at the last "refreshes the game data" commit with the newest build (or two builds given as arguments), and prints:
+It compares the game files of the build that was current at the last "refreshes the game data" commit with the newest build, and prints:
 
 - recipes the planner has that changed (reagents by name, yellow and grey), new recipes of its professions, and removed ones;
-- items the planner has that changed (raw game file columns, such as `SellPrice` or `ItemLevel`), and every new item;
-- last, the planner's recipes whose reagents differ from the newest game files: what our data still has wrong.
+- items the planner has that changed (raw game file columns, such as `SellPrice` or `ItemLevel`), and new gear;
+- last, the planner's recipes whose reagents differ from the newest game files, or that aren't in them: what our data still has wrong.
+
+The first line names both builds. When the old one looks wrong (a refresh that changed nothing makes no commit), pass both: `node tools/game-build-changes.ts <old build> <new build>`; the builds and their dates are at `https://wago.tools/api/builds` under `wowf`.
 
 Read it against the notes:
 
@@ -69,12 +71,12 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
 
 ## 5. Do it
 
-1. **Refresh** (anything the refresh brings in): first check that no workflow is running (the `release` skill's check), then:
+1. **By-hand tools and edits**: on a `feature/<patch>` branch. Tests first for every code change (CLAUDE.md, "Tests and verification"); update the matching `docs/` page, and CLAUDE.md where a settled rule or number changes. Then the `release` skill, which runs the `real-data-check` when pages or plans show something new. Do this before the refresh: no release can run while it does.
+2. **Refresh** (anything the refresh brings in): first check that no workflow is running (the `release` skill's check), then:
    ```bash
    git tag refresh-$(date +%F) develop && git push origin refresh-$(date +%F) && git tag -d refresh-$(date +%F)
    ```
    After a new game build, `data/build.py` downloads every Battle.net answer again (about 2½ hours); answers also expire after 10 days. Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It releases by itself when something changed. Then pull `develop` and run step 3 again: each change it brought in should now be in our data.
-2. **By-hand tools and edits**: on a `feature/<patch>` branch. Tests first for every code change (CLAUDE.md, "Tests and verification"); update the matching `docs/` page, and CLAUDE.md where a settled rule or number changes. Then the `release` skill, which runs the `real-data-check` when pages or plans show something new.
 3. **Waiting items**: tell the user which, and that running step 3 again after the next build shows whether they're out.
 
 ## Stat weights

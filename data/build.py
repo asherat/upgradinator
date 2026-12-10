@@ -30,7 +30,6 @@ MINIMUM_RECIPE_COOLDOWN_SECONDS = 60
 WAGO_PRODUCT = "wowf"
 WAGO_USER_AGENT = "upgradinator-data-builder"
 WAGO_THROTTLE_SECONDS = 1
-WAGO_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 CONTINENT_MAP_TYPE = "2"
 ZONE_MAP_TYPES = {"3", "4"}
 LEARN_SPELL_TRIGGER = "6"
@@ -227,7 +226,7 @@ def newest_wago_build():
     with wago_build_lock:
         if wago_build is None:
             builds = json.loads(download_text(f"{WAGO_HOST}/api/builds", 30))
-            wago_build = builds[WAGO_PRODUCT][0]
+            wago_build = [build for build in builds[WAGO_PRODUCT] if not build.get("is_bgdl")][0]
         return wago_build
 
 
@@ -236,8 +235,10 @@ def current_wago_build():
 
 
 def current_build_released_at():
-    released_at = datetime.strptime(newest_wago_build()["created_at"], WAGO_TIME_FORMAT)
-    return released_at.replace(tzinfo=timezone.utc).timestamp()
+    released_at = datetime.fromisoformat(newest_wago_build()["created_at"])
+    if released_at.tzinfo is None:
+        released_at = released_at.replace(tzinfo=timezone.utc)
+    return released_at.timestamp()
 
 
 def fetch_one(cache_prefix, path_template, identifier):

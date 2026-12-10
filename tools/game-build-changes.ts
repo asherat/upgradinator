@@ -75,8 +75,9 @@ function reagentCounts(row: WagoRow | undefined): Map<string, number> {
     return counts;
   }
   for (let slot = 0; slot < REAGENT_SLOTS; slot += 1) {
-    if (row["Reagent_" + slot] !== "0") {
-      counts.set(row["Reagent_" + slot], Number(row["ReagentCount_" + slot]));
+    const itemId = row["Reagent_" + slot];
+    if (itemId !== "0") {
+      counts.set(itemId, (counts.get(itemId) ?? 0) + Number(row["ReagentCount_" + slot]));
     }
   }
   return counts;
@@ -111,7 +112,7 @@ function sameCounts(first: Map<string, number>, second: Map<string, number>): bo
 function ourReagents(recipe: Recipe): Map<string, number> {
   const counts = new Map<string, number>();
   for (const [itemId, count] of recipe.reagents) {
-    counts.set(String(itemId), count);
+    counts.set(String(itemId), (counts.get(String(itemId)) ?? 0) + count);
   }
   return counts;
 }
@@ -127,6 +128,10 @@ function reagentList(counts: Map<string, number>, itemNames: Map<string, string>
 function recipeLabel(ability: WagoRow, spellNames: Map<string, string>, professions: Map<string, string>): string {
   const name = spellNames.get(ability.Spell) ?? "spell " + ability.Spell;
   return name + " (" + ability.ID + ", " + (professions.get(ability.SkillLine) ?? "skill line " + ability.SkillLine) + ")";
+}
+
+function isRecipe(ability: WagoRow): boolean {
+  return Number(ability.TrivialSkillLineRankHigh) > 0;
 }
 
 function recipeKey(recipe: Recipe): string {
@@ -159,7 +164,7 @@ export function recipeChanges(old: GameFiles, current: GameFiles, recipes: Recip
   for (const ability of currentAbilities.values()) {
     const before = oldAbilities.get(ability.ID);
     if (before === undefined) {
-      if (professions.has(ability.SkillLine)) {
+      if (professions.has(ability.SkillLine) && isRecipe(ability)) {
         changes.added.push(recipeLabel(ability, spellNames, professions));
       }
       continue;
@@ -182,6 +187,10 @@ export function recipeChanges(old: GameFiles, current: GameFiles, recipes: Recip
   return changes;
 }
 
+function isGear(row: WagoRow): boolean {
+  return row.InventoryType !== "0";
+}
+
 function itemLabel(row: WagoRow): string {
   return row.Display_lang + " (" + row.ID + ")";
 }
@@ -193,7 +202,9 @@ export function itemChanges(old: GameFiles, current: GameFiles, knownItemIds: Se
   for (const item of currentItems.values()) {
     const before = oldItems.get(item.ID);
     if (before === undefined) {
-      changes.added.push(itemLabel(item));
+      if (isGear(item)) {
+        changes.added.push(itemLabel(item));
+      }
       continue;
     }
     const differences = fieldChanges(before, item, {});
@@ -219,6 +230,7 @@ export function reagentMismatches(current: GameFiles, recipes: Recipe[]): string
   for (const recipe of recipes) {
     const ability = abilities.get(recipeKey(recipe));
     if (ability === undefined) {
+      mismatches.push(recipe.profession + " recipe " + recipe.id + ": not in the game files");
       continue;
     }
     const ours = ourReagents(recipe);
@@ -281,7 +293,7 @@ async function main(): Promise<void> {
     const old = await gameFiles(oldBuild);
     lines.push(...changeLines("Recipes", recipeChanges(old, current, recipes)), ...changeLines("Items", itemChanges(old, current, knownItemIds())));
   }
-  lines.push(...section("Recipes whose reagents in our data differ from " + newBuild, reagentMismatches(current, recipes)));
+  lines.push(...section("Our recipes that differ from " + newBuild, reagentMismatches(current, recipes)));
   if (lines.length === 1) {
     lines.push("Nothing the planner uses changed, and our recipes match the game files.");
   }
