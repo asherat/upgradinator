@@ -17,7 +17,7 @@ argument-hint: "<patch notes text or link>"
 | Change in the notes | Where the planner has it | How it gets in |
 |---|---|---|
 | Item stats, item level, required level, binding, vendor price, new or removed items | Battle.net and wowsims (`items.js`, `crafting-items.js`) | Refresh |
-| Hidden items Forever reveals | `item-scan.js` | By hand: `/fpscan` in game, then `node tools/check-item-scan.ts "<WoW folder>"` |
+| Hidden items Forever reveals | `item-scan.js` | By hand: `/fpscan` in game, then `node tools/check-item-scan.ts "<WoW folder>"`; the refresh opens a "Rescan the hidden items" issue when it's due |
 | Recipe reagents, crafted amount, new recipes and patterns, cooldowns, tools | Battle.net and game files (`recipes.js`, `tools.js`) | Refresh |
 | Recipe yellow and grey | Game files (`recipe-levels.js`) | Refresh |
 | Where orange starts, trainer fees, rank trainers, recipes no trainer teaches | Wowhead (`data/wowhead-recipes.json`) | By hand: `node tools/read-wowhead-recipes.ts` |
