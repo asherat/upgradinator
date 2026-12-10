@@ -15,7 +15,7 @@ node tools/why-not-suggested.ts "<WoW folder>" <item id or name> [class or chara
 ```
 
 - The WoW folder is the `_forever_` folder (the maintainer's is in the project memory). The tool only reads it, and never prints the account folder's name.
-- The item can be an ID or a name. A name several items share or partly match lists them with their IDs: run again with the ID.
+- The item can be an ID or a name. A name that only partly matches lists the matches with their IDs: run again with the ID. When several items share the exact name, it takes the first, so use the ID.
 - Without a class or name, it explains the item for every character in the addon's saves.
 
 ## 2. Read it top to bottom

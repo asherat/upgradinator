@@ -7,4 +7,4 @@ function startCraftingPage(): void {
   window.addEventListener("hashchange", addFromLocationHash);
 }
 
-startToolPage(CraftingPage, "#crafting-page", startCraftingPage);
+startToolPage({ page: CraftingPage, mountSelector: "#crafting-page", start: startCraftingPage, choosesScope: true });

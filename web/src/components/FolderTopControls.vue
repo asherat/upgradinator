@@ -3,8 +3,10 @@ import { computed } from "vue";
 import { chooseScope, connectFolder, folderTopControlsView, isReading, refreshFolderData } from "../ui/folder-controls.ts";
 import { openSettings } from "../ui/settings.ts";
 
+const props = defineProps<{ choosesScope: boolean }>();
+
 const view = computed(function controlsView() {
-  return folderTopControlsView();
+  return folderTopControlsView(props.choosesScope);
 });
 
 function scopeChosen(event: Event): void {
@@ -13,7 +15,7 @@ function scopeChosen(event: Event): void {
 </script>
 
 <template>
-  <select id="scope-select" aria-label="Ruleset and faction" :hidden="view.hasOneScope" :value="view.selected" @change="scopeChosen">
+  <select id="scope-select" aria-label="Ruleset and faction" :hidden="view.hidesScope" :value="view.selected" @change="scopeChosen">
     <option v-for="option in view.options" :key="option.key" :value="option.key">{{ option.label }}</option>
   </select>
   <button v-if="view.isConnected" id="crafting-refresh-button" type="button" class="primary" :disabled="isReading" @click="refreshFolderData">Refresh</button>
