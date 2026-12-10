@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import "../legacy.ts";
 import DataStatusChip from "./DataStatusChip.vue";
+import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, professionFormView, remakeFromSkill, skipPattern, toggleBought, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipPattern } from "../ui/profession-page.ts";
 import { compareProfessions, hideComparison, refreshComparison } from "../ui/profession-comparison.ts";
 import { whilePlanning } from "../ui/planning.ts";
@@ -160,6 +161,7 @@ function discard(): void {
     </details>
     <DataStatusChip />
   </header>
+  <FolderPermissionNotice />
 
   <section class="panel guide-form">
     <label>Character

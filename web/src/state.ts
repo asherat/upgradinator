@@ -24,6 +24,7 @@ export interface PlannerState {
   inventory: Inventory | null;
   disenchant: DisenchantTable | null;
   wowFolderConnected: boolean;
+  folderNeedsPermission: boolean;
   folderCheck: FolderCheck | null;
   folderErrors: Record<string, string>;
   upgradeOptions: (UpgradeOptions | PairedUpgradeOptions)[];
@@ -48,6 +49,7 @@ export const state: PlannerState = reactive({
   inventory: shallowRef(null),
   disenchant: shallowRef(null),
   wowFolderConnected: false,
+  folderNeedsPermission: false,
   folderCheck: null,
   folderErrors: {},
   upgradeOptions: shallowRef([]),

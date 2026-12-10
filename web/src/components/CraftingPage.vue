@@ -3,6 +3,7 @@ import { computed } from "vue";
 import "../legacy.ts";
 import { craftingPageView, shareMaterials } from "../ui/crafting-page.ts";
 import CraftingItemSearch from "./CraftingItemSearch.vue";
+import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import DataStatusChip from "./DataStatusChip.vue";
 import CraftingEntry from "./CraftingEntry.vue";
 import CraftingSummary from "./CraftingSummary.vue";
@@ -22,6 +23,7 @@ function sharingToggled(event: Event): void {
     <h1>Crafting</h1>
     <DataStatusChip id="crafting-data-status" />
   </header>
+  <FolderPermissionNotice />
 
   <section class="crafting-add">
     <label for="crafting-search">Add something to craft</label>

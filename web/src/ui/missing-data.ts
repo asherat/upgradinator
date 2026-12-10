@@ -15,6 +15,22 @@ export interface MissingDataNotice {
   after: string;
 }
 
+export function folderPermissionNotice(): MissingDataNotice | null {
+  if (!state.folderNeedsPermission) {
+    return null;
+  }
+  return {
+    key: "folder-permission",
+    className: "data-notice data-notice-warning",
+    icon: "warning",
+    title: "Chrome asks again before reading your WoW folder.",
+    text: " Until you allow it, quest rewards, drops, vendors and prices are missing. ",
+    linkLabel: "",
+    linkUrl: "",
+    after: ""
+  };
+}
+
 function questieNotice(): MissingDataNotice {
   return {
     key: "questie",
