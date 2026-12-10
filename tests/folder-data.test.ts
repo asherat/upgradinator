@@ -136,6 +136,7 @@ test("a known folder Chrome wants permission for again is told apart from no fol
   assert.equal(state.wowFolderConnected, false);
   assert.equal(state.folderNeedsPermission, true);
   assert.equal(folderPermissionNotice()?.title, "Chrome asks again before reading your WoW folder.");
+  assert.equal(folderPermissionNotice()?.text, " Until you allow it, drops, vendors, prices and some quest rewards are missing. ");
   permission = "granted";
   await readWowFolder(false);
   assert.equal(state.folderNeedsPermission, false);
