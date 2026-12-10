@@ -80,7 +80,7 @@ export function dungeonForArea(areaName: string | undefined): GuideDungeon | nul
   return dungeonsByArea().get(areaName) || null;
 }
 
-function dungeonStartLevel(dungeon: GuideDungeon): number {
+export function dungeonStartLevel(dungeon: GuideDungeon): number {
   return dungeon.minLevel;
 }
 
