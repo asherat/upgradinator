@@ -514,6 +514,24 @@ test("after prices change, says how much a new plan from your current skill woul
   assert.equal(newPlanHint(saved, character, 70), null);
 });
 
+test("the new-plan hint follows Questie, which says what vendors sell", function hintFollowsQuestie() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(3000), [WOOL]: auction(30000) }
+  });
+  window.FOREVER_CRAFTING_ITEMS[WOOL].vendorPrice = 300;
+  state.questie = null;
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 70, recipeIds: [1, 2] }];
+  const saved = savedPlan(buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
+  assert.equal(newPlanHint(saved, character, 70), null);
+  state.questie = questieDetails({ items: { [WOOL]: questieItem([{ type: "vendor", friendlyTo: "AH" }]) } });
+  assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 2g 70s less with today's prices, counting the money back.");
+});
+
 const LINEN_OR_WOOL: ProfessionData = {
   recipes: [
     { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
@@ -1237,13 +1255,14 @@ test("a character of the other faction can't craft for you", function keepsFacti
   assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[BOLT, "4×"]]);
 });
 
-test("adds up what a profession costs up to each trainer rank, and none past where it gets stuck", function addsUpLevelingCosts() {
+test("adds up what a profession costs up to each trainer rank, rank training included, and none past where it gets stuck", function addsUpLevelingCosts() {
   setUp({
     recipes: [{ id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] }],
     levels: { 1: [1, 250, 260, 270] },
-    prices: { [LINEN]: auction(10) }
+    prices: { [LINEN]: auction(10) },
+    trainingCosts: { recipes: {}, ranks: { Tailoring: { Journeyman: 500, Expert: 5000 } } }
   });
-  assert.deepEqual(levelingCosts("Tailoring", ANYONE, false, 0, false, currentSupply()), [1490, 2240, null]);
+  assert.deepEqual(levelingCosts("Tailoring", ANYONE, false, 0, false, currentSupply()), [1490 + 500, 2240 + 500 + 5000, null]);
 });
 
 function namesOf(character: Character): string[] {
@@ -1303,6 +1322,29 @@ test("doesn't get a rod the character already has a better one of", function ski
   const guide = buildGuide("Enchanting", 1, 10, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [374] }, currentSupply());
   assert.equal(guide.steps[0].tools, undefined);
   assert.equal(guide.steps[0].toolCost, undefined);
+});
+
+test("a rod counts as owned only where the crafter can get it: its own, or an alt's that can be mailed and isn't left out", function ownsRodByStockRules() {
+  const character = setUp(ENCHANTING);
+  state.snapshots[character.slug].professions = [{ name: "Enchanting", skillPoints: 1, recipeIds: [] }];
+  guideForm.profession = "Enchanting";
+  guideForm.from = 1;
+  guideForm.to = 10;
+  function rodBought(holder: string): boolean {
+    state.inventory = inventoryOf([inventoryCharacter(holder, { bags: { [COPPER_ROD]: 1 } })]);
+    makeGuide("easy");
+    const saved = savedGuide(character, "Enchanting", "easy");
+    assert.ok(saved);
+    return saved.guide.steps[0].tools !== undefined;
+  }
+  assert.equal(rodBought("Test Hero"), false);
+  assert.equal(rodBought("Alt"), true);
+  window.FOREVER_CRAFTING_ITEMS[COPPER_ROD].bindOnPickup = false;
+  assert.equal(rodBought("Alt"), false);
+  const saved = savedGuide(character, "Enchanting", "easy");
+  assert.ok(saved);
+  toggleIgnoredCharacter(saved, "Alt");
+  assert.equal(rodBought("Alt"), true);
 });
 
 test("plans the rod with the step's materials and names the enchant", function plansRod() {
