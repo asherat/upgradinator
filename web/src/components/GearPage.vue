@@ -29,8 +29,6 @@ function portraitMissing(): void {
 function lookaheadChanged(event: Event): void {
   changeLookahead((event.target as HTMLInputElement).value);
 }
-
-const routeCredit = window.ZONE_GUIDE.credit;
 </script>
 
 <template>
@@ -78,7 +76,6 @@ const routeCredit = window.ZONE_GUIDE.credit;
       <section id="route-panel" class="route-panel panel" aria-labelledby="route-title">
         <h2 id="route-title">Leveling path</h2>
         <div id="route-content"><RoutePanel /></div>
-        <p id="route-credit" class="muted route-credit">{{ routeCredit }}</p>
       </section>
       <section id="gear-plan-panel" class="gear-plan-panel panel" aria-labelledby="gear-plan-title">
         <h2 id="gear-plan-title">Your gear plan</h2>

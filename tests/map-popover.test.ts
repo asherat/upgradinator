@@ -98,7 +98,7 @@ test("a dungeon whose entrance isn't known points at the zone the guide puts it 
   const details = setUp();
   details.dungeonEntrances = {};
   const guide = window.ZONE_GUIDE;
-  window.ZONE_GUIDE = { credit: "", tierOrder: ["S"], zones: [guideZone("Tanaris", ["Zul'Farrak"])] };
+  window.ZONE_GUIDE = { tierOrder: ["S"], zones: [guideZone("Tanaris", ["Zul'Farrak"])] };
   assert.deepEqual(placeForSource({ zone: "Zul'Farrak", x: 30, y: 40, npc: "Chief Ukorz" }), { zone: "Tanaris", x: null, y: null, caption: "Zul'Farrak is in Tanaris (entrance not mapped yet)" });
   window.ZONE_GUIDE = guide;
 });

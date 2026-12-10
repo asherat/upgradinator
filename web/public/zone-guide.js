@@ -1,5 +1,4 @@
 window.ZONE_GUIDE = {
-  credit: "Level ranges from Icy Veins' \"Every Zone from 1 to 60\" guide.",
   tierOrder: ["S", "A", "B", "C", "D"],
   zones: [
     { name: "Mount Hyjal", tier: "S", minLevel: 55, maxLevel: 60, faction: "both", note: "Best max-level zone: dense quests, elite quests with blue rewards." },
