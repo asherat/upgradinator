@@ -9,11 +9,15 @@ interface PublicData extends Window {
 
 export const DATA_DIRECTORY = path.join(ROOT, "web", "public", "data");
 
-export function publicData<Name extends keyof PublicData>(fileName: string, name: Name): PublicData[Name] {
+export function dataGlobal<Name extends keyof PublicData>(text: string, name: Name): PublicData[Name] {
   const context = { window: {} as PublicData };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(DATA_DIRECTORY, fileName), "utf8"), context);
+  vm.runInContext(text, context);
   return context.window[name];
+}
+
+export function publicData<Name extends keyof PublicData>(fileName: string, name: Name): PublicData[Name] {
+  return dataGlobal(fs.readFileSync(path.join(DATA_DIRECTORY, fileName), "utf8"), name);
 }
 
 export function writePublicData(fileName: string, globals: Record<string, unknown>): void {

@@ -1,3 +1,4 @@
+import { isIgnoredCharacter } from "../crafting-plan.ts";
 import type { InventoryCharacter, Supply } from "../crafting-plan.ts";
 import { factionLetterOf } from "../prices.ts";
 import { professionOf, savedBarteringRank, selectedCharacter, state } from "../state.ts";
@@ -112,10 +113,26 @@ function hasEnchantingInBags(character: InventoryCharacter): boolean {
   });
 }
 
-function hasEnchanterInScope(): boolean {
-  return snapshotsInScope().some(isEnchanter) || includedInventoryCharacters().some(hasEnchantingInBags);
+function hasEnchanterAmong(characters: CharacterInScope[], stock: InventoryCharacter[]): boolean {
+  return characters.some(isEnchanter) || stock.some(hasEnchantingInBags);
+}
+
+function supplyWith(stock: InventoryCharacter[], hasEnchanter: boolean): Supply {
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: savedBarteringRank(), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter };
 }
 
 export function currentSupply(): Supply {
-  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: savedBarteringRank(), stock: includedInventoryCharacters(), disenchant: state.disenchant, hasEnchanter: hasEnchanterInScope() };
+  const stock = includedInventoryCharacters();
+  return supplyWith(stock, hasEnchanterAmong(snapshotsInScope(), stock));
+}
+
+export function planSupply(crafterName: string, ignoredCharacters: string[]): Supply {
+  function isInPlan(found: CharacterInScope): boolean {
+    return !isIgnoredCharacter(found.character.displayName, crafterName, ignoredCharacters);
+  }
+  function isStockInPlan(character: InventoryCharacter): boolean {
+    return !isIgnoredCharacter(character.name, crafterName, ignoredCharacters);
+  }
+  const stock = inventoryCharactersInScope();
+  return supplyWith(stock, hasEnchanterAmong(snapshotsInScope().filter(isInPlan), stock.filter(isStockInPlan)));
 }

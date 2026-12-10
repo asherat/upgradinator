@@ -406,7 +406,7 @@ function sendersFirst(holdings: Holding[], first: string): Holding[] {
   return holdings.slice().sort(compareSenders);
 }
 
-function isIgnoredCharacter(name: string, crafterName: string, ignoredCharacters: string[]): boolean {
+export function isIgnoredCharacter(name: string, crafterName: string, ignoredCharacters: string[]): boolean {
   return name !== crafterName && ignoredCharacters.indexOf(name) !== -1;
 }
 
@@ -446,12 +446,20 @@ export function stockAvailable(pool: StockPool, itemId: number): number {
   return total;
 }
 
-function isUsedFirst(holding: Holding): boolean {
-  return holding.usedFirst === true;
+export const MADE_EARLIER = "made earlier";
+
+function takingRank(holding: Holding): number {
+  if (holding.usedFirst === true) {
+    return 0;
+  }
+  if (holding.character === MADE_EARLIER) {
+    return 1;
+  }
+  return 2;
 }
 
-function isNotUsedFirst(holding: Holding): boolean {
-  return holding.usedFirst !== true;
+function compareTakingRanks(one: Holding, other: Holding): number {
+  return takingRank(one) - takingRank(other);
 }
 
 function takeFromStock(pool: StockPool, itemId: number, quantity: number, owner: string | null): Holding[] {
@@ -461,7 +469,7 @@ function takeFromStock(pool: StockPool, itemId: number, quantity: number, owner:
   if (owner !== null) {
     holdings = sendersFirst(holdings, owner);
   }
-  holdings = holdings.filter(isUsedFirst).concat(holdings.filter(isNotUsedFirst));
+  holdings = holdings.slice().sort(compareTakingRanks);
   for (const holding of holdings) {
     if (remaining === 0) {
       break;
@@ -645,8 +653,6 @@ export function planEntries(entries: CraftingEntry[], pool: StockPool, overrides
     return planEntry(entry, pool, overrides, options, supply);
   });
 }
-
-export const MADE_EARLIER = "made earlier";
 
 export function spareCount(node: PlanNode): number {
   if (node.recipe === null || node.craftCount === 0) {

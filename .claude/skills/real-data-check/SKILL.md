@@ -16,16 +16,17 @@ In Git Bash, from the repository root, on the branch to check:
 WOW="<WoW folder>"
 T="$(node -p "require('os').tmpdir()")"
 BASE="$T/upgradinator-base"
+REF=develop
 blank() { sed -E 's/Planned [0-9]+ [A-Za-z]+, [0-9:]+/Planned …/' "$1"; }
 ```
 
 `WOW` is the `_forever_` folder (the maintainer's is in the project memory; ask if you don't know it). Read it, never write there.
 
-Build the base (the argument, default `develop`) in its own worktree, and the branch here:
+`REF` is the base: the argument, else `develop`. Build it in its own worktree, and the branch here:
 
 ```bash
 git worktree remove --force "$BASE" 2>/dev/null
-git worktree add --detach "$BASE" develop
+git worktree add --detach "$BASE" "$REF"
 (cd "$BASE" && npm ci --no-audit --no-fund && npm run build)
 npm run build
 ```
