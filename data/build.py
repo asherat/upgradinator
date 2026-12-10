@@ -556,12 +556,12 @@ def build_recipe_list(left_out_by_recipe):
                     if recipe is None:
                         continue
                     crafted_item = recipe.get("crafted_item") or recipe.get("horde_crafted_item") or recipe.get("alliance_crafted_item")
-                    if not recipe.get("reagents") or UNFINISHED_RECIPE_MARK in recipe.get("name", ""):
+                    reagents = recipe_reagents(recipe, left_out_by_recipe)
+                    if not reagents or UNFINISHED_RECIPE_MARK in recipe.get("name", ""):
                         continue
                     crafted_item_id = None
                     if crafted_item is not None:
                         crafted_item_id = crafted_item["id"]
-                    reagents = recipe_reagents(recipe, left_out_by_recipe)
                     recipes.append({
                         "id": recipe["id"],
                         "name": recipe.get("name", ""),
