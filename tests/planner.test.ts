@@ -177,6 +177,18 @@ test("on a route, a quest reward counts from the quest's level", function questR
   assert.equal(availability?.leg?.zone, "Tanaris");
 });
 
+test("on a route, an item you can buy now still names the path leg of its quest, but not a vendor's zone", function buyableItemKeepsPathLeg() {
+  const listed = sampleItem({ id: 46, usableLevel: 40, sources: [{ type: "quest", questId: 502, quest: "Late Quest", zone: "Tanaris", level: 48 }] });
+  const vendorOnly = sampleItem({ id: 47, usableLevel: 40, sources: [{ type: "vendor", npcId: 8, npc: "Trader", zone: "Tanaris", price: 5000 }] });
+  const { character, snapshot, state } = resetPlanner([listed, vendorOnly]);
+  character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 50 }] };
+  state.tsm = tsmPrices({ prices: { 46: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  const availability = routeAvailability(listed, snapshot, character, state);
+  assert.equal(availability?.level, 40);
+  assert.equal(availability?.leg?.zone, "Tanaris");
+  assert.deepEqual(routeAvailability(vendorOnly, snapshot, character, state), { level: 40, leg: null });
+});
+
 test("an elite quest counts from its required level, since you can group up for it", function eliteQuestCountsFromRequiredLevel() {
   const chest = sampleItem({ id: 42, slot: "CHEST", usableLevel: 40, sources: [questSource(793, "Broken Alliances", "Badlands")] });
   const { character, snapshot, state } = resetPlanner([chest]);
