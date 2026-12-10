@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildAt, changeLines, itemChanges, reagentMismatches, recipeChanges } from "../tools/game-build-changes.ts";
+import { changeLines, dataMismatches, itemChanges, recipeChanges } from "../tools/game-build-changes.ts";
 import type { GameFiles } from "../tools/game-build-changes.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
 
@@ -42,17 +42,6 @@ const OLD = gameFiles({
 });
 
 const RECIPES = [recipe(55502, "Tailoring", [[4339, 28], [8343, 4]]), recipe(55503, "Tailoring", [[4339, 6]])];
-
-test("takes the newest Forever build that was out at a given time", function takesTheNewestBuild() {
-  const builds = [
-    { version: "1.60.1.71346", created_at: "2026-12-09 00:58:07" },
-    { version: "1.60.1.71309", created_at: "2026-12-05 00:57:08" },
-    { version: "1.60.1.71139", created_at: "2026-11-25 19:13:07" }
-  ];
-  assert.equal(buildAt(builds, Date.parse("2026-12-03T20:14:00Z")), "1.60.1.71139");
-  assert.equal(buildAt(builds, Date.parse("2026-12-05T00:57:08Z")), "1.60.1.71309");
-  assert.throws(function beforeEveryBuild() { buildAt(builds, Date.parse("2026-11-01T00:00:00Z")); });
-});
 
 test("lists a recipe's new reagent counts and skill levels by name", function listsNewReagentCounts() {
   const current = gameFiles({
@@ -100,17 +89,19 @@ test("lists changed columns of items the planner knows, and new gear", function 
   });
 });
 
-test("lists recipes whose reagents in the planner's data differ from the game files, or that the game files lack", function listsReagentMismatches() {
+test("lists our recipes whose reagents or colours differ from the game files, or that the game files lack", function listsDataMismatches() {
   const ours = [recipe(55502, "Tailoring", [[4339, 28], [8343, 4]]), recipe(55503, "Tailoring", [[4339, 5]]), recipe(60000, "Tailoring", [[4339, 1]])];
-  assert.deepEqual(reagentMismatches(OLD, ours), [
-    "Mageweave Bag (55503, Tailoring): ours 5 Bolt of Mageweave; game files 6 Bolt of Mageweave",
+  const levels: Window["FOREVER_RECIPE_LEVELS"] = { "55502": [195, 190, 205, 215], "55503": [200, 200, 210, 220] };
+  assert.deepEqual(dataMismatches(OLD, ours, levels), [
+    "Black Cord (55502, Tailoring): yellow 190 → 195",
+    "Mageweave Bag (55503, Tailoring): Bolt of Mageweave 5 → 6",
     "Tailoring recipe 60000: not in the game files"
   ]);
 });
 
 test("adds up a reagent that fills two slots", function addsUpAReagent() {
   const twoSlots = gameFiles({ abilities: OLD.abilities, reagents: [reagents("9001", [["4339", "20"], ["8343", "4"], ["4339", "8"]]), reagents("9002", [["4339", "6"]])] });
-  assert.deepEqual(reagentMismatches(twoSlots, [recipe(55502, "Tailoring", [[4339, 28], [8343, 4]])]), []);
+  assert.deepEqual(dataMismatches(twoSlots, [recipe(55502, "Tailoring", [[4339, 28], [8343, 4]])], {}), []);
 });
 
 test("prints each kind of change under its own heading with a count", function printsEachKind() {

@@ -9,7 +9,6 @@ import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 from pathlib import Path
 
 REGION = "eu"
@@ -81,8 +80,7 @@ GAME_STAT_NAMES = {
 
 SIMULATOR_COMMIT = "403367c88847b972dfa4363b963f72fcf77c04e7"
 SIMULATOR_DATABASE_URL = f"https://raw.githubusercontent.com/wowsims/forever/{SIMULATOR_COMMIT}/assets/database/db.json"
-MISSING_RETRY_SECONDS = 7 * 24 * 60 * 60
-ANSWER_MAX_AGE_SECONDS = 10 * 24 * 60 * 60
+ANSWER_MAX_AGE_SECONDS = 2 * 24 * 60 * 60
 DOWNLOAD_ATTEMPTS = 5
 RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
 SIMULATOR_CURRENT_PHASE = 1
@@ -118,7 +116,6 @@ REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly"
 
 token_lock = threading.Lock()
 access_token = None
-wago_build_lock = threading.Lock()
 wago_build = None
 
 
@@ -188,13 +185,7 @@ def write_atomically(path, text):
 def is_fresh_cache(cache_file):
     if not cache_file.exists():
         return False
-    saved_at = cache_file.stat().st_mtime
-    if saved_at < current_build_released_at():
-        return False
-    max_age = ANSWER_MAX_AGE_SECONDS
-    if cache_file.read_text().strip() == "null":
-        max_age = MISSING_RETRY_SECONDS
-    return time.time() - saved_at < max_age
+    return time.time() - cache_file.stat().st_mtime < ANSWER_MAX_AGE_SECONDS
 
 
 def cached_get(cache_key, path, parameters=None):
@@ -221,24 +212,12 @@ def download_text(url, timeout):
     raise RuntimeError(f"Giving up on {url}")
 
 
-def newest_wago_build():
-    global wago_build
-    with wago_build_lock:
-        if wago_build is None:
-            builds = json.loads(download_text(f"{WAGO_HOST}/api/builds", 30))
-            wago_build = [build for build in builds[WAGO_PRODUCT] if not build.get("is_bgdl")][0]
-        return wago_build
-
-
 def current_wago_build():
-    return newest_wago_build()["version"]
-
-
-def current_build_released_at():
-    released_at = datetime.fromisoformat(newest_wago_build()["created_at"])
-    if released_at.tzinfo is None:
-        released_at = released_at.replace(tzinfo=timezone.utc)
-    return released_at.timestamp()
+    global wago_build
+    if wago_build is None:
+        builds = json.loads(download_text(f"{WAGO_HOST}/api/builds", 30))
+        wago_build = [build for build in builds[WAGO_PRODUCT] if not build.get("is_bgdl")][0]["version"]
+    return wago_build
 
 
 def fetch_one(cache_prefix, path_template, identifier):

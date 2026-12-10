@@ -36,7 +36,6 @@ export async function download(url: string): Promise<Buffer> {
 
 export interface WagoBuild {
   version: string;
-  created_at: string;
   is_bgdl?: boolean;
 }
 

@@ -200,26 +200,12 @@ def saved_answer(directory, text, age_seconds):
     return answer
 
 
-def build_released_days_ago(days):
-    return mock.patch.object(build, "current_build_released_at", return_value=time.time() - days * 24 * 60 * 60)
-
-
 class CacheTest(unittest.TestCase):
-    def test_retries_items_that_were_missing_a_week_ago(self):
-        with tempfile.TemporaryDirectory() as directory, build_released_days_ago(30):
-            self.assertTrue(build.is_fresh_cache(saved_answer(directory, "null", 60)))
-            self.assertFalse(build.is_fresh_cache(saved_answer(directory, "null", build.MISSING_RETRY_SECONDS + 60)))
-
-    def test_keeps_found_answers_for_ten_days(self):
-        with tempfile.TemporaryDirectory() as directory, build_released_days_ago(30):
-            self.assertTrue(build.is_fresh_cache(saved_answer(directory, '{"id": 1}', build.MISSING_RETRY_SECONDS + 60)))
-            self.assertFalse(build.is_fresh_cache(saved_answer(directory, '{"id": 1}', build.ANSWER_MAX_AGE_SECONDS + 60)))
-
-    def test_fetches_answers_again_after_a_new_game_build(self):
-        with tempfile.TemporaryDirectory() as directory, build_released_days_ago(1):
-            self.assertFalse(build.is_fresh_cache(saved_answer(directory, '{"id": 1}', 2 * 24 * 60 * 60)))
-            self.assertFalse(build.is_fresh_cache(saved_answer(directory, "null", 2 * 24 * 60 * 60)))
-            self.assertTrue(build.is_fresh_cache(saved_answer(directory, '{"id": 1}', 60)))
+    def test_keeps_answers_for_two_days_so_a_failed_rebuild_can_run_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for text in ['{"id": 1}', "null"]:
+                self.assertTrue(build.is_fresh_cache(saved_answer(directory, text, 60)))
+                self.assertFalse(build.is_fresh_cache(saved_answer(directory, text, build.ANSWER_MAX_AGE_SECONDS + 60)))
 
     def test_fetches_answers_never_saved(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -234,21 +220,13 @@ class WagoBuildTest(unittest.TestCase):
         build.wago_build = None
 
     @mock.patch.object(build, "download_text", return_value=json.dumps({"wowf": [
-        {"version": "1.60.1.71346", "created_at": "2026-12-09 00:58:07"},
-        {"version": "1.60.1.71309", "created_at": "2026-12-05 00:57:08"},
+        {"version": "1.61.0.72000", "created_at": "2026-12-20 01:00:00", "is_bgdl": True},
+        {"version": "1.60.1.71346", "created_at": "2026-12-09 00:58:07", "is_bgdl": False},
     ]}))
-    def test_takes_the_newest_build_and_when_it_appeared(self, download_text):
+    def test_takes_the_newest_build_players_have(self, download_text):
         self.assertEqual(build.current_wago_build(), "1.60.1.71346")
-        self.assertEqual(build.current_build_released_at(), 1796777887)
+        self.assertEqual(build.current_wago_build(), "1.60.1.71346")
         self.assertEqual(download_text.call_count, 1)
-
-    @mock.patch.object(build, "download_text", return_value=json.dumps({"wowf": [
-        {"version": "1.61.0.72000", "created_at": "2026-12-20T01:00:00Z", "is_bgdl": True},
-        {"version": "1.60.1.71346", "created_at": "2026-12-09T00:58:07Z", "is_bgdl": False},
-    ]}))
-    def test_skips_builds_that_are_only_downloaded_ahead_of_a_patch(self, download_text):
-        self.assertEqual(build.current_wago_build(), "1.60.1.71346")
-        self.assertEqual(build.current_build_released_at(), 1796777887)
 
 
 def not_found(request, timeout):

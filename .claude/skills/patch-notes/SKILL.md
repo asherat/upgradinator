@@ -43,13 +43,13 @@ argument-hint: "<patch notes text or link>"
 node tools/game-build-changes.ts
 ```
 
-It compares the game files of the build that was current at the last "refreshes the game data" commit with the newest build, and prints:
+It compares the newest Forever build with the one before it, and prints:
 
 - recipes the planner has that changed (reagents by name, yellow and grey), new recipes of its professions, and removed ones;
 - items the planner has that changed (raw game file columns, such as `SellPrice` or `ItemLevel`), and new gear;
-- last, the planner's recipes whose reagents differ from the newest game files, or that aren't in them: what our data still has wrong.
+- last, where our recipes differ from the newest game files (reagents, yellow and grey, ours → game files), or aren't in them: what our data still has wrong.
 
-The first line names both builds. When the old one looks wrong (a refresh that changed nothing makes no commit), pass both: `node tools/game-build-changes.ts <old build> <new build>`; the builds and their dates are at `https://wago.tools/api/builds` under `wowf`.
+When the patch spans several builds, pass the last build before it: `node tools/game-build-changes.ts <old build>` (builds and dates: `https://wago.tools/api/builds`, under `wowf`).
 
 Read it against the notes:
 
@@ -76,11 +76,12 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
    ```bash
    git tag refresh-$(date +%F) develop && git push origin refresh-$(date +%F) && git tag -d refresh-$(date +%F)
    ```
-   After a new game build, `data/build.py` downloads every Battle.net answer again (about 2½ hours); answers also expire after 10 days. Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It releases by itself when something changed. Then pull `develop` and run step 3 again: each change it brought in should now be in our data.
+   It downloads everything from Battle.net again (about 2½ hours). Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It releases by itself when something changed. Then pull `develop` and run step 3 again: each change it brought in should now be in our data.
 3. **Waiting items**: tell the user which, and that running step 3 again after the next build shows whether they're out.
 
 ## Stat weights
 
-- Ours are `presets` in `web/public/game-rules.js`, copied from wowsims/forever at the commit CLAUDE.md names, scaled so the preset's unit stat is 1 (attack power, spell power, healing or stamina).
-- What wowsims changed since: `https://api.github.com/repos/wowsims/forever/compare/<commit>...master`, files `ui/specs/<class>/<spec>/presets.ts` (`makePresetEpWeights`). When the weights of a spec we use changed, copy them, scale them the same way, and put the new commit in CLAUDE.md.
-- When wowsims hasn't changed: never make up numbers. Tell the user what the note means for the planner and which knob there is, the Questing playstyle (`playstyles` in `game-rules.js`: hit and expertise halved, Stamina at least 60% of the main stat on the PvP ruleset); otherwise wait for wowsims.
+Ours are `presets` in `web/public/game-rules.js`, from wowsims/forever at the commit CLAUDE.md names ("Settled decisions", stat weights, with how they're scaled).
+
+- What wowsims changed since: `https://api.github.com/repos/wowsims/forever/compare/<commit>...master`, files `ui/specs/<class>/<spec>/presets.ts` (`makePresetEpWeights`). When the weights of a spec we use changed, copy and scale them, and put the new commit in CLAUDE.md.
+- When wowsims hasn't changed: never make up numbers. Tell the user what the note means for the planner and that the only knob is the Questing playstyle (`playstyles` in `game-rules.js`); otherwise wait for wowsims.

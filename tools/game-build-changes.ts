@@ -1,14 +1,12 @@
-import { execFileSync } from "node:child_process";
 import type { Recipe } from "../web/src/crafting-plan.ts";
+import { gameRecipeFiles } from "./build-recipe-levels.ts";
+import type { GameRecipeFiles } from "./build-recipe-levels.ts";
 import { publicData } from "./public-data.ts";
-import { ROOT, wagoBuilds, wagoTable } from "./wago.ts";
-import type { WagoBuild, WagoRow } from "./wago.ts";
+import { wagoBuilds, wagoTable } from "./wago.ts";
+import type { WagoRow } from "./wago.ts";
 
-export interface GameFiles {
-  items: WagoRow[];
-  abilities: WagoRow[];
+export interface GameFiles extends GameRecipeFiles {
   reagents: WagoRow[];
-  spellNames: WagoRow[];
 }
 
 interface ChangeSet {
@@ -17,8 +15,8 @@ interface ChangeSet {
   removed: string[];
 }
 
-const USAGE = "Usage: node tools/game-build-changes.ts [old build] [new build]";
-const REFRESH_COMMIT_SUBJECT = "^refreshes the game data$";
+type RecipeLevels = Window["FOREVER_RECIPE_LEVELS"];
+
 const REAGENT_SLOTS = 8;
 const RECIPE_FIELD_NAMES: Record<string, string> = {
   TrivialSkillLineRankLow: "yellow",
@@ -42,23 +40,6 @@ function namesById(rows: WagoRow[], nameField: string): Map<string, string> {
   return names;
 }
 
-function createdAt(build: WagoBuild): number {
-  return Date.parse(build.created_at.replace(" ", "T") + "Z");
-}
-
-export function buildAt(builds: WagoBuild[], time: number): string {
-  let newest: WagoBuild | null = null;
-  for (const build of builds) {
-    if (createdAt(build) <= time && (newest === null || createdAt(build) > createdAt(newest))) {
-      newest = build;
-    }
-  }
-  if (newest === null) {
-    throw new Error("No Forever build is older than " + new Date(time).toISOString() + ". " + USAGE);
-  }
-  return newest.version;
-}
-
 function fieldChanges(old: WagoRow, current: WagoRow, fieldNames: Record<string, string>): string[] {
   const changes: string[] = [];
   for (const field of Object.keys(current)) {
@@ -69,65 +50,48 @@ function fieldChanges(old: WagoRow, current: WagoRow, fieldNames: Record<string,
   return changes;
 }
 
+function addCount(counts: Map<string, number>, itemId: string, count: number): void {
+  counts.set(itemId, (counts.get(itemId) ?? 0) + count);
+}
+
 function reagentCounts(row: WagoRow | undefined): Map<string, number> {
   const counts = new Map<string, number>();
   if (row === undefined) {
     return counts;
   }
   for (let slot = 0; slot < REAGENT_SLOTS; slot += 1) {
-    const itemId = row["Reagent_" + slot];
-    if (itemId !== "0") {
-      counts.set(itemId, (counts.get(itemId) ?? 0) + Number(row["ReagentCount_" + slot]));
+    if (row["Reagent_" + slot] !== "0") {
+      addCount(counts, row["Reagent_" + slot], Number(row["ReagentCount_" + slot]));
     }
+  }
+  return counts;
+}
+
+function ourReagents(recipe: Recipe): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const [itemId, count] of recipe.reagents) {
+    addCount(counts, String(itemId), count);
   }
   return counts;
 }
 
 function reagentChanges(old: Map<string, number>, current: Map<string, number>, itemNames: Map<string, string>): string[] {
   const changes: string[] = [];
-  const itemIds = new Set([...old.keys(), ...current.keys()]);
-  for (const itemId of itemIds) {
-    const name = itemNames.get(itemId) ?? "item " + itemId;
+  for (const itemId of new Set([...old.keys(), ...current.keys()])) {
     const before = old.get(itemId) ?? 0;
     const after = current.get(itemId) ?? 0;
     if (before !== after) {
-      changes.push(name + " " + before + " → " + after);
+      changes.push((itemNames.get(itemId) ?? "item " + itemId) + " " + before + " → " + after);
     }
   }
   return changes;
 }
 
-function sameCounts(first: Map<string, number>, second: Map<string, number>): boolean {
-  if (first.size !== second.size) {
-    return false;
+function levelChanges(ours: number[] | undefined, ability: WagoRow): string[] {
+  if (ours === undefined) {
+    return [];
   }
-  for (const [itemId, count] of first) {
-    if (second.get(itemId) !== count) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function ourReagents(recipe: Recipe): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const [itemId, count] of recipe.reagents) {
-    counts.set(String(itemId), (counts.get(String(itemId)) ?? 0) + count);
-  }
-  return counts;
-}
-
-function reagentList(counts: Map<string, number>, itemNames: Map<string, string>): string {
-  const parts: string[] = [];
-  for (const [itemId, count] of counts) {
-    parts.push(count + " " + (itemNames.get(itemId) ?? "item " + itemId));
-  }
-  return parts.join(", ");
-}
-
-function recipeLabel(ability: WagoRow, spellNames: Map<string, string>, professions: Map<string, string>): string {
-  const name = spellNames.get(ability.Spell) ?? "spell " + ability.Spell;
-  return name + " (" + ability.ID + ", " + (professions.get(ability.SkillLine) ?? "skill line " + ability.SkillLine) + ")";
+  return fieldChanges({ TrivialSkillLineRankLow: String(ours[1]), TrivialSkillLineRankHigh: String(ours[3]) }, ability, RECIPE_FIELD_NAMES);
 }
 
 function isRecipe(ability: WagoRow): boolean {
@@ -138,11 +102,16 @@ function recipeKey(recipe: Recipe): string {
   return String(recipe.id);
 }
 
+function recipeLabel(ability: WagoRow, spellNames: Map<string, string>, professions: Map<string, string>): string {
+  const name = spellNames.get(ability.Spell) ?? "spell " + ability.Spell;
+  return name + " (" + ability.ID + ", " + (professions.get(ability.SkillLine) ?? "skill line " + ability.SkillLine) + ")";
+}
+
 function professionsBySkillLine(abilities: WagoRow[], recipes: Recipe[]): Map<string, string> {
   const abilityById = rowsById(abilities, "ID");
   const professions = new Map<string, string>();
   for (const recipe of recipes) {
-    const ability = abilityById.get(String(recipe.id));
+    const ability = abilityById.get(recipeKey(recipe));
     if (ability !== undefined) {
       professions.set(ability.SkillLine, recipe.profession);
     }
@@ -207,8 +176,11 @@ export function itemChanges(old: GameFiles, current: GameFiles, knownItemIds: Se
       }
       continue;
     }
+    if (!knownItemIds.has(item.ID)) {
+      continue;
+    }
     const differences = fieldChanges(before, item, {});
-    if (knownItemIds.has(item.ID) && differences.length > 0) {
+    if (differences.length > 0) {
       changes.changed.push(itemLabel(item) + ": " + differences.join(", "));
     }
   }
@@ -220,7 +192,7 @@ export function itemChanges(old: GameFiles, current: GameFiles, knownItemIds: Se
   return changes;
 }
 
-export function reagentMismatches(current: GameFiles, recipes: Recipe[]): string[] {
+export function dataMismatches(current: GameFiles, recipes: Recipe[], levels: RecipeLevels): string[] {
   const professions = professionsBySkillLine(current.abilities, recipes);
   const spellNames = namesById(current.spellNames, "Name_lang");
   const itemNames = namesById(current.items, "Display_lang");
@@ -233,10 +205,11 @@ export function reagentMismatches(current: GameFiles, recipes: Recipe[]): string
       mismatches.push(recipe.profession + " recipe " + recipe.id + ": not in the game files");
       continue;
     }
-    const ours = ourReagents(recipe);
-    const files = reagentCounts(reagents.get(ability.Spell));
-    if (!sameCounts(ours, files)) {
-      mismatches.push(recipeLabel(ability, spellNames, professions) + ": ours " + reagentList(ours, itemNames) + "; game files " + reagentList(files, itemNames));
+    const differences = levelChanges(levels[recipeKey(recipe)], ability).concat(
+      reagentChanges(ourReagents(recipe), reagentCounts(reagents.get(ability.Spell)), itemNames)
+    );
+    if (differences.length > 0) {
+      mismatches.push(recipeLabel(ability, spellNames, professions) + ": " + differences.join(", "));
     }
   }
   return mismatches;
@@ -257,21 +230,8 @@ export function changeLines(title: string, changes: ChangeSet): string[] {
   return section(title + " changed", changes.changed).concat(section(title + " new", changes.added), section(title + " removed", changes.removed));
 }
 
-function lastRefreshTime(): number {
-  const date = execFileSync("git", ["log", "-1", "--format=%cI", "--grep", REFRESH_COMMIT_SUBJECT], { cwd: ROOT, encoding: "utf8" }).trim();
-  if (date === "") {
-    throw new Error("No \"refreshes the game data\" commit to start from. " + USAGE);
-  }
-  return Date.parse(date);
-}
-
 async function gameFiles(build: string): Promise<GameFiles> {
-  return {
-    items: await wagoTable("ItemSparse", build),
-    abilities: await wagoTable("SkillLineAbility", build),
-    reagents: await wagoTable("SpellReagents", build),
-    spellNames: await wagoTable("SpellName", build)
-  };
+  return { ...await gameRecipeFiles(build), reagents: await wagoTable("SpellReagents", build) };
 }
 
 function knownItemIds(): Set<string> {
@@ -284,16 +244,14 @@ function knownItemIds(): Set<string> {
 
 async function main(): Promise<void> {
   const builds = await wagoBuilds();
-  const oldBuild = process.argv[2] ?? buildAt(builds, lastRefreshTime());
+  const oldBuild = process.argv[2] ?? builds[1].version;
   const newBuild = process.argv[3] ?? builds[0].version;
   const recipes = publicData("recipes.js", "FOREVER_RECIPES");
+  const old = await gameFiles(oldBuild);
   const current = await gameFiles(newBuild);
-  const lines = ["Game files of Forever " + oldBuild + " → " + newBuild];
-  if (oldBuild !== newBuild) {
-    const old = await gameFiles(oldBuild);
-    lines.push(...changeLines("Recipes", recipeChanges(old, current, recipes)), ...changeLines("Items", itemChanges(old, current, knownItemIds())));
-  }
-  lines.push(...section("Our recipes that differ from " + newBuild, reagentMismatches(current, recipes)));
+  const lines = ["Game files of Forever " + oldBuild + " → " + newBuild]
+    .concat(changeLines("Recipes", recipeChanges(old, current, recipes)), changeLines("Items", itemChanges(old, current, knownItemIds())))
+    .concat(section("Our data against " + newBuild + " (ours → game files)", dataMismatches(current, recipes, publicData("recipe-levels.js", "FOREVER_RECIPE_LEVELS"))));
   if (lines.length === 1) {
     lines.push("Nothing the planner uses changed, and our recipes match the game files.");
   }
