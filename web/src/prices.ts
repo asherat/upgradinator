@@ -154,11 +154,15 @@ export function discountedVendorPrice(price: number, barteringRank: number): num
   return price * (1 - vendorDiscountRate(barteringRank));
 }
 
+export function isAuctionPreferred(vendorPrice: number, auctionPrice: number): boolean {
+  return auctionPrice < vendorPrice * (1 - VENDOR_PREFERENCE_MARGIN);
+}
+
 export function preferredOffer<Offer extends { price: number }>(vendorOffer: Offer | null, auctionOffer: Offer | null): Offer | null {
   if (vendorOffer === null) {
     return auctionOffer;
   }
-  if (auctionOffer === null || auctionOffer.price >= vendorOffer.price * (1 - VENDOR_PREFERENCE_MARGIN)) {
+  if (auctionOffer === null || !isAuctionPreferred(vendorOffer.price, auctionOffer.price)) {
     return vendorOffer;
   }
   return auctionOffer;

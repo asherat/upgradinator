@@ -17,13 +17,13 @@
 ## Leveling path
 
 - Pick the zones you level in. The planner suggests three for your next levels; hover one for its notes, dungeons and map.
-- Quest rewards and drops count only for zones on your path. Dungeons always count, unless you skip them.
+- Quest rewards and drops count only for zones on your path. Dungeons always count from the level you can enter them, unless you skip them.
 - Zones you've finished drop off the path by themselves.
 
 ## Your gear plan
 
 - Click + on the upgrades you want, as many as you like, or fill the plan with the best upgrade for every slot. Each spec has its own plan, and so do cat and bear.
-- The plan lists your picks by where to get them: auction house and crafting first, then each zone of your path with its dungeons, then other places. It adds up what buying it all costs, next to your gold.
+- The plan lists your picks by where to get them: auction house and crafting first, then each zone of your path with its dungeons, then other places. Gear a vendor sells is bought there unless the auction house is more than 15% cheaper. It adds up what buying it all costs, next to your gold.
 - Gear in this character's bags, bank or mail shows as "You have it".
 - Refresh drops picks you've equipped or outgrown. A pick you can no longer reach (off your path, in a dungeon you skipped, a reputation too far away, or nowhere left to get it, like the reward of a quest you've done) stays, marked in red, until you remove it.
 - Hover a place to see it on the game's map, and click coordinates to copy a `/way` command. "Craft all" opens your crafted picks in the [crafting tool](crafting.md).

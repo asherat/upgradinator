@@ -204,6 +204,16 @@ test("a quest reward with no level requirement is usable from the level the ques
   assert.equal(earliestSourceLevel(chest, snapshot, character, state), 50);
 });
 
+test("without a leveling path, a dungeon's items count from the dungeon's minimum level", function dungeonLevelWithoutPath() {
+  const ring = sampleItem({ id: 44, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", usableLevel: 38, sources: [{ type: "drop", npcId: 9, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const amulet = sampleItem({ id: 45, name: "Troll Amulet", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 38, sources: [questSource(795, "Troll Quest", "Zul'Farrak")] });
+  const { character, snapshot, state } = resetPlanner([ring, amulet]);
+  snapshot.level = 38;
+  assert.equal(earliestSourceLevel(ring, snapshot, character, state), 42);
+  assert.equal(earliestSourceLevel(amulet, snapshot, character, state), 42);
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("FINGER_1"), snapshot, character, LOOKAHEAD_LEVELS, state), []);
+});
+
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
   const item = sampleItem({ id: 41, usableLevel: 50, sources: [questSource(501, "Return", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([item]);
