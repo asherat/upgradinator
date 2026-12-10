@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { dungeonForArea, guideZone } from "./route.ts";
+import { dungeonForArea, dungeonStartLevel, guideZone } from "./route.ts";
 import type { Character, CraftSource, FolderData, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isVendorSourceFor, priceFor, unitCost } from "./prices.ts";
 import { marketCost } from "./crafting-plan.ts";
@@ -661,15 +661,30 @@ export function hasEasySource(item: Item, snapshot: Snapshot, character: Charact
   return false;
 }
 
-function sourceLevel(source: ItemSource, usableLevel: number): number {
+function dungeonEntryLevel(source: ItemSource): number {
+  const dungeon = dungeonForArea(source.zone);
+  if (dungeon === null) {
+    return 0;
+  }
+  return dungeonStartLevel(dungeon);
+}
+
+function freeSourceLevel(source: ItemSource, usableLevel: number): number {
   if (source.type === "quest" && source.level) {
     return source.level;
   }
   const zone = guideZone(source.zone);
-  if ((source.type === "quest" || source.type === "drop") && zone !== null) {
+  if (zone !== null) {
     return Math.max(usableLevel, zone.minLevel);
   }
   return usableLevel;
+}
+
+function sourceLevel(source: ItemSource, usableLevel: number): number {
+  if (FREE_SOURCE_TYPES.indexOf(source.type) === -1) {
+    return usableLevel;
+  }
+  return Math.max(freeSourceLevel(source, usableLevel), dungeonEntryLevel(source));
 }
 
 export function earliestSourceLevel(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
