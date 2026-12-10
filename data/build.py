@@ -119,6 +119,7 @@ REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly"
 token_lock = threading.Lock()
 access_token = None
 wago_build = None
+wago_tables = {}
 
 
 def read_credentials():
@@ -496,9 +497,8 @@ def recipe_reagents(recipe, left_out_by_recipe):
     return reagents
 
 
-def build_crafting_sources(left_out_by_recipe):
+def player_profession_recipes():
     profession_index = cached_get("profession-index", "/data/wow/profession/index")
-    recipe_profession = {}
     for profession in profession_index.get("professions", []):
         if UNFINISHED_RECIPE_MARK in profession["name"]:
             continue
@@ -513,8 +513,14 @@ def build_crafting_sources(left_out_by_recipe):
             if tier_detail is None:
                 continue
             for category in tier_detail.get("categories", []):
-                for recipe in category.get("recipes", []):
-                    recipe_profession[recipe["id"]] = profession["name"]
+                for recipe_reference in category.get("recipes", []):
+                    yield profession, recipe_reference
+
+
+def build_crafting_sources(left_out_by_recipe):
+    recipe_profession = {}
+    for profession, recipe_reference in player_profession_recipes():
+        recipe_profession[recipe_reference["id"]] = profession["name"]
 
     recipes = fetch_many("recipe", "/data/wow/recipe/{}", recipe_profession.keys(), "recipes")
     sources = {}
@@ -563,41 +569,26 @@ def crafted_quantity(recipe, crafted_item_id, game_file_amounts):
 
 
 def build_recipe_list(left_out_by_recipe, game_file_amounts):
-    profession_index = cached_get("profession-index", "/data/wow/profession/index")
     recipes = []
-    for profession in profession_index.get("professions", []):
-        if UNFINISHED_RECIPE_MARK in profession["name"]:
+    for profession, recipe_reference in player_profession_recipes():
+        recipe = cached_get(f"recipe/{recipe_reference['id']}", f"/data/wow/recipe/{recipe_reference['id']}")
+        if recipe is None:
             continue
-        profession_detail = cached_get(f"profession/{profession['id']}", f"/data/wow/profession/{profession['id']}")
-        if profession_detail is None:
+        crafted_item = recipe.get("crafted_item") or recipe.get("horde_crafted_item") or recipe.get("alliance_crafted_item")
+        reagents = recipe_reagents(recipe, left_out_by_recipe)
+        if not reagents or UNFINISHED_RECIPE_MARK in recipe.get("name", ""):
             continue
-        for tier in profession_detail.get("skill_tiers", []):
-            tier_detail = cached_get(
-                f"profession-tier/{profession['id']}-{tier['id']}",
-                f"/data/wow/profession/{profession['id']}/skill-tier/{tier['id']}",
-            )
-            if tier_detail is None:
-                continue
-            for category in tier_detail.get("categories", []):
-                for recipe_reference in category.get("recipes", []):
-                    recipe = cached_get(f"recipe/{recipe_reference['id']}", f"/data/wow/recipe/{recipe_reference['id']}")
-                    if recipe is None:
-                        continue
-                    crafted_item = recipe.get("crafted_item") or recipe.get("horde_crafted_item") or recipe.get("alliance_crafted_item")
-                    reagents = recipe_reagents(recipe, left_out_by_recipe)
-                    if not reagents or UNFINISHED_RECIPE_MARK in recipe.get("name", ""):
-                        continue
-                    crafted_item_id = None
-                    if crafted_item is not None:
-                        crafted_item_id = crafted_item["id"]
-                    recipes.append({
-                        "id": recipe["id"],
-                        "name": recipe.get("name", ""),
-                        "profession": profession["name"],
-                        "itemId": crafted_item_id,
-                        "quantity": crafted_quantity(recipe, crafted_item_id, game_file_amounts),
-                        "reagents": reagents,
-                    })
+        crafted_item_id = None
+        if crafted_item is not None:
+            crafted_item_id = crafted_item["id"]
+        recipes.append({
+            "id": recipe["id"],
+            "name": recipe.get("name", ""),
+            "profession": profession["name"],
+            "itemId": crafted_item_id,
+            "quantity": crafted_quantity(recipe, crafted_item_id, game_file_amounts),
+            "reagents": reagents,
+        })
     return recipes
 
 
@@ -808,11 +799,14 @@ def add_recipe_cooldowns(recipes):
 
 def wago_table(table_name):
     build = current_wago_build()
+    if (build, table_name) in wago_tables:
+        return wago_tables[(build, table_name)]
     cache_file = CACHE_DIR / "wago" / build / f"{table_name}.csv"
     if not cache_file.exists():
         write_atomically(cache_file, download_text(f"{WAGO_HOST}/db2/{table_name}/csv?build={build}", 60))
         time.sleep(WAGO_THROTTLE_SECONDS)
-    return list(csv.DictReader(io.StringIO(cache_file.read_text())))
+    wago_tables[(build, table_name)] = list(csv.DictReader(io.StringIO(cache_file.read_text())))
+    return wago_tables[(build, table_name)]
 
 
 def map_region(assignment):
