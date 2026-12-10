@@ -22,15 +22,14 @@ Run the steps in order. When one fails, fix the cause on the feature branch, com
 1. Run the `code-review` skill on the diff `develop...$F`. Fix every real finding on `$F`.
 2. Run the `simplify` skill on the same diff and apply what it finds.
 3. If the change alters what a page or a profession plan shows, run the `real-data-check` skill and settle every difference it reports.
-4. Make sure the docs page for the feature (`docs/`) and CLAUDE.md say what changed.
+4. Make sure the docs page for the feature (`docs/`) and CLAUDE.md say what changed. From 1.0 on, also add an entry at the top of `CHANGELOG.md`: `## vX.Y.Z — YYYY-MM-DD` and a line per change players notice.
 5. Commit the fixes on `$F` (commit rules above).
 
 ## 2. Checks
 
-All must pass on `$F`, in this order:
+All must pass on `$F`, in this order (`build` type-checks too):
 
 ```bash
-npm run typecheck
 npm run lint
 npm test
 npm run build
@@ -44,10 +43,10 @@ When `data/` or a Python tool changed, also `python -I -m unittest discover -s t
 In PowerShell:
 
 ```powershell
-(Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/actions/runs?per_page=3").workflow_runs | Select-Object name, status, conclusion, head_branch, created_at
+(Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/actions/runs?per_page=30").workflow_runs | Where-Object status -ne "completed" | Select-Object name, status, head_branch, created_at
 ```
 
-If any run's `status` isn't `completed`, wait and ask again. Never release while "Refresh game data" runs: it releases by itself, and the two once raced for the same version.
+If it lists any run, wait and ask again (tests run on every branch push, so look past the newest few). Never release while "Refresh game data" runs: it releases by itself, and the two once raced for the same version.
 
 Then bring the local branches up to date (a data refresh adds commits to both):
 
@@ -94,4 +93,4 @@ Run in the background (Bash with `run_in_background`), so you're told when it en
 V=vX.Y.Z; for attempt in $(seq 60); do if curl -s "https://asherat.github.io/upgradinator/?release=$attempt$RANDOM" | grep -q "title=\"Version\">$V<"; then echo "live: $V"; exit 0; fi; sleep 15; done; echo "$V not live after 15 minutes"; exit 1
 ```
 
-That checks every 15 seconds for up to 15 minutes; the query string gets past the site's 10-minute cache. If it isn't live by then, list the runs (step 3) and read the failed job's log with `gh run view <run id> --log-failed`. Report the version and whether it's live; never call it released before this check passes.
+That checks every 15 seconds for up to 15 minutes; the query string gets past the site's 10-minute cache. If it isn't live by then, list the runs (step 3), then the failed run's jobs (`/actions/runs/<run id>/jobs`) and the failed job's annotations (`/check-runs/<job id>/annotations`); `gh` isn't installed. Report the version and whether it's live; never call it released before this check passes.
