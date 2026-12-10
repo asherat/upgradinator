@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { connectSetupFolder, recheckSetupOnReturn, setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
+import { connectFolder } from "../web/src/ui/folder-controls.ts";
 import type { AddonCharacter } from "../web/src/addon.ts";
 
 function stepSummary(): string[][] {
@@ -124,6 +125,7 @@ interface FakeFolder {
   kind: "directory";
   name: string;
   queryPermission(): Promise<string>;
+  requestPermission?(): Promise<string>;
   getDirectoryHandle(childName: string): Promise<FakeFolder>;
   getFileHandle(): Promise<never>;
   values(): AsyncGenerator<FakeFolder>;
@@ -173,4 +175,34 @@ test("the folder step uses the folder already chosen when the game is in it, and
   };
   await connectSetupFolder();
   assert.equal(pickerOpened, 1);
+});
+
+test("a tool page's Connect asks Chrome again for the folder it knows, instead of opening the picker", async function connectAsksAgain() {
+  const state = setUp();
+  let pickerOpened = 0;
+  window.showDirectoryPicker = async function countedPicker(): Promise<FileSystemDirectoryHandle> {
+    pickerOpened += 1;
+    return {} as FileSystemDirectoryHandle;
+  };
+  const statusLine = { textContent: "", dataset: {} };
+  globalThis.document = { getElementById: function findStatusLine() { return statusLine; } } as unknown as Document;
+  const stored = fakeFolder("World of Warcraft", [fakeFolder("WTF", [])]);
+  let asked = 0;
+  stored.queryPermission = async function askAgain() {
+    return "prompt";
+  };
+  stored.requestPermission = async function allowed() {
+    asked += 1;
+    return "granted";
+  };
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return stored as unknown as FileSystemDirectoryHandle;
+  };
+  state.folderNeedsPermission = true;
+  await connectFolder();
+  assert.equal(pickerOpened, 0);
+  assert.equal(asked, 1);
+  assert.equal(state.wowFolderConnected, true);
+  assert.equal(state.folderNeedsPermission, false);
+  Reflect.deleteProperty(globalThis, "document");
 });

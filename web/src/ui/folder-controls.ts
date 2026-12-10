@@ -80,6 +80,10 @@ export async function refreshFolderData(): Promise<void> {
 }
 
 export async function connectFolder(): Promise<void> {
+  if (state.folderNeedsPermission) {
+    await refreshFolderData();
+    return;
+  }
   try {
     if (!(await pickWowFolder())) {
       return;
