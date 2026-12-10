@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, latestBuild } from "./wago.ts";
+import { reportOutput } from "./github-output.ts";
 
 interface AddonTexts {
   toc: string;
@@ -63,12 +64,6 @@ function writeAddonFiles(updated: UpdatedAddon): void {
   fs.writeFileSync(ADDON_FILES.toc, updated.toc);
   fs.writeFileSync(ADDON_FILES.lua, updated.lua);
   fs.writeFileSync(ADDON_FILES.site, updated.site);
-}
-
-function reportOutput(lines: string[]): void {
-  if (process.env.GITHUB_OUTPUT) {
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join("\n") + "\n");
-  }
 }
 
 async function main(): Promise<void> {
