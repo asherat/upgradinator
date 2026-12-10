@@ -5,7 +5,7 @@
 ## Upgrades
 
 - Your character is shown like the game's character pane. A slot with an upgrade shows how much better it is than what you wear there, and a ✓ means it's in your plan. Hover a slot to compare, click it to jump to its upgrades.
-- Upgrades are listed biggest gain first, up to the number of levels above you set in the line above the list. Each slot has its best upgrade and often a **Quicker** one you can get now. A row shows where to get the item, its price and how much better it is than what you wear there.
+- Upgrades are listed biggest gain first, up to the number of levels above you set in the line above the list. Each slot has its best upgrade, often a **Quicker** one that's easier to get, and sometimes a free one **On your way**. A row shows where to get the item, its price and how much better it is than what you wear there.
 - Only things you can actually get are suggested: your faction and class, a reputation within one standing of yours, quests you haven't done, and items that are in the game.
 - The weapon slots suggest one way to fight: a two-hander, or a one-hander with an off-hand, whichever gains more.
 - Choose main or off spec (cat or bear for ferals), questing or dungeons, and the most gold you'll spend on one upgrade. Questing on a PvP realm values Stamina more.
@@ -16,13 +16,13 @@
 ## Leveling path
 
 - Pick the zones you level in. The planner suggests three for your next levels; hover one for its notes, dungeons and map.
-- Quest rewards and drops count only for zones on your path. Dungeons always count, unless you skip them.
+- Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Dungeons always count, unless you skip them.
 - Zones you've finished drop off the path by themselves.
 
 ## Your gear plan
 
 - Click + on the upgrades you want, as many as you like, or fill the plan with the best upgrade for every slot. Each spec has its own plan, and so do cat and bear.
-- The plan lists your picks by where to get them: auction house and crafting first, then each zone of your path with its dungeons, then other places. It adds up what buying it all costs, next to your gold.
+- The plan lists your picks by where to get them: what you have, the auction house and crafting first, then each zone of your path with its dungeons, then other places. It adds up what buying it all costs, next to your gold.
 - Gear in this character's bags, bank or mail shows as "You have it".
 - Refresh drops picks you've equipped or outgrown. A pick you can no longer reach (off your path, in a dungeon you skipped, a reputation too far away, or nowhere left to get it, like the reward of a quest you've done) stays, marked in red, until you remove it.
-- Hover a place to see it on the game's map, and click coordinates to copy a `/way` command. "Craft all" opens your crafted picks in the [crafting tool](crafting.md).
+- Hover a place to see it on the game's map, and click a quest giver's coordinates to copy a `/way` command. "Craft all" opens your crafted picks in the [crafting tool](crafting.md).
