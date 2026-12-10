@@ -56,8 +56,7 @@ When `data/` or a Python tool changed, also `python -I -m unittest discover -s t
 Shell variables don't carry over from one Bash call to the next, so every block from here on starts by setting them (with `F` your feature branch, and in step 5 `V` the version):
 
 ```bash
-F=feature/<name>; M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-node tools/git-guard.ts lock "$F"
+F=feature/<name>; node tools/git-guard.ts lock "$F"
 ```
 
 If another branch holds the lock, wait for it in the background (Bash with `run_in_background`). The wait checks a file in `.git`, not GitHub:
@@ -70,13 +69,13 @@ If it's still held after 30 minutes, tell the user which branch holds it and sin
 
 **From here until step 6, release the lock before any stop:** `node tools/git-guard.ts unlock "$F"`.
 
-Next, check that no workflow is running, with one request in PowerShell:
+Next, check that the data refresh isn't running, with one request in PowerShell:
 
 ```powershell
-(Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/actions/runs?per_page=30").workflow_runs | Where-Object status -ne "completed" | Select-Object name, status, head_branch, created_at
+(Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/actions/runs?per_page=30").workflow_runs | Where-Object { $_.status -ne "completed" -and $_.name -eq "Refresh game data" } | Select-Object name, status, created_at
 ```
 
-If it lists any run, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. Never release while "Refresh game data" runs: it releases by itself, and the two once raced for the same version.
+If it lists a run, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. Never release while "Refresh game data" runs: it releases by itself, and the two once raced for the same version.
 
 Then bring the main folder up to date. A data refresh adds commits to both `develop` and `main`:
 
