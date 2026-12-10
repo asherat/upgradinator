@@ -69,6 +69,13 @@ test("a random-suffix item is scored as its best suffix", function scoresBestSuf
   assert.equal(best.suffix?.bonusId, 2);
 });
 
+test("every spec preset weighs the stat its gain badge counts in at exactly 1", function everyPresetWeighsItsUnit() {
+  const unitStats: Record<string, string[]> = { "attack power": ["ATTACK_POWER", "RANGED_ATTACK_POWER"], "spell power": ["SPELL_POWER"], healing: ["SPELL_HEALING_DONE"], stamina: ["STAMINA"] };
+  for (const [name, preset] of Object.entries(window.GAME_RULES.specPresets)) {
+    assert.ok(unitStats[preset.unit].some(function weighsOne(stat) { return preset.weights[stat] === 1; }), name);
+  }
+});
+
 test("questing halves hit, and a PvP realm keeps stamina worth something", function questingHalvesHit() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
   const cat = window.GAME_RULES.specPresets["feral-cat"].weights;

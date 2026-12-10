@@ -83,5 +83,5 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
 
 Ours are `presets` in `web/public/game-rules.js`, from wowsims/forever at the commit CLAUDE.md names ("Settled decisions", stat weights, with how they're scaled).
 
-- What wowsims changed since: `https://api.github.com/repos/wowsims/forever/compare/<commit>...master`, files `ui/specs/<class>/<spec>/presets.ts` (`makePresetEpWeights`). When the weights of a spec we use changed, copy and scale them, and put the new commit in CLAUDE.md.
+- What wowsims changed since: `https://api.github.com/repos/wowsims/forever/compare/<commit>...master`, files `ui/specs/<class>/<spec>/presets.ts` (`makePresetEpWeights`), and for ferals `ui/specs/druid/feral_ep.ts` (Cat) and `ui/specs/druid/feralbear/ep.ts` (Bear). When the weights of a spec we use changed, copy and scale them (stats no item has, such as armor penetration, stay out), and put the new commit in CLAUDE.md.
 - When wowsims hasn't changed: never make up numbers. Tell the user what the note means for the planner and that the only knob is the Questing playstyle (`playstyles` in `game-rules.js`); otherwise wait for wowsims.
