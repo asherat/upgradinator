@@ -150,22 +150,30 @@ test("the top bar lists your characters, and asks for the WoW folder only before
   state.wowFolderConnected = false;
 });
 
-test("the tool pages offer each ruleset and faction your characters play, and hide the choice when there is only one", function folderTopControls() {
+test("the crafting page offers each ruleset and faction your characters play, and hides the choice when there is only one", function folderTopControls() {
   const { snapshot } = resetPlanner([]);
   snapshot.faction = "Horde";
   state.wowFolderConnected = true;
-  const view = folderTopControlsView();
+  const view = folderTopControlsView(true);
   assert.deepEqual(view.options, [{ key: "Normal|Horde", label: "Normal · Horde" }]);
   assert.equal(view.selected, "Normal|Horde");
-  assert.equal(view.hasOneScope, true);
+  assert.equal(view.hidesScope, true);
   assert.equal(view.isConnected, true);
   state.settings.characters.push({ slug: "other", displayName: "Other" });
   state.snapshots.other = { level: 20, className: "Mage", factionType: "ALLIANCE", faction: "Alliance", ruleset: "PvP", equipment: {}, professions: [], reputations: {} };
-  const two = folderTopControlsView();
+  const two = folderTopControlsView(true);
   assert.deepEqual(two.options.map(function keyOf(option) { return option.key; }), ["Normal|Horde", "PvP|Alliance"]);
-  assert.equal(two.hasOneScope, false);
+  assert.equal(two.hidesScope, false);
   state.wowFolderConnected = false;
-  assert.equal(folderTopControlsView().isConnected, false);
+  assert.equal(folderTopControlsView(true).isConnected, false);
+});
+
+test("the professions page never offers another ruleset and faction: a plan uses the selected character's auction house", function noScopeChoiceForPlans() {
+  const { snapshot } = resetPlanner([]);
+  snapshot.faction = "Horde";
+  state.settings.characters.push({ slug: "other", displayName: "Other" });
+  state.snapshots.other = { level: 20, className: "Mage", factionType: "ALLIANCE", faction: "Alliance", ruleset: "PvP", equipment: {}, professions: [], reputations: {} };
+  assert.equal(folderTopControlsView(false).hidesScope, true);
 });
 
 test("a tooltip joins its classes and gives each line its own class, icon and coloured name", function tooltipView() {
