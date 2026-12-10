@@ -415,11 +415,29 @@ test("a save that can't be read is skipped, and the characters it held stay as t
   resetPlanner();
   const good = savedFile([heroRecord("Test", "true")]);
   const cutOff = savedFile([heroRecord("Other", "true")]).slice(0, 120);
-  const reading = readAddonSaves([good, cutOff]);
+  const reading = readAddonSaves([{ text: good, modifiedAt: 0 }, { text: cutOff, modifiedAt: 0 }]);
   assert.equal(reading.unreadable, 1);
   assert.deepEqual(reading.characters.map(function nameOf(character) { return character.displayName; }), ["Test Hero"]);
   const earlier = charactersFromSaves([savedFile([heroRecord("Test", "true"), heroRecord("Other", "true")])]);
   assert.deepEqual(withEarlierCharacters(reading.characters, earlier).map(function nameOf(character) { return character.displayName; }), ["Test Hero", "Other Hero"]);
+});
+
+test("an empty save, as WoW leaves it while writing, counts as unreadable, so it never empties the character list", function emptySaveIsUnreadable() {
+  resetPlanner();
+  const reading = readAddonSaves([{ text: savedFile([heroRecord("Test", "true")]), modifiedAt: 5000 }, { text: "", modifiedAt: 6000 }]);
+  assert.equal(reading.unreadable, 1);
+  assert.deepEqual(reading.characters.map(function nameOf(character) { return character.displayName; }), ["Test Hero"]);
+  assert.equal(readAddonSaves([{ text: "  \r\n", modifiedAt: 6000 }]).unreadable, 1);
+  assert.equal(readAddonSaves([{ text: savedFile([]), modifiedAt: 6000 }]).unreadable, 0);
+});
+
+test("each character's inventory says when its own save file was written", function inventoryKeepsWriteTime() {
+  resetPlanner();
+  const record = heroRecord("Test", "true");
+  record.splice(2, 0, "[\"bags\"] = { [2589] = 3 },");
+  const reading = readAddonSaves([{ text: savedFile([record]), modifiedAt: 5000 }]);
+  const inventory = addonInventory(reading.characters);
+  assert.equal(inventory?.characters["Test Hero"].writtenAt, 5000);
 });
 
 test("a Spanish client's save reads the same: names with accents, and professions, perks, class and side by ID or token", function spanishClientSave() {

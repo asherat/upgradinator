@@ -16,6 +16,7 @@ import { loadState } from "./state.ts";
 import { reportFolderError } from "./ui/folder-error.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
+import { followOtherTabs } from "./ui/other-tabs.ts";
 import SettingsDialog from "./components/SettingsDialog.vue";
 
 function questieItemIds(): number[] {
@@ -48,5 +49,6 @@ export function startToolPage(page: Component, mountSelector: string, startPage:
   createApp(FolderTopControls).mount("#crafting-top-controls");
   createApp(AddonNotice).mount("#addon-notice");
   createApp(SettingsDialog).mount("#settings-root");
+  followOtherTabs();
   readWowFolder(false).then(folderRead).catch(reportFolderError);
 }

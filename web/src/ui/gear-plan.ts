@@ -4,7 +4,7 @@ import { dungeonForArea, isRouteActive, routeLegs } from "../route.ts";
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { unitCost } from "../prices.ts";
-import { saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
+import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
 import { reachProblem, routeAvailability } from "../upgrades.ts";
 import { reachNote } from "./upgrade-card.ts";
@@ -110,7 +110,10 @@ export function characterPlan(character: Character): Record<string, PlanPick[]> 
 }
 
 function editablePlan(character: Character): Record<string, PlanPick[]> {
-  const specKey = planSpec(character) as string;
+  return editableSpecPlan(character, planSpec(character) as string);
+}
+
+function editableSpecPlan(character: Character, specKey: string): Record<string, PlanPick[]> {
   if (!character.plans) {
     character.plans = {};
   }
@@ -171,7 +174,13 @@ function withoutItem(picks: PlanPick[], item: Item): PlanPick[] {
   });
 }
 
-export const emptiedPlan = ref<Record<string, PlanPick[]> | null>(null);
+interface EmptiedPlan {
+  slug: string;
+  specKey: string;
+  picks: Record<string, PlanPick[]>;
+}
+
+export const emptiedPlan = ref<EmptiedPlan | null>(null);
 
 function isPaired(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
   return "group" in options;
@@ -208,20 +217,30 @@ export function emptyPlan(): void {
     return;
   }
   const plan = editablePlan(character);
-  emptiedPlan.value = Object.assign({}, plan);
+  emptiedPlan.value = { slug: character.slug, specKey: planSpec(character) as string, picks: Object.assign({}, plan) };
   for (const slotKey of Object.keys(plan)) {
     delete plan[slotKey];
   }
   saveSettings();
 }
 
-export function undoEmptyPlan(): void {
+export function canUndoEmptyPlan(): boolean {
+  const emptied = emptiedPlan.value;
   const character = selectedCharacter();
-  if (character === null || emptiedPlan.value === null) {
+  return emptied !== null && character !== null && character.slug === emptied.slug && planSpec(character) === emptied.specKey;
+}
+
+export function undoEmptyPlan(): void {
+  const emptied = emptiedPlan.value;
+  emptiedPlan.value = null;
+  if (emptied === null) {
     return;
   }
-  Object.assign(editablePlan(character), emptiedPlan.value);
-  emptiedPlan.value = null;
+  const character = findCharacter(emptied.slug);
+  if (character === null) {
+    return;
+  }
+  Object.assign(editableSpecPlan(character, emptied.specKey), emptied.picks);
   saveSettings();
 }
 

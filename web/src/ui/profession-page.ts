@@ -22,6 +22,7 @@ import { planning, planningLabel } from "./planning.ts";
 import { characterOptions, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
 import { reportFolderError } from "./folder-error.ts";
+import { crafting, saveCraftingList } from "./crafting-settings.ts";
 
 export { nameOf };
 
@@ -157,14 +158,23 @@ export function boughtKey(rank: SkillRank, itemId: number): string {
   return rank.name + ":" + itemId;
 }
 
+function priceAtCharactersAuctionHouse(): void {
+  if (crafting.list.scope !== null) {
+    crafting.list.scope = null;
+    saveCraftingList();
+  }
+}
+
 export function chooseCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
   saveSettings();
+  priceAtCharactersAuctionHouse();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
   readWowFolder(false).catch(reportFolderError);
 }
 
 export function startGuidePage(): void {
+  priceAtCharactersAuctionHouse();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
 }
 
@@ -540,15 +550,19 @@ function canCraftFor(character: Character | null, profession: string, ignored: s
   };
 }
 
-function inventorySavedAt(): number {
+function crafterSaveWrittenAt(character: Character | null): number {
   if (state.inventory === null) {
     return 0;
   }
-  return state.inventory.modifiedAt;
+  const own = state.inventory.characters[nameOf(character)];
+  if (own === undefined) {
+    return 0;
+  }
+  return own.writtenAt;
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
-  return { name: nameOf(character), skill: skill, knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession, ignored), crafterElsewhere: craftersFor(character, profession, ignored), ignoredCharacters: ignored, inventoryAt: inventorySavedAt() };
+  return { name: nameOf(character), skill: skill, knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession, ignored), crafterElsewhere: craftersFor(character, profession, ignored), ignoredCharacters: ignored, inventoryAt: crafterSaveWrittenAt(character) };
 }
 
 export function nameClassOf(classKey: string): string {

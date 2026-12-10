@@ -3,10 +3,11 @@ import "../legacy.ts";
 import { itemById, itemName } from "../sources.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
 import { dungeonsWithUpgrades, isUpgradeForAnySpec } from "../upgrades.ts";
-import { saveSettings, selectedCharacter, state } from "../state.ts";
+import { findCharacter, saveSettings, selectedCharacter, state } from "../state.ts";
 import { render } from "../gear.ts";
 
 export interface UndoAction {
+  slug: string;
   kind: "item" | "dungeon";
   itemId: number;
   dungeonName: string;
@@ -38,7 +39,7 @@ export function hideItem(itemId: number): void {
     character.hiddenItemIds.push(itemId);
     saveSettings();
   }
-  rememberUndo({ kind: "item", itemId: itemId, dungeonName: "", text: "Hid " + itemName(itemId) + "." });
+  rememberUndo({ slug: character.slug, kind: "item", itemId: itemId, dungeonName: "", text: "Hid " + itemName(itemId) + "." });
   render();
 }
 
@@ -54,7 +55,7 @@ export function skipDungeon(dungeonName: string): void {
     character.skippedDungeons.push(dungeonName);
     saveSettings();
   }
-  rememberUndo({ kind: "dungeon", itemId: 0, dungeonName: dungeonName, text: "Skipped " + dungeonName + ": its drops and quests no longer count." });
+  rememberUndo({ slug: character.slug, kind: "dungeon", itemId: 0, dungeonName: dungeonName, text: "Skipped " + dungeonName + ": its drops and quests no longer count." });
   render();
 }
 
@@ -62,8 +63,7 @@ function isOtherValue<Value>(this: Value, value: Value): boolean {
   return value !== this;
 }
 
-export function restoreItem(itemId: number): void {
-  const character = selectedCharacter();
+function restoreItemFor(character: Character | null, itemId: number): void {
   if (character === null) {
     return;
   }
@@ -72,14 +72,26 @@ export function restoreItem(itemId: number): void {
   render();
 }
 
-export function restoreDungeon(dungeonName: string): void {
-  const character = selectedCharacter();
+function restoreDungeonFor(character: Character | null, dungeonName: string): void {
   if (character === null) {
     return;
   }
   character.skippedDungeons = (character.skippedDungeons || []).filter(isOtherValue, dungeonName);
   saveSettings();
   render();
+}
+
+export function restoreItem(itemId: number): void {
+  restoreItemFor(selectedCharacter(), itemId);
+}
+
+export function restoreDungeon(dungeonName: string): void {
+  restoreDungeonFor(selectedCharacter(), dungeonName);
+}
+
+export function canUndoHide(): boolean {
+  const character = selectedCharacter();
+  return lastHidden.value !== null && character !== null && character.slug === lastHidden.value.slug;
 }
 
 export function undoLastHide(): void {
@@ -89,9 +101,9 @@ export function undoLastHide(): void {
     return;
   }
   if (undo.kind === "item") {
-    restoreItem(undo.itemId);
+    restoreItemFor(findCharacter(undo.slug), undo.itemId);
   } else {
-    restoreDungeon(undo.dungeonName);
+    restoreDungeonFor(findCharacter(undo.slug), undo.dungeonName);
   }
 }
 
