@@ -397,3 +397,107 @@ class RankBookTest(unittest.TestCase):
     @mock.patch.object(build, "wago_table", side_effect=WAGO_RANK_BOOK_TABLES.get)
     def test_finds_the_book_in_the_game_files_that_teaches_each_profession_rank(self, wago_table):
         self.assertEqual(build.rank_books(), {16072: [185, 3]})
+
+
+WAGO_BUNDLE_TABLES = {
+    "ItemSparse": [
+        {"ID": "8925", "VendorStackCount": "5"},
+        {"ID": "3030", "VendorStackCount": "200"},
+        {"ID": "2320", "VendorStackCount": "1"},
+    ],
+}
+
+
+def battle_net_crafting_item(item_id, name, purchase_price):
+    return {"id": item_id, "name": name, "quality": {"type": "COMMON"}, "purchase_price": purchase_price}
+
+
+class VendorBundleTest(unittest.TestCase):
+    @mock.patch.object(build, "item_icons", return_value={})
+    @mock.patch.object(build, "fetch_many", return_value={
+        8925: battle_net_crafting_item(8925, "Crystal Vial", 2500),
+        3030: battle_net_crafting_item(3030, "Razor Arrow", 300),
+        2320: battle_net_crafting_item(2320, "Coarse Thread", 10),
+    })
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_BUNDLE_TABLES.get)
+    def test_prices_a_material_vendors_sell_in_bundles_per_item(self, wago_table, fetch_many, item_icons):
+        items = build.build_crafting_items([], [8925, 3030, 2320], {})
+        self.assertEqual(items[8925]["vendorPrice"], 500)
+        self.assertEqual(items[3030]["vendorPrice"], 1.5)
+        self.assertEqual(items[2320]["vendorPrice"], 10)
+
+
+WAGO_AREA_TABLES = {
+    "AreaTable": [
+        {"ID": "12", "AreaName_lang": "Elwynn Forest", "ParentAreaID": "0"},
+        {"ID": "9", "AreaName_lang": "Northshire Valley", "ParentAreaID": "12"},
+        {"ID": "59", "AreaName_lang": "Northshire Abbey", "ParentAreaID": "9"},
+        {"ID": "2597", "AreaName_lang": "Alterac Valley", "ParentAreaID": "0"},
+        {"ID": "1357", "AreaName_lang": "Alterac Valley", "ParentAreaID": "36"},
+        {"ID": "36", "AreaName_lang": "Alterac Mountains", "ParentAreaID": "0"},
+        {"ID": "100", "AreaName_lang": "Crossroads", "ParentAreaID": "17"},
+        {"ID": "17", "AreaName_lang": "The Barrens", "ParentAreaID": "0"},
+        {"ID": "101", "AreaName_lang": "Crossroads", "ParentAreaID": "12"},
+    ],
+}
+
+
+class QuestZoneTest(unittest.TestCase):
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_AREA_TABLES.get)
+    def test_names_the_zone_a_subzone_lies_in(self, wago_table):
+        self.assertEqual(build.zones_of_subzones({12: "Elwynn Forest"}), {"Northshire Valley": "Elwynn Forest", "Northshire Abbey": "Elwynn Forest"})
+
+    def test_gives_quest_rewards_the_zone_their_subzone_lies_in(self):
+        start = {"type": "quest", "questId": 1, "quest": "A", "zone": "Northshire Valley"}
+        valley = {"type": "quest", "questId": 2, "quest": "B", "zone": "Alterac Valley"}
+        warrior = {"type": "quest", "questId": 3, "quest": "C", "zone": "Warrior"}
+        items = [{"id": 1, "sources": [start, valley, warrior, {"type": "craft", "zone": "Northshire Valley"}]}]
+        build.name_quest_zones(items, {"Northshire Valley": "Elwynn Forest"})
+        self.assertEqual([source.get("zone") for source in items[0]["sources"]], ["Elwynn Forest", "Alterac Valley", "Warrior", "Northshire Valley"])
+
+
+WAGO_CRAFTED_AMOUNT_TABLES = {
+    "SkillLineAbility": [{"ID": "2427", "Spell": "3931"}, {"ID": "2432", "Spell": "3937"}],
+    "SpellEffect": [
+        {"SpellID": "3931", "Effect": "24", "EffectItemType": "4365", "EffectBasePointsF": "2"},
+        {"SpellID": "3937", "Effect": "24", "EffectItemType": "4370", "EffectBasePointsF": "3"},
+        {"SpellID": "3937", "Effect": "6", "EffectItemType": "0", "EffectBasePointsF": "40"},
+    ],
+}
+
+
+class CraftedAmountTest(unittest.TestCase):
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_CRAFTED_AMOUNT_TABLES.get)
+    def test_reads_how_many_items_a_recipe_makes_from_the_game_files(self, wago_table):
+        self.assertEqual(build.game_file_crafted_amounts(), {2427: {4365: 2}, 2432: {4370: 3}})
+
+    def test_takes_battle_net_s_amount_then_its_minimum_then_the_game_files(self):
+        amounts = {2427: {4365: 2}}
+        self.assertEqual(build.crafted_quantity({"id": 2427, "crafted_quantity": {"value": 4}}, 4365, amounts), 4)
+        self.assertEqual(build.crafted_quantity({"id": 2427, "crafted_quantity": {"minimum": 3, "maximum": 5}}, 4365, amounts), 3)
+        self.assertEqual(build.crafted_quantity({"id": 2427}, 4365, amounts), 2)
+        self.assertEqual(build.crafted_quantity({"id": 9999}, 4365, amounts), 1)
+
+
+class TestProfessionTest(unittest.TestCase):
+    @mock.patch.object(build, "cached_get", side_effect=[
+        {"professions": [{"id": 1, "name": "Test Profession [DNT]"}, {"id": 186, "name": "Mining"}]},
+        {"skill_tiers": [{"id": 1}]},
+        {"categories": [{"recipes": [{"id": 2658}]}]},
+        {"id": 2658, "name": "Smelt Copper", "crafted_item": {"id": 2840}, "reagents": [{"reagent": {"id": 2770}, "quantity": 1}]},
+    ])
+    def test_leaves_out_professions_not_meant_for_players(self, cached_get):
+        recipes = build.build_recipe_list({}, {})
+        self.assertEqual([(recipe["id"], recipe["profession"]) for recipe in recipes], [(2658, "Mining")])
+
+    @mock.patch.object(build, "cached_get", side_effect=[
+        {"professions": [{"id": 1, "name": "Test Profession [DNT]"}, {"id": 197, "name": "Tailoring"}]},
+        {"skill_tiers": [{"id": 1}]},
+        {"categories": [{"recipes": [{"id": 55461}]}]},
+    ])
+    @mock.patch.object(build, "fetch_many", return_value={
+        55461: {**battle_net_recipe(55461, [(4305, 6)]), "name": "Pristine Gown", "crafted_item": {"id": 261000}},
+    })
+    def test_gives_the_gear_page_no_craft_of_a_test_profession(self, fetch_many, cached_get):
+        sources = build.build_crafting_sources({})
+        self.assertEqual(sources[261000][0]["profession"], "Tailoring")
