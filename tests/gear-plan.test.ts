@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
-import { addBestUpgrades, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
+import { resetSourceCaches } from "../web/src/sources.ts";
+import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanGroup } from "../web/src/ui/gear-plan.ts";
 import { offPathText } from "../web/src/ui/upgrade-card.ts";
 import { upgradeRows } from "../web/src/ui/upgrade-rows.ts";
@@ -104,6 +105,39 @@ test("the plan is grouped by where: buy and craft first, then path zones in orde
   assert.equal(groups[6].entries[0].price, 800);
 });
 
+test("an item you could also buy is filed under its path zone's leg, so a zone is listed once", function filesBuyableItemUnderLeg() {
+  const questHelm = sampleItem({ id: 30, name: "Quest Helm", slot: "HEAD", sources: [{ type: "quest", questId: 300, quest: "Desert Quest", zone: "Tanaris" }] });
+  const listedBoots = sampleItem({ id: 31, name: "Listed Boots", slot: "FEET", sources: [{ type: "quest", questId: 301, quest: "Sand Quest", zone: "Tanaris" }] });
+  const { character, snapshot, state } = resetPlanner([questHelm, listedBoots], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.tsm = tsmPrices({ prices: { 31: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  togglePick("HEAD", questHelm);
+  togglePick("FEET", listedBoots);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Tanaris (43–48)"]);
+  assert.equal(groups[0].entries.length, 2);
+  character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 45 }, { zone: "Feralas", toLevel: 48 }, { zone: "Tanaris", toLevel: 52 }] };
+  listedBoots.sources = [{ type: "quest", questId: 301, quest: "Sand Quest", zone: "Tanaris", level: 50 }];
+  resetSourceCaches();
+  const laterGroups = planGroups(character, snapshot);
+  assert.deepEqual(laterGroups.map(function titleOf(group) { return group.title; }), ["Tanaris (43–45)", "Tanaris (48–52)"]);
+  assert.equal(laterGroups[1].entries[0].item.name, "Listed Boots");
+});
+
+test("the plan buys gear from a vendor unless the auction house is more than 15% cheaper", function prefersVendorWithinMargin() {
+  const cheapOnAuction = sampleItem({ id: 32, name: "Cheap Cloak", slot: "CLOAK", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
+  const nearlyVendorPrice = sampleItem({ id: 33, name: "Fair Belt", slot: "WAIST", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
+  const { character, snapshot, state } = resetPlanner([cheapOnAuction, nearlyVendorPrice]);
+  state.tsm = tsmPrices({ prices: { 32: { marketValue: 20000, minBuyout: 20000, numAuctions: 4 }, 33: { marketValue: 45000, minBuyout: 45000, numAuctions: 4 } } });
+  togglePick("BACK", cheapOnAuction);
+  togglePick("WAIST", nearlyVendorPrice);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Orgrimmar"]);
+  assert.equal(groups[0].entries[0].item.name, "Cheap Cloak");
+  assert.equal(groups[0].entries[0].price, 20000);
+  assert.equal(groups[1].entries[0].item.name, "Fair Belt");
+  assert.equal(groups[1].entries[0].price, 50000);
+});
+
 test("Refresh drops picks you equipped or outgrew", function dropsEquippedPicks() {
   const helm = sampleItem({ id: 20, name: "Picked Helm", slot: "HEAD", stats: { AGILITY: 10 } });
   const boots = sampleItem({ id: 21, name: "Picked Boots", slot: "FEET", stats: { AGILITY: 5 } });
@@ -141,6 +175,22 @@ test("adds the best upgrade of every slot, pairs included, and empties the plan 
   undoEmptyPlan();
   assert.deepEqual(Object.keys(characterPlan(character)).sort(), ["FINGER_1", "FINGER_2", "HEAD"]);
   assert.equal(emptiedPlan.value, null);
+});
+
+test("Undo after emptying a plan restores that character's plan, not the one selected when Undo is clicked", function undoesOwnPlan() {
+  const helm = sampleItem({ id: 50, name: "Kept Helm", slot: "HEAD" });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  togglePick("HEAD", helm);
+  emptyPlan();
+  assert.equal(canUndoEmptyPlan(), true);
+  const other = { slug: "other-hero", displayName: "Other Hero", hiddenItemIds: [] };
+  state.settings.characters.push(other);
+  state.snapshots[other.slug] = Object.assign({}, snapshot);
+  state.settings.selectedCharacterSlug = other.slug;
+  assert.equal(canUndoEmptyPlan(), false);
+  undoEmptyPlan();
+  assert.equal(isPicked(character, "HEAD", helm), true);
+  assert.deepEqual(Object.keys(characterPlan(other)), []);
 });
 
 test("a pick that's no longer on your path is marked in the plan and says why on its card", function marksOffPathPick() {

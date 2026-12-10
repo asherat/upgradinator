@@ -46,7 +46,7 @@ Game data in `web/public/data/` is generated. Don't edit it by hand.
 
 ## The addon
 
-A new Upgradinator version changes `## Version` in its `.toc`, `ADDON_VERSION` in its Lua and `NEWEST_ADDON_VERSION` in `web/src/addon.ts` together (a test fails if they differ); the site then tells players with an older addon to update. To publish it, release the site, then push a tag `addon-vX.Y.Z` on the same commit: the "Upload addon to CurseForge" workflow uploads it, with QuestieDB as a required and TradeSkillMaster as an optional dependency. It needs a CurseForge API token in the repository secret `CF_API_KEY`.
+A new Upgradinator version changes `## Version` in its `.toc`, `ADDON_VERSION` in its Lua and `NEWEST_ADDON_VERSION` in `web/src/addon.ts` together (a test fails if they differ); the site then tells players with an older addon to update. To publish it, push a tag `addon-vX.Y.Z` on the feature branch's last commit and release the site once the upload worked: the "Upload addon to CurseForge" workflow uploads it, with QuestieDB as a required and TradeSkillMaster as an optional dependency. It needs a CurseForge API token in the repository secret `CF_API_KEY`.
 
 ## Branches and releases
 

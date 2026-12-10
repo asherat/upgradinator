@@ -149,8 +149,19 @@ async function contentsOf(file: File | null): Promise<FileContents | null> {
   return { text: text, modifiedAt: file.lastModified };
 }
 
-async function readFile(directory: FileSystemDirectoryHandle, fileName: string): Promise<FileContents | null> {
-  return contentsOf(await openFile(directory, fileName));
+async function readSave(directory: FileSystemDirectoryHandle, fileName: string): Promise<FileContents | null> {
+  let fileHandle: FileSystemFileHandle;
+  try {
+    fileHandle = await directory.getFileHandle(fileName);
+  } catch {
+    return null;
+  }
+  try {
+    const file = await fileHandle.getFile();
+    return { text: await file.text(), modifiedAt: file.lastModified };
+  } catch {
+    return { text: "", modifiedAt: 0 };
+  }
 }
 
 export async function readSavedVariablesFiles(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountFile[]> {
@@ -171,7 +182,7 @@ export async function readSavedVariablesFiles(rootHandle: FileSystemDirectoryHan
     if (savedVariables === null) {
       continue;
     }
-    const contents = await readFile(savedVariables, fileName);
+    const contents = await readSave(savedVariables, fileName);
     if (contents !== null) {
       files.push({ account: entry.name, text: contents.text, modifiedAt: contents.modifiedAt });
     }

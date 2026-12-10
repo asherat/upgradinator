@@ -5,6 +5,7 @@ import { WOW_FOLDER, addonsDirectory, readAddonFile, readSavedVariablesFiles } f
 interface FakeFile {
   kind: "file";
   text: string;
+  unreadable?: boolean;
 }
 
 interface FakeFolder {
@@ -45,7 +46,7 @@ function folder(name: string, children: Record<string, FakeFile | FakeFolder>): 
       if (!child || child.kind !== "file") {
         throw notFound();
       }
-      return { getFile: async function getFile() { return { lastModified: 1700000000000, text: async function text() { return child.text; } }; } };
+      return { getFile: async function getFile() { return { lastModified: 1700000000000, text: async function text() { if (child.unreadable) { throw new Error("NotReadableError"); } return child.text; } }; } };
     },
     values: async function* values(): AsyncGenerator<FakeFolder | { kind: "file"; name: string }> {
       for (const childName of Object.keys(children)) {
@@ -101,6 +102,12 @@ test("reads a saved-variables file from every account that has one", async funct
   const files = await readSavedVariablesFiles(asHandle(gameFolder("_forever_")), "TradeSkillMaster.lua");
   assert.deepEqual(files, [{ account: "123456#1", text: "first account", modifiedAt: 1700000000000 }]);
   assert.deepEqual(await readSavedVariablesFiles(asHandle(folder("Desktop", {})), "TradeSkillMaster.lua"), []);
+});
+
+test("a saved-variables file that can't be read while WoW writes it comes back empty, so the reader can tell", async function keepsUnreadableSave() {
+  const writing: FakeFile = { kind: "file", text: "half written", unreadable: true };
+  const game = folder("_forever_", { WTF: folder("WTF", { Account: folder("Account", { "1#1": folder("1#1", { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": writing }) }) }) }) });
+  assert.deepEqual(await readSavedVariablesFiles(asHandle(game), "Upgradinator.lua"), [{ account: "1#1", text: "", modifiedAt: 0 }]);
 });
 
 test("a WoW folder is the game folder, the _forever_ folder or one holding Interface or WTF, but never another game version's folder", async function recognisesGameFolders() {

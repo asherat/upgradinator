@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import "../legacy.ts";
 import DataStatusChip from "./DataStatusChip.vue";
+import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, professionFormView, remakeFromSkill, skipPattern, toggleBought, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipPattern } from "../ui/profession-page.ts";
 import { compareProfessions, hideComparison, refreshComparison } from "../ui/profession-comparison.ts";
 import { whilePlanning } from "../ui/planning.ts";
@@ -156,10 +157,11 @@ function discard(): void {
     <details class="page-help">
       <summary>How the plan works</summary>
       <p class="muted">Every plan comes in two kinds, side by side in the tabs. Easy leveling keeps what you spend low and only counts what a vendor pays for what you make. Profit also counts selling it on the auction house: it can cost less in the end, but only if those sales happen.</p>
-      <p class="muted">Orange recipes always give a skill point; yellow and green ones give one less often, so the plan counts the extra crafts. The Working Overtime Legacy perk raises that chance by 4% a rank; pick your rank and the plan counts fewer crafts. Crafting a recipe's own components gives skill too. Each trainer rank has its own recipes to learn and materials to buy, and steps below your skill tick themselves.</p>
+      <p class="muted">Orange recipes always give a skill point; yellow and green ones give one less often, so the plan counts the extra crafts. The Working Overtime Legacy perk raises that chance by 4% a rank, and the plan counts the rank the addon read. Crafting a recipe's own components gives skill too. Each trainer rank has its own recipes to learn and materials to buy, and steps below your skill tick themselves.</p>
     </details>
     <DataStatusChip />
   </header>
+  <FolderPermissionNotice />
 
   <section class="panel guide-form">
     <label>Character

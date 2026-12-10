@@ -83,7 +83,7 @@ git push --atomic origin develop main "v$V"
 
 The release branch has no commits of its own, the tag is a lightweight tag on the main merge, and `develop` isn't merged back. Keep the local `release/$V` and `$F` branches. Pushing `main` starts the "Publish planner" workflow, which runs every check again and deploys.
 
-**Addon release:** when this release raised the addon's version (`## Version` in the `.toc`, `ADDON_VERSION`, `NEWEST_ADDON_VERSION`), also tag the same main commit with the addon's version and push it: `git tag "addon-vX.Y.Z" "v$V" && git push origin "addon-vX.Y.Z"`. That uploads the addon to CurseForge.
+**Addon release:** when this release raises the addon's version (`## Version` in the `.toc`, `ADDON_VERSION`, `NEWEST_ADDON_VERSION`), upload the addon before the site asks players for it. Before the merges above, tag the feature branch's last commit and push only that tag: `git tag "addon-vX.Y.Z" "$F" && git push origin "addon-vX.Y.Z"`. That uploads the addon to CurseForge (`addon-upload.yml`). Wait until that run succeeds (`curl -s "https://api.github.com/repos/asherat/upgradinator/actions/workflows/addon-upload.yml/runs?per_page=1"`), and only then do the merges, tag and atomic push. If the upload fails (CurseForge may not list a new game version yet), stop: delete the tag (`git push origin --delete "addon-vX.Y.Z"`, `git tag -d "addon-vX.Y.Z"`), fix the cause, and start again.
 
 ## 6. Confirm it's live
 

@@ -20,6 +20,7 @@ import type { VendorTip } from "../web/src/profession-stages.ts";
 import type { CrafterContext, PrepPart, StepPart } from "../web/src/profession-plan.ts";
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
+import { startGuidePage } from "../web/src/ui/profession-page.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipPattern, skippedPatternRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipPattern } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import { groupSummary } from "../web/src/ui/profession-checklist.ts";
@@ -27,7 +28,7 @@ import type { ChecklistGroup, ChecklistItem } from "../web/src/ui/profession-che
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking } from "../web/src/ui/profession-stage-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
-import { currentSupply } from "../web/src/ui/price-scope.ts";
+import { currentPriceScope, currentSupply } from "../web/src/ui/price-scope.ts";
 import { state } from "../web/src/state.ts";
 import type { TsmPrices } from "../web/src/tsm.ts";
 import type { Character, PlanPath, SavedGuide } from "../web/src/types.ts";
@@ -1097,6 +1098,15 @@ function addMiner(faction: string, recipeIds: number[] = [5]): void {
   state.snapshots["alt-smith"] = { level: 30, className: "Paladin", factionType: "HORDE", faction: faction, ruleset: "Normal", equipment: {}, professions: [{ name: "Mining", skillPoints: 100, recipeIds: recipeIds }], reputations: {} };
 }
 
+test("the professions page prices at the selected character's auction house, not a ruleset and faction picked earlier", function pricesAtCharactersAuctionHouse() {
+  setUp(SHIRTS_FROM_BOLTS);
+  addMiner("Alliance");
+  crafting.list.scope = "Normal|Alliance";
+  assert.deepEqual(currentPriceScope(), { ruleset: "Normal", faction: "Alliance" });
+  startGuidePage();
+  assert.deepEqual(currentPriceScope(), { ruleset: "Normal", faction: "Horde" });
+});
+
 test("lets another of your characters craft a material it knows, and says who", function letsAltCraft() {
   const character = setUp(SHIRTS_FROM_BOLTS);
   addMiner("Horde");
@@ -1427,7 +1437,7 @@ test("a component crafted for skill can be ticked on its own, and then counts as
 });
 
 function heroHolding(bags: Record<string, number>, savedAt: number): Inventory {
-  const inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: bags })]);
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: bags, writtenAt: savedAt })]);
   inventory.modifiedAt = savedAt;
   return inventory;
 }
@@ -1451,6 +1461,19 @@ test("a component ticked before the last inventory read is in your bags by then,
   const stages = stageRows(saved, null, character);
   assert.deepEqual(boltRows(stages[0].steps[0]), [["5 / 5 ×", "Owned"]]);
   assert.deepEqual(stages[0].materials, []);
+});
+
+test("a tick counts against when the crafter's own save was written, not another character's newer save or an earlier read in game", function ticksAgainstCraftersSave() {
+  function boltsShown(heroWrittenAt: number): string[][] {
+    const inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [BOLT]: 5 }, writtenAt: heroWrittenAt }), inventoryCharacter("Alt", { writtenAt: 9000 })]);
+    inventory.modifiedAt = 1000;
+    const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { inventory: inventory }));
+    const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+    const saved = savedPlan(guide, { donePrep: [{ step: 0, itemId: BOLT, recipeId: 5, count: 5, at: 2000 }] });
+    return boltRows(stageRows(saved, null, character)[0].steps[0]);
+  }
+  assert.deepEqual(boltsShown(3000), [["5 / 5 ×", "Owned"]]);
+  assert.deepEqual(boltsShown(1500)[0], ["5 / 5 ×", "Made in the step above"]);
 });
 
 const BOLTS_THEN_SHIRTS: Guide = {

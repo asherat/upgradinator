@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import "../legacy.ts";
-import { addBestUpgrades, emptiedPlan, emptyPlan, gearPlanView, undoEmptyPlan } from "../ui/gear-plan.ts";
+import { addBestUpgrades, canUndoEmptyPlan, emptyPlan, gearPlanView, undoEmptyPlan } from "../ui/gear-plan.ts";
 import MoneyAmount from "./MoneyAmount.vue";
 import PlanEntry from "./PlanEntry.vue";
 
@@ -10,7 +10,7 @@ const view = computed(function planView() {
 });
 
 const canUndoEmpty = computed(function emptiedRecently() {
-  return emptiedPlan.value !== null;
+  return canUndoEmptyPlan();
 });
 </script>
 

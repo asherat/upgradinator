@@ -24,6 +24,7 @@ export interface PlannerState {
   inventory: Inventory | null;
   disenchant: DisenchantTable | null;
   wowFolderConnected: boolean;
+  folderNeedsPermission: boolean;
   folderCheck: FolderCheck | null;
   folderErrors: Record<string, string>;
   upgradeOptions: (UpgradeOptions | PairedUpgradeOptions)[];
@@ -48,6 +49,7 @@ export const state: PlannerState = reactive({
   inventory: shallowRef(null),
   disenchant: shallowRef(null),
   wowFolderConnected: false,
+  folderNeedsPermission: false,
   folderCheck: null,
   folderErrors: {},
   upgradeOptions: shallowRef([]),
@@ -92,9 +94,19 @@ export function saveSettings(): void {
   writeStorage(STORAGE_KEYS.settings, state.settings);
 }
 
+function storedSettings(): Settings {
+  return Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
+}
+
 export function loadState(): void {
-  state.settings = Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
+  state.settings = storedSettings();
   state.snapshots = {};
+}
+
+export function reloadSettings(): void {
+  const selected = state.settings.selectedCharacterSlug;
+  state.settings = storedSettings();
+  state.settings.selectedCharacterSlug = selected;
 }
 
 export function characterSlug(name: string, surname: string): string {
