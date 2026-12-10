@@ -24,7 +24,7 @@ export function folderPermissionNotice(): MissingDataNotice | null {
     className: "data-notice data-notice-warning",
     icon: "warning",
     title: "Chrome asks again before reading your WoW folder.",
-    text: " Until you allow it, quest rewards, drops, vendors and prices are missing. ",
+    text: " Until you allow it, drops, vendors, prices and some quest rewards are missing. ",
     linkLabel: "",
     linkUrl: "",
     after: ""
