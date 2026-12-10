@@ -229,6 +229,42 @@ class WagoBuildTest(unittest.TestCase):
         self.assertEqual(download_text.call_count, 1)
 
 
+def reagent_row(spell_id, slots):
+    row = {"SpellID": spell_id}
+    for slot in range(build.REAGENT_SLOTS):
+        row[f"Reagent_{slot}"] = "0"
+        row[f"ReagentCount_{slot}"] = "0"
+    for slot, (item_id, quantity) in slots.items():
+        row[f"Reagent_{slot}"] = item_id
+        row[f"ReagentCount_{slot}"] = quantity
+    return row
+
+
+WAGO_REAGENT_TABLES = {
+    "SpellReagents": [
+        reagent_row("12091", {0: ("4339", "5"), 1: ("8343", "3"), 3: ("2324", "1")}),
+        reagent_row("9001", {0: ("2589", "1"), 1: ("2321", "2")}),
+    ],
+    "SkillLineAbility": [{"ID": "6622", "Spell": "12091"}, {"ID": "55502", "Spell": "9001"}],
+}
+
+
+def battle_net_recipe(recipe_id, reagents):
+    return {"id": recipe_id, "reagents": [{"reagent": {"id": item_id}, "quantity": quantity} for item_id, quantity in reagents]}
+
+
+class ReagentTest(unittest.TestCase):
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_REAGENT_TABLES.get)
+    def test_finds_reagents_after_an_empty_slot_which_battle_net_leaves_out(self, wago_table):
+        self.assertEqual(build.left_out_reagents_by_recipe(), {6622: [[2324, 1]]})
+
+    def test_adds_them_to_battle_net_s_reagents_unless_it_lists_them(self):
+        left_out = {6622: [[2324, 1]]}
+        self.assertEqual(build.recipe_reagents(battle_net_recipe(6622, [(4339, 5), (8343, 3)]), left_out), [[4339, 5], [8343, 3], [2324, 1]])
+        self.assertEqual(build.recipe_reagents(battle_net_recipe(6622, [(4339, 5), (8343, 3), (2324, 1)]), left_out), [[4339, 5], [8343, 3], [2324, 1]])
+        self.assertEqual(build.recipe_reagents(battle_net_recipe(55502, [(2589, 1)]), left_out), [[2589, 1]])
+
+
 def not_found(request, timeout):
     raise build.urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
 
