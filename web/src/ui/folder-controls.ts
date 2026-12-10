@@ -71,7 +71,11 @@ export async function refreshFolderData(): Promise<void> {
     setStatus("Reading your WoW folder…", "info");
     await readWowFolder(true);
     redrawPage();
-    setStatus("Prices and bags updated.", "success");
+    if (state.wowFolderConnected) {
+      setStatus("Prices and bags updated.", "success");
+    } else {
+      setStatus("", "info");
+    }
   } catch (error) {
     setStatus((error as Error).message, "error");
   } finally {
@@ -80,6 +84,10 @@ export async function refreshFolderData(): Promise<void> {
 }
 
 export async function connectFolder(): Promise<void> {
+  if (state.folderNeedsPermission) {
+    await refreshFolderData();
+    return;
+  }
   try {
     if (!(await pickWowFolder())) {
       return;

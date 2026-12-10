@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { readWowFolder } from "../web/src/folder-data.ts";
+import { folderPermissionNotice } from "../web/src/ui/missing-data.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
@@ -119,6 +120,31 @@ test("each source is read by itself: one that fails leaves the others, and an un
   assert.equal(state.tsm, null);
   assert.deepEqual(state.disenchant, { materials: [], excluded: [38] });
   assert.deepEqual(state.folderCheck, { isGameFolder: true, addons: ["QuestieDB"] });
+});
+
+test("a known folder Chrome wants permission for again is told apart from no folder, with a notice to allow it", async function needsPermissionAgain() {
+  const { state } = resetPlanner();
+  const root = folder("_forever_", {});
+  let permission = "prompt";
+  root.queryPermission = async function askedAgain() {
+    return permission;
+  };
+  WOW_FOLDER.loadHandle = async function fakeHandle() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  await readWowFolder(false);
+  assert.equal(state.wowFolderConnected, false);
+  assert.equal(state.folderNeedsPermission, true);
+  assert.equal(folderPermissionNotice()?.title, "Chrome asks again before reading your WoW folder.");
+  permission = "granted";
+  await readWowFolder(false);
+  assert.equal(state.folderNeedsPermission, false);
+  assert.equal(folderPermissionNotice(), null);
+  WOW_FOLDER.loadHandle = async function noHandle() {
+    return null;
+  };
+  await readWowFolder(false);
+  assert.equal(state.folderNeedsPermission, false);
 });
 
 test("a folder without the game's folders isn't the WoW folder, and has none of the setup addons", async function checksWrongFolder() {
