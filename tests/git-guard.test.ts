@@ -113,6 +113,53 @@ test("main moves only with its version tag in the same push", function mainNeeds
   assert.equal(repo.guard("unlock", "feature/a").status, 0);
 });
 
+test("develop takes only the lock holder's merge", function onlyTheHoldersMerge() {
+  const refs = pushedRefsOf("refs/heads/develop bbb refs/heads/develop aaa\n");
+  const mainline = [{ subject: "merges feature/b into develop", parents: ["aaa", "fff"] }];
+  assert.deepEqual(pushProblems(refs, factsWith(mainline, mainline)), [
+    "feature/a holds the release lock, so develop takes only \"merges feature/a into develop\", not \"merges feature/b into develop\"."
+  ]);
+});
+
+test("main takes only a release of the develop pushed with it", function mainReleasesDevelop() {
+  const refs = pushedRefsOf("refs/heads/develop ddd refs/heads/develop aaa\nrefs/heads/main mmm refs/heads/main ooo\nrefs/tags/v0.1.0 mmm refs/tags/v0.1.0 " + NO_OBJECT + "\n");
+  const fromDevelop = [{ subject: "merges release/0.1.0 into main", parents: ["ooo", "ddd"] }];
+  const fromFeature = [{ subject: "merges release/0.1.0 into main", parents: ["ooo", "fff"] }];
+  const developMerge = [{ subject: "merges feature/a into develop", parents: ["aaa", "fff"] }];
+  function facts(mainMerges: Commit[]): PushFacts {
+    const result = factsWith(developMerge, developMerge);
+    result.commitsBetween = function commitsOf(remoteSha: string) {
+      if (remoteSha === "ooo") {
+        return mainMerges;
+      }
+      return developMerge;
+    };
+    return result;
+  }
+  assert.deepEqual(pushProblems(refs, facts(fromDevelop)), []);
+  assert.match(pushProblems(refs, facts(fromFeature)).join(), /main takes a release of the develop pushed with it/);
+});
+
+test("merges into develop happen only in the main folder", function mergesInTheMainFolder() {
+  const repo = repository();
+  finishedFeature(repo);
+  repo.git("switch", "--quiet", "feature/a");
+  repo.git("worktree", "add", "--quiet", "../linked", "develop");
+  repo.guard("lock", "feature/a");
+  const linked = repo.git("-C", "../linked", "merge", "--no-ff", "feature/a", "-m", "merges feature/a into develop");
+  assert.notEqual(linked.status, 0);
+  assert.match(linked.output, /only in the main folder/);
+});
+
+test("an unreadable lock can be removed", function unreadableLock() {
+  const repo = repository();
+  const lockFile = path.join(repo.git("rev-parse", "--path-format=absolute", "--git-common-dir").output.trim(), "release-lock");
+  fs.writeFileSync(lockFile, "");
+  assert.match(repo.guard("lock", "feature/a").output, /an unreadable lock has been releasing/);
+  assert.equal(repo.guard("unlock", "feature/a").status, 0);
+  assert.equal(repo.guard("lock", "feature/a").status, 0);
+});
+
 test("one branch holds the release lock until it lets go", function oneLockHolder() {
   const repo = repository();
   assert.equal(repo.guard("lock", "feature/a").status, 0);
@@ -142,8 +189,8 @@ function factsWith(mainline: Commit[], everything: Commit[] | null): PushFacts {
 
 test("develop refuses main's release merges from a branch started on main", function developRefusesMainMerges() {
   const refs = pushedRefsOf("refs/heads/develop bbb refs/heads/develop aaa\r\n");
-  const mainline = [{ subject: "merges feature/a into develop", parentCount: 2 }];
-  const leaked = mainline.concat([{ subject: "merges release/0.145.18 into main", parentCount: 2 }]);
+  const mainline = [{ subject: "merges feature/a into develop", parents: ["aaa", "fff"] }];
+  const leaked = mainline.concat([{ subject: "merges release/0.145.18 into main", parents: ["mmm", "ddd"] }]);
   assert.deepEqual(pushProblems(refs, factsWith(mainline, leaked)), [
     "develop would take main's release merges (\"merges release/0.145.18 into main\"): start feature branches from origin/develop, not main."
   ]);

@@ -53,14 +53,17 @@ When `data/` or a Python tool changed, also `python -I -m unittest discover -s t
 
 ## 3. Take the release lock
 
+Shell variables don't carry over from one Bash call to the next, so every block from here on starts by setting them (with `F` your feature branch, and in step 5 `V` the version):
+
 ```bash
+F=feature/<name>; M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 node tools/git-guard.ts lock "$F"
 ```
 
 If another branch holds the lock, wait for it in the background (Bash with `run_in_background`). The wait checks a file in `.git`, not GitHub:
 
 ```bash
-for attempt in $(seq 90); do node tools/git-guard.ts lock "$F" 2>/dev/null && exit 0; sleep 20; done; exit 1
+F=feature/<name>; for attempt in $(seq 90); do node tools/git-guard.ts lock "$F" 2>/dev/null && exit 0; sleep 20; done; exit 1
 ```
 
 If it's still held after 30 minutes, tell the user which branch holds it and since when. Remove another branch's lock only when the user says so.
@@ -78,7 +81,7 @@ If it lists any run, or the request fails: release the lock, tell the user, and 
 Then bring the main folder up to date. A data refresh adds commits to both `develop` and `main`:
 
 ```bash
-M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+F=feature/<name>; M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 git -C "$M" status --porcelain
 git -C "$M" branch --show-current
 git fetch origin --tags
@@ -100,9 +103,10 @@ From that `vA.B.C`: **patch** (`A.B.C+1`) for fixes, tools, docs and data; **min
 
 ## 5. Merge, tag and push
 
-With `V` the new version without the `v`, in the main folder:
+With `V` the new version without the `v`, in the main folder. The hooks refuse these merges anywhere else:
 
 ```bash
+F=feature/<name>; M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)"); V=X.Y.Z
 git -C "$M" merge --no-ff "$F" -m "merges $F into develop"
 git -C "$M" switch -c "release/$V"
 git -C "$M" switch main
@@ -129,7 +133,7 @@ That checks the site every 15 seconds for up to 15 minutes. The site isn't GitHu
 Then release the lock, whether or not the version went live:
 
 ```bash
-node tools/git-guard.ts unlock "$F"
+F=feature/<name>; node tools/git-guard.ts unlock "$F"
 ```
 
 Report the version and whether it's live. Never call it released before the live check passes.
