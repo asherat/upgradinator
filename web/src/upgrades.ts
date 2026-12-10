@@ -42,21 +42,26 @@ function pathContext(snapshot: Snapshot, character: Character, folder: FolderDat
   return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), pathLegs: activeRouteLegs(character, snapshot) };
 }
 
+function isAnywhereSource(source: ItemSource): boolean {
+  return source.type === "vendor" || source.type === "craft" || source.type === "owned";
+}
+
 function availabilityOnPath(item: Item, context: PathContext): Availability | null {
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
-  if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder)) {
+  if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
     return { level: usableLevel, leg: null };
   }
+  return bestLegOnPath(sources, usableLevel, context.pathLegs);
+}
+
+function bestLegOnPath(sources: ItemSource[], usableLevel: number, pathLegs: RouteLeg[]): Availability | null {
   let best: { level: number; leg: RouteLeg } | null = null;
   for (const source of sources) {
-    if (source.type === "vendor" || source.type === "craft" || source.type === "owned") {
-      return { level: usableLevel, leg: null };
-    }
     if (!source.zone) {
       continue;
     }
-    for (const leg of legsForSource(context.pathLegs, source)) {
+    for (const leg of legsForSource(pathLegs, source)) {
       const level = Math.max(usableLevel, leg.fromLevel, source.level || 0);
       if (level > leg.toLevel + 1) {
         continue;
@@ -75,6 +80,15 @@ export function routeAvailability(item: Item, snapshot: Snapshot, character: Cha
 
 function isFreeSource(source: ItemSource): boolean {
   return source.type === "quest" || source.type === "drop";
+}
+
+export function freeSourceLeg(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): RouteLeg | null {
+  const freeSources = obtainableSources(item, snapshot, character, folder).filter(isFreeSource);
+  const best = bestLegOnPath(freeSources, itemUsableLevel(item, snapshot, folder), activeRouteLegs(character, snapshot));
+  if (best === null) {
+    return null;
+  }
+  return best.leg;
 }
 
 function isZoneLeg(leg: RouteLeg): boolean {

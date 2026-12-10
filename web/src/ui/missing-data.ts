@@ -37,7 +37,7 @@ function questieNotice(): MissingDataNotice {
     className: "data-notice data-notice-warning",
     icon: "warning",
     title: "QuestieDB isn't installed",
-    text: ", so drops, vendors and quest rewards can't be suggested: you only see crafted and auction house items. ",
+    text: ", so drops, vendors and some quest rewards can't be suggested. ",
     linkLabel: "Get QuestieDB",
     linkUrl: QUESTIE_DB_URL,
     after: ", then press Refresh."
