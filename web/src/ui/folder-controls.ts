@@ -40,7 +40,7 @@ interface ScopeOption {
 interface FolderTopControlsView {
   options: ScopeOption[];
   selected: string;
-  hasOneScope: boolean;
+  hidesScope: boolean;
   isConnected: boolean;
 }
 
@@ -55,12 +55,12 @@ function currentScopeKey(): string {
   return scopeKey(current.ruleset, current.faction);
 }
 
-export function folderTopControlsView(): FolderTopControlsView {
+export function folderTopControlsView(choosesScope: boolean): FolderTopControlsView {
   const options = scopeOptions();
   return {
     options: options,
     selected: currentScopeKey(),
-    hasOneScope: options.length < 2,
+    hidesScope: !choosesScope || options.length < 2,
     isConnected: state.wowFolderConnected
   };
 }

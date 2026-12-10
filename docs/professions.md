@@ -16,7 +16,7 @@
 - The plan is split by trainer rank. Each rank is a numbered checklist in the order you play it: log into each alt to collect, craft and mail, shop at the auction house and vendor, empty your bank and mailbox, then craft. Tick each line as you go. A shopping or alt list folds away once it's all ticked.
 - Each rank says where to learn it: up to two trainers on your side who teach it (neutral ones only when your side has none), or for Expert Cooking and First Aid the book and who sells it. The book's price counts in the plan.
 - Each step says what to craft and about how many times, since yellow and green recipes don't always give a point. Hover its net for the cost and money back, and its colour bar for the recipe's skill ranges.
-- Materials your characters already have are used first, and the plan says who has them. Untick an alt in the side list to keep its materials out of this plan.
+- Materials your characters already have are used first, and the plan says who has them. Untick an alt in the side list to leave its materials, crafts and Enchanting out of this plan.
 - In a step's materials, click another way to get one (auction house, vendor or crafting it) to use it for the whole plan.
 - Some vendors sell a material only a few at a time, so the plan doesn't count on them. The shopping list says which of those to buy if a vendor has them and which to avoid. What you buy is used once the addon sees it in your bags.
 - Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too. A part gets its own skill range only when every craft of it gives a point; otherwise it says whether it may give one.

@@ -27,10 +27,18 @@ function questieQuestIds(): number[] {
   return [];
 }
 
-export function startToolPage(page: Component, mountSelector: string, startPage: () => void, afterFolderRead?: () => void): void {
+interface ToolPage {
+  page: Component;
+  mountSelector: string;
+  start: () => void;
+  afterFolderRead?: () => void;
+  choosesScope: boolean;
+}
+
+export function startToolPage(toolPage: ToolPage): void {
   function folderRead(): void {
-    if (afterFolderRead) {
-      afterFolderRead();
+    if (toolPage.afterFolderRead) {
+      toolPage.afterFolderRead();
     }
   }
 
@@ -44,9 +52,9 @@ export function startToolPage(page: Component, mountSelector: string, startPage:
   loadState();
   restoreAddonCharacters();
   loadCraftingList();
-  startPage();
-  createApp(page).mount(mountSelector);
-  createApp(FolderTopControls).mount("#crafting-top-controls");
+  toolPage.start();
+  createApp(toolPage.page).mount(toolPage.mountSelector);
+  createApp(FolderTopControls, { choosesScope: toolPage.choosesScope }).mount("#crafting-top-controls");
   createApp(AddonNotice).mount("#addon-notice");
   createApp(SettingsDialog).mount("#settings-root");
   followOtherTabs();
