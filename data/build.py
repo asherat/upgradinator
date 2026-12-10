@@ -500,6 +500,8 @@ def build_crafting_sources(left_out_by_recipe):
     profession_index = cached_get("profession-index", "/data/wow/profession/index")
     recipe_profession = {}
     for profession in profession_index.get("professions", []):
+        if UNFINISHED_RECIPE_MARK in profession["name"]:
+            continue
         profession_detail = cached_get(f"profession/{profession['id']}", f"/data/wow/profession/{profession['id']}")
         if profession_detail is None:
             continue

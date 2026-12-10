@@ -8,10 +8,15 @@ const OUTPUT_FILE = "npc-zones.js";
 
 function zoneIdsByName(zones: Record<string, string>): Map<string, number> {
   const ids = new Map<string, number>();
+  const repeated = new Set<string>();
   for (const [zoneId, name] of Object.entries(zones)) {
-    if (!ids.has(name)) {
-      ids.set(name, Number(zoneId));
+    if (ids.has(name)) {
+      repeated.add(name);
     }
+    ids.set(name, Number(zoneId));
+  }
+  for (const name of repeated) {
+    ids.delete(name);
   }
   return ids;
 }

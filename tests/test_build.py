@@ -489,3 +489,15 @@ class TestProfessionTest(unittest.TestCase):
     def test_leaves_out_professions_not_meant_for_players(self, cached_get):
         recipes = build.build_recipe_list({}, {})
         self.assertEqual([(recipe["id"], recipe["profession"]) for recipe in recipes], [(2658, "Mining")])
+
+    @mock.patch.object(build, "cached_get", side_effect=[
+        {"professions": [{"id": 1, "name": "Test Profession [DNT]"}, {"id": 197, "name": "Tailoring"}]},
+        {"skill_tiers": [{"id": 1}]},
+        {"categories": [{"recipes": [{"id": 55461}]}]},
+    ])
+    @mock.patch.object(build, "fetch_many", return_value={
+        55461: {**battle_net_recipe(55461, [(4305, 6)]), "name": "Pristine Gown", "crafted_item": {"id": 261000}},
+    })
+    def test_gives_the_gear_page_no_craft_of_a_test_profession(self, fetch_many, cached_get):
+        sources = build.build_crafting_sources({})
+        self.assertEqual(sources[261000][0]["profession"], "Tailoring")
