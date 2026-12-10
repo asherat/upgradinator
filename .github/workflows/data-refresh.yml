@@ -8,14 +8,26 @@ on:
     tags: ["refresh-*"]
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
   group: data-refresh
   cancel-in-progress: false
 
 jobs:
+  remove-start-tag:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: develop
+      - name: Remove the start tag
+        run: git push origin --delete "${GITHUB_REF_NAME}"
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -23,17 +35,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: develop
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Remove the start tag
-        if: github.ref_type == 'tag'
-        run: git push origin --delete "${GITHUB_REF_NAME}"
       - name: Install
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Check the code before the long rebuild
         run: |
           npm run lint
@@ -46,6 +56,9 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,7 +75,7 @@ jobs:
         run: node tools/check-addon-interface.ts --update
       - name: Install
         if: steps.addon.outputs.updated == 'true'
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Test
         if: steps.addon.outputs.updated == 'true'
         run: |
@@ -71,6 +84,14 @@ jobs:
           python -m unittest discover -s tests -p "test_*.py"
           npm run build
           npm run test:release
+      - name: Upload the addon to CurseForge before the site asks players for it
+        if: steps.addon.outputs.updated == 'true'
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          VERSION=$(sed -n 's/^## Version: *//p' addons/Upgradinator/Upgradinator.toc | tr -d '\r')
+          (cd addons && zip -r "../Upgradinator-$VERSION.zip" Upgradinator)
+          python3 -I tools/upload_addon.py
       - name: Release
         if: steps.addon.outputs.updated == 'true'
         env:
@@ -96,10 +117,7 @@ jobs:
         if: steps.addon.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          ADDON: ${{ steps.addon.outputs.version }}
-        run: |
-          gh workflow run pages.yml --ref main
-          gh workflow run addon-upload.yml --ref "addon-v$ADDON"
+        run: gh workflow run pages.yml --ref main
 
   rebuild:
     needs: check
@@ -111,6 +129,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: develop
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -135,9 +154,11 @@ jobs:
           mkdir -p ~/.config
           printf 'BLIZZARD_CLIENT_ID=%s\nBLIZZARD_CLIENT_SECRET=%s\n' "$BLIZZARD_CLIENT_ID" "$BLIZZARD_CLIENT_SECRET" > ~/.config/blizzard-api.env
       - name: Use the latest wowsims database
+        id: simulator
         run: |
           COMMIT=$(curl -fsSL https://api.github.com/repos/wowsims/forever/commits/master | jq -r .sha)
           sed -i "s/^SIMULATOR_COMMIT = \".*\"/SIMULATOR_COMMIT = \"${COMMIT}\"/" data/build.py
+          echo "commit=${COMMIT}" >> "$GITHUB_OUTPUT"
       - name: Rebuild the game data
         run: |
           set -o pipefail
@@ -149,6 +170,7 @@ jobs:
           node tools/build-vendor-reputations.ts 2>&1 | tee -a rebuild.log
           node tools/build-recipe-levels.ts 2>&1 | tee -a rebuild.log
           node tools/build-scan-list.ts 2>&1 | tee -a rebuild.log
+          node tools/check-game-data.ts 2>&1 | tee -a rebuild.log
       - name: Report a failed rebuild
         if: failure()
         run: |
@@ -162,15 +184,18 @@ jobs:
           key: game-data-${{ github.run_id }}
       - name: Look for changes
         id: changes
+        env:
+          SIMULATOR_COMMIT: ${{ steps.simulator.outputs.commit }}
         run: |
           if git diff --quiet -- web/public/data addons/ForeverPlannerScanner/ScanList.lua; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "The game data is unchanged."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff --stat -- web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py
+            git diff --stat -- web/public/data addons/ForeverPlannerScanner/ScanList.lua
             mkdir -p refreshed
-            git diff --name-only -- web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py | xargs -I{} cp --parents {} refreshed/
+            git diff --name-only -- web/public/data addons/ForeverPlannerScanner/ScanList.lua | xargs -I{} cp --parents {} refreshed/
+            echo "$SIMULATOR_COMMIT" > refreshed/simulator-commit
           fi
       - name: Keep the new data for the release job
         if: steps.changes.outputs.changed == 'true'
@@ -186,6 +211,9 @@ jobs:
     if: always() && needs.rebuild.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -198,7 +226,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Take the new data from the rebuild job
         uses: actions/download-artifact@v8
         with:
@@ -206,8 +234,11 @@ jobs:
           path: refreshed
       - name: Put the new data in place
         run: |
+          COMMIT=$(cat refreshed/simulator-commit)
+          rm refreshed/simulator-commit
           cp -r refreshed/. .
           rm -rf refreshed
+          sed -i "s/^SIMULATOR_COMMIT = \".*\"/SIMULATOR_COMMIT = \"${COMMIT}\"/" data/build.py
           git status --short
       - name: Test
         run: |
