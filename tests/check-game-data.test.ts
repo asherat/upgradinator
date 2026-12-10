@@ -20,7 +20,7 @@ test("rebuilt game data that holds together passes, with a short summary of what
   const before = gameData(100, [[2589, 2]]);
   const now = gameData(97, [[2589, 2]]);
   assert.deepEqual(gameDataProblems(now, before), []);
-  assert.equal(gameDataSummary(now, before), "Items 97 (-3), recipes 1 (0), crafting items 2 (0), reagents crafting-items.js lacks 0 (0)");
+  assert.equal(gameDataSummary(now, before), "Items 97 (-3), Recipes 1 (0), Crafting items 2 (0), Reagents crafting-items.js lacks 0 (0)");
   assert.deepEqual(gameDataProblems(now, null), []);
 });
 
@@ -39,7 +39,7 @@ test("a reagent of no quantity, a reagent nobody lists, a recipe that makes noth
 test("a reagent crafting-items.js already lacked before is reported once, not as a new problem", function knownGapsStay() {
   const before = gameData(3, [[2589, 1], [4306, 1]]);
   assert.deepEqual(gameDataProblems(gameData(3, [[2589, 1], [4306, 1]]), before), []);
-  assert.equal(gameDataSummary(gameData(3, [[2589, 1], [4306, 1]]), before), "Items 3 (0), recipes 1 (0), crafting items 2 (0), reagents crafting-items.js lacks 1 (0)");
+  assert.equal(gameDataSummary(gameData(3, [[2589, 1], [4306, 1]]), before), "Items 3 (0), Recipes 1 (0), Crafting items 2 (0), Reagents crafting-items.js lacks 1 (0)");
   assert.deepEqual(gameDataProblems(gameData(3, [[2589, 1], [4306, 1], [4307, 1]]), before), ["Recipe 7 needs item 4307, which crafting-items.js doesn't list."]);
 });
 

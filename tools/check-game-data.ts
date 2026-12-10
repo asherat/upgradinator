@@ -110,12 +110,11 @@ function changeText(count: Count): string {
   if (change > 0) {
     sign = "+";
   }
-  return count.name.toLowerCase() + " " + count.now + " (" + sign + change + ")";
+  return count.name + " " + count.now + " (" + sign + change + ")";
 }
 
 export function gameDataSummary(now: GameData, before: GameData): string {
-  const text = counts(now, before).concat([gapCount(now, before)]).map(changeText).join(", ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return counts(now, before).concat([gapCount(now, before)]).map(changeText).join(", ");
 }
 
 function gameDataFrom(read: (fileName: string) => string | null): GameData | null {
