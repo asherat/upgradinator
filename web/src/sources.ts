@@ -661,15 +661,30 @@ export function hasEasySource(item: Item, snapshot: Snapshot, character: Charact
   return false;
 }
 
-function sourceLevel(source: ItemSource, usableLevel: number): number {
+function dungeonEntryLevel(source: ItemSource): number {
+  const dungeon = dungeonForArea(source.zone);
+  if (dungeon === null) {
+    return 0;
+  }
+  return dungeon.minLevel;
+}
+
+function freeSourceLevel(source: ItemSource, usableLevel: number): number {
   if (source.type === "quest" && source.level) {
     return source.level;
   }
   const zone = guideZone(source.zone);
-  if ((source.type === "quest" || source.type === "drop") && zone !== null) {
+  if (zone !== null) {
     return Math.max(usableLevel, zone.minLevel);
   }
   return usableLevel;
+}
+
+function sourceLevel(source: ItemSource, usableLevel: number): number {
+  if (source.type !== "quest" && source.type !== "drop") {
+    return usableLevel;
+  }
+  return Math.max(freeSourceLevel(source, usableLevel), dungeonEntryLevel(source));
 }
 
 export function earliestSourceLevel(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
