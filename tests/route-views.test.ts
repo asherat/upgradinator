@@ -430,6 +430,6 @@ test("a single slot shows what you wear in it and is no group", function showsSi
 });
 
 test("the undo notice shows what was last hidden, and nothing when there is nothing to undo", function showsUndoText() {
-  assert.equal(undoNoticeText({ kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." }), "Hid Band.");
+  assert.equal(undoNoticeText({ slug: "test-hero", kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." }), "Hid Band.");
   assert.equal(undoNoticeText(null), "");
 });

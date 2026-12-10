@@ -6,6 +6,7 @@ import { detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
 import { itemById } from "./sources.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
+import type { FileContents } from "./wow-folder.ts";
 import type { Equipment, Item, Snapshot, TalentSpecializations } from "./types.ts";
 
 export const ADDON_FOLDER = "Upgradinator";
@@ -34,6 +35,7 @@ export interface AddonCharacter {
   slug: string;
   displayName: string;
   savedAt: number;
+  writtenAt?: number;
   record: LuaTable;
   perks: Record<string, number> | null;
   addonVersion: string;
@@ -150,12 +152,21 @@ export interface SaveReading {
   unreadable: number;
 }
 
-export function readAddonSaves(texts: string[]): SaveReading {
+function writtenSave(text: string, writtenAt: number): AddonCharacter[] {
+  if (text.indexOf("{") === -1) {
+    throw new Error("The save is empty.");
+  }
+  return parseAddonSave(text).map(function withWriteTime(character) {
+    return Object.assign(character, { writtenAt: writtenAt });
+  });
+}
+
+export function readAddonSaves(files: FileContents[]): SaveReading {
   let characters: AddonCharacter[] = [];
   let unreadable = 0;
-  for (const text of texts) {
+  for (const file of files) {
     try {
-      characters = characters.concat(parseAddonSave(text));
+      characters = characters.concat(writtenSave(file.text, file.modifiedAt));
     } catch {
       unreadable += 1;
     }
@@ -163,8 +174,12 @@ export function readAddonSaves(texts: string[]): SaveReading {
   return { characters: newestAddonCharacters(characters), unreadable: unreadable };
 }
 
+function unstampedSave(text: string): FileContents {
+  return { text: text, modifiedAt: 0 };
+}
+
 export function charactersFromSaves(texts: string[]): AddonCharacter[] {
-  return readAddonSaves(texts).characters;
+  return readAddonSaves(texts.map(unstampedSave)).characters;
 }
 
 export function withEarlierCharacters(read: AddonCharacter[], earlier: AddonCharacter[]): AddonCharacter[] {
@@ -487,7 +502,8 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     mail: itemCountsOf(record.mail),
     money: numberOf(record.money),
     professions: inventoryProfessions(record.professions),
-    classKey: textOf(identity.classFile)
+    classKey: textOf(identity.classFile),
+    writtenAt: character.writtenAt || character.savedAt
   };
 }
 
