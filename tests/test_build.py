@@ -229,6 +229,40 @@ class WagoBuildTest(unittest.TestCase):
         self.assertEqual(download_text.call_count, 1)
 
 
+def reagent_row(spell_id, counts):
+    row = {"SpellID": spell_id}
+    for slot in range(build.REAGENT_SLOTS):
+        row[f"Reagent_{slot}"] = "0"
+        row[f"ReagentCount_{slot}"] = "0"
+    for slot, (item_id, quantity) in enumerate(counts):
+        row[f"Reagent_{slot}"] = item_id
+        row[f"ReagentCount_{slot}"] = quantity
+    return row
+
+
+WAGO_REAGENT_TABLES = {
+    "SpellReagents": [reagent_row("8467", [("4339", "5"), ("8343", "3"), ("2324", "1")]), reagent_row("9001", [("2589", "1"), ("2589", "2")])],
+    "SkillLineAbility": [{"ID": "6622", "Spell": "8467"}, {"ID": "55502", "Spell": "9001"}, {"ID": "70000", "Spell": "9999"}],
+}
+
+
+class ReagentTest(unittest.TestCase):
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_REAGENT_TABLES.get)
+    def test_reads_each_recipe_s_reagents_from_the_game_files(self, wago_table):
+        self.assertEqual(build.game_file_reagents(), {6622: {4339: 5, 8343: 3, 2324: 1}, 55502: {2589: 3}})
+
+    def test_adds_a_reagent_battle_net_leaves_out(self):
+        self.assertEqual(build.left_out_reagents([[4339, 5], [8343, 3]], {4339: 5, 8343: 3, 2324: 1}), [[2324, 1]])
+
+    def test_keeps_battle_net_s_reagents_when_the_two_disagree(self):
+        self.assertEqual(build.left_out_reagents([[2589, 1], [249409, 1]], {2580: 1, 249409: 1}), [])
+        self.assertEqual(build.left_out_reagents([[4339, 20], [8343, 4]], {4339: 28, 8343: 4, 7971: 12}), [])
+
+    def test_adds_nothing_when_both_list_the_same(self):
+        self.assertEqual(build.left_out_reagents([[2589, 1], [2589, 2]], {2589: 3}), [])
+        self.assertEqual(build.left_out_reagents([[2589, 1]], {}), [])
+
+
 def not_found(request, timeout):
     raise build.urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
 
