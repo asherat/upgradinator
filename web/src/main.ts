@@ -22,6 +22,7 @@ import { TIER_COLORS } from "./ui/tiers.ts";
 import * as upgrades from "./upgrades.ts";
 import { recheckSetupOnReturn } from "./ui/setup-steps.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
+import { followOtherTabs } from "./ui/other-tabs.ts";
 
 exposeForDebugging({ TSM: TSM, QUESTIE: QUESTIE });
 exposeForDebugging(plannerState);
@@ -41,6 +42,7 @@ exposeForDebugging(gear);
 usePageRedraw(gear.render);
 gear.startGearPage();
 recheckSetupOnReturn();
+followOtherTabs();
 createApp(GearPage).mount("#gear-page");
 createApp(SettingsDialog).mount("#settings-root");
 createApp(TopBarControls).mount("#topbar-controls");

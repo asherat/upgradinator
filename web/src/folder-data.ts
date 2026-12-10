@@ -92,9 +92,7 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
 
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   const files = await WOW_FOLDER.readSavedVariablesFiles(places.root, ADDON_SAVED_VARIABLES_FILE);
-  const reading = readAddonSaves(files.map(function textOf(file) {
-    return file.text;
-  }));
+  const reading = readAddonSaves(files);
   let characters = reading.characters;
   if (reading.unreadable > 0) {
     state.folderErrors.addon = UNREADABLE_SAVE;

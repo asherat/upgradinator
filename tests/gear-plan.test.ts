@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
-import { addBestUpgrades, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
+import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanGroup } from "../web/src/ui/gear-plan.ts";
 import { offPathText } from "../web/src/ui/upgrade-card.ts";
 import { upgradeRows } from "../web/src/ui/upgrade-rows.ts";
@@ -141,6 +141,22 @@ test("adds the best upgrade of every slot, pairs included, and empties the plan 
   undoEmptyPlan();
   assert.deepEqual(Object.keys(characterPlan(character)).sort(), ["FINGER_1", "FINGER_2", "HEAD"]);
   assert.equal(emptiedPlan.value, null);
+});
+
+test("Undo after emptying a plan restores that character's plan, not the one selected when Undo is clicked", function undoesOwnPlan() {
+  const helm = sampleItem({ id: 50, name: "Kept Helm", slot: "HEAD" });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  togglePick("HEAD", helm);
+  emptyPlan();
+  assert.equal(canUndoEmptyPlan(), true);
+  const other = { slug: "other-hero", displayName: "Other Hero", hiddenItemIds: [] };
+  state.settings.characters.push(other);
+  state.snapshots[other.slug] = Object.assign({}, snapshot);
+  state.settings.selectedCharacterSlug = other.slug;
+  assert.equal(canUndoEmptyPlan(), false);
+  undoEmptyPlan();
+  assert.equal(isPicked(character, "HEAD", helm), true);
+  assert.deepEqual(Object.keys(characterPlan(other)), []);
 });
 
 test("a pick that's no longer on your path is marked in the plan and says why on its card", function marksOffPathPick() {

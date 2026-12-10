@@ -54,6 +54,7 @@ export interface InventoryCharacter {
   money: number;
   professions: InventoryProfession[];
   classKey: string;
+  writtenAt: number;
 }
 
 export interface Inventory {

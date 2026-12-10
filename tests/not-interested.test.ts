@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, sampleItem } from "./helpers/fixtures.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
-import { hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
+import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
 import type { Item, ItemSource, Settings, UpgradeOptions } from "../web/src/types.ts";
 
 function questSource(questId: number, zone: string): ItemSource[] {
@@ -50,6 +50,20 @@ test("hiding an item takes it off the upgrades, and Undo brings it back", functi
   assert.deepEqual(savedCharacterField("hiddenItemIds"), []);
   assert.deepEqual(upgradeNames("HEAD"), ["Big Helm"]);
   assert.equal(lastHidden.value, null);
+});
+
+test("Undo after hiding acts on the character the item was hidden for, and shows only for it", function undoesOwnHide() {
+  const helm = bigHelm();
+  const { character } = resetPlanner([helm]);
+  hideItem(helm.id);
+  assert.equal(canUndoHide(), true);
+  const other = { slug: "other-hero", displayName: "Other Hero", hiddenItemIds: [helm.id] };
+  state.settings.characters.push(other);
+  state.settings.selectedCharacterSlug = other.slug;
+  assert.equal(canUndoHide(), false);
+  undoLastHide();
+  assert.deepEqual(character.hiddenItemIds, []);
+  assert.deepEqual(other.hiddenItemIds, [helm.id]);
 });
 
 test("hiding the same item twice keeps it once", function hidingTwiceKeepsOne() {
