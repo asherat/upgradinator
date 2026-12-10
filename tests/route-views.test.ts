@@ -36,7 +36,7 @@ const HIGHPEAK = guideZone("Highpeak", "S", 55, 60, "both");
 function useTestGuide(): ReturnType<typeof resetPlanner> {
   const setUp = resetPlanner();
   routeEditor.pendingGap = null;
-  window.ZONE_GUIDE = { credit: "", tierOrder: ["S", "A", "B", "C", "D"], zones: [SUNFIELD, ASHVALE, EMBERPEAK, GREYWOOD, DUNMOOR, MIRELANDS, FROSTCLIFF, HIGHPEAK] };
+  window.ZONE_GUIDE = { tierOrder: ["S", "A", "B", "C", "D"], zones: [SUNFIELD, ASHVALE, EMBERPEAK, GREYWOOD, DUNMOOR, MIRELANDS, FROSTCLIFF, HIGHPEAK] };
   window.FOREVER_MAPS = {
     continents: { Kalimdor: { uiMapId: 1414 } },
     zones: {
