@@ -4,6 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { connectSetupFolder, recheckSetupOnReturn, setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import { connectFolder } from "../web/src/ui/folder-controls.ts";
+import { disconnectWowFolder } from "../web/src/ui/settings.ts";
 import type { AddonCharacter } from "../web/src/addon.ts";
 
 function stepSummary(): string[][] {
@@ -198,11 +199,27 @@ test("a tool page's Connect asks Chrome again for the folder it knows, instead o
   WOW_FOLDER.loadHandle = async function storedFolder() {
     return stored as unknown as FileSystemDirectoryHandle;
   };
+  let answer = "denied";
+  stored.requestPermission = async function answered() {
+    asked += 1;
+    return answer;
+  };
   state.folderNeedsPermission = true;
   await connectFolder();
+  assert.equal(state.folderNeedsPermission, true);
+  assert.equal(statusLine.textContent, "");
+  answer = "granted";
+  await connectFolder();
   assert.equal(pickerOpened, 0);
-  assert.equal(asked, 1);
+  assert.equal(asked, 2);
   assert.equal(state.wowFolderConnected, true);
+  assert.equal(state.folderNeedsPermission, false);
+  assert.equal(statusLine.textContent, "Prices and bags updated.");
+  state.folderNeedsPermission = true;
+  WOW_FOLDER.forgetHandle = async function forgotten() {
+    return;
+  };
+  await disconnectWowFolder();
   assert.equal(state.folderNeedsPermission, false);
   Reflect.deleteProperty(globalThis, "document");
 });
