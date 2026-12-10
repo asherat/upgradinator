@@ -8,6 +8,19 @@ argument-hint: "[feature branch, default: the current one]"
 
 Run the steps in order. When one fails, fix the cause on the feature branch, commit, and run that step again. Run commands from the repository root in Git Bash, except where a step says PowerShell.
 
+## Where the work happens
+
+Several sessions may work at once. The rules below, and the git hooks that enforce them, keep them from racing each other.
+
+- Every session works in its own worktree on `feature/<name>`, started from `origin/develop`: `git switch --no-track -c feature/<name> origin/develop`. The app's worktrees start on `main`, and main's release merges must never reach `develop`.
+- The main folder is the first line of `git worktree list`. It stays on a clean `develop`. Releases merge there, one at a time, under the release lock. Never commit in it, and never check out `develop` or `main` anywhere else.
+- The hooks in `.githooks/` run `tools/git-guard.ts`. They refuse:
+  - commits outside `feature/*`;
+  - merges into `develop` or `main` without the lock;
+  - pushes of `develop` or `main` that don't come from the local branch, lack the lock, hold anything but git-flow merges, or move `main` without its tag.
+- When a hook refuses, do what it says. Never use `--no-verify`, and never push a commit straight to `develop` or `main`. If `git config core.hooksPath` prints nothing, run this once: `git config core.hooksPath "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.githooks"`.
+- GitHub's API isn't signed in here. It allows 60 requests an hour, shared by every session on this PC. Ask it once per step and never in a loop. If it answers 403, stop and tell the user.
+
 ## Commit rules (every commit and merge here)
 
 - Subject lowercase, starting with a third-person verb: "adds …", "fixes …", "moves …". No body.
@@ -38,25 +51,44 @@ npm run test:release
 
 When `data/` or a Python tool changed, also `python -I -m unittest discover -s tests -p "test_*.py"`.
 
-## 3. Nothing else is releasing
+## 3. Take the release lock
 
-In PowerShell:
+```bash
+node tools/git-guard.ts lock "$F"
+```
+
+If another branch holds the lock, wait for it in the background (Bash with `run_in_background`). The wait checks a file in `.git`, not GitHub:
+
+```bash
+for attempt in $(seq 90); do node tools/git-guard.ts lock "$F" 2>/dev/null && exit 0; sleep 20; done; exit 1
+```
+
+If it's still held after 30 minutes, tell the user which branch holds it and since when. Remove another branch's lock only when the user says so.
+
+**From here until step 6, release the lock before any stop:** `node tools/git-guard.ts unlock "$F"`.
+
+Next, check that no workflow is running, with one request in PowerShell:
 
 ```powershell
 (Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/actions/runs?per_page=30").workflow_runs | Where-Object status -ne "completed" | Select-Object name, status, head_branch, created_at
 ```
 
-If it lists any run, wait and ask again (tests run on every branch push, so look past the newest few). Never release while "Refresh game data" runs: it releases by itself, and the two once raced for the same version.
+If it lists any run, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. Never release while "Refresh game data" runs: it releases by itself, and the two once raced for the same version.
 
-Then bring the local branches up to date (a data refresh adds commits to both):
+Then bring the main folder up to date. A data refresh adds commits to both `develop` and `main`:
 
 ```bash
+M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+git -C "$M" status --porcelain
+git -C "$M" branch --show-current
 git fetch origin --tags
-git switch develop && git merge --ff-only origin/develop
-git switch main && git merge --ff-only origin/main
+git fetch origin main:main
+git -C "$M" merge --ff-only origin/develop
 ```
 
-If `develop` moved and step 5's merge of `$F` would conflict, merge `develop` into `$F`, resolve, and run step 2 again.
+The status must print nothing, and the branch must be `develop`. If not, another session may be working there: release the lock and ask the user. If your own feature branch is checked out in the main folder (no worktree), commit it, then `git -C "$M" switch develop`.
+
+If `$F` doesn't contain `origin/develop` (`git merge-base --is-ancestor origin/develop "$F"` fails), merge `origin/develop` into `$F` in your worktree (`merges develop into $F`). Resolve any conflicts and run step 2 again, keeping the lock.
 
 ## 4. Pick the version
 
@@ -68,22 +100,21 @@ From that `vA.B.C`: **patch** (`A.B.C+1`) for fixes, tools, docs and data; **min
 
 ## 5. Merge, tag and push
 
-With `V` the new version without the `v`:
+With `V` the new version without the `v`, in the main folder:
 
 ```bash
-git switch develop
-git merge --no-ff "$F" -m "merges $F into develop"
-git switch -c "release/$V" develop
-git switch main
-git merge --no-ff "release/$V" -m "merges release/$V into main"
-git tag "v$V"
-git switch develop
-git push --atomic origin develop main "v$V"
+git -C "$M" merge --no-ff "$F" -m "merges $F into develop"
+git -C "$M" switch -c "release/$V"
+git -C "$M" switch main
+git -C "$M" merge --no-ff "release/$V" -m "merges release/$V into main"
+git -C "$M" tag "v$V"
+git -C "$M" switch develop
+git -C "$M" push --atomic origin develop main "v$V"
 ```
 
-The release branch has no commits of its own, the tag is a lightweight tag on the main merge, and `develop` isn't merged back. Keep the local `release/$V` and `$F` branches. Pushing `main` starts the "Publish planner" workflow, which runs every check again and deploys.
+The release branch has no commits of its own, the tag is a lightweight tag on the main merge, and `develop` isn't merged back. Keep the local `release/$V` and `$F` branches. Pushing `main` starts the "Publish planner" workflow, which runs every check again and deploys. If the merge of `$F` conflicts, run `git -C "$M" merge --abort` and go back to the end of step 3.
 
-**Addon release:** when this release raises the addon's version (`## Version` in the `.toc`, `ADDON_VERSION`, `NEWEST_ADDON_VERSION`), upload the addon before the site asks players for it. Before the merges above, tag the feature branch's last commit and push only that tag: `git tag "addon-vX.Y.Z" "$F" && git push origin "addon-vX.Y.Z"`. That uploads the addon to CurseForge (`addon-upload.yml`). Wait until that run succeeds (`curl -s "https://api.github.com/repos/asherat/upgradinator/actions/workflows/addon-upload.yml/runs?per_page=1"`), and only then do the merges, tag and atomic push. If the upload fails (CurseForge may not list a new game version yet), stop: delete the tag (`git push origin --delete "addon-vX.Y.Z"`, `git tag -d "addon-vX.Y.Z"`), fix the cause, and start again.
+**Addon release:** when this release raises the addon's version (`## Version` in the `.toc`, `ADDON_VERSION`, `NEWEST_ADDON_VERSION`), upload the addon before the site asks players for it. Before the merges above, tag the feature branch's last commit and push only that tag: `git tag "addon-vX.Y.Z" "$F" && git push origin "addon-vX.Y.Z"`. That uploads the addon to CurseForge (`addon-upload.yml`). Check its run once, about three minutes later (`curl -s "https://api.github.com/repos/asherat/upgradinator/actions/workflows/addon-upload.yml/runs?per_page=1"`). If it's still running, check again five minutes later, and after three checks tell the user. Do the merges, tag and atomic push only once it succeeded. If the upload fails (CurseForge may not list a new game version yet), stop: delete the tag (`git push origin --delete "addon-vX.Y.Z"`, `git tag -d "addon-vX.Y.Z"`), release the lock, fix the cause, and start again.
 
 ## 6. Confirm it's live
 
@@ -93,4 +124,12 @@ Run in the background (Bash with `run_in_background`), so you're told when it en
 V=vX.Y.Z; for attempt in $(seq 60); do if curl -s "https://asherat.github.io/upgradinator/?release=$attempt$RANDOM" | grep -q "title=\"Version\">$V<"; then echo "live: $V"; exit 0; fi; sleep 15; done; echo "$V not live after 15 minutes"; exit 1
 ```
 
-That checks every 15 seconds for up to 15 minutes; the query string gets past the site's 10-minute cache. If it isn't live by then, list the runs (step 3), then the failed run's jobs (`/actions/runs/<run id>/jobs`) and the failed job's annotations (`/check-runs/<job id>/annotations`); `gh` isn't installed. Report the version and whether it's live; never call it released before this check passes.
+That checks the site every 15 seconds for up to 15 minutes. The site isn't GitHub's API, so this costs no requests. The query string gets past the site's 10-minute cache. If it isn't live by then, list the runs once (step 3), then the failed run's jobs (`/actions/runs/<run id>/jobs`) and the failed job's annotations (`/check-runs/<job id>/annotations`); `gh` isn't installed.
+
+Then release the lock, whether or not the version went live:
+
+```bash
+node tools/git-guard.ts unlock "$F"
+```
+
+Report the version and whether it's live. Never call it released before the live check passes.
