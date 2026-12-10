@@ -453,34 +453,34 @@ def build_quest_sources(quests, quest_zone):
     return sources
 
 
-def game_file_reagents():
-    counts_by_spell = {}
+def reagents_after_empty_slot(row):
+    reagents = []
+    found_empty_slot = False
+    for slot in range(REAGENT_SLOTS):
+        item_id = int(row[f"Reagent_{slot}"])
+        if item_id == 0:
+            found_empty_slot = True
+        elif found_empty_slot:
+            reagents.append([item_id, int(row[f"ReagentCount_{slot}"])])
+    return reagents
+
+
+def recipe_reagents_after_empty_slots():
+    reagents_by_spell = {}
     for row in wago_table("SpellReagents"):
-        counts = {}
-        for slot in range(REAGENT_SLOTS):
-            item_id = int(row[f"Reagent_{slot}"])
-            if item_id != 0:
-                counts[item_id] = counts.get(item_id, 0) + int(row[f"ReagentCount_{slot}"])
-        counts_by_spell[row["SpellID"]] = counts
-    counts_by_recipe = {}
+        reagents = reagents_after_empty_slot(row)
+        if reagents:
+            reagents_by_spell[row["SpellID"]] = reagents
+    reagents_by_recipe = {}
     for ability in wago_table("SkillLineAbility"):
-        if ability["Spell"] in counts_by_spell:
-            counts_by_recipe[int(ability["ID"])] = counts_by_spell[ability["Spell"]]
-    return counts_by_recipe
+        if ability["Spell"] in reagents_by_spell:
+            reagents_by_recipe[int(ability["ID"])] = reagents_by_spell[ability["Spell"]]
+    return reagents_by_recipe
 
 
-def left_out_reagents(reagents, game_counts):
-    counts = {}
-    for item_id, quantity in reagents:
-        counts[item_id] = counts.get(item_id, 0) + quantity
-    for item_id, quantity in counts.items():
-        if game_counts.get(item_id) != quantity:
-            return []
-    left_out = []
-    for item_id, quantity in game_counts.items():
-        if item_id not in counts:
-            left_out.append([item_id, quantity])
-    return left_out
+def left_out_reagents(reagents, after_empty_slot):
+    listed = set(item_id for item_id, quantity in reagents)
+    return [[item_id, quantity] for item_id, quantity in after_empty_slot if item_id not in listed]
 
 
 def game_item_names():
@@ -509,7 +509,7 @@ def build_crafting_sources():
                     recipe_profession[recipe["id"]] = profession["name"]
 
     recipes = fetch_many("recipe", "/data/wow/recipe/{}", recipe_profession.keys(), "recipes")
-    game_reagents = game_file_reagents()
+    after_empty_slots = recipe_reagents_after_empty_slots()
     item_names = game_item_names()
     sources = {}
     for recipe_id, recipe in recipes.items():
@@ -521,7 +521,7 @@ def build_crafting_sources():
                 "quantity": reagent["quantity"],
             })
         pairs = [[reagent["id"], reagent["quantity"]] for reagent in reagents]
-        for item_id, quantity in left_out_reagents(pairs, game_reagents.get(recipe_id, {})):
+        for item_id, quantity in left_out_reagents(pairs, after_empty_slots.get(recipe_id, [])):
             reagents.append({"id": item_id, "name": item_names.get(item_id, ""), "quantity": quantity})
         for crafted_key in ("crafted_item", "alliance_crafted_item", "horde_crafted_item"):
             crafted_item = recipe.get(crafted_key)
@@ -543,7 +543,7 @@ def record_id(record):
 
 def build_recipe_list():
     profession_index = cached_get("profession-index", "/data/wow/profession/index")
-    game_reagents = game_file_reagents()
+    after_empty_slots = recipe_reagents_after_empty_slots()
     recipes = []
     for profession in profession_index.get("professions", []):
         profession_detail = cached_get(f"profession/{profession['id']}", f"/data/wow/profession/{profession['id']}")
@@ -570,7 +570,7 @@ def build_recipe_list():
                     reagents = []
                     for reagent in recipe["reagents"]:
                         reagents.append([reagent["reagent"]["id"], reagent["quantity"]])
-                    reagents.extend(left_out_reagents(reagents, game_reagents.get(recipe["id"], {})))
+                    reagents.extend(left_out_reagents(reagents, after_empty_slots.get(recipe["id"], [])))
                     recipes.append({
                         "id": recipe["id"],
                         "name": recipe.get("name", ""),
