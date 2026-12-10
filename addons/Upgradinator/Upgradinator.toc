@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Upgradinator
-## Notes: Saves your character for the Upgradinator website: gear, talents, legacy perks, professions, reputations, quests, and what's in your bags, bank and mailbox. It only reads; nothing changes in game.
+## Notes: Plans your next gear upgrades, your leveling path and the cheapest way to level your professions, on the Upgradinator website. It only reads; nothing changes in game.
 ## Version: 0.5.0
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## X-Website: https://asherat.github.io/upgradinator/

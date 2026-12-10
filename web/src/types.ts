@@ -352,7 +352,6 @@ export interface MapZone {
 }
 
 export interface ZoneGuide {
-  credit: string;
   tierOrder: string[];
   zones: GuideZone[];
 }
