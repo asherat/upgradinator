@@ -471,11 +471,14 @@ class CraftedAmountTest(unittest.TestCase):
     def test_reads_how_many_items_a_recipe_makes_from_the_game_files(self, wago_table):
         self.assertEqual(build.game_file_crafted_amounts(), {2427: {4365: 2}, 2432: {4370: 3}})
 
-    def test_takes_battle_net_s_amount_then_its_minimum_then_the_game_files(self):
-        amounts = {2427: {4365: 2}}
-        self.assertEqual(build.crafted_quantity({"id": 2427, "crafted_quantity": {"value": 4}}, 4365, amounts), 4)
-        self.assertEqual(build.crafted_quantity({"id": 2427, "crafted_quantity": {"minimum": 3, "maximum": 5}}, 4365, amounts), 3)
+    def test_takes_the_game_files_amount_when_battle_net_says_one_or_nothing(self):
+        amounts = {2427: {4365: 2}, 13137: {20744: 0}}
+        self.assertEqual(build.crafted_quantity({"id": 2427, "crafted_quantity": {"value": 1}}, 4365, amounts), 2)
         self.assertEqual(build.crafted_quantity({"id": 2427}, 4365, amounts), 2)
+        self.assertEqual(build.crafted_quantity({"id": 2427, "crafted_quantity": {"value": 4}}, 4365, amounts), 4)
+        self.assertEqual(build.crafted_quantity({"id": 13137, "crafted_quantity": {"value": 1}}, 20744, amounts), 1)
+        self.assertEqual(build.crafted_quantity({"id": 9999, "crafted_quantity": {"value": 4}}, 4365, amounts), 4)
+        self.assertEqual(build.crafted_quantity({"id": 9999, "crafted_quantity": {"minimum": 3, "maximum": 5}}, 4365, amounts), 3)
         self.assertEqual(build.crafted_quantity({"id": 9999}, 4365, amounts), 1)
 
 
