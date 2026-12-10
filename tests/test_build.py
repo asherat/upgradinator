@@ -1,4 +1,8 @@
 import importlib.util
+import json
+import os
+import tempfile
+import time
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -188,22 +192,41 @@ class DungeonNameTest(unittest.TestCase):
         self.assertEqual(build.instance_name("Krol'dok Stronghold"), "Krol'dok Stronghold")
 
 
+def saved_answer(directory, text, age_seconds):
+    answer = Path(directory) / "answer.json"
+    answer.write_text(text)
+    saved_at = time.time() - age_seconds
+    os.utime(answer, (saved_at, saved_at))
+    return answer
+
+
 class CacheTest(unittest.TestCase):
-    def test_retries_items_that_were_missing_a_week_ago(self):
-        import os
-        import tempfile
-        import time
+    def test_keeps_answers_for_two_days_so_a_failed_rebuild_can_run_again(self):
         with tempfile.TemporaryDirectory() as directory:
-            missing = Path(directory) / "item.json"
-            missing.write_text("null")
-            self.assertTrue(build.is_fresh_cache(missing))
-            old = time.time() - build.MISSING_RETRY_SECONDS - 60
-            os.utime(missing, (old, old))
-            self.assertFalse(build.is_fresh_cache(missing))
-            found = Path(directory) / "found.json"
-            found.write_text('{"id": 1}')
-            os.utime(found, (old, old))
-            self.assertTrue(build.is_fresh_cache(found))
+            for text in ['{"id": 1}', "null"]:
+                self.assertTrue(build.is_fresh_cache(saved_answer(directory, text, 60)))
+                self.assertFalse(build.is_fresh_cache(saved_answer(directory, text, build.ANSWER_MAX_AGE_SECONDS + 60)))
+
+    def test_fetches_answers_never_saved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertFalse(build.is_fresh_cache(Path(directory) / "never.json"))
+
+
+class WagoBuildTest(unittest.TestCase):
+    def setUp(self):
+        build.wago_build = None
+
+    def tearDown(self):
+        build.wago_build = None
+
+    @mock.patch.object(build, "download_text", return_value=json.dumps({"wowf": [
+        {"version": "1.61.0.72000", "created_at": "2026-12-20 01:00:00", "is_bgdl": True},
+        {"version": "1.60.1.71346", "created_at": "2026-12-09 00:58:07", "is_bgdl": False},
+    ]}))
+    def test_takes_the_newest_build_players_have(self, download_text):
+        self.assertEqual(build.current_wago_build(), "1.60.1.71346")
+        self.assertEqual(build.current_wago_build(), "1.60.1.71346")
+        self.assertEqual(download_text.call_count, 1)
 
 
 def not_found(request, timeout):

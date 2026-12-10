@@ -215,9 +215,9 @@ export function recipeData(recipes: Recipe[], craftingItems: Window["FOREVER_CRA
   };
 }
 
-export async function gameRecipeFiles(): Promise<GameRecipeFiles> {
-  const build = await latestBuild();
-  return { abilities: await wagoTable("SkillLineAbility", build), items: await wagoTable("ItemSparse", build), spellNames: await wagoTable("SpellName", build) };
+export async function gameRecipeFiles(build?: string): Promise<GameRecipeFiles> {
+  const gameBuild = build ?? await latestBuild();
+  return { abilities: await wagoTable("SkillLineAbility", gameBuild), items: await wagoTable("ItemSparse", gameBuild), spellNames: await wagoTable("SpellName", gameBuild) };
 }
 
 export function reportCheck(check: ColorCheck): void {
