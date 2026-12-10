@@ -156,6 +156,7 @@ export async function readWowFolder(askPermission: boolean): Promise<void> {
   const folder = await WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey);
   if (folder === null) {
     state.wowFolderConnected = false;
+    state.folderNeedsPermission = false;
     state.folderCheck = null;
     state.questie = null;
     forgetAddonCharacters();
@@ -164,10 +165,12 @@ export async function readWowFolder(askPermission: boolean): Promise<void> {
   }
   if (!(await WOW_FOLDER.ensureReadPermission(folder, askPermission))) {
     state.wowFolderConnected = false;
+    state.folderNeedsPermission = true;
     return;
   }
   const directory = folder as FileSystemDirectoryHandle;
   state.wowFolderConnected = true;
+  state.folderNeedsPermission = false;
   state.folderErrors = {};
   const places: FolderPlaces = { root: directory, addons: WOW_FOLDER.addonsDirectory(directory) };
   await Promise.all([
