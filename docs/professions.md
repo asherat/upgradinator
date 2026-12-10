@@ -4,7 +4,7 @@
 
 ## Making a plan
 
-- Pick a character, a profession and a target skill (by default the end of your next trainer rank), then **Make plans**. The plan uses your auction house's prices and picks the cheapest recipe for each skill point. Parts a later step needs are made early, while they still give points. Materials your characters already have in their bags, bank or mailbox count at what they would sell for, so cheap ones get used and expensive ones are kept for you to sell when a cheaper route exists. Pick up auction house mail and open your bank before you /reload, so the addon sees them.
+- Pick a character, a profession and a target skill (by default the end of your current trainer rank), then **Make a plan**. The plan uses your auction house's prices and picks the cheapest recipe for each skill point. Parts a later step needs are made early, while they still give points. Materials your characters already have in their bags, bank or mailbox count at what they would sell for, so cheap ones get used and expensive ones are kept for you to sell when a cheaper route exists.
 - Every plan comes as two tabs:
   - **Easy leveling** keeps what you spend low. It only counts what a vendor pays for what you make.
   - **Profit: sell what you make** also counts selling on the auction house and disenchanting. It can cost less in the end, but it spends more up front and you have to sell. The tab says how much of what selling pays you depends on auction house sales, or "same as Easy" when the auction house wouldn't change the plan.
@@ -22,11 +22,11 @@
 - Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too. A part gets its own skill range only when every craft of it gives a point; otherwise it says whether it may give one.
 - Patterns, vendors and trainers link to Wowhead. A pattern shows the item it makes and links to the pattern.
 - A pattern one of your characters already has counts at what it would sell for, and the list says to take it from the bank, or which alt mails it, instead of buying it.
-- **Skip this pattern** makes the plan again without it, and says first what that costs.
+- **Skip this pattern** makes the plan again without it, and says first what that costs. Skips can be undone.
 - Buy lists can be copied for TSM, Auctionator or as plain text.
 
 ## Saved plans
 
-- Your plan is saved per character and profession, so you can buy first and craft later. Its costs follow today's prices after every Refresh, and if a new plan would leave clearly less to buy, counting what you already have, the page says so. Making that plan can be undone.
+- Your plan is saved per character and profession, so you can buy first and craft later. Its costs follow today's prices after every Refresh, and if a new plan would cost clearly less, counting what you already have, the page says so. Making that plan can be undone until you change it.
 - After a Refresh, steps below your skill and patterns you know tick themselves.
 - A character with two primary professions only plans its own, plus Cooking and First Aid.

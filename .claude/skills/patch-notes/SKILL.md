@@ -19,7 +19,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Change in the notes | Where the planner has it | How it gets in |
 |---|---|---|
 | Item stats, item level, required level, binding, vendor price, new or removed items | Battle.net and wowsims (`items.js`, `crafting-items.js`) | Refresh |
-| Hidden items Forever reveals | `item-scan.js` | By hand: `/fpscan` in game, then `node tools/check-item-scan.ts "<WoW folder>"`; the refresh opens a "Rescan the hidden items" issue when it's due |
+| Hidden items Forever reveals | `item-scan.js` | By hand: `/fpscan` and `/reload` in game, then `node tools/check-item-scan.ts "<WoW folder>"`; the refresh opens a "Rescan the hidden items" issue when it's due |
 | Recipe reagents, crafted amount, new recipes and patterns, cooldowns, tools | Battle.net and game files (`recipes.js`, `tools.js`) | Refresh |
 | Recipe yellow and grey | Game files (`recipe-levels.js`) | Refresh |
 | Where orange starts, trainer fees, rank trainers, recipes no trainer teaches | Wowhead (`data/wowhead-recipes.json`) | By hand: `node tools/read-wowhead-recipes.ts` |
@@ -31,7 +31,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Dungeons, raids and their minimum levels | Dungeon finder table (`dungeons.js`) | Refresh |
 | Zone level ranges, tiers, notes | `web/public/zone-guide.js` | Edit by hand |
 | Map art | `web/public/maps/` | By hand: `node tools/build-maps.ts` |
-| Stat value, class or spec balance, hit caps | Spec presets from wowsims (`presets` in `game-rules.js`) | See "Stat weights" |
+| Stat value, class or spec balance, hit caps | Spec presets from wowsims (`specPresets` in `game-rules.js`) | See "Stat weights" |
 | Armor proficiency levels, slots | `game-rules.js` | Edit by hand |
 | Bartering, Working Overtime | `BARTERING_DISCOUNT_PER_RANK` (`prices.ts`), `WORKING_OVERTIME_CHANCE_PER_RANK` (`profession-recipes.ts`), perk node IDs `PERKS_BY_NODE` (`addon.ts`) | Code change |
 | Skill-up chance, rank caps | `skillUpChance`, `SKILL_RANKS` (`profession-recipes.ts`) | Code change |
@@ -49,7 +49,7 @@ It compares the newest Forever build with the one before it, and prints:
 
 - recipes the planner has that changed (reagents by name, yellow and grey), new recipes of its professions, and removed ones;
 - items the planner has that changed (raw game file columns, such as `SellPrice` or `ItemLevel`), and new gear;
-- last, where our recipes differ from the newest game files (reagents, yellow and grey, ours → game files), or aren't in them: what our data still has wrong.
+- last, where our recipes differ from the newer build's game files (reagents, yellow and grey, ours → game files), or aren't in them: what our data still has wrong.
 
 When the patch spans several builds, pass the last build before it: `node tools/game-build-changes.ts <old build>` (builds and dates: `https://wago.tools/api/builds`, under `wowf`).
 
@@ -84,7 +84,7 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
 
 ## Stat weights
 
-Ours are `presets` in `web/public/game-rules.js`, from wowsims/forever at the commit CLAUDE.md names ("Settled decisions", stat weights, with how they're scaled).
+Ours are `specPresets` in `web/public/game-rules.js`, from wowsims/forever at the commit CLAUDE.md names ("Settled decisions", stat weights, with how they're scaled).
 
 - What wowsims changed since: `https://api.github.com/repos/wowsims/forever/compare/<commit>...master`, files `ui/specs/<class>/<spec>/presets.ts` (`makePresetEpWeights`), and for ferals `ui/specs/druid/feral_ep.ts` (Cat) and `ui/specs/druid/feralbear/ep.ts` (Bear). When the weights of a spec we use changed, copy and scale them (stats no item has, such as armor penetration, stay out), and put the new commit in CLAUDE.md.
 - When wowsims hasn't changed: never make up numbers. Tell the user what the note means for the planner and that the only knob is the Questing playstyle (`playstyles` in `game-rules.js`); otherwise wait for wowsims.
