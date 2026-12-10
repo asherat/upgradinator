@@ -486,8 +486,9 @@ def left_out_reagents_by_recipe():
 
 
 def recipe_reagents(recipe, left_out_by_recipe):
-    listed = set(reagent["reagent"]["id"] for reagent in recipe.get("reagents", []))
-    reagents = [[reagent["reagent"]["id"], reagent["quantity"]] for reagent in recipe.get("reagents", []) if reagent["quantity"] > 0]
+    battle_net_reagents = recipe.get("reagents", [])
+    listed = {reagent["reagent"]["id"] for reagent in battle_net_reagents}
+    reagents = [[reagent["reagent"]["id"], reagent["quantity"]] for reagent in battle_net_reagents if reagent["quantity"] > 0]
     for item_id, quantity in left_out_by_recipe.get(recipe["id"], []):
         if item_id not in listed:
             reagents.append([item_id, quantity])
@@ -518,6 +519,8 @@ def build_crafting_sources(left_out_by_recipe):
         reagents = []
         for item_id, quantity in recipe_reagents(recipe, left_out_by_recipe):
             reagents.append({"id": item_id, "quantity": quantity})
+        if not reagents:
+            continue
         for crafted_key in ("crafted_item", "alliance_crafted_item", "horde_crafted_item"):
             crafted_item = recipe.get(crafted_key)
             if crafted_item is None:
