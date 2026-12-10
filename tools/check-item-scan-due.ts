@@ -27,10 +27,14 @@ function unscannedText(count: number): string {
   return count + " items in the scan list weren't in the last scan.";
 }
 
+function buildNumberOf(version: string): number {
+  return Number(version.slice(version.lastIndexOf(".") + 1));
+}
+
 export function rescanReasons(scan: ItemScan, newestBuild: string, scannedIds: number[], listedIds: number[]): string[] {
   const reasons: string[] = [];
   const scanBuild = scan.gameVersion + "." + scan.gameBuild;
-  if (scanBuild !== newestBuild) {
+  if (buildNumberOf(newestBuild) > Number(scan.gameBuild)) {
     reasons.push("Forever is now " + newestBuild + "; the last scan was on " + scanBuild + ".");
   }
   const scanned = new Set(scannedIds);
@@ -60,6 +64,9 @@ function scannedListText(): string {
     throw new Error("This check needs the whole git history (actions/checkout with fetch-depth: 0).");
   }
   const commit = git(["log", "-1", "--format=%H", "--", SCAN_FILE]).trim();
+  if (commit === "") {
+    throw new Error("No commit has " + SCAN_FILE + ".");
+  }
   return git(["show", commit + ":" + SCAN_LIST_FILE]);
 }
 

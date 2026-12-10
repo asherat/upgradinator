@@ -19,6 +19,10 @@ test("a newer Forever build makes a rescan due", function aNewerBuild() {
   assert.deepEqual(rescanReasons(SCAN, "1.60.2.71500", [1], [1]), ["Forever is now 1.60.2.71500; the last scan was on 1.60.1.71346."]);
 });
 
+test("a scan on a build newer than wago.tools lists is current", function aScanAheadOfWago() {
+  assert.deepEqual(rescanReasons(SCAN, "1.60.1.71300", [1], [1]), []);
+});
+
 test("listed items the last scan didn't cover make a rescan due, counted", function unscannedItems() {
   assert.deepEqual(rescanReasons(SCAN, "1.60.1.71346", [1, 2], [1, 2, 3]), ["1 item in the scan list wasn't in the last scan."]);
   assert.deepEqual(rescanReasons(SCAN, "1.60.2.71500", [1], [2, 3]), [

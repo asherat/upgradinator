@@ -171,7 +171,7 @@ function main(): void {
   }
   const unscanned = unscannedCount(scan, data);
   if (unscanned > 0) {
-    console.log(unscanned + " items from wowsims weren't in this scan: run tools/build-scan-list.ts and scan again");
+    throw new Error(unscanned + " listed items weren't in this scan, so item-scan.js is unchanged. Copy addons/ForeverPlannerScanner to the game again, /fpscan, /reload and run this again.");
   }
   const output = { gameVersion: scan.gameVersion, gameBuild: scan.gameBuild, scannedAt: dateOf(scan.scannedAt), notInGame: missing };
   writePublicData(OUTPUT_FILE, { FOREVER_ITEM_SCAN: output });
