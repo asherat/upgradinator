@@ -256,7 +256,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: develop
-          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -266,14 +265,13 @@ jobs:
       - name: Open, update or close the rescan reminder
         env:
           GH_TOKEN: ${{ github.token }}
-          DUE: ${{ steps.scan.outputs.due }}
           REMINDER: ${{ steps.scan.outputs.reminder }}
         run: |
           TITLE="Rescan the hidden items"
           NUMBER=$(gh issue list --state open --limit 200 --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
-          if [ "$DUE" = "true" ] && [ -z "$NUMBER" ]; then
+          if [ -n "$REMINDER" ] && [ -z "$NUMBER" ]; then
             gh issue create --title "$TITLE" --body "$REMINDER"
-          elif [ "$DUE" = "true" ]; then
+          elif [ -n "$REMINDER" ]; then
             gh issue edit "$NUMBER" --body "$REMINDER"
           elif [ -n "$NUMBER" ]; then
             gh issue close "$NUMBER" --comment "The item scan is current."
