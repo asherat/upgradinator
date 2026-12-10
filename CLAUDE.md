@@ -1,6 +1,6 @@
 # Upgradinator: project guide
 
-Read this before changing anything: what the planner is for, how it's built, and which decisions are settled. Player docs are in `docs/` (one page per planner page, linked from `README.md`, which keeps only the overview, setup, privacy and credits); building and releasing is `docs/development.md`. Update the matching docs page with a feature change. Workflows that repeat are project skills in `.claude/skills/`: `release`, `real-data-check` and `why-not`. From 1.0 on, release history is in `CHANGELOG.md`.
+Read this before changing anything: what the planner is for, how it's built, and which decisions are settled. Player docs are in `docs/` (one page per planner page, linked from `README.md`, which keeps only the overview, setup, privacy and credits); building and releasing is `docs/development.md`. Update the matching docs page with a feature change. Workflows that repeat are project skills in `.claude/skills/`: `release`, `real-data-check`, `why-not` and `patch-notes`. From 1.0 on, release history is in `CHANGELOG.md`.
 
 ## Intention
 
@@ -75,6 +75,7 @@ All code is in `web/src/`; the page entries are `main.ts` (gear), `crafting.ts` 
 | `web/public/data/*.js`, `maps/*.jpg` | Generated. Don't edit by hand |
 | `data/build.py` | Crawls the Battle.net API, wago.tools and the wowsims database and writes `web/public/data/*.js` |
 | `tools/build-*.ts` | One builder per data file: recipe levels and training costs, NPC zones, vendor reputations, item effects, craft products, stack sizes, vendor stock, maps, the scanner's list. `tools/read-wowhead-recipes.ts` reads Wowhead's recipe facts and rank trainers for the recipe levels. `tools/wago.ts` and `tools/wowsims.ts` download and cache; `tools/wowhead.ts` reads and caches one Wowhead list per page (browser, retries, 30-day cache); `tools/public-data.ts` reads and writes `web/public/data` globals |
+| `tools/game-build-changes.ts` | Lists the recipes and items a Forever build changed in the game files, and our recipes whose reagents differ from the newest build (`patch-notes` skill) |
 | `tools/check-item-scan.ts` | Reads the scanner's save (never printing the account folder) and writes `item-scan.js` |
 | `tools/review-profession-plans.ts`, `capture-pages.ts`, `why-not-suggested.ts`, `local-wow-folder.ts` | Real-data tools: every character's profession plan text and nine page states of two builds (`real-data-check` skill; the gear states use the made-up `capture-save.lua`), why an item isn't suggested (`why-not` skill); the WoW folder handle and data scripts they share. The capture tool and the release check share `tests/release/site.ts` (server, folder seeding with the app's own handle store names) |
 | `addons/Upgradinator/` | The companion addon, the only source of character data |
@@ -89,7 +90,7 @@ All code is in `web/src/`; the page entries are `main.ts` (gear), `crafting.ts` 
 4. After `build.py`: `build-stack-sizes.ts`, `build-craft-products.ts`, `build-item-effects.ts`, `build-npc-zones.ts`, `build-vendor-reputations.ts`, `build-recipe-levels.ts`.
 5. `node tools/read-wowhead-recipes.ts` (`npx playwright install chromium-headless-shell`, or `CHROME`; it opens a browser only for pages not cached in the last 30 days), which also rebuilds the recipe levels.
 
-Downloads are cached in `data/cache/` (not committed): wago tables per game build, the wowsims database per `SIMULATOR_COMMIT`, Battle.net "not found" answers retried after 7 days because Forever reveals items over time. Outputs are written only after everything is built. wago.tools needs a User-Agent and throttling (403, 429). Battle.net namespaces are `static-forever-{region}`, `profile-forever-{region}` and `dynamic-forever-{region}`.
+Downloads are cached in `data/cache/` (not committed): wago tables per game build, the wowsims database per `SIMULATOR_COMMIT`, Battle.net answers only for the newest game build (from when wago.tools first listed it) and at most 10 days, "not found" ones 7 days because Forever reveals items over time. So a patch comes in with the next refresh, no data is older than Blizzard's 30 days, and a new build means a full download (about 2½ hours). Outputs are written only after everything is built. wago.tools needs a User-Agent and throttling (403, 429). Battle.net namespaces are `static-forever-{region}`, `profile-forever-{region}` and `dynamic-forever-{region}`.
 
 **Twice a month** (Blizzard's API terms want data refreshed at least every 30 days) the "Refresh game data" workflow (`data-refresh.yml`: the 1st and 15th, Run workflow, or a pushed `refresh-<anything>` tag, which the check job deletes; version lookups match only `v*` tags) runs steps 1 and 4 in three jobs, so a late failure never repeats the long download:
 
@@ -99,7 +100,7 @@ Downloads are cached in `data/cache/` (not committed): wago tables per game buil
 
 Alongside the rebuild, **addon-update** keeps the addon loadable after a Forever patch: `tools/check-addon-interface.ts --update` compares Forever's newest build on wago.tools (1.60.1 is interface 16001) with the addon's `## Interface`, and when they differ sets the new number and raises the addon's patch version in all three places. It then runs every test and, if they pass, releases the site and pushes `addon-vX.Y.Z`, starting the Pages deploy and `addon-upload.yml` with `gh workflow run`. The tests use a fake client, so they don't prove the game's functions didn't change: the job leaves a notice to check once in game. A failed test shows the run red (GitHub emails the owner). The data **release** waits for it (`needs: [rebuild, addon-update]` with `always()`), so the two never release the same version, and runs even when addon-update fails.
 
-By hand: steps 2, 3 and 5 when Forever changes maps, vendors or professions (until step 5 runs, a new recipe starts at yellow or its pattern's skill, and one without a pattern counts as untaught), and the item scan (`/fpscan`, `/reload`, `node tools/check-item-scan.ts "<WoW folder>"`).
+By hand: steps 2, 3 and 5 when Forever changes maps, vendors or professions (until step 5 runs, a new recipe starts at yellow or its pattern's skill, and one without a pattern counts as untaught), and the item scan (`/fpscan`, `/reload`, `node tools/check-item-scan.ts "<WoW folder>"`). When Forever patches, the `patch-notes` skill sorts each change into the refresh, a by-hand step, a hand-kept file or a code change.
 
 ### Companion addon
 
