@@ -7,7 +7,7 @@ import MoneyAmount from "./MoneyAmount.vue";
 import RecipeSourceLines from "./RecipeSourceLines.vue";
 
 const props = defineProps<{ line: ChecklistLine }>();
-const emit = defineEmits<{ toggle: []; skipPattern: [recipeId: number] }>();
+const emit = defineEmits<{ toggle: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function lineView() {
   return professionGuideChecklistLineView(props.line);
@@ -17,9 +17,9 @@ function toggled(): void {
   emit("toggle");
 }
 
-function patternSkipped(): void {
+function recipeSkipped(): void {
   if (props.line.pattern !== null) {
-    emit("skipPattern", props.line.pattern.key);
+    emit("skipRecipe", props.line.pattern.key);
   }
 }
 </script>
@@ -39,7 +39,7 @@ function patternSkipped(): void {
     <span v-if="line.hasCost" class="guide-check-cost"><MoneyAmount v-if="line.hasPrice" :copper="line.cost" /><span v-else class="muted">no price</span></span>
     <div v-if="line.pattern" class="guide-check-pattern">
       <RecipeSourceLines :source="line.pattern.source" />
-      <span class="guide-check-skip"><button type="button" class="link" :disabled="view.busy" @click="patternSkipped">{{ view.skipLabel }}</button><span v-if="view.skipNote" class="muted">: {{ view.skipNote.text }}<MoneyAmount v-if="view.skipNote.copper !== null" :copper="view.skipNote.copper" />{{ view.skipNote.after }}</span></span>
+      <span class="guide-check-skip"><button type="button" class="link" :disabled="view.busy" @click="recipeSkipped">{{ view.skipLabel }}</button><span v-if="view.skipNote" class="muted">: {{ view.skipNote.text }}<MoneyAmount v-if="view.skipNote.copper !== null" :copper="view.skipNote.copper" />{{ view.skipNote.after }}</span></span>
     </div>
     <slot />
   </li>

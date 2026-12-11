@@ -43,7 +43,7 @@ function characterToggled(name: string): void {
     </details>
     <details v-if="view.hasOtherCharacters" class="panel summary-details">
       <summary>{{ view.otherCharactersLabel }}</summary>
-      <p class="muted guide-character-hint">Untick a character to leave it out of this plan: its materials aren't used and it crafts nothing for you, so the plan buys instead.</p>
+      <p class="muted guide-character-hint">Untick a character to keep its materials out of this plan, so the plan buys instead.</p>
       <template v-for="group in view.otherCharacters" :key="group.key">
         <label :class="group.toggleClasses"><input type="checkbox" :checked="group.included" @change="characterToggled(group.character)"><ClassIcon :url="group.look.icon" /><strong :class="group.look.nameClass">{{ group.character }}</strong><span v-if="!group.included" class="muted">· ignored for this plan</span></label>
         <ul v-if="group.included" class="summary-list">

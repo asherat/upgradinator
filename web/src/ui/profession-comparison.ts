@@ -6,7 +6,6 @@ import type { Recipe } from "../crafting-plan.ts";
 import { state } from "../state.ts";
 import type { Character } from "../types.ts";
 import { PROFESSIONS, countsSalesOn, isSecondary, openPlanPath, professionChoices } from "./profession-page.ts";
-import { selectedCharacterName } from "./character-choice.ts";
 import type { PlanPath } from "../types.ts";
 import { planSupply } from "./price-scope.ts";
 
@@ -41,7 +40,7 @@ function ownCraftsOnly(profession: string): CraftCheck {
 }
 
 function comparisonRow(profession: string): ComparisonRow {
-  const costs = levelingCosts(profession, ownCraftsOnly(profession), false, 0, countsSalesOn(comparison.path), planSupply(selectedCharacterName(), []));
+  const costs = levelingCosts(profession, ownCraftsOnly(profession), false, 0, countsSalesOn(comparison.path), planSupply());
   return {
     key: profession,
     name: profession,

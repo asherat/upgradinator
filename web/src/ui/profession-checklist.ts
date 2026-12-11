@@ -624,19 +624,19 @@ function checkLineClasses(line: ChecklistLine): string {
   return "guide-check-line";
 }
 
-function skipPlanningKey(pattern: LessonRow): string {
-  return "skip:" + pattern.key;
+export function skipPlanningKey(recipeId: number): string {
+  return "skip:" + recipeId;
 }
 
 function skipLabel(line: ChecklistLine): string {
   if (line.pattern === null) {
     return "";
   }
-  return planningLabel(skipPlanningKey(line.pattern), "Skip this pattern");
+  return planningLabel(skipPlanningKey(line.pattern.key), "Skip this pattern");
 }
 
 function visibleSkipNote(line: ChecklistLine): SkipNote | null {
-  if (line.pattern === null || planning.key === skipPlanningKey(line.pattern)) {
+  if (line.pattern === null || planning.key === skipPlanningKey(line.pattern.key)) {
     return null;
   }
   return line.pattern.skipNote;
