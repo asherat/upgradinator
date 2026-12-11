@@ -11,12 +11,12 @@ Follow "Where the work happens" and "Commit rules" in the `finish-feature` skill
 
 ```bash
 git fetch origin --tags --prune
-git log --first-parent --format=%s origin/main..origin/develop
+git log --first-parent --format=%s origin/main..origin/develop | grep "^merges feature/"
 git ls-remote --heads origin "hotfix/*"
 git tag --merged origin/main --list "v*" --sort=-v:refname | head -1
 ```
 
-With nothing between `origin/main` and `origin/develop` there is nothing to release: say so and stop. A `hotfix/*` branch on GitHub is a data refresh or addon update whose merge into `develop` conflicted; step 3 merges it.
+Only feature merges count as waiting: release and hotfix merges into `develop` never reach `main`. With none, there is nothing to release: say so and stop. A `hotfix/*` branch on GitHub is a data refresh or addon update whose merge into `develop` conflicted; step 3 merges it.
 
 From the last `vA.B.C`: **patch** (`A.B.C+1`) when what waits is fixes, tools, docs and data; **minor** (`A.B+1.0`) when any of it is a feature players can see. **Never 1.0.0, or any major bump, without the user's explicit OK** in this conversation. `addon-v*` and `refresh-*` tags never count.
 
@@ -26,7 +26,7 @@ From the last `vA.B.C`: **patch** (`A.B.C+1`) when what waits is fixes, tools, d
 V=X.Y.Z; node tools/git-guard.ts lock "release/$V"
 ```
 
-If another branch holds it, wait for it as in `finish-feature` step 3, then start again at step 1: the version may have moved. **From here until step 7, release the lock before any stop:** `V=X.Y.Z; node tools/git-guard.ts unlock "release/$V"`.
+If another branch holds it, wait for it as in `finish-feature` step 3, then start again at step 1: the version may have moved. The lock's name must match the release branch: if the version changes later (patch to minor), release the lock and start again at step 1 under the new version. **From here until step 7, release the lock before any stop:** `V=X.Y.Z; node tools/git-guard.ts unlock "release/$V"`.
 
 Check that the data refresh isn't running, with one request in PowerShell:
 
@@ -57,7 +57,7 @@ H=hotfix/X.Y.Z; M=$(dirname "$(git rev-parse --path-format=absolute --git-common
 git -C "$M" merge --no-ff "origin/$H" -m "merges $H into develop"
 ```
 
-A conflict in a generated file under `web/public/data/` means both sides changed it: when `develop` changed the builder that writes it, run that builder and take its output; otherwise take the hotfix's file (`git -C "$M" checkout --theirs -- <file>`). Commit the merge. The push in step 6 takes it along, and step 7 deletes the branch on GitHub.
+A conflict in a generated file under `web/public/data/` means both sides changed it: when `develop` changed the builder that writes it, run that builder and take its output; otherwise take the hotfix's file (`git -C "$M" checkout --theirs -- <file>`). A conflict in the addon's version (an addon update while `develop` holds addon work): keep `develop`'s higher `## Version`, take the hotfix's `## Interface`, and keep `## Version`, `ADDON_VERSION` and `NEWEST_ADDON_VERSION` equal (a test checks them). Commit the merge. The push in step 6 takes it along, and step 7 deletes the branch on GitHub.
 
 ## 4. The release branch and its checks
 

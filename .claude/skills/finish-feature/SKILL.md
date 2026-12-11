@@ -94,8 +94,8 @@ If the merge conflicts, run `git -C "$M" merge --abort` and go back to the end o
 ```bash
 F=feature/<name>; node tools/git-guard.ts unlock "$F"
 if [ "$(git branch --show-current)" = "$F" ]; then git switch --detach; fi; git branch -d "$F"
-git log --first-parent --format=%s origin/main..origin/develop
+git log --first-parent --format=%s origin/main..origin/develop | grep "^merges feature/"
 git worktree list
 ```
 
-Tell the user the feature is on `develop` and not live yet, and list what waits for a release (the `merges … into develop` lines). When `git worktree list` shows no other session's worktree besides the main folder and yours, ask whether to release now; release only on their yes, with the `release` skill.
+Tell the user the feature is on `develop` and not live yet, and list what waits for a release (the feature merges that log prints). When `git worktree list` shows no other session's worktree besides the main folder and yours, ask whether to release now; release only on their yes, with the `release` skill.
