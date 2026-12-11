@@ -22,7 +22,7 @@
 - Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too. A part gets its own skill range only when every craft of it gives a point; otherwise it says whether it may give one.
 - Patterns, vendors and trainers link to Wowhead. A pattern shows the item it makes and links to the pattern.
 - A pattern one of your characters already has counts at what it would sell for, and the list says to take it from the bank, or which alt mails it, instead of buying it.
-- **Skip this pattern** makes the plan again without it, and says first what that costs. Skips can be undone.
+- **Skip this pattern** makes the plan again without it, and says first what that costs. **Skip** on a step does the same for any craft, even one you know, such as one that needs a workstation you can't reach. Skips can be undone.
 - Buy lists can be copied for TSM, Auctionator or as plain text.
 
 ## Saved plans

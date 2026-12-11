@@ -2245,6 +2245,10 @@ legend {
   margin-left: auto;
 }
 
+.guide-step-skip {
+  font-size: var(--text-sm);
+}
+
 .guide-step-money {
   margin: 0 0 0 auto;
   display: grid;

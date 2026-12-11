@@ -19,6 +19,7 @@ import { craftsNote, isTaskDone, partLine, taskKey } from "./profession-checklis
 import type { ChecklistItem, ChecklistLine } from "./profession-checklist.ts";
 import { nameClassOf } from "./profession-page.ts";
 import { planSupply } from "./price-scope.ts";
+import { planning, planningLabel } from "./planning.ts";
 
 interface SkillRange {
   key: string;
@@ -751,6 +752,8 @@ interface GuideStepView {
   netClasses: string;
   hasMaterialTree: boolean;
   reagents: string;
+  skipLabel: string;
+  busy: boolean;
 }
 
 export function professionGuideStepView(step: GuideStep, from: number, done: boolean, moneyBack: StepMoneyBackView | null, materialTree: MaterialTreeRow[]): GuideStepView {
@@ -761,7 +764,9 @@ export function professionGuideStepView(step: GuideStep, from: number, done: boo
     name: stepName(step.recipeId, step.itemId),
     netClasses: stepNetClasses(moneyBack),
     hasMaterialTree: materialTree.length > 0,
-    reagents: stepReagentsText(step)
+    reagents: stepReagentsText(step),
+    skipLabel: planningLabel("skip:" + step.recipeId, "Skip"),
+    busy: planning.busy
   };
 }
 

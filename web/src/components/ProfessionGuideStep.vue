@@ -12,7 +12,7 @@ import ProfessionGuideMaterialTree from "./ProfessionGuideMaterialTree.vue";
 import ProfessionGuideSkillBar from "./ProfessionGuideSkillBar.vue";
 
 const props = defineProps<{ step: GuideStep; from: number; craftsText: string; craftsHint: string; bar: SkillBar; done: boolean; keep: string; uses: string; moneyBack: StepMoneyBackView | null; cooldown: string; recipe: Tooltip; materialTree: MaterialTreeRow[] }>();
-const emit = defineEmits<{ toggle: [] }>();
+const emit = defineEmits<{ toggle: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function stepView() {
   return professionGuideStepView(props.step, props.from, props.done, props.moneyBack, props.materialTree);
@@ -20,6 +20,10 @@ const view = computed(function stepView() {
 
 function toggled(): void {
   emit("toggle");
+}
+
+function recipeSkipped(): void {
+  emit("skipRecipe", props.step.recipeId);
 }
 </script>
 
@@ -37,6 +41,7 @@ function toggled(): void {
         </span>
         <span v-if="moneyBack" class="guide-step-cost guide-step-net" :title="moneyBack.hover" tabindex="0"><span class="muted">{{ "net " }}</span><span :class="view.netClasses"><MoneyAmount :copper="moneyBack.net" /></span></span>
         <span v-else class="guide-step-cost"><MoneyAmount :copper="step.cost" /></span>
+        <button type="button" class="link guide-step-skip" :disabled="view.busy" @click="recipeSkipped">{{ view.skipLabel }}</button>
       </div>
       <ProfessionGuideMaterialTree v-if="view.hasMaterialTree" :rows="materialTree" />
       <p v-else class="muted guide-step-reagents">{{ view.reagents }}</p>

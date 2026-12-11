@@ -48,3 +48,11 @@ test("an amount below zero gets one minus sign", function oneMinus() {
   expect(view.text()).toContain("minus 163g 58s 39c");
   expect(view.text()).not.toContain("-");
 });
+
+test("a step's Skip asks to plan without its recipe", async function skipsStep() {
+  const view = step(null);
+  const skip = view.find("button.guide-step-skip");
+  expect(skip.text()).toBe("Skip");
+  await skip.trigger("click");
+  expect(view.emitted("skipRecipe")).toEqual([[1]]);
+});

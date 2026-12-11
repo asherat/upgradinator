@@ -21,7 +21,7 @@ import type { CrafterContext, PrepPart, StepPart } from "../web/src/profession-p
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { startGuidePage } from "../web/src/ui/profession-page.ts";
-import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipPattern, skippedPatternRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipPattern } from "../web/src/ui/profession-page.ts";
+import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import { groupSummary } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem } from "../web/src/ui/profession-checklist.ts";
@@ -542,6 +542,18 @@ const LINEN_OR_WOOL: ProfessionData = {
   prices: { [LINEN]: auction(300), [WOOL]: auction(200) }
 };
 
+test("a skipped recipe stays out of the plan even when the character knows it", function skipsKnownRecipe() {
+  setUp(LINEN_OR_WOOL);
+  const options = { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] };
+  assert.deepEqual(unique(buildGuide("Tailoring", 70, 80, options, currentSupply()).steps.map(function idOf(step) { return step.recipeId; })), [2]);
+  const skipped = buildGuide("Tailoring", 70, 80, Object.assign({ skippedRecipeIds: [2] }, options), currentSupply());
+  assert.deepEqual(unique(skipped.steps.map(function idOf(step) { return step.recipeId; })), [1]);
+});
+
+function unique(values: number[]): number[] {
+  return Array.from(new Set(values));
+}
+
 function stepSpans(guide: Guide): number[][] {
   return guide.steps.map(function span(step) {
     return [step.recipeId, step.from, step.to];
@@ -976,13 +988,14 @@ test("skipping a pattern makes a new plan without it, and Undo brings it back", 
   assert.deepEqual(guide.skipCosts, [{ recipeId: 2, extra: 19 * 30 - (50 + 19 * 10), stuckAt: null }]);
   character.professionGuides = { Tailoring: savedPlan(guide) };
   assert.deepEqual(character.professionGuides.Tailoring.guide.steps.map(function idOf(step) { return step.recipeId; }), [2]);
-  skipPattern(character.professionGuides.Tailoring, 2);
+  skipRecipe(character.professionGuides.Tailoring, 2);
   const skipped = character.professionGuides.Tailoring;
   assert.deepEqual(skipped.guide.steps.map(function idOf(step) { return step.recipeId; }), [1]);
   assert.deepEqual(skipped.guide.lessons.map(function idOf(lesson) { return lesson.recipeId; }), [1]);
   assert.deepEqual(skipped.guide.skipCosts, []);
-  assert.deepEqual(skippedPatternRows(skipped).map(function idOf(row) { return row.recipeId; }), [2]);
-  unskipPattern(skipped, 2);
+  assert.deepEqual(skippedRecipeRows(skipped).map(function idOf(row) { return row.recipeId; }), [2]);
+  assert.match(skippedRecipeRows(skipped)[0].name, /^Pattern: /);
+  unskipRecipe(skipped, 2);
   const remade = character.professionGuides.Tailoring;
   assert.deepEqual(remade.guide.steps.map(function idOf(step) { return step.recipeId; }), [2]);
   assert.deepEqual(remade.guide.skippedRecipeIds, []);

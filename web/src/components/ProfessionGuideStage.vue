@@ -13,7 +13,7 @@ import ProfessionGuideStep from "./ProfessionGuideStep.vue";
 import RecipeSourceLines from "./RecipeSourceLines.vue";
 
 const props = defineProps<{ stage: StageRow; showsTotals: boolean }>();
-const emit = defineEmits<{ toggleStep: [indexes: number[]]; togglePrep: [tick: PrepTick]; toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipPattern: [recipeId: number] }>();
+const emit = defineEmits<{ toggleStep: [indexes: number[]]; togglePrep: [tick: PrepTick]; toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number] }>();
 
 const hasGroups = computed(function anyGroups() {
   return props.stage.groups.length > 0;
@@ -39,8 +39,8 @@ function allToggled(): void {
   emit("toggleAll");
 }
 
-function patternSkipped(recipeId: number): void {
-  emit("skipPattern", recipeId);
+function recipeSkipped(recipeId: number): void {
+  emit("skipRecipe", recipeId);
 }
 </script>
 
@@ -58,7 +58,7 @@ function patternSkipped(recipeId: number): void {
       </ul>
     </div>
     <h3 v-if="hasGroups" class="guide-ready-title">Get ready</h3>
-    <ProfessionGuideChecklistGroup v-for="group in stage.groups" :key="group.key" :group="group" :tick-all-label="stage.tickAllLabel" :has-materials="stage.hasMaterials" :export-name="stage.exportName" :to-buy="stage.toBuy" :has-to-buy="stage.hasToBuy" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="allToggled" @skip-pattern="patternSkipped" />
+    <ProfessionGuideChecklistGroup v-for="group in stage.groups" :key="group.key" :group="group" :tick-all-label="stage.tickAllLabel" :has-materials="stage.hasMaterials" :export-name="stage.exportName" :to-buy="stage.toBuy" :has-to-buy="stage.hasToBuy" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="allToggled" @skip-recipe="recipeSkipped" />
     <div class="guide-group-head guide-craft-head">
       <span class="guide-group-number">{{ stage.craftNumber }}</span>
       <h3 class="guide-group-title"><ClassIcon :url="stage.craftLook.icon" /><span :class="stage.craftLook.nameClass">{{ stage.craftName }}</span><span>· craft</span></h3>
@@ -68,7 +68,7 @@ function patternSkipped(recipeId: number): void {
         <ProfessionGuideLearnStep v-for="learn in row.learn" :key="learn.key" :learn="learn" @toggle="taskToggled(learn.tickKey)" />
         <ProfessionGuideChecklistLine v-for="craft in row.firstCrafts" :key="craft.line.key" :line="craft.line" class="panel guide-first-craft" @toggle="prepToggled(craft.tick)"><ProfessionGuideMaterialTree :rows="craft.materialTree" class="guide-first-craft-tree" /></ProfessionGuideChecklistLine>
         <ProfessionGuidePrepStep v-for="prep in row.prep" :key="prep.key" :prep="prep" @toggle="prepToggled(prep.tick)" />
-        <ProfessionGuideStep :step="row.step" :from="row.from" :crafts-text="row.craftsText" :crafts-hint="row.craftsHint" :bar="row.bar" :done="row.done" :keep="row.keep" :uses="row.uses" :money-back="row.moneyBack" :cooldown="row.cooldown" :recipe="row.recipe" :material-tree="row.materialTree" @toggle="stepToggled(row.indexes)" />
+        <ProfessionGuideStep :step="row.step" :from="row.from" :crafts-text="row.craftsText" :crafts-hint="row.craftsHint" :bar="row.bar" :done="row.done" :keep="row.keep" :uses="row.uses" :money-back="row.moneyBack" :cooldown="row.cooldown" :recipe="row.recipe" :material-tree="row.materialTree" @toggle="stepToggled(row.indexes)" @skip-recipe="recipeSkipped" />
       </template>
     </ol>
   </section>

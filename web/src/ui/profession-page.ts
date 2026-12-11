@@ -1,6 +1,6 @@
 import { reactive, ref } from "vue";
 import "../legacy.ts";
-import { recipeById, skillRankAt, stepName } from "../profession-recipes.ts";
+import { patternOf, recipeById, skillRankAt, stepName } from "../profession-recipes.ts";
 import type { CraftCheck, SkillRank } from "../profession-recipes.ts";
 import { toolCategoryOfItem } from "../profession-tools.ts";
 import { buildGuide } from "../profession-guide.ts";
@@ -357,17 +357,17 @@ export function undoNewPlan(): void {
   savePlanChange();
 }
 
-export function skipPattern(saved: SavedGuide, recipeId: number): void {
+export function skipRecipe(saved: SavedGuide, recipeId: number): void {
   remakeWithSkipped(saved, skippedRecipesOf(saved).concat([recipeId]));
 }
 
-export function unskipPattern(saved: SavedGuide, recipeId: number): void {
+export function unskipRecipe(saved: SavedGuide, recipeId: number): void {
   remakeWithSkipped(saved, skippedRecipesOf(saved).filter(function isOther(skippedId) {
     return skippedId !== recipeId;
   }));
 }
 
-export interface SkippedPatternRow {
+export interface SkippedRecipeRow {
   recipeId: number;
   name: string;
   separator: string;
@@ -380,14 +380,18 @@ function listSeparator(position: number): string {
   return " · ";
 }
 
-export function skippedPatternRows(saved: SavedGuide): SkippedPatternRow[] {
+export function skippedRecipeRows(saved: SavedGuide): SkippedRecipeRow[] {
   return skippedRecipesOf(saved).map(function rowOf(recipeId, position) {
     const recipe = recipeById(saved.guide.profession, recipeId);
     let itemId: number | null = null;
+    let kind = "";
     if (recipe !== null) {
       itemId = recipe.itemId;
+      if (patternOf(recipe) !== null) {
+        kind = "Pattern: ";
+      }
     }
-    return { recipeId: recipeId, name: stepName(recipeId, itemId), separator: listSeparator(position) };
+    return { recipeId: recipeId, name: kind + stepName(recipeId, itemId), separator: listSeparator(position) };
   });
 }
 
