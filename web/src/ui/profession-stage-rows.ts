@@ -18,8 +18,8 @@ import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { checklistDone, checklistGroups, crafterTitle, craftsNote, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote } from "./profession-checklist.ts";
-import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, skippedPatternRows } from "./profession-page.ts";
-import type { NewPlanHint, SkippedPatternRow } from "./profession-page.ts";
+import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, skippedRecipeRows } from "./profession-page.ts";
+import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
 import type { ComparisonRow } from "./profession-comparison.ts";
 import { planning, planningLabel } from "./planning.ts";
@@ -340,7 +340,7 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
   let nextNumber = 1;
-  for (const planned of planStages(saved, context, planSupply(context.name, context.ignoredCharacters))) {
+  for (const planned of planStages(saved, context, planSupply())) {
     const row = stageRow(saved, planned, context, nextNumber);
     nextNumber = row.craftNumber + 1;
     rows.push(row);
@@ -599,7 +599,7 @@ function stageTotals(stages: StageTotals[]): PlanTotals {
 
 export function planTotals(saved: SavedGuide, skill: number | null, character: Character | null): PlanTotals {
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
-  return stageTotals(planStages(saved, context, planSupply(context.name, context.ignoredCharacters)));
+  return stageTotals(planStages(saved, context, planSupply()));
 }
 
 export interface PlanTab {
@@ -743,15 +743,15 @@ export function otherPlanView(): PlanTotals | null {
   return planTotals(otherSaved, characterSkill(character, guideForm.profession), character);
 }
 
-interface SkippedPatternView extends SkippedPatternRow {
+interface SkippedRecipeView extends SkippedRecipeRow {
   undoLabel: string;
 }
 
-function skippedPatternViews(plan: ProfessionPlanView | null): SkippedPatternView[] {
+function skippedRecipeViews(plan: ProfessionPlanView | null): SkippedRecipeView[] {
   if (plan === null) {
     return [];
   }
-  return skippedPatternRows(plan.saved).map(function withUndoLabel(row) {
+  return skippedRecipeRows(plan.saved).map(function withUndoLabel(row) {
     return Object.assign({}, row, { undoLabel: planningLabel("undo:" + row.recipeId, "Undo") });
   });
 }
@@ -775,14 +775,14 @@ interface PlanControlsView {
   missingPlanLabel: string;
   freshPlanLabel: string;
   busy: boolean;
-  hasSkippedPatterns: boolean;
-  skippedPatterns: SkippedPatternView[];
+  hasSkippedRecipes: boolean;
+  skippedRecipes: SkippedRecipeView[];
 }
 
 export function planControlsView(plan: ProfessionPlanView | null, otherTotals: PlanTotals | null): PlanControlsView {
   const openPath = openPlanPath();
   const comparedRows = comparisonRows(selectedCharacter());
-  const skippedPatterns = skippedPatternViews(plan);
+  const skippedRecipes = skippedRecipeViews(plan);
   return {
     showsTabs: plan !== null || otherTotals !== null || comparedRows.length > 0,
     tabs: planTabs(openPath, openPlanTotals(plan), otherTotals, planning.key),
@@ -795,7 +795,7 @@ export function planControlsView(plan: ProfessionPlanView | null, otherTotals: P
     missingPlanLabel: planningLabel("tab:" + openPath, "Make this plan"),
     freshPlanLabel: planningLabel("hint", "Make a new plan"),
     busy: planning.busy,
-    hasSkippedPatterns: skippedPatterns.length > 0,
-    skippedPatterns: skippedPatterns
+    hasSkippedRecipes: skippedRecipes.length > 0,
+    skippedRecipes: skippedRecipes
   };
 }

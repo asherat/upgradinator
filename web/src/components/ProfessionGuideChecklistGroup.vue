@@ -10,7 +10,7 @@ import ProfessionGuideChecklistLine from "./ProfessionGuideChecklistLine.vue";
 import ShoppingCopyButtons from "./ShoppingCopyButtons.vue";
 
 const props = defineProps<{ group: ChecklistGroup; tickAllLabel: string; hasMaterials: boolean; exportName: string; toBuy: ExportLine[]; hasToBuy: boolean }>();
-const emit = defineEmits<{ toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipPattern: [recipeId: number] }>();
+const emit = defineEmits<{ toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function groupView() {
   return professionGuideChecklistGroupView(props.group, props.hasMaterials, props.hasToBuy);
@@ -28,8 +28,8 @@ function allToggled(): void {
   emit("toggleAll");
 }
 
-function patternSkipped(recipeId: number): void {
-  emit("skipPattern", recipeId);
+function recipeSkipped(recipeId: number): void {
+  emit("skipRecipe", recipeId);
 }
 </script>
 
@@ -47,7 +47,7 @@ function patternSkipped(recipeId: number): void {
     </component>
     <button v-if="view.showsTickAll" type="button" class="link guide-group-action" @click="allToggled">{{ tickAllLabel }}</button>
     <ul class="guide-check-list">
-      <ProfessionGuideChecklistLine v-for="line in group.lines" :key="line.key" :line="line" @toggle="lineToggled(line)" @skip-pattern="patternSkipped" />
+      <ProfessionGuideChecklistLine v-for="line in group.lines" :key="line.key" :line="line" @toggle="lineToggled(line)" @skip-recipe="recipeSkipped" />
     </ul>
     <p v-if="view.hasBags" class="muted guide-group-bags">
       <span>Already in your bags:</span>

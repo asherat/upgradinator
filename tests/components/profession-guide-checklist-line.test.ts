@@ -18,7 +18,7 @@ test("a pattern says what skipping it does to the plan, and Skip asks for the pl
   expect(skip.text()).toBe("Skip this pattern: the plan costs  more");
   expect(skip.find("money-amount-stub").attributes("copper")).toBe("12000");
   await skip.find("button").trigger("click");
-  expect(view.emitted("skipPattern")).toEqual([[7]]);
+  expect(view.emitted("skipRecipe")).toEqual([[7]]);
 });
 
 test("a pattern from a plan made before skip costs shows only Skip", function oldPlanSkipOnly() {

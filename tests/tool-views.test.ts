@@ -424,17 +424,17 @@ function linenGuide(from: number, to: number): Guide {
   return buildGuide("Tailoring", from, to, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
 }
 
-test("skipped patterns are listed only for a saved plan, each with its own Undo", function skippedPatterns() {
+test("skipped recipes are listed only for a saved plan, each with its own Undo", function skippedRecipes() {
   const character = linenPlan();
   window.FOREVER_CRAFTING_ITEMS[100] = { name: "Linen Shirt", quality: "COMMON", icon: 1, vendorPrice: 0 };
-  assert.deepEqual(planControlsView(professionPlanView(), null).skippedPatterns, []);
+  assert.deepEqual(planControlsView(professionPlanView(), null).skippedRecipes, []);
   character.professionGuides = { Tailoring: savedPlan(Object.assign(linenGuide(70, 80), { skippedRecipeIds: [1] })) };
   const controls = planControlsView(professionPlanView(), null);
-  assert.equal(controls.hasSkippedPatterns, true);
-  assert.deepEqual(controls.skippedPatterns, [{ recipeId: 1, name: "Linen Shirt", separator: "", undoLabel: "Undo" }]);
+  assert.equal(controls.hasSkippedRecipes, true);
+  assert.deepEqual(controls.skippedRecipes, [{ recipeId: 1, name: "Linen Shirt", separator: "", undoLabel: "Undo" }]);
   planning.key = "undo:1";
   try {
-    assert.equal(planControlsView(professionPlanView(), null).skippedPatterns[0].undoLabel, MAKING_PLAN_LABEL);
+    assert.equal(planControlsView(professionPlanView(), null).skippedRecipes[0].undoLabel, MAKING_PLAN_LABEL);
   } finally {
     planning.key = "";
   }
