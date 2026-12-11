@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
@@ -101,17 +101,21 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
           NEXT=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
-          git checkout -b feature/addon-game-version
+          git checkout -b "hotfix/$NEXT"
           git add addons/Upgradinator web/src/addon.ts
           git commit -m "updates the addon for forever ${GAME}"
-          git checkout develop
-          git merge --no-ff feature/addon-game-version -m "merges feature/addon-game-version into develop"
-          git checkout -b "release/$NEXT"
-          git checkout -B main origin/main
-          git merge --no-ff "release/$NEXT" -m "merges release/$NEXT into main"
+          git checkout main
+          git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into main"
           git tag "v$NEXT"
           git tag "addon-v$ADDON"
-          git push --atomic origin develop main "v$NEXT" "addon-v$ADDON"
+          git checkout -B develop origin/develop
+          if git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into develop"; then
+            git push --atomic origin main develop "v$NEXT" "addon-v$ADDON"
+          else
+            git merge --abort
+            git push --atomic origin main "v$NEXT" "addon-v$ADDON" "hotfix/$NEXT"
+            echo "::warning title=Hotfix not on develop::hotfix/$NEXT conflicts with develop, so it waits on GitHub; the next release merges it into develop first."
+          fi
       - name: Publish
         if: steps.addon.outputs.updated == 'true'
         env:
@@ -127,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -216,7 +220,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
@@ -249,7 +253,7 @@ jobs:
       - name: Release
         run: |
           if git diff --quiet; then
-            echo "develop already has this data; nothing to release."
+            echo "main already has this data; nothing to release."
             exit 0
           fi
           git config user.name "github-actions[bot]"
@@ -257,16 +261,20 @@ jobs:
           LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
           NEXT=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
           python -I tools/add-data-refresh-changelog.py "$NEXT"
-          git checkout -b feature/game-data-refresh
+          git checkout -b "hotfix/$NEXT"
           git add web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py CHANGELOG.md
           git commit -m "refreshes the game data"
-          git checkout develop
-          git merge --no-ff feature/game-data-refresh -m "merges feature/game-data-refresh into develop"
-          git checkout -b "release/$NEXT"
-          git checkout -B main origin/main
-          git merge --no-ff "release/$NEXT" -m "merges release/$NEXT into main"
+          git checkout main
+          git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into main"
           git tag "v$NEXT"
-          git push --atomic origin develop main "v$NEXT"
+          git checkout -B develop origin/develop
+          if git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into develop"; then
+            git push --atomic origin main develop "v$NEXT"
+          else
+            git merge --abort
+            git push --atomic origin main "v$NEXT" "hotfix/$NEXT"
+            echo "::warning title=Hotfix not on develop::hotfix/$NEXT conflicts with develop, so it waits on GitHub; the next release merges it into develop first."
+          fi
           echo "released=true" >> "$GITHUB_ENV"
       - name: Publish
         if: env.released == 'true'
