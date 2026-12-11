@@ -550,6 +550,15 @@ test("a skipped recipe stays out of the plan even when the character knows it", 
   assert.deepEqual(unique(skipped.steps.map(function idOf(step) { return step.recipeId; })), [1]);
 });
 
+test("skipping a step part-way remakes the plan from your skill, not from the plan's start", function skipsFromSkill() {
+  const character = setUp(LINEN_OR_WOOL);
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 75, recipeIds: [1, 2] }];
+  character.professionGuides = { Tailoring: savedPlan(buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply())) };
+  skipRecipe(character.professionGuides.Tailoring, 2);
+  const remade = character.professionGuides.Tailoring.guide;
+  assert.deepEqual([remade.from, remade.to, unique(remade.steps.map(function idOf(step) { return step.recipeId; }))], [75, 80, [1]]);
+});
+
 function unique(values: number[]): number[] {
   return Array.from(new Set(values));
 }

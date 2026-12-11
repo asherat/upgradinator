@@ -282,7 +282,9 @@ function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void 
   if (character === null) {
     return;
   }
-  saveNewGuide(character, requestFromSkill(saved, saved.guide.from, skippedRecipeIds));
+  const skill = characterSkill(character, saved.guide.profession) || 0;
+  const from = Math.max(saved.guide.from, Math.min(skill, saved.guide.to - 1));
+  saveNewGuide(character, requestFromSkill(saved, from, skippedRecipeIds));
 }
 
 const NEW_PLAN_MIN_SAVING = 10000;
@@ -387,7 +389,7 @@ export function skippedRecipeRows(saved: SavedGuide): SkippedRecipeRow[] {
     let kind = "";
     if (recipe !== null) {
       itemId = recipe.itemId;
-      if (patternOf(recipe) !== null) {
+      if (patternOf(recipe) !== null && knownRecipeIds(selectedCharacter(), saved.guide.profession).indexOf(recipeId) === -1) {
         kind = "Pattern: ";
       }
     }
