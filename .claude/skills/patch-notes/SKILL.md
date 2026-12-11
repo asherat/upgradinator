@@ -73,12 +73,12 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
 
 ## 5. Do it
 
-1. **By-hand tools and edits**: on a `feature/<patch>` branch. Tests first for every code change (CLAUDE.md, "Tests and verification"); update the matching `docs/` page, and CLAUDE.md where a settled rule or number changes. Then the `release` skill, which runs the `real-data-check` when pages or plans show something new. Do this before the refresh: no release can run while it does.
-2. **Refresh** (anything the refresh brings in): first check that no workflow is running (the `release` skill's check), then:
+1. **By-hand tools and edits**: on a `feature/<patch>` branch. Tests first for every code change (CLAUDE.md, "Tests and verification"); update the matching `docs/` page, and CLAUDE.md where a settled rule or number changes. Then the `finish-feature` skill, and the `release` skill to put it live, which runs the `real-data-check` when pages or plans show something new. Do this before the refresh: no release can run while it does.
+2. **Refresh** (anything the refresh brings in): first check that no workflow is running (the `release` skill's check, step 2), then:
    ```bash
-   git tag refresh-$(date +%F) develop && git push origin refresh-$(date +%F) && git tag -d refresh-$(date +%F)
+   git tag refresh-$(date +%F) origin/main && git push origin refresh-$(date +%F) && git tag -d refresh-$(date +%F)
    ```
-   It downloads everything from Battle.net again (under an hour). Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It releases by itself when something changed. Then pull `develop` and run step 3 again: each change it brought in should now be in our data.
+   It downloads everything from Battle.net again (under an hour). Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It rebuilds from `main` and releases by itself as a hotfix when something changed, then merges that into `develop`. Then fetch and run step 3 again on `origin/main`: each change it brought in should now be in our data.
 3. **Waiting items**: tell the user which, and that running step 3 again after the next build shows whether they're out.
 4. **Log**: add an entry at the top of `log.md`: the newest date processed, its sources and game build, then Done, Decided and Waiting. Commit it with the release (or on its own branch when nothing else changed). Write it neutrally: the repository is public.
 
