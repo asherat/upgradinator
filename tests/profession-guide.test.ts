@@ -870,7 +870,7 @@ test("the crafting page's stock switch and unticked characters don't change a pr
   assert.deepEqual(stages[0].taking.map(function row(entry) { return [entry.character, entry.count]; }), [["Test Hero", 4], ["Alt", 1]]);
 });
 
-test("an enchanter left out of a plan doesn't count for disenchanting what the plan makes", function leavesOutIgnoredEnchanter() {
+test("an unticked enchanter still counts for disenchanting what the plan makes", function keepsUntickedEnchanter() {
   const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Enchanter", { professions: [{ name: "Enchanting", level: 100, maxLevel: 150 }] })]) }, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [DUST]: auction(100) } }));
   state.tsm = auctionHouse({ [LINEN]: auction(10), [DUST]: auction(100) }, { saleRates: { [DUST]: 1 } });
   state.disenchant = { materials: [{ itemId: DUST, sources: [{ kind: "armor", quality: 2, minItemLevel: 5, maxItemLevel: 15, amount: 1 }] }], excluded: [] };
@@ -878,7 +878,7 @@ test("an enchanter left out of a plan doesn't count for disenchanting what the p
   try {
     const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [], countsAuctionSales: true }, currentSupply());
     assert.equal(stageRows(savedPlan(guide), null, character)[0].steps[0].moneyBack?.label, "Money back (disenchant)");
-    assert.equal(stageRows(savedPlan(guide, { ignoredCharacters: ["Enchanter"] }), null, character)[0].steps[0].moneyBack?.label, "Money back (vendor)");
+    assert.equal(stageRows(savedPlan(guide, { ignoredCharacters: ["Enchanter"] }), null, character)[0].steps[0].moneyBack?.label, "Money back (disenchant)");
   } finally {
     window.FOREVER_CRAFT_PRODUCTS = undefined;
     state.disenchant = null;
@@ -1150,6 +1150,14 @@ test("lets another of your characters craft a material it knows, and says who", 
   assert.equal(stages[0].groups[0].look.icon.replace(/forever-[a-z]+/, "forever-xx"), "https://render.worldofwarcraft.com/forever-xx/icons/56/classicon_paladin.jpg");
   assert.equal(stages[0].groups[0].look.nameClass, "class-name class-name-paladin");
   assert.deepEqual([stages[0].groups[1].name, stages[0].groups[1].place], ["Test Hero", "· bank and mailbox"]);
+});
+
+test("an unticked alt still crafts a material it knows; only its bags are left out", function untickedAltStillCrafts() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_BOLTS, { inventory: inventoryOf([inventoryCharacter("Alt Smith", { bags: { [BOLT]: 4 } })]) }));
+  addMiner("Horde");
+  const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const stages = stageRows(savedPlan(guide, { ignoredCharacters: ["Alt Smith"] }), null, character);
+  assert.deepEqual(describeGroups(stages[0].groups)[0].slice(0, 4), [1, "Alt Smith", "log in, buy, craft, mail", [["Buy", "on the auction house", [["8×", LINEN]]], ["Craft", "", [["4×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]]]);
 });
 
 test("every line of a stage's checklist can be ticked, and the stage counts what's done", function ticksChecklistLines() {

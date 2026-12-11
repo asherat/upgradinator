@@ -227,7 +227,7 @@ function heldStock(pool: StockPool): Map<number, number> {
 
 function guideOptions(character: Character, request: GuideRequest, ignored: string[], supply: Supply): GuideOptions {
   const pool = createStockPool(nameOf(character), ignored, supply);
-  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession, ignored), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(pool) };
+  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(pool) };
 }
 
 function plannedGuide(character: Character, request: GuideRequest, ignored: string[], supply: Supply): Guide {
@@ -256,7 +256,7 @@ function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
   const path = pathOfGuide(request.countsAuctionSales);
   const previous = previousGuide(character, request.profession, path);
   const ignored = ignoredCharactersOf(previous);
-  const supply = planSupply(nameOf(character), ignored);
+  const supply = planSupply();
   const guide = buildGuideCheckingPatterns(request.profession, request.from, request.to, guideOptions(character, request, ignored, supply), supply);
   let materialChoices = {};
   if (previous !== null && previous.materialChoices) {
@@ -322,7 +322,7 @@ export function newPlanHint(saved: SavedGuide | null, character: Character | nul
     return null;
   }
   const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
-  const supply = planSupply(nameOf(character), ignoredCharactersOf(saved));
+  const supply = planSupply();
   const entries = entriesFor(newPlanHints, planInputs.concat(supplyInputs(supply)));
   if (!entries.has(0)) {
     entries.set(0, comparedNewPlan(saved, character, skill, supply));
@@ -514,30 +514,30 @@ function craftsItself(character: Character | null, profession: string, recipe: R
   return recipe.profession === profession || professionOf(snapshotOf(character), recipe.profession) !== null;
 }
 
-function otherCrafter(character: Character | null, recipe: Recipe, ignored: string[]): Character | null {
+function otherCrafter(character: Character | null, recipe: Recipe): Character | null {
   const snapshot = snapshotOf(character);
   if (character === null || snapshot === null) {
     return null;
   }
   for (const other of state.settings.characters) {
     const otherSnapshot = snapshotOf(other);
-    if (other.slug !== character.slug && ignored.indexOf(other.displayName) === -1 && otherSnapshot !== null && otherSnapshot.ruleset === snapshot.ruleset && otherSnapshot.faction === snapshot.faction && knowsRecipe(otherSnapshot, recipe.profession, recipe.id)) {
+    if (other.slug !== character.slug && otherSnapshot !== null && otherSnapshot.ruleset === snapshot.ruleset && otherSnapshot.faction === snapshot.faction && knowsRecipe(otherSnapshot, recipe.profession, recipe.id)) {
       return other;
     }
   }
   return null;
 }
 
-function crafterElsewhere(character: Character | null, profession: string, recipe: Recipe, ignored: string[]): Character | null {
+function crafterElsewhere(character: Character | null, profession: string, recipe: Recipe): Character | null {
   if (craftsItself(character, profession, recipe)) {
     return null;
   }
-  return otherCrafter(character, recipe, ignored);
+  return otherCrafter(character, recipe);
 }
 
-function craftersFor(character: Character | null, profession: string, ignored: string[]): CrafterLookup {
+function craftersFor(character: Character | null, profession: string): CrafterLookup {
   return function crafterOf(recipe: Recipe): string | null {
-    const crafter = crafterElsewhere(character, profession, recipe, ignored);
+    const crafter = crafterElsewhere(character, profession, recipe);
     if (crafter === null) {
       return null;
     }
@@ -545,9 +545,9 @@ function craftersFor(character: Character | null, profession: string, ignored: s
   };
 }
 
-function canCraftFor(character: Character | null, profession: string, ignored: string[]): CraftCheck {
+function canCraftFor(character: Character | null, profession: string): CraftCheck {
   return function canCraft(recipe: Recipe): boolean {
-    return craftsItself(character, profession, recipe) || otherCrafter(character, recipe, ignored) !== null;
+    return craftsItself(character, profession, recipe) || otherCrafter(character, recipe) !== null;
   };
 }
 
@@ -563,7 +563,7 @@ function crafterSaveWrittenAt(character: Character | null): number {
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
-  return { name: nameOf(character), skill: skill, knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession, ignored), crafterElsewhere: craftersFor(character, profession, ignored), ignoredCharacters: ignored, inventoryAt: crafterSaveWrittenAt(character) };
+  return { name: nameOf(character), skill: skill, knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: crafterSaveWrittenAt(character) };
 }
 
 export function nameClassOf(classKey: string): string {

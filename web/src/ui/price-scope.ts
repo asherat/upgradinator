@@ -1,4 +1,3 @@
-import { isIgnoredCharacter } from "../crafting-plan.ts";
 import type { InventoryCharacter, Supply } from "../crafting-plan.ts";
 import { factionLetterOf } from "../prices.ts";
 import { professionOf, savedBarteringRank, selectedCharacter, state } from "../state.ts";
@@ -126,13 +125,7 @@ export function currentSupply(): Supply {
   return supplyWith(stock, hasEnchanterAmong(snapshotsInScope(), stock));
 }
 
-export function planSupply(crafterName: string, ignoredCharacters: string[]): Supply {
-  function isInPlan(found: CharacterInScope): boolean {
-    return !isIgnoredCharacter(found.character.displayName, crafterName, ignoredCharacters);
-  }
-  function isStockInPlan(character: InventoryCharacter): boolean {
-    return !isIgnoredCharacter(character.name, crafterName, ignoredCharacters);
-  }
+export function planSupply(): Supply {
   const stock = inventoryCharactersInScope();
-  return supplyWith(stock, hasEnchanterAmong(snapshotsInScope().filter(isInPlan), stock.filter(isStockInPlan)));
+  return supplyWith(stock, hasEnchanterAmong(snapshotsInScope(), stock));
 }

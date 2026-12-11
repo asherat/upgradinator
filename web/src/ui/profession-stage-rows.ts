@@ -340,7 +340,7 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
   let nextNumber = 1;
-  for (const planned of planStages(saved, context, planSupply(context.name, context.ignoredCharacters))) {
+  for (const planned of planStages(saved, context, planSupply())) {
     const row = stageRow(saved, planned, context, nextNumber);
     nextNumber = row.craftNumber + 1;
     rows.push(row);
@@ -599,7 +599,7 @@ function stageTotals(stages: StageTotals[]): PlanTotals {
 
 export function planTotals(saved: SavedGuide, skill: number | null, character: Character | null): PlanTotals {
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
-  return stageTotals(planStages(saved, context, planSupply(context.name, context.ignoredCharacters)));
+  return stageTotals(planStages(saved, context, planSupply()));
 }
 
 export interface PlanTab {

@@ -300,7 +300,7 @@ function materialTreeRow(material: MaterialNode, context: CrafterContext, profes
   if (material.madeAbove) {
     return madeAboveRow(node, key, context);
   }
-  const options = materialOptions(node, context, profession, planSupply(context.name, context.ignoredCharacters)).map(sourceOption);
+  const options = materialOptions(node, context, profession, planSupply()).map(sourceOption);
   const children = material.children.map(function childRow(child, index) {
     return materialTreeRow(child, context, profession, key + "." + index);
   });
