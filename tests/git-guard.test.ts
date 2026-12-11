@@ -68,13 +68,13 @@ function finishedFeature(repo: ReturnType<typeof repository>): void {
   repo.git("switch", "--quiet", "develop");
 }
 
-test("commits go only on feature branches", function commitsOnFeatureBranches() {
+test("commits go only on feature and release branches", function commitsOnFeatureBranches() {
   const repo = repository();
   const onDevelop = repo.git("commit", "--allow-empty", "-m", "fixes it");
   assert.notEqual(onDevelop.status, 0);
   assert.match(onDevelop.output, /Never commit on develop/);
   repo.git("switch", "--quiet", "-c", "claude/session");
-  assert.match(repo.git("commit", "--allow-empty", "-m", "fixes it").output, /Commit on a feature branch, not claude\/session/);
+  assert.match(repo.git("commit", "--allow-empty", "-m", "fixes it").output, /Commit on a feature or release branch, not claude\/session/);
   repo.git("switch", "--quiet", "--detach");
   assert.match(repo.git("commit", "--allow-empty", "-m", "fixes it").output, /detached HEAD/);
   repo.git("switch", "--quiet", "-c", "feature/fix");
@@ -107,18 +107,25 @@ test("develop is pushed only from the local branch, under the lock, with git-flo
   assert.equal(repo.git("push", "--quiet", "origin", "develop").status, 0);
 });
 
-test("main moves only with its version tag in the same push", function mainNeedsItsTag() {
+test("a release takes fixes on its branch, and main and develop both take it, pushed with its tag", function releaseFlow() {
   const repo = repository();
   finishedFeature(repo);
   repo.guard("lock", "feature/a");
   repo.git("merge", "--no-ff", "feature/a", "-m", "merges feature/a into develop");
+  assert.equal(repo.git("push", "--quiet", "origin", "develop").status, 0);
+  repo.guard("unlock", "feature/a");
+  repo.guard("lock", "release/0.1.0");
   repo.git("switch", "--quiet", "-c", "release/0.1.0");
+  assert.equal(repo.git("commit", "--quiet", "--allow-empty", "-m", "fixes the release").status, 0);
   repo.git("switch", "--quiet", "main");
-  assert.equal(repo.git("merge", "--no-ff", "release/0.1.0", "-m", "merges release/0.1.0 into main").status, 0);
-  assert.match(repo.git("push", "origin", "develop", "main").output, /together with its vX\.Y\.Z tag/);
+  repo.git("merge", "--no-ff", "release/0.1.0", "-m", "merges release/0.1.0 into main");
   repo.git("tag", "v0.1.0");
+  assert.match(repo.git("push", "origin", "main", "v0.1.0").output, /develop as well/);
+  repo.git("switch", "--quiet", "develop");
+  repo.git("merge", "--no-ff", "release/0.1.0", "-m", "merges release/0.1.0 into develop");
+  assert.match(repo.git("push", "origin", "develop", "main").output, /together with its vX\.Y\.Z tag/);
   assert.equal(repo.git("push", "--quiet", "--atomic", "origin", "develop", "main", "v0.1.0").status, 0);
-  assert.equal(repo.guard("unlock", "feature/a").status, 0);
+  assert.equal(repo.guard("unlock", "release/0.1.0").status, 0);
 });
 
 test("develop takes only the lock holder's merge", function onlyTheHoldersMerge() {
@@ -129,23 +136,42 @@ test("develop takes only the lock holder's merge", function onlyTheHoldersMerge(
   ]);
 });
 
-test("main takes only a release of the develop pushed with it", function mainReleasesDevelop() {
-  const refs = pushedRefsOf("refs/heads/develop ddd refs/heads/develop aaa\nrefs/heads/main mmm refs/heads/main ooo\nrefs/tags/v0.1.0 mmm refs/tags/v0.1.0 " + NO_OBJECT + "\n");
-  const fromDevelop = [{ subject: "merges release/0.1.0 into main", parents: ["ooo", "ddd"] }];
-  const fromFeature = [{ subject: "merges release/0.1.0 into main", parents: ["ooo", "fff"] }];
-  const developMerge = [{ subject: "merges feature/a into develop", parents: ["aaa", "fff"] }];
-  function facts(mainMerges: Commit[]): PushFacts {
-    const result = factsWith(developMerge, developMerge);
-    result.commitsBetween = function commitsOf(remoteSha: string) {
-      if (remoteSha === "ooo") {
-        return mainMerges;
+function factsFrom(answers: Record<string, Commit[]>, lockBranch: string): PushFacts {
+  return {
+    lock: { branch: lockBranch, since: "2026-12-11T00:00:00.000Z" },
+    commitsBetween(remoteSha: string, localSha: string, firstParentOnly: boolean) {
+      let key = remoteSha + ".." + localSha;
+      if (firstParentOnly) {
+        key += " first";
       }
-      return developMerge;
-    };
-    return result;
-  }
-  assert.deepEqual(pushProblems(refs, facts(fromDevelop)), []);
-  assert.match(pushProblems(refs, facts(fromFeature)).join(), /main takes a release of the develop pushed with it/);
+      return answers[key] ?? [];
+    },
+    commitOf(sha: string) {
+      return sha;
+    }
+  };
+}
+
+const RELEASE_PUSH = "refs/heads/develop ddd refs/heads/develop aaa\nrefs/heads/main mmm refs/heads/main ooo\nrefs/tags/v0.1.0 mmm refs/tags/v0.1.0 " + NO_OBJECT + "\n";
+const RELEASE_ANSWERS: Record<string, Commit[]> = {
+  "aaa..ddd first": [{ subject: "merges release/0.1.0 into develop", parents: ["aaa", "rrr"] }],
+  "ooo..mmm first": [{ subject: "merges release/0.1.0 into main", parents: ["ooo", "rrr"] }]
+};
+
+test("main takes only a release develop holds too, and only once develop has main's hotfixes", function mainReleasesDevelop() {
+  assert.deepEqual(pushProblems(pushedRefsOf(RELEASE_PUSH), factsFrom(RELEASE_ANSWERS, "release/0.1.0")), []);
+  const notOnDevelop = Object.assign({ "refs/heads/develop..rrr": [{ subject: "fixes the release", parents: ["ddd"] }] }, RELEASE_ANSWERS);
+  assert.match(pushProblems(pushedRefsOf(RELEASE_PUSH), factsFrom(notOnDevelop, "release/0.1.0")).join(), /develop holds too/);
+  const hotfixMissing = Object.assign({ "refs/heads/develop..ooo": [{ subject: "refreshes the game data", parents: ["hhh"] }, { subject: "merges hotfix/0.0.9 into main", parents: ["nnn", "hhh"] }] }, RELEASE_ANSWERS);
+  assert.deepEqual(pushProblems(pushedRefsOf(RELEASE_PUSH), factsFrom(hotfixMissing, "release/0.1.0")), ["develop lacks a hotfix main has (\"refreshes the game data\"): merge the hotfix branch into develop first."]);
+});
+
+test("develop takes a hotfix merge beside the lock holder's, main's merges included", function takesHotfixMerge() {
+  const answers: Record<string, Commit[]> = {
+    "aaa..ddd first": [{ subject: "merges feature/a into develop", parents: ["hhm", "fff"] }, { subject: "merges hotfix/0.1.1 into develop", parents: ["aaa", "hhh"] }],
+    "aaa..ddd": [{ subject: "merges release/0.1.0 into main", parents: ["ooo", "rrr"] }]
+  };
+  assert.deepEqual(pushProblems(pushedRefsOf("refs/heads/develop ddd refs/heads/develop aaa\n"), factsFrom(answers, "feature/a")), []);
 });
 
 test("merges into develop happen only in the main folder", function mergesInTheMainFolder() {
