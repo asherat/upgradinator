@@ -115,7 +115,7 @@ git -C "$M" switch develop
 git -C "$M" push --atomic origin develop main "v$V"
 ```
 
-The release branch has no commits of its own, the tag is a lightweight tag on the main merge, and `develop` isn't merged back. Keep the local `release/$V` and `$F` branches. Pushing `main` starts the "Publish planner" workflow, which runs every check again and deploys. If the merge of `$F` conflicts, run `git -C "$M" merge --abort` and go back to the end of step 3.
+The release branch has no commits of its own, the tag is a lightweight tag on the main merge, and `develop` isn't merged back. Pushing `main` starts the "Publish planner" workflow, which runs every check again and deploys. If the merge of `$F` conflicts, run `git -C "$M" merge --abort` and go back to the end of step 3.
 
 **Addon release:** when this release raises the addon's version (`## Version` in the `.toc`, `ADDON_VERSION`, `NEWEST_ADDON_VERSION`), upload the addon before the site asks players for it. Before the merges above, tag the feature branch's last commit and push only that tag: `git tag "addon-vX.Y.Z" "$F" && git push origin "addon-vX.Y.Z"`. That uploads the addon to CurseForge (`addon-upload.yml`). Check its run once, about three minutes later (`curl -s "https://api.github.com/repos/asherat/upgradinator/actions/workflows/addon-upload.yml/runs?per_page=1"`). If it's still running, check again five minutes later, and after three checks tell the user. Do the merges, tag and atomic push only once it succeeded. If the upload fails (CurseForge may not list a new game version yet), stop: delete the tag (`git push origin --delete "addon-vX.Y.Z"`, `git tag -d "addon-vX.Y.Z"`), release the lock, fix the cause, and start again.
 
@@ -134,5 +134,15 @@ Then release the lock, whether or not the version went live:
 ```bash
 F=feature/<name>; node tools/git-guard.ts unlock "$F"
 ```
+
+Once it's live, delete the two branches. The tag marks the release, and `develop` holds the feature:
+
+```bash
+F=feature/<name>; V=X.Y.Z; M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+git -C "$M" branch -d "release/$V"
+if [ "$(git branch --show-current)" = "$F" ]; then git switch --detach; fi; git branch -d "$F"
+```
+
+If it isn't live, keep them until the fix is out.
 
 Report the version and whether it's live. Never call it released before the live check passes.
