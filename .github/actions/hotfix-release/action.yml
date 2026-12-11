@@ -1,0 +1,43 @@
+name: Release a hotfix from main
+description: Commits the given files on hotfix/<version> from main, merges it into main with the tag, then merges main into develop. When that merge conflicts, develop is left alone and the next release merges main into develop first.
+inputs:
+  version:
+    description: The new version, without the v
+    required: true
+  message:
+    description: The hotfix commit's subject
+    required: true
+  paths:
+    description: The files to commit, separated by spaces
+    required: true
+  extra-tags:
+    description: More tags to push with the release, separated by spaces
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        MESSAGE: ${{ inputs.message }}
+        PATHS: ${{ inputs.paths }}
+        EXTRA_TAGS: ${{ inputs.extra-tags }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git checkout -b "hotfix/$VERSION"
+        git add $PATHS
+        git commit -m "$MESSAGE"
+        git checkout main
+        git merge --no-ff "hotfix/$VERSION" -m "merges hotfix/$VERSION into main"
+        git tag "v$VERSION"
+        for tag in $EXTRA_TAGS; do git tag "$tag"; done
+        git checkout -B develop origin/develop
+        if git merge --no-ff main -m "merges hotfix/$VERSION into develop"; then
+          git push --atomic origin main develop "v$VERSION" $EXTRA_TAGS
+        else
+          git merge --abort
+          git push --atomic origin main "v$VERSION" $EXTRA_TAGS
+          echo "::warning title=Hotfix not on develop::Merging main into develop conflicts, so develop doesn't have v$VERSION yet; the next release merges main into develop first."
+        fi

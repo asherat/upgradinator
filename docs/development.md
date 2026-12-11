@@ -50,7 +50,7 @@ A new Upgradinator version changes `## Version` in its `.toc`, `ADDON_VERSION` i
 
 ## Branches and releases
 
-git-flow: work happens on `feature/*`, which merges into `develop` once its tests pass and nothing goes live. A release takes everything waiting on `develop` at once: a `release/X.Y.Z` branch gets the slower checks and their fixes, then merges into `main` with a `vX.Y.Z` tag and back into `develop`. Every push to `main` publishes the site through GitHub Pages, and the version shows in the page header. The data refresh releases from `main` as a `hotfix/X.Y.Z`, so features waiting on `develop` never go out with it.
+git-flow: work happens on `feature/*`, which merges into `develop` once its tests pass and nothing goes live. A release takes everything waiting on `develop` at once: a `release/X.Y.Z` branch gets the slower checks and their fixes, then merges into `main` with a `vX.Y.Z` tag and back into `develop`. Every push to `main` publishes the site through GitHub Pages, and the version shows in the page header. The data refresh releases from `main` as a `hotfix/X.Y.Z` and then merges `main` into `develop`, so features waiting on `develop` never go out with it.
 
 Git hooks keep to that flow. They refuse commits outside `feature/*` and `release/*`, and merges or pushes of `develop` and `main` outside those steps. Turn them on once per clone, in Git Bash:
 

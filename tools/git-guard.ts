@@ -6,9 +6,8 @@ const GIT_FLOW: Record<string, { merge: RegExp; example: string }> = {
   develop: { merge: /^merges (feature\/\S+|(release|hotfix)\/\d+\.\d+\.\d+) into develop$/, example: "merges feature/<name>, release/X.Y.Z or hotfix/X.Y.Z into develop" },
   main: { merge: /^merges release\/\d+\.\d+\.\d+ into main$/, example: "merges release/X.Y.Z into main" }
 };
-const HOTFIX_MERGE = /^merges hotfix\/\S+ into develop$/;
 const VERSION_TAG = /^refs\/tags\/v\d/;
-const LOCAL_DEVELOP = "refs/heads/develop";
+const ORIGIN_MAIN = "refs/remotes/origin/main";
 const NO_OBJECT = /^0+$/;
 const LOCK_FILE = "release-lock";
 const UNREADABLE_LOCK = "an unreadable lock";
@@ -36,6 +35,7 @@ export interface PushFacts {
   lock: ReleaseLock | null;
   commitsBetween(remoteSha: string, localSha: string, firstParentOnly: boolean): Commit[] | null;
   commitOf(sha: string): string;
+  isAncestor(ancestor: string, descendant: string): boolean;
 }
 
 function isNotBlank(line: string): boolean {
@@ -71,46 +71,29 @@ function isGitFlowMerge(branch: string, commit: Commit): boolean {
   return commit.parents.length > 1 && GIT_FLOW[branch].merge.test(commit.subject);
 }
 
-function isMainMerge(commit: Commit): boolean {
-  return GIT_FLOW.main.merge.test(commit.subject);
-}
-
-function isHotfixMerge(commit: Commit): boolean {
-  return HOTFIX_MERGE.test(commit.subject);
-}
-
-function isOwnCommit(commit: Commit): boolean {
-  return commit.parents.length < 2;
-}
-
-function lockHolderProblems(mainline: Commit[], lock: ReleaseLock): string[] {
+function lockHolderProblems(mainline: Commit[], lock: ReleaseLock, facts: PushFacts): string[] {
   const expected = "merges " + lock.branch + " into develop";
   return mainline.filter(function isSomeoneElses(commit) {
-    return commit.subject !== expected && !isHotfixMerge(commit);
+    return commit.subject !== expected && !facts.isAncestor(commit.parents[1], ORIGIN_MAIN);
   }).map(function holderText(commit) {
-    return lock.branch + " holds the release lock, so develop takes only \"" + expected + "\", not \"" + commit.subject + "\".";
+    return lock.branch + " holds the release lock, so develop takes only \"" + expected + "\" or main's hotfixes, not \"" + commit.subject + "\".";
   });
 }
 
-function leakedMainMerges(mainline: Commit[], ref: PushedRef, facts: PushFacts): string[] {
-  if (mainline.some(isHotfixMerge)) {
-    return [];
+function pushedShaOf(branch: string, refs: PushedRef[]): string | null {
+  const pushed = refs.find(function isTheBranch(other) {
+    return other.remoteRef === "refs/heads/" + branch;
+  });
+  if (pushed === undefined) {
+    return null;
   }
-  const leaked = (facts.commitsBetween(ref.remoteSha, ref.localSha, false) ?? []).filter(isMainMerge);
-  if (leaked.length === 0) {
-    return [];
-  }
-  return ["develop would take main's release merges (\"" + leaked[0].subject + "\"): start feature branches from origin/develop, not main."];
+  return pushed.localSha;
 }
 
-function releaseProblems(mainline: Commit[], ref: PushedRef, facts: PushFacts): string[] {
-  const missingFromDevelop = facts.commitsBetween(LOCAL_DEVELOP, mainline[0].parents[1], false);
-  if (missingFromDevelop === null || missingFromDevelop.length > 0) {
-    return ["main takes only a release that develop holds too: merge the release branch into develop as well, and push develop, main and the tag together."];
-  }
-  const hotfixes = (facts.commitsBetween(LOCAL_DEVELOP, ref.remoteSha, false) ?? []).filter(isOwnCommit);
-  if (hotfixes.length > 0) {
-    return ["develop lacks a hotfix main has (\"" + hotfixes[0].subject + "\"): merge the hotfix branch into develop first."];
+function releaseProblems(ref: PushedRef, refs: PushedRef[], facts: PushFacts): string[] {
+  const develop = pushedShaOf("develop", refs);
+  if (develop === null || !facts.isAncestor(ref.localSha, develop)) {
+    return ["develop holds all of main: merge main into develop as well (\"merges release/X.Y.Z into develop\") and push develop, main and the tag together."];
   }
   return [];
 }
@@ -139,12 +122,12 @@ function mergeProblems(branch: string, ref: PushedRef, refs: PushedRef[], facts:
     return strays;
   }
   if (branch === "develop") {
-    return lockHolderProblems(mainline, lock).concat(leakedMainMerges(mainline, ref, facts));
+    return lockHolderProblems(mainline, lock, facts);
   }
   if (mainline.length === 0) {
     return [];
   }
-  return releaseProblems(mainline, ref, facts).concat(tagProblems(ref.localSha, refs, facts));
+  return releaseProblems(ref, refs, facts).concat(tagProblems(ref.localSha, refs, facts));
 }
 
 function branchPushProblems(branch: string, ref: PushedRef, refs: PushedRef[], facts: PushFacts): string[] {
@@ -264,6 +247,10 @@ function commitsBetween(remoteSha: string, localSha: string, firstParentOnly: bo
   return output.split("\n").filter(isNotBlank).map(commitOfLine);
 }
 
+function isAncestor(ancestor: string, descendant: string): boolean {
+  return gitOutput(["merge-base", "--is-ancestor", ancestor, descendant]) !== null;
+}
+
 function commitOf(sha: string): string {
   return gitOutput(["rev-parse", sha + "^{commit}"]) ?? "";
 }
@@ -306,7 +293,7 @@ function checkPush(): number {
   if (!refs.some(touchesReleasedBranch)) {
     return 0;
   }
-  const facts: PushFacts = { lock: readLock(repositoryLockFile()), commitsBetween, commitOf };
+  const facts: PushFacts = { lock: readLock(repositoryLockFile()), commitsBetween, commitOf, isAncestor };
   return refuse(pushProblems(refs, facts));
 }
 

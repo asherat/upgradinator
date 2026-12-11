@@ -91,31 +91,20 @@ jobs:
           VERSION=$(sed -n 's/^## Version: *//p' addons/Upgradinator/Upgradinator.toc | tr -d '\r')
           (cd addons && zip -r "../Upgradinator-$VERSION.zip" Upgradinator)
           python3 -I tools/upload_addon.py
+      - name: Pick the version
+        if: steps.addon.outputs.updated == 'true'
+        id: version
+        run: |
+          LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
+          echo "next=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')" >> "$GITHUB_OUTPUT"
       - name: Release
         if: steps.addon.outputs.updated == 'true'
-        env:
-          ADDON: ${{ steps.addon.outputs.version }}
-          GAME: ${{ steps.addon.outputs.game }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
-          NEXT=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
-          git checkout -b "hotfix/$NEXT"
-          git add addons/Upgradinator web/src/addon.ts
-          git commit -m "updates the addon for forever ${GAME}"
-          git checkout main
-          git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into main"
-          git tag "v$NEXT"
-          git tag "addon-v$ADDON"
-          git checkout -B develop origin/develop
-          if git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into develop"; then
-            git push --atomic origin main develop "v$NEXT" "addon-v$ADDON"
-          else
-            git merge --abort
-            git push --atomic origin main "v$NEXT" "addon-v$ADDON" "hotfix/$NEXT"
-            echo "::warning title=Hotfix not on develop::hotfix/$NEXT conflicts with develop, so it waits on GitHub; the next release merges it into develop first."
-          fi
+        uses: ./.github/actions/hotfix-release
+        with:
+          version: ${{ steps.version.outputs.next }}
+          message: updates the addon for forever ${{ steps.addon.outputs.game }}
+          paths: addons/Upgradinator web/src/addon.ts
+          extra-tags: addon-v${{ steps.addon.outputs.version }}
       - name: Publish
         if: steps.addon.outputs.updated == 'true'
         env:
@@ -250,34 +239,26 @@ jobs:
           python -m unittest discover -s tests -p "test_*.py"
           npm run build
           npm run test:release
-      - name: Release
+      - name: Pick the version
+        id: version
         run: |
           if git diff --quiet; then
             echo "main already has this data; nothing to release."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
           NEXT=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
           python -I tools/add-data-refresh-changelog.py "$NEXT"
-          git checkout -b "hotfix/$NEXT"
-          git add web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py CHANGELOG.md
-          git commit -m "refreshes the game data"
-          git checkout main
-          git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into main"
-          git tag "v$NEXT"
-          git checkout -B develop origin/develop
-          if git merge --no-ff "hotfix/$NEXT" -m "merges hotfix/$NEXT into develop"; then
-            git push --atomic origin main develop "v$NEXT"
-          else
-            git merge --abort
-            git push --atomic origin main "v$NEXT" "hotfix/$NEXT"
-            echo "::warning title=Hotfix not on develop::hotfix/$NEXT conflicts with develop, so it waits on GitHub; the next release merges it into develop first."
-          fi
-          echo "released=true" >> "$GITHUB_ENV"
+          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
+      - name: Release
+        if: steps.version.outputs.next != ''
+        uses: ./.github/actions/hotfix-release
+        with:
+          version: ${{ steps.version.outputs.next }}
+          message: refreshes the game data
+          paths: web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py CHANGELOG.md
       - name: Publish
-        if: env.released == 'true'
+        if: steps.version.outputs.next != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --ref main
