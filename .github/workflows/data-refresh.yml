@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
@@ -91,27 +91,20 @@ jobs:
           VERSION=$(sed -n 's/^## Version: *//p' addons/Upgradinator/Upgradinator.toc | tr -d '\r')
           (cd addons && zip -r "../Upgradinator-$VERSION.zip" Upgradinator)
           python3 -I tools/upload_addon.py
+      - name: Pick the version
+        if: steps.addon.outputs.updated == 'true'
+        id: version
+        run: |
+          LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
+          echo "next=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')" >> "$GITHUB_OUTPUT"
       - name: Release
         if: steps.addon.outputs.updated == 'true'
-        env:
-          ADDON: ${{ steps.addon.outputs.version }}
-          GAME: ${{ steps.addon.outputs.game }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
-          NEXT=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
-          git checkout -b feature/addon-game-version
-          git add addons/Upgradinator web/src/addon.ts
-          git commit -m "updates the addon for forever ${GAME}"
-          git checkout develop
-          git merge --no-ff feature/addon-game-version -m "merges feature/addon-game-version into develop"
-          git checkout -b "release/$NEXT"
-          git checkout -B main origin/main
-          git merge --no-ff "release/$NEXT" -m "merges release/$NEXT into main"
-          git tag "v$NEXT"
-          git tag "addon-v$ADDON"
-          git push --atomic origin develop main "v$NEXT" "addon-v$ADDON"
+        uses: ./.github/actions/hotfix-release
+        with:
+          version: ${{ steps.version.outputs.next }}
+          message: updates the addon for forever ${{ steps.addon.outputs.game }}
+          paths: addons/Upgradinator web/src/addon.ts
+          extra-tags: addon-v${{ steps.addon.outputs.version }}
       - name: Publish
         if: steps.addon.outputs.updated == 'true'
         env:
@@ -127,7 +120,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -216,7 +209,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
@@ -246,30 +239,26 @@ jobs:
           python -m unittest discover -s tests -p "test_*.py"
           npm run build
           npm run test:release
-      - name: Release
+      - name: Pick the version
+        id: version
         run: |
           if git diff --quiet; then
-            echo "develop already has this data; nothing to release."
+            echo "main already has this data; nothing to release."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
           NEXT=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
           python -I tools/add-data-refresh-changelog.py "$NEXT"
-          git checkout -b feature/game-data-refresh
-          git add web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py CHANGELOG.md
-          git commit -m "refreshes the game data"
-          git checkout develop
-          git merge --no-ff feature/game-data-refresh -m "merges feature/game-data-refresh into develop"
-          git checkout -b "release/$NEXT"
-          git checkout -B main origin/main
-          git merge --no-ff "release/$NEXT" -m "merges release/$NEXT into main"
-          git tag "v$NEXT"
-          git push --atomic origin develop main "v$NEXT"
-          echo "released=true" >> "$GITHUB_ENV"
+          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
+      - name: Release
+        if: steps.version.outputs.next != ''
+        uses: ./.github/actions/hotfix-release
+        with:
+          version: ${{ steps.version.outputs.next }}
+          message: refreshes the game data
+          paths: web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py CHANGELOG.md
       - name: Publish
-        if: env.released == 'true'
+        if: steps.version.outputs.next != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --ref main

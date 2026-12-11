@@ -3,14 +3,16 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 const GIT_FLOW: Record<string, { merge: RegExp; example: string }> = {
-  develop: { merge: /^merges feature\/\S+ into develop$/, example: "merges feature/<name> into develop" },
+  develop: { merge: /^merges (feature\/\S+|(release|hotfix)\/\d+\.\d+\.\d+) into develop$/, example: "merges feature/<name>, release/X.Y.Z or hotfix/X.Y.Z into develop" },
   main: { merge: /^merges release\/\d+\.\d+\.\d+ into main$/, example: "merges release/X.Y.Z into main" }
 };
 const VERSION_TAG = /^refs\/tags\/v\d/;
+const ORIGIN_MAIN = "refs/remotes/origin/main";
 const NO_OBJECT = /^0+$/;
 const LOCK_FILE = "release-lock";
 const UNREADABLE_LOCK = "an unreadable lock";
 const NEW_FEATURE_BRANCH = "git switch --no-track -c feature/<name> origin/develop";
+const TAKE_LOCK = "node tools/git-guard.ts lock <feature or release branch>";
 
 export interface PushedRef {
   localRef: string;
@@ -33,6 +35,7 @@ export interface PushFacts {
   lock: ReleaseLock | null;
   commitsBetween(remoteSha: string, localSha: string, firstParentOnly: boolean): Commit[] | null;
   commitOf(sha: string): string;
+  isAncestor(ancestor: string, descendant: string): boolean;
 }
 
 function isNotBlank(line: string): boolean {
@@ -68,8 +71,13 @@ function isGitFlowMerge(branch: string, commit: Commit): boolean {
   return commit.parents.length > 1 && GIT_FLOW[branch].merge.test(commit.subject);
 }
 
-function isMainMerge(commit: Commit): boolean {
-  return GIT_FLOW.main.merge.test(commit.subject);
+function lockHolderProblems(mainline: Commit[], lock: ReleaseLock, facts: PushFacts): string[] {
+  const expected = "merges " + lock.branch + " into develop";
+  return mainline.filter(function isSomeoneElses(commit) {
+    return commit.subject !== expected && !facts.isAncestor(commit.parents[1], ORIGIN_MAIN);
+  }).map(function holderText(commit) {
+    return lock.branch + " holds the release lock, so develop takes only \"" + expected + "\" or main's hotfixes, not \"" + commit.subject + "\".";
+  });
 }
 
 function pushedShaOf(branch: string, refs: PushedRef[]): string | null {
@@ -82,29 +90,12 @@ function pushedShaOf(branch: string, refs: PushedRef[]): string | null {
   return pushed.localSha;
 }
 
-function lockHolderProblems(mainline: Commit[], lock: ReleaseLock): string[] {
-  const expected = "merges " + lock.branch + " into develop";
-  return mainline.filter(function isSomeoneElses(commit) {
-    return commit.subject !== expected;
-  }).map(function holderText(commit) {
-    return lock.branch + " holds the release lock, so develop takes only \"" + expected + "\", not \"" + commit.subject + "\".";
-  });
-}
-
-function leakedMainMerges(ref: PushedRef, facts: PushFacts): string[] {
-  const leaked = (facts.commitsBetween(ref.remoteSha, ref.localSha, false) ?? []).filter(isMainMerge);
-  if (leaked.length === 0) {
-    return [];
+function releaseProblems(ref: PushedRef, refs: PushedRef[], facts: PushFacts): string[] {
+  const develop = pushedShaOf("develop", refs);
+  if (develop === null || !facts.isAncestor(ref.localSha, develop)) {
+    return ["develop holds all of main: merge main into develop as well (\"merges release/X.Y.Z into develop\") and push develop, main and the tag together."];
   }
-  return ["develop would take main's release merges (\"" + leaked[0].subject + "\"): start feature branches from origin/develop, not main."];
-}
-
-function releaseProblems(mainline: Commit[], refs: PushedRef[]): string[] {
-  const developTip = pushedShaOf("develop", refs);
-  if (developTip !== null && mainline[0].parents[1] === developTip) {
-    return [];
-  }
-  return ["main takes a release of the develop pushed with it: push develop, main and the tag together, with main's merge made from develop's tip."];
+  return [];
 }
 
 function tagProblems(sha: string, refs: PushedRef[], facts: PushFacts): string[] {
@@ -131,12 +122,12 @@ function mergeProblems(branch: string, ref: PushedRef, refs: PushedRef[], facts:
     return strays;
   }
   if (branch === "develop") {
-    return lockHolderProblems(mainline, lock).concat(leakedMainMerges(ref, facts));
+    return lockHolderProblems(mainline, lock, facts);
   }
   if (mainline.length === 0) {
     return [];
   }
-  return releaseProblems(mainline, refs).concat(tagProblems(ref.localSha, refs, facts));
+  return releaseProblems(ref, refs, facts).concat(tagProblems(ref.localSha, refs, facts));
 }
 
 function branchPushProblems(branch: string, ref: PushedRef, refs: PushedRef[], facts: PushFacts): string[] {
@@ -144,10 +135,10 @@ function branchPushProblems(branch: string, ref: PushedRef, refs: PushedRef[], f
     return [branch + " is never deleted."];
   }
   if (ref.localRef !== "refs/heads/" + branch) {
-    return ["Push " + branch + " from the local " + branch + " branch, which the release skill merges into in the main folder, not from " + ref.localRef + "."];
+    return ["Push " + branch + " from the local " + branch + " branch, which the finish-feature and release skills merge into in the main folder, not from " + ref.localRef + "."];
   }
   if (facts.lock === null) {
-    return ["Pushing " + branch + " is the release skill's job and needs the release lock (node tools/git-guard.ts lock <feature branch>)."];
+    return ["Pushing " + branch + " is the finish-feature and release skills' job and needs the release lock (" + TAKE_LOCK + ")."];
   }
   if (NO_OBJECT.test(ref.remoteSha)) {
     return [];
@@ -170,19 +161,19 @@ export function commitProblems(branch: string | null, merging: boolean, lock: Re
     return ["This is a detached HEAD: commit on a feature branch (" + NEW_FEATURE_BRANCH + ")."];
   }
   if (!isReleasedBranch(branch)) {
-    if (!branch.startsWith("feature/")) {
-      return ["Commit on a feature branch, not " + branch + " (" + NEW_FEATURE_BRANCH + ")."];
+    if (!branch.startsWith("feature/") && !branch.startsWith("release/")) {
+      return ["Commit on a feature or release branch, not " + branch + " (" + NEW_FEATURE_BRANCH + ")."];
     }
     return [];
   }
   if (!merging) {
-    return ["Never commit on " + branch + ": commit on a feature branch, and the release skill merges it."];
+    return ["Never commit on " + branch + ": commit on a feature branch (the finish-feature skill merges it) or a release branch."];
   }
   if (lock === null) {
-    return ["Merging into " + branch + " is the release skill's job and needs the release lock (node tools/git-guard.ts lock <feature branch>)."];
+    return ["Merging into " + branch + " is the finish-feature and release skills' job and needs the release lock (" + TAKE_LOCK + ")."];
   }
   if (!inMainFolder) {
-    return ["Merge into " + branch + " only in the main folder (git -C <main folder> merge \u2026), as the release skill does."];
+    return ["Merge into " + branch + " only in the main folder (git -C <main folder> merge \u2026), as the finish-feature and release skills do."];
   }
   return [];
 }
@@ -256,6 +247,10 @@ function commitsBetween(remoteSha: string, localSha: string, firstParentOnly: bo
   return output.split("\n").filter(isNotBlank).map(commitOfLine);
 }
 
+function isAncestor(ancestor: string, descendant: string): boolean {
+  return gitOutput(["merge-base", "--is-ancestor", ancestor, descendant]) !== null;
+}
+
 function commitOf(sha: string): string {
   return gitOutput(["rev-parse", sha + "^{commit}"]) ?? "";
 }
@@ -298,7 +293,7 @@ function checkPush(): number {
   if (!refs.some(touchesReleasedBranch)) {
     return 0;
   }
-  const facts: PushFacts = { lock: readLock(repositoryLockFile()), commitsBetween, commitOf };
+  const facts: PushFacts = { lock: readLock(repositoryLockFile()), commitsBetween, commitOf, isAncestor };
   return refuse(pushProblems(refs, facts));
 }
 
@@ -324,7 +319,7 @@ function run(command: string, argument: string | undefined): number {
   if (command === "unlock" && argument !== undefined) {
     return refuse(releaseLock(repositoryLockFile(), argument));
   }
-  return refuse(["Use: node tools/git-guard.ts lock|unlock <feature branch>, or pre-commit, pre-merge-commit, pre-push from the hooks."]);
+  return refuse(["Use: node tools/git-guard.ts lock|unlock <feature or release branch>, or pre-commit, pre-merge-commit, pre-push from the hooks."]);
 }
 
 if (import.meta.main) {

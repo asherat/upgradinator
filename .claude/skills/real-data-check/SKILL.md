@@ -1,6 +1,6 @@
 ---
 name: real-data-check
-description: Compares develop and a branch on the same real inputs before releasing anything that changes what the pages or profession plans show - every character's profession plan text from the real WoW folder, and nine page states captured as HTML from both builds in one run. Use before merging such a change (the release skill calls it), after a refactor that must change nothing players see, or when asked to check a change against real data.
+description: Compares a base (develop, or main for a release) and a branch on the same real inputs before releasing anything that changes what the pages or profession plans show - every character's profession plan text from the real WoW folder, and nine page states captured as HTML from both builds in one run. Use on a release branch (the release skill calls it with base main, for the kinds of change the release holds), after a refactor that must change nothing players see, or when asked to check a change against real data.
 argument-hint: "[base, default: develop]"
 ---
 

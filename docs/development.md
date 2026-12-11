@@ -31,7 +31,7 @@ Three tools read your real WoW folder (`<WoW folder>` is the `_forever_` folder)
 - `node tools/capture-pages.ts "<WoW folder>" <base site> <branch site>` saves nine page states of two builds as HTML and says which differ.
 - `node tools/why-not-suggested.ts "<WoW folder>" <item ID or name> [class or character name]` explains why the gear page does or doesn't suggest an item.
 
-Claude Code runs them through the project skills in `.claude/skills/` (`real-data-check`, `why-not`), and releases with the `release` skill.
+Claude Code runs them through the project skills in `.claude/skills/` (`real-data-check`, `why-not`), finishes features into `develop` with the `finish-feature` skill and releases with the `release` skill.
 
 ## Game data
 
@@ -50,12 +50,12 @@ A new Upgradinator version changes `## Version` in its `.toc`, `ADDON_VERSION` i
 
 ## Branches and releases
 
-git-flow: work happens on `feature/*`, which merges into `develop`. A release merges into `main` with a `vX.Y.Z` tag; every push to `main` publishes the site through GitHub Pages, and the version shows in the page header.
+git-flow: work happens on `feature/*`, which merges into `develop` once its tests pass and nothing goes live. A release takes everything waiting on `develop` at once: a `release/X.Y.Z` branch gets the slower checks and their fixes, then merges into `main` with a `vX.Y.Z` tag and back into `develop`. Every push to `main` publishes the site through GitHub Pages, and the version shows in the page header. The data refresh releases from `main` as a `hotfix/X.Y.Z` and then merges `main` into `develop`, so features waiting on `develop` never go out with it.
 
-Git hooks keep to that flow. They refuse commits outside `feature/*`, and merges or pushes of `develop` and `main` outside a release. Turn them on once per clone, in Git Bash:
+Git hooks keep to that flow. They refuse commits outside `feature/*` and `release/*`, and merges or pushes of `develop` and `main` outside those steps. Turn them on once per clone, in Git Bash:
 
 ```bash
 git config core.hooksPath "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.githooks"
 ```
 
-A release takes the release lock first (`node tools/git-guard.ts lock feature/<name>`, then `unlock` when it's done), so two releases never run at once.
+Finishing a feature and releasing both take the release lock first (`node tools/git-guard.ts lock <branch>`, then `unlock` when done), so they never run at once.
