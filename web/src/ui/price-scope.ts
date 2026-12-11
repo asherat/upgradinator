@@ -112,20 +112,15 @@ function hasEnchantingInBags(character: InventoryCharacter): boolean {
   });
 }
 
-function hasEnchanterAmong(characters: CharacterInScope[], stock: InventoryCharacter[]): boolean {
-  return characters.some(isEnchanter) || stock.some(hasEnchantingInBags);
-}
-
-function supplyWith(stock: InventoryCharacter[], hasEnchanter: boolean): Supply {
+function supplyWith(stock: InventoryCharacter[]): Supply {
+  const hasEnchanter = snapshotsInScope().some(isEnchanter) || stock.some(hasEnchantingInBags);
   return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: savedBarteringRank(), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter };
 }
 
 export function currentSupply(): Supply {
-  const stock = includedInventoryCharacters();
-  return supplyWith(stock, hasEnchanterAmong(snapshotsInScope(), stock));
+  return supplyWith(includedInventoryCharacters());
 }
 
 export function planSupply(): Supply {
-  const stock = inventoryCharactersInScope();
-  return supplyWith(stock, hasEnchanterAmong(snapshotsInScope(), stock));
+  return supplyWith(inventoryCharactersInScope());
 }

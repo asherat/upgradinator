@@ -282,8 +282,7 @@ function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void 
   if (character === null) {
     return;
   }
-  const skill = characterSkill(character, saved.guide.profession) || 0;
-  const from = Math.max(saved.guide.from, Math.min(skill, saved.guide.to - 1));
+  const from = planStartAt(saved, characterSkill(character, saved.guide.profession) || 0) ?? saved.guide.from;
   saveNewGuide(character, requestFromSkill(saved, from, skippedRecipeIds));
 }
 
@@ -302,9 +301,17 @@ function requestFromSkill(saved: SavedGuide, from: number, skippedRecipeIds: num
   return { profession: guide.profession, from: from, to: guide.to, usesCooldowns: Boolean(guide.usesCooldowns), countsAuctionSales: Boolean(guide.countsAuctionSales), workingOvertimeRank: guide.workingOvertimeRank || 0, skippedRecipeIds: skippedRecipeIds };
 }
 
-function comparedNewPlan(saved: SavedGuide, character: Character, skill: number, supply: Supply): NewPlanHint | null {
+function planStartAt(saved: SavedGuide, skill: number): number | null {
   const from = Math.max(saved.guide.from, skill);
   if (from >= saved.guide.to) {
+    return null;
+  }
+  return from;
+}
+
+function comparedNewPlan(saved: SavedGuide, character: Character, skill: number, supply: Supply): NewPlanHint | null {
+  const from = planStartAt(saved, skill);
+  if (from === null) {
     return null;
   }
   const ignored = ignoredCharactersOf(saved);
@@ -389,7 +396,7 @@ export function skippedRecipeRows(saved: SavedGuide): SkippedRecipeRow[] {
     let kind = "";
     if (recipe !== null) {
       itemId = recipe.itemId;
-      if (patternOf(recipe) !== null && knownRecipeIds(selectedCharacter(), saved.guide.profession).indexOf(recipeId) === -1) {
+      if (patternOf(recipe) !== null && !knowsRecipe(snapshotOf(selectedCharacter()), saved.guide.profession, recipeId)) {
         kind = "Pattern: ";
       }
     }

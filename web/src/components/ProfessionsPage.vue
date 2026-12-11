@@ -6,6 +6,7 @@ import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, professionFormView, remakeFromSkill, skipRecipe, toggleBought, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../ui/profession-page.ts";
 import { compareProfessions, hideComparison, refreshComparison } from "../ui/profession-comparison.ts";
 import { whilePlanning } from "../ui/planning.ts";
+import { skipPlanningKey } from "../ui/profession-checklist.ts";
 import { otherPlanView, planControlsView, professionPlanView, toggleStageBought } from "../ui/profession-stage-rows.ts";
 import type { StageRow } from "../ui/profession-stage-rows.ts";
 import type { PlanPath, PrepTick, SavedGuide } from "../types.ts";
@@ -130,7 +131,7 @@ function comparedChosen(profession: string): void {
 function recipeSkipped(recipeId: number): void {
   const saved = savedPlan();
   if (saved !== null) {
-    whilePlanning("skip:" + recipeId, function remakeWithoutPattern() {
+    whilePlanning(skipPlanningKey(recipeId), function remakeWithoutRecipe() {
       skipRecipe(saved, recipeId);
     });
   }
@@ -139,7 +140,7 @@ function recipeSkipped(recipeId: number): void {
 function recipeUnskipped(recipeId: number): void {
   const saved = savedPlan();
   if (saved !== null) {
-    whilePlanning("undo:" + recipeId, function remakeWithPattern() {
+    whilePlanning("undo:" + recipeId, function remakeWithRecipe() {
       unskipRecipe(saved, recipeId);
     });
   }

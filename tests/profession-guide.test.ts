@@ -545,9 +545,9 @@ const LINEN_OR_WOOL: ProfessionData = {
 test("a skipped recipe stays out of the plan even when the character knows it", function skipsKnownRecipe() {
   setUp(LINEN_OR_WOOL);
   const options = { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] };
-  assert.deepEqual(unique(buildGuide("Tailoring", 70, 80, options, currentSupply()).steps.map(function idOf(step) { return step.recipeId; })), [2]);
+  assert.deepEqual(usedRecipeIds(buildGuide("Tailoring", 70, 80, options, currentSupply())), [2]);
   const skipped = buildGuide("Tailoring", 70, 80, Object.assign({ skippedRecipeIds: [2] }, options), currentSupply());
-  assert.deepEqual(unique(skipped.steps.map(function idOf(step) { return step.recipeId; })), [1]);
+  assert.deepEqual(usedRecipeIds(skipped), [1]);
 });
 
 test("skipping a step part-way remakes the plan from your skill, not from the plan's start", function skipsFromSkill() {
@@ -556,11 +556,11 @@ test("skipping a step part-way remakes the plan from your skill, not from the pl
   character.professionGuides = { Tailoring: savedPlan(buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply())) };
   skipRecipe(character.professionGuides.Tailoring, 2);
   const remade = character.professionGuides.Tailoring.guide;
-  assert.deepEqual([remade.from, remade.to, unique(remade.steps.map(function idOf(step) { return step.recipeId; }))], [75, 80, [1]]);
+  assert.deepEqual([remade.from, remade.to, usedRecipeIds(remade)], [75, 80, [1]]);
 });
 
-function unique(values: number[]): number[] {
-  return Array.from(new Set(values));
+function usedRecipeIds(guide: Guide): number[] {
+  return Array.from(new Set(guide.steps.map(function idOf(step) { return step.recipeId; })));
 }
 
 function stepSpans(guide: Guide): number[][] {

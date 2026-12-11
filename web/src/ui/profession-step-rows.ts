@@ -4,7 +4,7 @@ import type { RecipeColor, RecipeLevels, SkillRank } from "../profession-recipes
 import type { GuideLesson, GuideStep } from "../profession-guide.ts";
 import { INVENTORY_PLACES, craftingItem, isIgnoredCharacter } from "../crafting-plan.ts";
 import { inventoryCharactersInScope } from "./price-scope.ts";
-import type { PlanNode } from "../crafting-plan.ts";
+import type { PlanNode, Supply } from "../crafting-plan.ts";
 import { combinedPart } from "../profession-plan.ts";
 import { craftedHere, isCraftedInThisPlan, madeAboveCount, materialOptions, prepMaterials, stepMaterials } from "../profession-material-tree.ts";
 import type { MaterialNode, MaterialOption } from "../profession-material-tree.ts";
@@ -15,7 +15,7 @@ import { trainerSource } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
 import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
-import { craftsNote, isTaskDone, partLine, taskKey } from "./profession-checklist.ts";
+import { craftsNote, isTaskDone, partLine, skipPlanningKey, taskKey } from "./profession-checklist.ts";
 import type { ChecklistItem, ChecklistLine } from "./profession-checklist.ts";
 import { nameClassOf } from "./profession-page.ts";
 import { planSupply } from "./price-scope.ts";
@@ -296,14 +296,14 @@ function madeAboveRow(node: PlanNode, key: string, context: CrafterContext): Mat
   };
 }
 
-function materialTreeRow(material: MaterialNode, context: CrafterContext, profession: string, key: string): MaterialTreeRow {
+function materialTreeRow(material: MaterialNode, context: CrafterContext, profession: string, key: string, supply: Supply): MaterialTreeRow {
   const node = material.node;
   if (material.madeAbove) {
     return madeAboveRow(node, key, context);
   }
-  const options = materialOptions(node, context, profession, planSupply()).map(sourceOption);
+  const options = materialOptions(node, context, profession, supply).map(sourceOption);
   const children = material.children.map(function childRow(child, index) {
-    return materialTreeRow(child, context, profession, key + "." + index);
+    return materialTreeRow(child, context, profession, key + "." + index, supply);
   });
   return {
     key: key,
@@ -348,11 +348,12 @@ function withMadeAbovePart(row: MaterialTreeRow, made: MaterialNode, rest: Mater
 
 function materialTreeRows(materials: MaterialNode[], context: CrafterContext, profession: string, keyPrefix: string): MaterialTreeRow[] {
   const rows: MaterialTreeRow[] = [];
+  const supply = planSupply();
   for (const material of materials) {
     if (hasRestOfSameItem(material, materials)) {
       continue;
     }
-    const row = materialTreeRow(material, context, profession, keyPrefix + material.group);
+    const row = materialTreeRow(material, context, profession, keyPrefix + material.group, supply);
     const made = madeAbovePartOf(material, materials);
     if (made === null) {
       rows.push(row);
@@ -752,8 +753,6 @@ interface GuideStepView {
   netClasses: string;
   hasMaterialTree: boolean;
   reagents: string;
-  skipLabel: string;
-  busy: boolean;
 }
 
 export function professionGuideStepView(step: GuideStep, from: number, done: boolean, moneyBack: StepMoneyBackView | null, materialTree: MaterialTreeRow[]): GuideStepView {
@@ -764,10 +763,17 @@ export function professionGuideStepView(step: GuideStep, from: number, done: boo
     name: stepName(step.recipeId, step.itemId),
     netClasses: stepNetClasses(moneyBack),
     hasMaterialTree: materialTree.length > 0,
-    reagents: stepReagentsText(step),
-    skipLabel: planningLabel("skip:" + step.recipeId, "Skip"),
-    busy: planning.busy
+    reagents: stepReagentsText(step)
   };
+}
+
+interface StepSkipView {
+  label: string;
+  busy: boolean;
+}
+
+export function stepSkipView(recipeId: number): StepSkipView {
+  return { label: planningLabel(skipPlanningKey(recipeId), "Skip"), busy: planning.busy };
 }
 
 export function materialChevronClasses(isOpen: boolean): string {
