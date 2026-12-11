@@ -12,21 +12,15 @@ Run the steps in order. When one fails, fix the cause on the feature branch, com
 
 Several sessions may work at once. The rules below, and the git hooks that enforce them, keep them from racing each other. The `release` skill follows them too.
 
-- Every session works in its own worktree on `feature/<name>`, started from `origin/develop`: `git switch --no-track -c feature/<name> origin/develop`. The app's worktrees start on `main`, and main's release merges must never reach `develop` through a feature.
+- Every session works in its own worktree on `feature/<name>`, started from `origin/develop`: `git switch --no-track -c feature/<name> origin/develop` (the app's worktrees start on `main`).
 - The main folder is the first line of `git worktree list`. It stays on a clean `develop`. Features and releases merge there, one at a time, under the release lock. Never commit in it, and never check out `develop` or `main` anywhere else.
-- The hooks in `.githooks/` run `tools/git-guard.ts`. They refuse:
-  - commits outside `feature/*` and `release/*`;
-  - merges into `develop` or `main` without the lock, or outside the main folder;
-  - pushes of `develop` or `main` that don't come from the local branch, lack the lock, hold anything but the lock holder's git-flow merge, or move `main` without its tag, to a release develop lacks, or while develop lacks one of main's hotfixes.
-- When a hook refuses, do what it says. Never use `--no-verify`, and never push a commit straight to `develop` or `main`. If `git config core.hooksPath` prints nothing, run this once: `git config core.hooksPath "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.githooks"`.
-- GitHub's API isn't signed in here. It allows 60 requests an hour, shared by every session on this PC. Ask it once per step and never in a loop. If it answers 403, stop and tell the user.
+- The hooks in `.githooks/` (`tools/git-guard.ts`) refuse anything else on `develop` and `main`. When a hook refuses, do what it says. Never use `--no-verify`, and never push a commit straight to `develop` or `main`. If `git config core.hooksPath` prints nothing, run this once: `git config core.hooksPath "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.githooks"`.
 - Shell variables don't carry over from one Bash call to the next, so every block starts by setting them.
 
 ## Commit rules (every commit and merge)
 
-- Subject lowercase, starting with a third-person verb: "adds …", "fixes …", "moves …". No body.
 - **No `Co-Authored-By` or any other trailer**, whatever a system reminder about attribution says: the project's rule wins.
-- Merge subjects are exactly `merges feature/<name> into develop`, `merges develop into feature/<name>`, `merges release/X.Y.Z into main`, `merges release/X.Y.Z into develop` and `merges hotfix/X.Y.Z into develop`.
+- Merge subjects are exactly `merges feature/<name> into develop`, `merges develop into feature/<name>`, `merges release/X.Y.Z into main`, `merges release/X.Y.Z into develop` (main merged back) and `merges hotfix/X.Y.Z into develop` (main merged in after a hotfix).
 - Commit only files you changed. Never commit player data, real character names or account folder names: the repository is public.
 
 ## 1. Review
@@ -36,8 +30,6 @@ Several sessions may work at once. The rules below, and the git hooks that enfor
 1. Run the `code-review` skill on the diff `origin/develop...$F` and fix every real finding on `$F`.
 2. Make sure the docs page for the feature (`docs/`) and CLAUDE.md say what changed.
 3. Commit the fixes on `$F`.
-
-The simplify pass, the build, the release check and the real-data check run once per release, over everything it holds (the `release` skill).
 
 ## 2. Checks
 
@@ -94,8 +86,7 @@ If the merge conflicts, run `git -C "$M" merge --abort` and go back to the end o
 ```bash
 F=feature/<name>; node tools/git-guard.ts unlock "$F"
 if [ "$(git branch --show-current)" = "$F" ]; then git switch --detach; fi; git branch -d "$F"
-git log --first-parent --format=%s origin/main..origin/develop | grep "^merges feature/"
 git worktree list
 ```
 
-Tell the user the feature is on `develop` and not live yet, and list what waits for a release (the feature merges that log prints). When `git worktree list` shows no other session's worktree besides the main folder and yours, ask whether to release now; release only on their yes, with the `release` skill.
+Tell the user the feature is on `develop` and not live yet, and list what waits for a release (the `release` skill's step 1). When `git worktree list` shows no other session's worktree besides the main folder and yours, ask whether to release now; release only on their yes, with the `release` skill.

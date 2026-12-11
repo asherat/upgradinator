@@ -1,6 +1,6 @@
 ---
 name: release
-description: Puts everything waiting on develop live as one release - a release branch from develop, the expensive checks once over it (build, release check, simplify, and the real-data check for the kinds of change it holds), fixes on the release branch, then the git-flow merges into main and back into develop, the tag, one atomic push, and waiting until the live site shows the new version. Use when the user says "release", "ship it" or "put it live", or agrees when finish-feature suggests a release. Features reach develop through the finish-feature skill first.
+description: Puts everything waiting on develop live as one release, with the expensive checks run once on a release branch. Use when the user says "release", "ship it" or "put it live", or agrees when finish-feature suggests a release. Features reach develop through the finish-feature skill first.
 ---
 
 # Release
@@ -11,12 +11,13 @@ Follow "Where the work happens" and "Commit rules" in the `finish-feature` skill
 
 ```bash
 git fetch origin --tags --prune
+git diff --quiet origin/main origin/develop && echo "nothing waits"
 git log --first-parent --format=%s origin/main..origin/develop | grep "^merges feature/"
-git ls-remote --heads origin "hotfix/*"
+git log --no-merges --format=%s origin/develop..origin/main
 git tag --merged origin/main --list "v*" --sort=-v:refname | head -1
 ```
 
-Only feature merges count as waiting: release and hotfix merges into `develop` never reach `main`. With none, there is nothing to release: say so and stop. A `hotfix/*` branch on GitHub is a data refresh or addon update whose merge into `develop` conflicted; step 3 merges it.
+When `main` and `develop` hold the same files, nothing waits: say so and stop. The second line lists the waiting features. The third lists hotfixes (a data refresh or addon update) whose merge into `develop` conflicted; step 3 merges them.
 
 From the last `vA.B.C`: **patch** (`A.B.C+1`) when what waits is fixes, tools, docs and data; **minor** (`A.B+1.0`) when any of it is a feature players can see. **Never 1.0.0, or any major bump, without the user's explicit OK** in this conversation. `addon-v*` and `refresh-*` tags never count.
 
@@ -36,55 +37,45 @@ Check that the data refresh isn't running, with one request in PowerShell:
 
 If it lists a run, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. The refresh releases by itself, and the two once raced for the same version.
 
-Then bring the main folder up to date:
+Then bring the main folder up to date as in `finish-feature` step 3, and `main` too: `git fetch origin main:main`.
 
-```bash
-M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-git -C "$M" status --porcelain
-git -C "$M" branch --show-current
-git fetch origin main:main
-git -C "$M" merge --ff-only origin/develop
-```
+## 3. Hotfixes develop lacks
 
-The status must print nothing, and the branch must be `develop`. If not, another session may be working there: release the lock and ask the user.
-
-## 3. Hotfixes waiting on GitHub
-
-For each `hotfix/X.Y.Z` that step 1 listed:
+When step 1 listed hotfixes, merge `main` into `develop`, named after the newest tag on `main`:
 
 ```bash
 H=hotfix/X.Y.Z; M=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-git -C "$M" merge --no-ff "origin/$H" -m "merges $H into develop"
+git -C "$M" merge --no-ff origin/main -m "merges $H into develop"
 ```
 
-A conflict in a generated file under `web/public/data/` means both sides changed it: when `develop` changed the builder that writes it, run that builder and take its output; otherwise take the hotfix's file (`git -C "$M" checkout --theirs -- <file>`). A conflict in the addon's version (an addon update while `develop` holds addon work): keep `develop`'s higher `## Version`, take the hotfix's `## Interface`, and keep `## Version`, `ADDON_VERSION` and `NEWEST_ADDON_VERSION` equal (a test checks them). Commit the merge. The push in step 6 takes it along, and step 7 deletes the branch on GitHub.
+A conflict in a generated file under `web/public/data/` means both sides changed it: when `develop` changed the builder that writes it, run that builder and take its output; otherwise take the hotfix's file (`git -C "$M" checkout --theirs -- <file>`). A conflict in the addon's version (an addon update while `develop` holds addon work): keep `develop`'s higher `## Version`, take the hotfix's `## Interface`, and keep `## Version`, `ADDON_VERSION` and `NEWEST_ADDON_VERSION` equal (a test checks them). Commit the merge. The push in step 6 takes it along.
 
 ## 4. The release branch and its checks
 
-In your worktree:
+In your worktree (run `npm ci --ignore-scripts` first when `package-lock.json` changed or there is no `node_modules`):
 
 ```bash
 V=X.Y.Z; git switch --no-track -c "release/$V" refs/heads/develop
-npm ci --ignore-scripts
-npm run typecheck
-npm run lint
-npm test
-npm run build
-npm run test:release
 ```
 
-When `data/` or a Python tool changed since `main` (`git diff --name-only origin/main...HEAD`), also `python -I -m unittest discover -s tests -p "test_*.py"`.
+1. Run the `simplify` skill over the whole release (`origin/main...release/$V`) and commit what it finds.
+2. The checks (`build` type-checks too):
 
-Then, over the whole release (`origin/main...release/$V`):
+   ```bash
+   npm run lint
+   npm test
+   npm run build
+   npm run test:release
+   ```
 
-1. Run the `simplify` skill and apply what it finds.
-2. Run the `real-data-check` skill with base `main`, for the kinds of change the release holds (`git diff --name-only origin/main...HEAD`):
+   When `data/` or a Python tool changed since `main` (`git diff --name-only origin/main...HEAD`), also `python -I -m unittest discover -s tests -p "test_*.py"`.
+3. Run the `real-data-check` skill with base `main`, for the kinds of change the release holds (`git diff --name-only origin/main...HEAD`):
    - anything under `web/`: its page captures (section 2);
    - profession or crafting code or the game data (`web/src/profession-*`, `web/src/crafting-plan.ts`, `web/src/money-back.ts`, `web/src/ui/profession-*`, `web/src/components/Profession*`, `web/public/data/`): every character's plan text too (section 1);
    - nothing under `web/`: neither.
 
    Every difference must be one a change in the release meant to make; anything else is a bug to fix here. A layout change also gets one look in the browser.
-3. From 1.0 on, add the entry at the top of `CHANGELOG.md`: `## vX.Y.Z — YYYY-MM-DD` and a line per change players notice.
+4. From 1.0 on, add the entry at the top of `CHANGELOG.md`: `## vX.Y.Z — YYYY-MM-DD` and a line per change players notice.
 
 Commit every fix on `release/$V`, and run the checks it touches again.
 
@@ -102,11 +93,11 @@ git -C "$M" switch main
 git -C "$M" merge --no-ff "release/$V" -m "merges release/$V into main"
 git -C "$M" tag "v$V"
 git -C "$M" switch develop
-git -C "$M" merge --no-ff "release/$V" -m "merges release/$V into develop"
+git -C "$M" merge --no-ff main -m "merges release/$V into develop"
 git -C "$M" push --atomic origin develop main "v$V"
 ```
 
-A release branch without fixes is already on `develop`, so its merge there says "Already up to date". The tag is a lightweight tag on the main merge. Pushing `main` starts the "Publish planner" workflow, which runs every check again and deploys.
+`develop` takes `main` itself back, so `main` always stays inside `develop`; the hooks check that. The tag is a lightweight tag on the main merge. Pushing `main` starts the "Publish planner" workflow, which runs every check again and deploys.
 
 ## 7. Confirm it's live and clean up
 
@@ -124,11 +115,10 @@ Then release the lock, whether or not the version went live:
 V=X.Y.Z; node tools/git-guard.ts unlock "release/$V"
 ```
 
-Once it's live, delete the release branch and the hotfix branches step 3 merged. The tag marks the release, and `develop` holds the rest:
+Once it's live, delete the release branch. The tag marks the release, and `develop` holds the rest:
 
 ```bash
 V=X.Y.Z; if [ "$(git branch --show-current)" = "release/$V" ]; then git switch --detach; fi; git branch -d "release/$V"
-git push origin --delete hotfix/X.Y.Z
 ```
 
 If it isn't live, keep them until the fix is out. Report the version, what it holds and whether it's live. Never call it released before the live check passes.
