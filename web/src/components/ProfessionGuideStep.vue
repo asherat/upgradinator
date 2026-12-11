@@ -43,9 +43,11 @@ function recipeSkipped(): void {
           <strong v-else tabindex="0">{{ view.name }}</strong>
           <ComparisonTooltip :tooltip="recipe" extra-class="tooltip-recipe" />
         </span>
-        <span v-if="moneyBack" class="guide-step-cost guide-step-net" :title="moneyBack.hover" tabindex="0"><span class="muted">{{ "net " }}</span><span :class="view.netClasses"><MoneyAmount :copper="moneyBack.net" /></span></span>
-        <span v-else class="guide-step-cost"><MoneyAmount :copper="step.cost" /></span>
-        <button type="button" class="link guide-step-skip" :disabled="skip.busy" @click="recipeSkipped">{{ skip.label }}</button>
+        <span class="guide-step-end">
+          <span v-if="moneyBack" class="guide-step-cost guide-step-net" :title="moneyBack.hover" tabindex="0"><span class="muted">{{ "net " }}</span><span :class="view.netClasses"><MoneyAmount :copper="moneyBack.net" /></span></span>
+          <span v-else class="guide-step-cost"><MoneyAmount :copper="step.cost" /></span>
+          <button type="button" class="link guide-step-skip" :disabled="skip.busy" @click="recipeSkipped">{{ skip.label }}</button>
+        </span>
       </div>
       <ProfessionGuideMaterialTree v-if="view.hasMaterialTree" :rows="materialTree" />
       <p v-else class="muted guide-step-reagents">{{ view.reagents }}</p>

@@ -2245,6 +2245,13 @@ legend {
   margin-left: auto;
 }
 
+.guide-step-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .guide-step-skip {
   font-size: var(--text-sm);
 }
