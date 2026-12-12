@@ -10,7 +10,7 @@ import type { QuestieDetails } from "../web/src/questie.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import type { ItemSource } from "../web/src/types.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { recipeSource, recipeTrainerSource, trainerSource } from "../web/src/ui/recipe-sources.ts";
+import { recipeSource, recipeTrainerSource, trainerSource, visitableTrainerIds } from "../web/src/ui/recipe-sources.ts";
 import type { RecipeSourceView } from "../web/src/ui/recipe-sources.ts";
 
 const PATTERN = 5577;
@@ -296,4 +296,15 @@ test("a recipe learned in a rank learned from a book still names its trainers, n
   setUpTrainers();
   window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, rankBooks: { Leatherworking: { Expert: 16072 } } };
   assert.deepEqual(trainerNames(recipeTrainerSource("Leatherworking", "Expert", [9])), ["Una"]);
+});
+
+test("recipes are grouped on the trainers you can visit: your own side's, else neutral ones", function visitableTrainers() {
+  const state = setUpTrainers();
+  window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, recipeTrainers: { 20: [2, 1, 9], 21: [2, 3], 22: [] }, everyTrainerRecipes: [23] };
+  assert.deepEqual(visitableTrainerIds(20), [1, 9]);
+  assert.deepEqual(visitableTrainerIds(21), [3]);
+  assert.deepEqual(visitableTrainerIds(22), []);
+  assert.equal(visitableTrainerIds(23), null);
+  state.snapshots["test-hero"].faction = "Alliance";
+  assert.deepEqual(visitableTrainerIds(20), [2]);
 });
