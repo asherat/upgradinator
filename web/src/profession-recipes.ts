@@ -86,6 +86,8 @@ export interface TrainingCosts {
   recipes: Record<string, number>;
   ranks: Record<string, Record<string, number>>;
   rankTrainers?: Record<string, Record<string, number[]>>;
+  recipeTrainers?: Record<string, number[]>;
+  everyTrainerRecipes?: number[];
   rankBooks?: Record<string, Record<string, number>>;
   notFromTrainers?: number[];
 }
@@ -106,6 +108,56 @@ function rankFee(profession: string, rankName: string): number {
 
 export function rankTrainerIds(profession: string, rankName: string): number[] {
   return ((trainingCosts().rankTrainers || {})[profession] || {})[rankName] || [];
+}
+
+export function recipeTrainerIds(recipeId: number): number[] | null {
+  const costs = trainingCosts();
+  const npcIds = (costs.recipeTrainers || {})[recipeId];
+  if (npcIds !== undefined) {
+    return npcIds;
+  }
+  if ((costs.everyTrainerRecipes || []).indexOf(recipeId) !== -1) {
+    return null;
+  }
+  return [];
+}
+
+export interface TrainerGroup<Lesson> {
+  lessons: Lesson[];
+  trainers: number[] | null;
+}
+
+function sharedTrainers(first: number[] | null, second: number[] | null): number[] | null {
+  if (first === null) {
+    return second;
+  }
+  if (second === null) {
+    return first;
+  }
+  return first.filter(function alsoTeaches(npcId) {
+    return second.indexOf(npcId) !== -1;
+  });
+}
+
+function hasTrainer(trainers: number[] | null): boolean {
+  return trainers === null || trainers.length > 0;
+}
+
+export function bySharedTrainer<Lesson extends { recipeId: number }>(lessons: Lesson[], trainersOf: (recipeId: number) => number[] | null): TrainerGroup<Lesson>[] {
+  const groups: TrainerGroup<Lesson>[] = [];
+  for (const lesson of lessons) {
+    const trainers = trainersOf(lesson.recipeId);
+    const group = groups.find(function canJoin(entry) {
+      return hasTrainer(sharedTrainers(entry.trainers, trainers));
+    });
+    if (group === undefined) {
+      groups.push({ lessons: [lesson], trainers: trainers });
+    } else {
+      group.lessons.push(lesson);
+      group.trainers = sharedTrainers(group.trainers, trainers);
+    }
+  }
+  return groups;
 }
 
 export function rankBookOf(profession: string, rankName: string): number | null {

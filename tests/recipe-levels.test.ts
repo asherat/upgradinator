@@ -34,7 +34,8 @@ const CRAFTING_ITEMS: Window["FOREVER_CRAFTING_ITEMS"] = { 5000: { name: "Bolt",
 
 const WOWHEAD: WowheadRecipes = {
   ranks: { Engineering: { Apprentice: 10 } },
-  rankTrainers: { Engineering: { Expert: [11017] } },
+  rankTrainers: { Engineering: { Journeyman: [5174, 11017], Expert: [11017] } },
+  recipeTrainers: { 1000: [11017, 5174], 1003: [11017], 2000: [5174] },
   recipes: {
     1000: { colors: [20, 40, 50, 60], learnedAt: 20, trainingCost: 100, source: [6] },
     1001: { colors: [225, 245, 255, 265], learnedAt: 225, trainingCost: 0, source: [2] },
@@ -46,6 +47,18 @@ test("a trainer recipe starts at Wowhead's orange and costs Wowhead's fee; yello
   const data = recipeData(RECIPES, CRAFTING_ITEMS, FILES, WOWHEAD);
   assert.deepEqual(data.levels["100"], [20, 40, 50, 60]);
   assert.equal(data.recipeCosts["100"], 100);
+});
+
+test("a recipe keeps the trainers Wowhead says teach it, and one every trainer of its profession teaches is listed as such", function recipeTrainers() {
+  const data = recipeData(RECIPES, CRAFTING_ITEMS, FILES, WOWHEAD);
+  assert.deepEqual(data.recipeTrainers, { 103: [11017] });
+  assert.deepEqual(data.everyTrainerRecipes, [100]);
+});
+
+test("a recipe Wowhead names no trainer for is in neither list, so its trainers count as unknown", function unknownTrainers() {
+  const data = recipeData(RECIPES, CRAFTING_ITEMS, FILES, Object.assign({}, WOWHEAD, { recipeTrainers: { 1003: [11017] } }));
+  assert.deepEqual(data.recipeTrainers, { 103: [11017] });
+  assert.deepEqual(data.everyTrainerRecipes, []);
 });
 
 test("a recipe with a pattern is learned at the pattern's required skill and is never left out as untaught", function aPatternRecipeIsLearnedAtItsSkill() {

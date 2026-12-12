@@ -16,6 +16,7 @@ export interface WowheadRecipe {
 export interface WowheadRecipes {
   ranks: Record<string, Record<string, number>>;
   rankTrainers: Record<string, Record<string, number[]>>;
+  recipeTrainers: Record<string, number[]>;
   recipes: Record<string, WowheadRecipe>;
 }
 
@@ -35,6 +36,8 @@ interface RecipeData {
   levels: Record<string, [number, number, number, number]>;
   names: Record<string, string>;
   recipeCosts: Record<string, number>;
+  recipeTrainers: Record<string, number[]>;
+  everyTrainerRecipes: number[];
   notFromTrainers: number[];
   rankBooks: Record<string, Record<string, number>>;
   check: ColorCheck;
@@ -127,8 +130,12 @@ function recipeLevels(ability: WagoRow, row: WowheadRecipe | undefined, patternR
   return [learnedAt, yellow, Math.floor((yellow + grey) / 2), grey];
 }
 
+export function hasTrainerSource(row: WowheadRecipe): boolean {
+  return row.source.indexOf(TRAINER_SOURCE) !== -1;
+}
+
 function isLearnedElsewhere(row: WowheadRecipe | undefined): boolean {
-  return row === undefined || (row.source.length > 0 && row.source.indexOf(TRAINER_SOURCE) === -1);
+  return row === undefined || (row.source.length > 0 && !hasTrainerSource(row));
 }
 
 function trainerFees(abilities: WagoRow[], wowhead: WowheadRecipes): Record<string, number> {
@@ -155,6 +162,49 @@ function recipesNotFromTrainers(recipes: Recipe[], abilities: WagoRow[], wowhead
   }).sort(function byNumber(first, second) {
     return first - second;
   });
+}
+
+export function trainersOfRanks(rankLists: number[][]): number[] {
+  return Array.from(new Set(rankLists.flat()));
+}
+
+function trainersByProfession(rankTrainers: WowheadRecipes["rankTrainers"]): Map<string, number[]> {
+  const trainers = new Map<string, number[]>();
+  for (const name of Object.keys(rankTrainers)) {
+    trainers.set(String(PROFESSIONS[name]), trainersOfRanks(Object.values(rankTrainers[name])));
+  }
+  return trainers;
+}
+
+function isTaughtByEveryTrainer(npcIds: number[], professionTrainers: number[]): boolean {
+  return professionTrainers.length > 0 && professionTrainers.every(function teaches(npcId) {
+    return npcIds.indexOf(npcId) !== -1;
+  });
+}
+
+interface RecipeTrainers {
+  lists: Record<string, number[]>;
+  everyTrainer: number[];
+}
+
+function recipeTrainers(abilities: WagoRow[], wowhead: WowheadRecipes): RecipeTrainers {
+  const professionTrainers = trainersByProfession(wowhead.rankTrainers);
+  const trainers: RecipeTrainers = { lists: {}, everyTrainer: [] };
+  for (const ability of abilities) {
+    const npcIds = wowhead.recipeTrainers[ability.Spell];
+    if (npcIds === undefined) {
+      continue;
+    }
+    if (isTaughtByEveryTrainer(npcIds, professionTrainers.get(ability.SkillLine) || [])) {
+      trainers.everyTrainer.push(Number(ability.ID));
+    } else {
+      trainers.lists[ability.ID] = npcIds;
+    }
+  }
+  trainers.everyTrainer.sort(function byNumber(first, second) {
+    return first - second;
+  });
+  return trainers;
 }
 
 function rankBooks(craftingItems: Window["FOREVER_CRAFTING_ITEMS"]): Record<string, Record<string, number>> {
@@ -205,10 +255,13 @@ export function recipeData(recipes: Recipe[], craftingItems: Window["FOREVER_CRA
     levels[ability.ID] = recipeLevels(ability, wowhead.recipes[ability.Spell], patternRanks.get(ability.ID));
   }
   const recipeCosts = trainerFees(abilities, wowhead);
+  const trainers = recipeTrainers(abilities, wowhead);
   return {
     levels: levels,
     names: unnamedRecipeNames(recipes, craftingItems, files.spellNames, abilities),
     recipeCosts: recipeCosts,
+    recipeTrainers: trainers.lists,
+    everyTrainerRecipes: trainers.everyTrainer,
     notFromTrainers: recipesNotFromTrainers(recipes, abilities, wowhead, recipeCosts),
     rankBooks: rankBooks(craftingItems),
     check: colorCheck(abilities, wowhead)
@@ -228,8 +281,8 @@ export function reportCheck(check: ColorCheck): void {
 export function writeRecipeData(data: RecipeData, wowhead: WowheadRecipes): void {
   writePublicData(OUTPUT_FILE, { FOREVER_RECIPE_LEVELS: data.levels, FOREVER_RECIPE_NAMES: data.names });
   console.error("Wrote " + Object.keys(data.levels).length + " recipes to web/public/data/" + OUTPUT_FILE);
-  writePublicData(TRAINING_FILE, { FOREVER_TRAINING_COSTS: { recipes: data.recipeCosts, ranks: wowhead.ranks, rankTrainers: wowhead.rankTrainers, rankBooks: data.rankBooks, notFromTrainers: data.notFromTrainers } });
-  console.error("Wrote trainer fees for " + Object.keys(data.recipeCosts).length + " recipes, the ranks, trainers and books of " + Object.keys(wowhead.ranks).length + " professions, and " + data.notFromTrainers.length + " recipes no trainer teaches, to web/public/data/" + TRAINING_FILE);
+  writePublicData(TRAINING_FILE, { FOREVER_TRAINING_COSTS: { recipes: data.recipeCosts, ranks: wowhead.ranks, rankTrainers: wowhead.rankTrainers, recipeTrainers: data.recipeTrainers, everyTrainerRecipes: data.everyTrainerRecipes, rankBooks: data.rankBooks, notFromTrainers: data.notFromTrainers } });
+  console.error("Wrote trainer fees for " + Object.keys(data.recipeCosts).length + " recipes, the ranks, trainers and books of " + Object.keys(wowhead.ranks).length + " professions, the trainers of " + Object.keys(data.recipeTrainers).length + " recipes not every trainer teaches and " + data.everyTrainerRecipes.length + " recipes every trainer does, and " + data.notFromTrainers.length + " recipes no trainer teaches, to web/public/data/" + TRAINING_FILE);
 }
 
 async function main(): Promise<void> {

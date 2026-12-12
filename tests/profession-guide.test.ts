@@ -7,7 +7,7 @@ import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
 import { buildGuide, levelingCosts, netCost, sumMaterials } from "../web/src/profession-guide.ts";
 import { buildGuideCheckingPatterns } from "../web/src/profession-patterns.ts";
-import { learnCost, patternOf, recipeColor, skillRankAt, skillUpChance, workingOvertimeBonus } from "../web/src/profession-recipes.ts";
+import { SKILL_RANKS, learnCost, patternOf, recipeColor, skillRankAt, skillUpChance, workingOvertimeBonus } from "../web/src/profession-recipes.ts";
 import type { RecipeLevels, TrainingCosts } from "../web/src/profession-recipes.ts";
 import type { Guide, GuideStep } from "../web/src/profession-guide.ts";
 import { exportText } from "../web/src/ui/shopping-export.ts";
@@ -27,6 +27,7 @@ import { groupSummary } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking } from "../web/src/ui/profession-stage-rows.ts";
+import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
 import { currentPriceScope, currentSupply } from "../web/src/ui/price-scope.ts";
 import { state } from "../web/src/state.ts";
@@ -1351,15 +1352,26 @@ test("says which trainer teaches a recipe and shows its recipe for one craft", f
     recipes: [{ id: 1, profession: "Tailoring", itemId: 100, quantity: 2, reagents: [[LINEN, 3]] }],
     levels: { 1: [160, 200, 210, 230] },
     prices: { [LINEN]: auction(10) },
-    trainingCosts: { recipes: {}, ranks: {}, rankTrainers: { Tailoring: { Expert: [11052] } } }
+    trainingCosts: { recipes: {}, ranks: {}, rankTrainers: { Tailoring: { Expert: [11052] } }, recipeTrainers: { 1: [11052] } }
   });
   state.questie = null;
   const guide = buildGuide("Tailoring", 160, 170, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const stages = stageRows(savedPlan(guide), null, character);
-  assert.deepEqual(stages[0].steps[0].learn.map(function learnOf(row) { return [row.range, row.names, row.source?.text]; }), [["at 160", "Recipe 1", "A trainer who teaches Expert Tailoring"]]);
+  assert.deepEqual(stages[0].steps[0].learn.map(function learnOf(row) { return [row.range, row.names, row.source?.text]; }), [["at 160", "Recipe 1", "A Tailoring trainer who teaches it"]]);
   assert.equal(stages[0].groups.flatMap(function linesOf(group) { return group.lines; }).filter(function isPattern(line) { return line.pattern !== null; }).length, 0);
   assert.deepEqual(stages[0].steps[0].recipe.lines, [{ className: "", text: "3× Linen Cloth" }]);
   assert.equal(stages[0].steps[0].recipe.subtitle, "One craft makes 2 and takes:");
+});
+
+test("recipes learned at one skill share a Learn row only when one trainer teaches them all", function learnRowsByTrainer() {
+  setUp({ recipes: [], levels: {}, prices: {}, trainingCosts: { recipes: {}, ranks: {}, recipeTrainers: { 3: [7] }, everyTrainerRecipes: [1, 2] } });
+  state.questie = null;
+  const lessons = [1, 2, 3].map(function lessonOf(recipeId) {
+    return { recipeId: recipeId, itemId: null, learnAt: 160, teachingItemId: null, cost: 0 };
+  });
+  const saved = savedPlan(guideOf({ profession: "Tailoring" }), { doneTasks: ["Expert:learn:160:3"] });
+  const rows = learnRows(saved, SKILL_RANKS[2], lessons, []);
+  assert.deepEqual(rows.map(function keysOf(row) { return [row.key, row.tickKey, row.names, row.done]; }), [["learn:160", "Expert:learn:160", "Recipe 1, Recipe 2", false], ["learn:160:3", "Expert:learn:160:3", "Recipe 3", true]]);
 });
 
 const ENCHANTING: ProfessionData = {
