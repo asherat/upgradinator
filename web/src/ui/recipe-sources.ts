@@ -1,7 +1,7 @@
 import { toRaw } from "vue";
 import "../legacy.ts";
 import { craftingItem } from "../crafting-plan.ts";
-import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds } from "../profession-recipes.ts";
+import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
 import { ownFactionLetter } from "./price-scope.ts";
 import type { Recipe } from "../crafting-plan.ts";
 import { placeForSource } from "./map-popover.ts";
@@ -41,9 +41,13 @@ interface RecipeSourceLine {
   classes: string;
 }
 
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function labelled(label: string, text: string): string {
   if (label === "") {
-    return text.charAt(0).toUpperCase() + text.slice(1);
+    return capitalized(text);
   }
   return label + ": " + text;
 }
@@ -89,17 +93,21 @@ export interface RecipeSourceView {
   lines: RecipeSourceLine[];
 }
 
-function articleFor(word: string): string {
-  if ("AEIOU".indexOf(word.charAt(0)) !== -1) {
-    return "an";
+function professionTrainer(profession: string): string {
+  if ("AEIOU".indexOf(profession.charAt(0)) !== -1) {
+    return "an " + profession + " trainer";
   }
-  return "a";
+  return "a " + profession + " trainer";
+}
+
+function anyTrainer(profession: string): RecipeSourceView {
+  return { text: "Any " + profession + " trainer", lines: [] };
 }
 
 export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSourceView {
   const pattern = patternOf(recipe);
   if (pattern === null && isTaughtByTrainer(recipe)) {
-    return { text: "Learned from " + articleFor(recipe.profession) + " " + recipe.profession + " trainer.", lines: [] };
+    return { text: "Learned from " + professionTrainer(recipe.profession) + ".", lines: [] };
   }
   if (pattern === null) {
     return { text: "No trainer teaches it, and no pattern for it is known.", lines: [] };
@@ -170,28 +178,37 @@ function trainerLine(trainer: Trainer, index: number): RecipeSourceLine {
   return line;
 }
 
-function trainerLines(trainers: Trainer[]): RecipeSourceView {
+function trainerLinesOr(trainers: Trainer[], fallback: string): RecipeSourceView {
+  if (trainers.length === 0) {
+    return { text: fallback, lines: [] };
+  }
   return { text: "", lines: trainers.slice(0, RECIPE_SOURCES_SHOWN).map(trainerLine) };
+}
+
+function npcIdOf(trainer: Trainer): number {
+  return trainer.npcId;
+}
+
+export function visitableTrainerIds(recipeId: number): number[] | null {
+  const npcIds = recipeTrainerIds(recipeId);
+  if (npcIds === null) {
+    return null;
+  }
+  return trainersToVisit(npcIds).map(npcIdOf);
 }
 
 function rankTrainersFirst(npcIds: number[], rankNpcIds: number[]): number[] {
   const first = rankNpcIds.filter(function teachesRecipe(npcId) {
     return npcIds.indexOf(npcId) !== -1;
   });
-  return first.concat(npcIds.filter(function isNotFirst(npcId) {
-    return first.indexOf(npcId) === -1;
-  }));
+  return Array.from(new Set(first.concat(npcIds)));
 }
 
 export function recipeTrainerSource(profession: string, rankName: string, npcIds: number[] | null): RecipeSourceView {
   if (npcIds === null) {
-    return { text: "Any " + profession + " trainer", lines: [] };
+    return anyTrainer(profession);
   }
-  const trainers = trainersToVisit(rankTrainersFirst(npcIds, rankTrainerIds(profession, rankName)));
-  if (trainers.length === 0) {
-    return { text: labelled("", articleFor(profession) + " " + profession + " trainer who teaches it"), lines: [] };
-  }
-  return trainerLines(trainers);
+  return trainerLinesOr(trainersToVisit(rankTrainersFirst(npcIds, rankTrainerIds(profession, rankName))), capitalized(professionTrainer(profession) + " who teaches it"));
 }
 
 export function trainerSource(profession: string, rankName: string): RecipeSourceView {
@@ -201,11 +218,7 @@ export function trainerSource(profession: string, rankName: string): RecipeSourc
   }
   const npcIds = rankTrainerIds(profession, rankName);
   if (npcIds.length === 0) {
-    return { text: "Any " + profession + " trainer", lines: [] };
+    return anyTrainer(profession);
   }
-  const trainers = trainersToVisit(npcIds);
-  if (trainers.length === 0) {
-    return { text: "A trainer who teaches " + rankName + " " + profession, lines: [] };
-  }
-  return trainerLines(trainers);
+  return trainerLinesOr(trainersToVisit(npcIds), "A trainer who teaches " + rankName + " " + profession);
 }

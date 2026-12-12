@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, wait } from "./wago.ts";
-import { PROFESSIONS, TRAINER_SOURCE, WOWHEAD_RECIPES_FILE, gameRecipeFiles, hasTooManyMismatches, recipeData, reportCheck, trainersOfRanks, writeRecipeData } from "./build-recipe-levels.ts";
+import { PROFESSIONS, WOWHEAD_RECIPES_FILE, gameRecipeFiles, hasTooManyMismatches, hasTrainerSource, recipeData, reportCheck, trainersOfRanks, writeRecipeData } from "./build-recipe-levels.ts";
 import type { WowheadRecipe, WowheadRecipes } from "./build-recipe-levels.ts";
 import { publicData } from "./public-data.ts";
 import { BROWSER_USER_AGENT, WOWHEAD_CACHE_DIRECTORY, browserOf, cachedList, closeBrowser, isFresh } from "./wowhead.ts";
@@ -89,31 +89,32 @@ async function professionPage(open: OpenBrowser, name: string, skillId: number):
   return skillPage;
 }
 
-async function rankTrainers(open: OpenBrowser, name: string, rank: WowheadRank): Promise<number[]> {
-  const file = path.join(WOWHEAD_CACHE_DIRECTORY, "spell-" + rank.id + "-taught-by.json");
-  const trainers = await cachedList(open, file, WOWHEAD_SPELL_URL + rank.id, "taught-by-npc");
-  if (trainers.length === 0) {
-    throw new Error("No trainers on Wowhead's page for " + rank.rank + " " + name + "; delete " + path.relative(WOWHEAD_CACHE_DIRECTORY, file) + " from the cache if the page didn't load");
-  }
-  return trainers.map(idOf);
-}
-
 function idOf(row: ListRow): number {
   return row.id;
 }
 
-async function recipesTaughtBy(open: OpenBrowser, npcId: number): Promise<number[]> {
-  const file = path.join(WOWHEAD_CACHE_DIRECTORY, "npc-" + npcId + "-teaches.json");
-  const recipes = await cachedList(open, file, WOWHEAD_NPC_URL + npcId, "teaches-recipe");
-  if (recipes.length === 0) {
-    throw new Error("No recipes on Wowhead's page for trainer " + npcId + "; delete " + path.relative(WOWHEAD_CACHE_DIRECTORY, file) + " from the cache if the page didn't load");
+function nonEmpty(npcIds: number[], what: string, file: string): number[] {
+  if (npcIds.length === 0) {
+    throw new Error("No " + what + " on Wowhead's page; delete " + path.relative(WOWHEAD_CACHE_DIRECTORY, file) + " from the cache if the page didn't load");
   }
-  return recipes.map(idOf);
+  return npcIds;
 }
 
-async function trainersOfRecipe(open: OpenBrowser, spellId: string): Promise<number[]> {
-  const file = path.join(WOWHEAD_CACHE_DIRECTORY, "spell-" + spellId + "-taught-by.json");
-  return (await cachedList(open, file, WOWHEAD_SPELL_URL + spellId, "taught-by-npc")).map(idOf);
+function taughtByFile(spellId: number | string): string {
+  return path.join(WOWHEAD_CACHE_DIRECTORY, "spell-" + spellId + "-taught-by.json");
+}
+
+async function trainersOfSpell(open: OpenBrowser, spellId: number | string): Promise<number[]> {
+  return (await cachedList(open, taughtByFile(spellId), WOWHEAD_SPELL_URL + spellId, "taught-by-npc")).map(idOf);
+}
+
+async function rankTrainers(open: OpenBrowser, name: string, rank: WowheadRank): Promise<number[]> {
+  return nonEmpty(await trainersOfSpell(open, rank.id), "trainers for " + rank.rank + " " + name, taughtByFile(rank.id));
+}
+
+async function recipesTaughtBy(open: OpenBrowser, npcId: number): Promise<number[]> {
+  const file = path.join(WOWHEAD_CACHE_DIRECTORY, "npc-" + npcId + "-teaches.json");
+  return nonEmpty((await cachedList(open, file, WOWHEAD_NPC_URL + npcId, "teaches-recipe")).map(idOf), "recipes for trainer " + npcId, file);
 }
 
 function rankListsOf(ranks: Record<string, number[]>): number[][] {
@@ -121,7 +122,7 @@ function rankListsOf(ranks: Record<string, number[]>): number[][] {
 }
 
 function isTrainerRecipe(row: WowheadRecipe): boolean {
-  return row.trainingCost > 0 || row.source.indexOf(TRAINER_SOURCE) !== -1;
+  return row.trainingCost > 0 || hasTrainerSource(row);
 }
 
 async function recipeTrainers(open: OpenBrowser, facts: WowheadRecipes): Promise<Record<string, number[]>> {
@@ -135,7 +136,7 @@ async function recipeTrainers(open: OpenBrowser, facts: WowheadRecipes): Promise
   }
   for (const spellId of Object.keys(facts.recipes)) {
     if (trainers[spellId] === undefined && isTrainerRecipe(facts.recipes[spellId])) {
-      const taughtBy = await trainersOfRecipe(open, spellId);
+      const taughtBy = await trainersOfSpell(open, spellId);
       if (taughtBy.length > 0) {
         trainers[spellId] = taughtBy;
       }
@@ -180,25 +181,16 @@ async function wowheadRecipes(): Promise<WowheadRecipes> {
   return facts;
 }
 
-function keyedLines(name: string, record: Record<string, unknown>): string[] {
-  const lines = ["  \"" + name + "\": {"];
-  const keys = Object.keys(record);
-  keys.forEach(function addEntry(key, index) {
-    let line = "    \"" + key + "\": " + JSON.stringify(record[key]);
-    if (index < keys.length - 1) {
-      line += ",";
-    }
-    lines.push(line);
+function keyedBlock(name: string, record: Record<string, unknown>): string {
+  const entries = Object.keys(record).map(function entryLine(key) {
+    return "    \"" + key + "\": " + JSON.stringify(record[key]);
   });
-  lines.push("  }");
-  return lines;
+  return "  \"" + name + "\": {\n" + entries.join(",\n") + "\n  }";
 }
 
 function wowheadRecipesText(facts: WowheadRecipes): string {
-  const lines = ["{", "  \"ranks\": " + JSON.stringify(facts.ranks) + ",", "  \"rankTrainers\": " + JSON.stringify(facts.rankTrainers) + ","];
-  const recipeTrainerLines = keyedLines("recipeTrainers", facts.recipeTrainers);
-  recipeTrainerLines[recipeTrainerLines.length - 1] += ",";
-  return lines.concat(recipeTrainerLines, keyedLines("recipes", facts.recipes), ["}", ""]).join("\n");
+  const blocks = ["  \"ranks\": " + JSON.stringify(facts.ranks), "  \"rankTrainers\": " + JSON.stringify(facts.rankTrainers), keyedBlock("recipeTrainers", facts.recipeTrainers), keyedBlock("recipes", facts.recipes)];
+  return "{\n" + blocks.join(",\n") + "\n}\n";
 }
 
 async function main(): Promise<void> {

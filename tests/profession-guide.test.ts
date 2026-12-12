@@ -1364,7 +1364,7 @@ test("says which trainer teaches a recipe and shows its recipe for one craft", f
 });
 
 test("recipes learned at one skill share a Learn row only when one trainer teaches them all", function learnRowsByTrainer() {
-  setUp({ recipes: [], levels: {}, prices: {}, trainingCosts: { recipes: {}, ranks: {}, recipeTrainers: { 1: [5, 6], 2: [6], 3: [7] } } });
+  setUp({ recipes: [], levels: {}, prices: {}, trainingCosts: { recipes: {}, ranks: {}, recipeTrainers: { 3: [7] }, everyTrainerRecipes: [1, 2] } });
   state.questie = null;
   const lessons = [1, 2, 3].map(function lessonOf(recipeId) {
     return { recipeId: recipeId, itemId: null, learnAt: 160, teachingItemId: null, cost: 0 };

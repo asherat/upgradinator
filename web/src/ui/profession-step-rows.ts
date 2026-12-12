@@ -11,7 +11,7 @@ import type { MaterialNode, MaterialOption } from "../profession-material-tree.t
 import type { Cooldowns, CraftCount, CraftRun, CrafterContext, KeptFor, PlannedStep, PrepPart, StepMoneyBack, StepPart } from "../profession-plan.ts";
 import { placesText } from "./inventory-text.ts";
 import type { MaterialSource, PrepTick, SavedGuide } from "../types.ts";
-import { recipeTrainerSource } from "./recipe-sources.ts";
+import { recipeTrainerSource, visitableTrainerIds } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
 import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
@@ -692,7 +692,7 @@ export function learnRows(saved: SavedGuide, rank: SkillRank, lessons: GuideLess
     bySkill.set(lesson.learnAt, (bySkill.get(lesson.learnAt) || []).concat([lesson]));
   }
   return Array.from(bySkill.keys()).sort(compareNumbers).flatMap(function rowsAt(at) {
-    return bySharedTrainer(bySkill.get(at) as GuideLesson[]).map(function rowOf(group, index) {
+    return bySharedTrainer(bySkill.get(at) as GuideLesson[], visitableTrainerIds).map(function rowOf(group, index) {
       return learnRow(saved, rank, at, group, index, knownRecipeIds);
     });
   });
