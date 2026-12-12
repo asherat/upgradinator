@@ -10,7 +10,7 @@ import type { QuestieDetails } from "../web/src/questie.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import type { ItemSource } from "../web/src/types.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { recipeSource, trainerSource } from "../web/src/ui/recipe-sources.ts";
+import { recipeSource, recipeTrainerSource, trainerSource } from "../web/src/ui/recipe-sources.ts";
 import type { RecipeSourceView } from "../web/src/ui/recipe-sources.ts";
 
 const PATTERN = 5577;
@@ -195,7 +195,8 @@ function setUpTrainers(): PlannerState {
     tocLine("Npc-5-S", encodeBase64({ 1: "Brumn Winterhoof", 9: 17, 13: "A", 14: "Expert Leatherworker" })),
     tocLine("Npc-6-S", encodeBase64({ 1: "Fimble Finespindle", 9: 1537, 13: "A", 14: "Expert Tailor" })),
     tocLine("Npc-6-7", encodeBase64({ 1537: [[72, 76]] })),
-    tocLine("Npc-8-S", encodeBase64({ 1: "Deep Scholar", 14: "Master Enchanter" }))
+    tocLine("Npc-8-S", encodeBase64({ 1: "Deep Scholar", 14: "Master Enchanter" })),
+    tocLine("Npc-9-S", encodeBase64({ 1: "Una", 9: 17, 13: "H", 14: "Artisan Leatherworker" }))
   ], []);
   return state;
 }
@@ -263,4 +264,36 @@ test("a pattern found in a container names the container and its zone", function
   patternSoldBy(state, [{ type: "object", name: "Sealed Crate", zone: "Tanaris" }]);
   assert.deepEqual(prefixes(recipeSource(PATTERN_RECIPE, true)), ["Pattern: Fine Leather Belt: found in Sealed Crate in Tanaris"]);
   assert.deepEqual(prefixes(recipeSource(PATTERN_RECIPE, false)), ["Found in Sealed Crate in Tanaris"]);
+});
+
+function trainerNames(source: RecipeSourceView): string[] {
+  return source.lines.map(function nameOf(line) { return line.npcName; });
+}
+
+test("a recipe names only trainers who teach it, your own side's, the rank's trainers first", function recipeTrainers() {
+  setUpTrainers();
+  assert.deepEqual(trainerNames(recipeTrainerSource("Leatherworking", "Expert", [9, 1, 2])), ["Drakk Stonehand", "Una"]);
+  assert.deepEqual(trainerNames(recipeTrainerSource("Leatherworking", "Expert", [1, 2])), ["Drakk Stonehand"]);
+});
+
+test("a recipe every trainer teaches sends you to any trainer, and one whose trainers can't be named says it takes a trainer who teaches it", function recipeWithoutNamedTrainers() {
+  const state = setUpTrainers();
+  assert.deepEqual(recipeTrainerSource("Leatherworking", "Expert", null), { text: "Any Leatherworking trainer", lines: [] });
+  assert.deepEqual(recipeTrainerSource("Leatherworking", "Expert", [2, 5]), { text: "A Leatherworking trainer who teaches it", lines: [] });
+  assert.deepEqual(recipeTrainerSource("Engineering", "Expert", []), { text: "An Engineering trainer who teaches it", lines: [] });
+  state.questie = null;
+  assert.deepEqual(recipeTrainerSource("Leatherworking", "Expert", [9]), { text: "A Leatherworking trainer who teaches it", lines: [] });
+});
+
+test("a recipe from a trainer of a profession starting with a vowel says an", function anEnchantingTrainer() {
+  setUp();
+  window.FOREVER_TRAINING_COSTS = { recipes: { 10: 1500 }, ranks: {} };
+  assert.equal(recipeSource(Object.assign({}, PATTERN_RECIPE, { profession: "Enchanting" }), true).text, "Learned from an Enchanting trainer.");
+  window.FOREVER_TRAINING_COSTS = undefined;
+});
+
+test("a recipe learned in a rank learned from a book still names its trainers, never the book", function recipeInBookRank() {
+  setUpTrainers();
+  window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, rankBooks: { Leatherworking: { Expert: 16072 } } };
+  assert.deepEqual(trainerNames(recipeTrainerSource("Leatherworking", "Expert", [9])), ["Una"]);
 });

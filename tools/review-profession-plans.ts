@@ -5,6 +5,7 @@ import type { Character, SavedGuide } from "../web/src/types.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, SkipNote } from "../web/src/ui/profession-checklist.ts";
 import type { MaterialTreeRow, SourceOption, StepRow } from "../web/src/ui/profession-step-rows.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
+import type { RecipeSourceView } from "../web/src/ui/recipe-sources.ts";
 
 interface ReviewContext {
   plan: string;
@@ -201,9 +202,21 @@ function stepLabel(row: StepRow): string {
   return itemName(row.step.itemId);
 }
 
+function sourceText(source: RecipeSourceView | null): string {
+  if (source === null) {
+    return "";
+  }
+  if (source.text !== "") {
+    return source.text;
+  }
+  return source.lines.map(function lineText(line) {
+    return line.prefix + line.npcName + line.suffix;
+  }).join("; ");
+}
+
 function sayStep(row: StepRow, context: ReviewContext): void {
   for (const learn of row.learn) {
-    say("    Learn " + [itemsText(learn.items), learn.names].filter(Boolean).join(" ") + " | " + learn.range + " " + learn.learnable + " = " + money(learn.cost));
+    say("    Learn " + [itemsText(learn.items), learn.names].filter(Boolean).join(" ") + " | " + learn.range + " " + learn.learnable + " = " + money(learn.cost) + " | " + sourceText(learn.source));
     checkText(context, learn.learnable);
   }
   for (const prep of row.prep) {

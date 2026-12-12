@@ -89,10 +89,17 @@ export interface RecipeSourceView {
   lines: RecipeSourceLine[];
 }
 
+function articleFor(word: string): string {
+  if ("AEIOU".indexOf(word.charAt(0)) !== -1) {
+    return "an";
+  }
+  return "a";
+}
+
 export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSourceView {
   const pattern = patternOf(recipe);
   if (pattern === null && isTaughtByTrainer(recipe)) {
-    return { text: "Learned from a " + recipe.profession + " trainer.", lines: [] };
+    return { text: "Learned from " + articleFor(recipe.profession) + " " + recipe.profession + " trainer.", lines: [] };
   }
   if (pattern === null) {
     return { text: "No trainer teaches it, and no pattern for it is known.", lines: [] };
@@ -163,6 +170,30 @@ function trainerLine(trainer: Trainer, index: number): RecipeSourceLine {
   return line;
 }
 
+function trainerLines(trainers: Trainer[]): RecipeSourceView {
+  return { text: "", lines: trainers.slice(0, RECIPE_SOURCES_SHOWN).map(trainerLine) };
+}
+
+function rankTrainersFirst(npcIds: number[], rankNpcIds: number[]): number[] {
+  const first = rankNpcIds.filter(function teachesRecipe(npcId) {
+    return npcIds.indexOf(npcId) !== -1;
+  });
+  return first.concat(npcIds.filter(function isNotFirst(npcId) {
+    return first.indexOf(npcId) === -1;
+  }));
+}
+
+export function recipeTrainerSource(profession: string, rankName: string, npcIds: number[] | null): RecipeSourceView {
+  if (npcIds === null) {
+    return { text: "Any " + profession + " trainer", lines: [] };
+  }
+  const trainers = trainersToVisit(rankTrainersFirst(npcIds, rankTrainerIds(profession, rankName)));
+  if (trainers.length === 0) {
+    return { text: labelled("", articleFor(profession) + " " + profession + " trainer who teaches it"), lines: [] };
+  }
+  return trainerLines(trainers);
+}
+
 export function trainerSource(profession: string, rankName: string): RecipeSourceView {
   const book = rankBookOf(profession, rankName);
   if (book !== null) {
@@ -176,5 +207,5 @@ export function trainerSource(profession: string, rankName: string): RecipeSourc
   if (trainers.length === 0) {
     return { text: "A trainer who teaches " + rankName + " " + profession, lines: [] };
   }
-  return { text: "", lines: trainers.slice(0, RECIPE_SOURCES_SHOWN).map(trainerLine) };
+  return trainerLines(trainers);
 }

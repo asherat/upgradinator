@@ -1,6 +1,6 @@
 import "../legacy.ts";
-import { givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
-import type { RecipeColor, RecipeLevels, SkillRank } from "../profession-recipes.ts";
+import { bySharedTrainer, givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
+import type { RecipeColor, RecipeLevels, SkillRank, TrainerGroup } from "../profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "../profession-guide.ts";
 import { INVENTORY_PLACES, craftingItem, isIgnoredCharacter } from "../crafting-plan.ts";
 import { inventoryCharactersInScope } from "./price-scope.ts";
@@ -11,7 +11,7 @@ import type { MaterialNode, MaterialOption } from "../profession-material-tree.t
 import type { Cooldowns, CraftCount, CraftRun, CrafterContext, KeptFor, PlannedStep, PrepPart, StepMoneyBack, StepPart } from "../profession-plan.ts";
 import { placesText } from "./inventory-text.ts";
 import type { MaterialSource, PrepTick, SavedGuide } from "../types.ts";
-import { trainerSource } from "./recipe-sources.ts";
+import { recipeTrainerSource } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
 import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
@@ -658,13 +658,18 @@ function learnableText(lessons: GuideLesson[], at: number): string {
   return "learnable from " + earliest;
 }
 
-function learnRow(saved: SavedGuide, rank: SkillRank, at: number, lessons: GuideLesson[], knownRecipeIds: number[]): LearnRow {
-  const tickKey = taskKey(rank.name, ["learn", at]);
+function learnRow(saved: SavedGuide, rank: SkillRank, at: number, group: TrainerGroup<GuideLesson>, index: number, knownRecipeIds: number[]): LearnRow {
+  const lessons = group.lessons;
+  const keyParts: (string | number)[] = ["learn", at];
+  if (index > 0) {
+    keyParts.push(lessons[0].recipeId);
+  }
+  const tickKey = taskKey(rank.name, keyParts);
   const isKnown = lessons.every(function known(lesson) {
     return knownRecipeIds.indexOf(lesson.recipeId) !== -1;
   });
   return {
-    key: "learn:" + at,
+    key: keyParts.join(":"),
     at: at,
     tickKey: tickKey,
     range: "at " + at,
@@ -676,7 +681,7 @@ function learnRow(saved: SavedGuide, rank: SkillRank, at: number, lessons: Guide
       return stepName(lesson.recipeId, lesson.itemId);
     }).join(", "),
     cost: lessons.reduce(addLessonFee, 0),
-    source: trainerSource(saved.guide.profession, rank.name),
+    source: recipeTrainerSource(saved.guide.profession, rank.name, group.trainers),
     done: isKnown || isTaskDone(saved, tickKey)
   };
 }
@@ -686,8 +691,10 @@ export function learnRows(saved: SavedGuide, rank: SkillRank, lessons: GuideLess
   for (const lesson of lessons) {
     bySkill.set(lesson.learnAt, (bySkill.get(lesson.learnAt) || []).concat([lesson]));
   }
-  return Array.from(bySkill.keys()).sort(compareNumbers).map(function rowOf(at) {
-    return learnRow(saved, rank, at, bySkill.get(at) as GuideLesson[], knownRecipeIds);
+  return Array.from(bySkill.keys()).sort(compareNumbers).flatMap(function rowsAt(at) {
+    return bySharedTrainer(bySkill.get(at) as GuideLesson[]).map(function rowOf(group, index) {
+      return learnRow(saved, rank, at, group, index, knownRecipeIds);
+    });
   });
 }
 
