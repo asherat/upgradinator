@@ -163,6 +163,30 @@ function trainerLine(trainer: Trainer, index: number): RecipeSourceLine {
   return line;
 }
 
+function trainerLines(trainers: Trainer[]): RecipeSourceView {
+  return { text: "", lines: trainers.slice(0, RECIPE_SOURCES_SHOWN).map(trainerLine) };
+}
+
+function rankTrainersFirst(npcIds: number[], rankNpcIds: number[]): number[] {
+  const first = rankNpcIds.filter(function teachesRecipe(npcId) {
+    return npcIds.indexOf(npcId) !== -1;
+  });
+  return first.concat(npcIds.filter(function isNotFirst(npcId) {
+    return first.indexOf(npcId) === -1;
+  }));
+}
+
+export function recipeTrainerSource(profession: string, rankName: string, npcIds: number[] | null): RecipeSourceView {
+  if (npcIds === null) {
+    return { text: "Any " + profession + " trainer", lines: [] };
+  }
+  const trainers = trainersToVisit(rankTrainersFirst(npcIds, rankTrainerIds(profession, rankName)));
+  if (trainers.length === 0) {
+    return { text: "A " + profession + " trainer who teaches it", lines: [] };
+  }
+  return trainerLines(trainers);
+}
+
 export function trainerSource(profession: string, rankName: string): RecipeSourceView {
   const book = rankBookOf(profession, rankName);
   if (book !== null) {
@@ -176,5 +200,5 @@ export function trainerSource(profession: string, rankName: string): RecipeSourc
   if (trainers.length === 0) {
     return { text: "A trainer who teaches " + rankName + " " + profession, lines: [] };
   }
-  return { text: "", lines: trainers.slice(0, RECIPE_SOURCES_SHOWN).map(trainerLine) };
+  return trainerLines(trainers);
 }

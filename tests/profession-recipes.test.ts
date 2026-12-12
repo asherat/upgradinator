@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/globals.ts";
-import { recipeById } from "../web/src/profession-recipes.ts";
+import { bySharedTrainer, recipeById } from "../web/src/profession-recipes.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
 
 function recipe(id: number, profession: string): Recipe {
@@ -27,4 +27,14 @@ test("finding a recipe by ID follows new recipes and new levels", function follo
   assert.equal(recipeById("Alchemy", 1)?.profession, "Alchemy");
   window.FOREVER_RECIPE_LEVELS = {};
   assert.equal(recipeById("Alchemy", 1), null);
+});
+
+test("recipes share a group while one trainer teaches them all; one every trainer teaches joins any group", function groupsBySharedTrainer() {
+  window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, recipeTrainers: { 1: [5, 6], 2: [6], 3: [7] } };
+  const groups = bySharedTrainer([{ recipeId: 1 }, { recipeId: 4 }, { recipeId: 3 }, { recipeId: 2 }]);
+  assert.deepEqual(groups.map(function idsOf(group) {
+    return [group.lessons.map(function idOf(lesson) { return lesson.recipeId; }), group.trainers];
+  }), [[[1, 4, 2], [6]], [[3], [7]]]);
+  assert.deepEqual(bySharedTrainer([{ recipeId: 4 }])[0].trainers, null);
+  window.FOREVER_TRAINING_COSTS = undefined;
 });
