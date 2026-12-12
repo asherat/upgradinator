@@ -89,10 +89,17 @@ export interface RecipeSourceView {
   lines: RecipeSourceLine[];
 }
 
+function articleFor(word: string): string {
+  if ("AEIOU".indexOf(word.charAt(0)) !== -1) {
+    return "an";
+  }
+  return "a";
+}
+
 export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSourceView {
   const pattern = patternOf(recipe);
   if (pattern === null && isTaughtByTrainer(recipe)) {
-    return { text: "Learned from a " + recipe.profession + " trainer.", lines: [] };
+    return { text: "Learned from " + articleFor(recipe.profession) + " " + recipe.profession + " trainer.", lines: [] };
   }
   if (pattern === null) {
     return { text: "No trainer teaches it, and no pattern for it is known.", lines: [] };
@@ -182,7 +189,7 @@ export function recipeTrainerSource(profession: string, rankName: string, npcIds
   }
   const trainers = trainersToVisit(rankTrainersFirst(npcIds, rankTrainerIds(profession, rankName)));
   if (trainers.length === 0) {
-    return { text: "A " + profession + " trainer who teaches it", lines: [] };
+    return { text: labelled("", articleFor(profession) + " " + profession + " trainer who teaches it"), lines: [] };
   }
   return trainerLines(trainers);
 }

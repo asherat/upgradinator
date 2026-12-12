@@ -185,11 +185,19 @@ function isTaughtByEveryTrainer(npcIds: number[], professionTrainers: number[]):
   });
 }
 
-function recipeTrainers(abilities: WagoRow[], wowhead: WowheadRecipes): Record<string, number[]> {
+function knownTrainers(ability: WagoRow, wowhead: WowheadRecipes, recipeCosts: Record<string, number>): number[] | undefined {
+  const npcIds = wowhead.recipeTrainers[ability.Spell];
+  if (npcIds === undefined && recipeCosts[ability.ID] !== undefined) {
+    return [];
+  }
+  return npcIds;
+}
+
+function recipeTrainers(abilities: WagoRow[], wowhead: WowheadRecipes, recipeCosts: Record<string, number>): Record<string, number[]> {
   const professionTrainers = trainersByProfession(wowhead.rankTrainers);
   const trainers: Record<string, number[]> = {};
   for (const ability of abilities) {
-    const npcIds = wowhead.recipeTrainers[ability.Spell];
+    const npcIds = knownTrainers(ability, wowhead, recipeCosts);
     if (npcIds !== undefined && !isTaughtByEveryTrainer(npcIds, professionTrainers.get(ability.SkillLine) || [])) {
       trainers[ability.ID] = npcIds;
     }
@@ -249,7 +257,7 @@ export function recipeData(recipes: Recipe[], craftingItems: Window["FOREVER_CRA
     levels: levels,
     names: unnamedRecipeNames(recipes, craftingItems, files.spellNames, abilities),
     recipeCosts: recipeCosts,
-    recipeTrainers: recipeTrainers(abilities, wowhead),
+    recipeTrainers: recipeTrainers(abilities, wowhead, recipeCosts),
     notFromTrainers: recipesNotFromTrainers(recipes, abilities, wowhead, recipeCosts),
     rankBooks: rankBooks(craftingItems),
     check: colorCheck(abilities, wowhead)

@@ -53,6 +53,11 @@ test("a recipe keeps the trainers Wowhead says teach it, unless every trainer of
   assert.deepEqual(recipeData(RECIPES, CRAFTING_ITEMS, FILES, WOWHEAD).recipeTrainers, { 103: [11017] });
 });
 
+test("a recipe with a trainer fee but no trainer Wowhead names has an empty list, never counting as every trainer's", function unknownTrainers() {
+  const wowhead = Object.assign({}, WOWHEAD, { recipeTrainers: { 1003: [11017] } });
+  assert.deepEqual(recipeData(RECIPES, CRAFTING_ITEMS, FILES, wowhead).recipeTrainers, { 100: [], 103: [11017] });
+});
+
 test("a recipe with a pattern is learned at the pattern's required skill and is never left out as untaught", function aPatternRecipeIsLearnedAtItsSkill() {
   const data = recipeData(RECIPES, CRAFTING_ITEMS, FILES, WOWHEAD);
   assert.deepEqual(data.levels["101"], [130, 245, 255, 265]);

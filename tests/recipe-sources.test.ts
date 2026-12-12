@@ -280,8 +280,16 @@ test("a recipe every trainer teaches sends you to any trainer, and one whose tra
   const state = setUpTrainers();
   assert.deepEqual(recipeTrainerSource("Leatherworking", "Expert", null), { text: "Any Leatherworking trainer", lines: [] });
   assert.deepEqual(recipeTrainerSource("Leatherworking", "Expert", [2, 5]), { text: "A Leatherworking trainer who teaches it", lines: [] });
+  assert.deepEqual(recipeTrainerSource("Engineering", "Expert", []), { text: "An Engineering trainer who teaches it", lines: [] });
   state.questie = null;
   assert.deepEqual(recipeTrainerSource("Leatherworking", "Expert", [9]), { text: "A Leatherworking trainer who teaches it", lines: [] });
+});
+
+test("a recipe from a trainer of a profession starting with a vowel says an", function anEnchantingTrainer() {
+  setUp();
+  window.FOREVER_TRAINING_COSTS = { recipes: { 10: 1500 }, ranks: {} };
+  assert.equal(recipeSource(Object.assign({}, PATTERN_RECIPE, { profession: "Enchanting" }), true).text, "Learned from an Enchanting trainer.");
+  window.FOREVER_TRAINING_COSTS = undefined;
 });
 
 test("a recipe learned in a rank learned from a book still names its trainers, never the book", function recipeInBookRank() {
