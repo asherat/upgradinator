@@ -49,13 +49,16 @@ test("a trainer recipe starts at Wowhead's orange and costs Wowhead's fee; yello
   assert.equal(data.recipeCosts["100"], 100);
 });
 
-test("a recipe keeps the trainers Wowhead says teach it, unless every trainer of its profession does", function recipeTrainers() {
-  assert.deepEqual(recipeData(RECIPES, CRAFTING_ITEMS, FILES, WOWHEAD).recipeTrainers, { 103: [11017] });
+test("a recipe keeps the trainers Wowhead says teach it, and one every trainer of its profession teaches is listed as such", function recipeTrainers() {
+  const data = recipeData(RECIPES, CRAFTING_ITEMS, FILES, WOWHEAD);
+  assert.deepEqual(data.recipeTrainers, { 103: [11017] });
+  assert.deepEqual(data.everyTrainerRecipes, [100]);
 });
 
-test("a recipe with a trainer fee but no trainer Wowhead names has an empty list, never counting as every trainer's", function unknownTrainers() {
-  const wowhead = Object.assign({}, WOWHEAD, { recipeTrainers: { 1003: [11017] } });
-  assert.deepEqual(recipeData(RECIPES, CRAFTING_ITEMS, FILES, wowhead).recipeTrainers, { 100: [], 103: [11017] });
+test("a recipe Wowhead names no trainer for is in neither list, so its trainers count as unknown", function unknownTrainers() {
+  const data = recipeData(RECIPES, CRAFTING_ITEMS, FILES, Object.assign({}, WOWHEAD, { recipeTrainers: { 1003: [11017] } }));
+  assert.deepEqual(data.recipeTrainers, { 103: [11017] });
+  assert.deepEqual(data.everyTrainerRecipes, []);
 });
 
 test("a recipe with a pattern is learned at the pattern's required skill and is never left out as untaught", function aPatternRecipeIsLearnedAtItsSkill() {
