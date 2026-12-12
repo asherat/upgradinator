@@ -2,6 +2,23 @@
 
 What the `patch-notes` skill has processed, newest first. A run starts after the newest date here, and doesn't ask again what an entry decided.
 
+## Up to 2026-12-11
+
+Sources: [WoW: Forever Hotfixes](https://worldofwarcraft.blizzard.com/news/24315281), entries of 10 and 11 December 2026. Game build 1.60.1.71346, the same as before.
+
+Done:
+- Data refresh (v0.146.2): 14 level 60 raid items from wowsims fbf9bda, such as Bough of the World Tree and Worldspine Maul, and the scan list for them. The stat weights at fbf9bda are the same as at 362ce26.
+
+Decided:
+- The Draconic Infused Emblem is unique-equipped (10 December): nothing to do, since paired slots never suggest one item twice.
+- Not modelled, so nothing to do: absorb and Drain Life ranks, raid and boss tuning, Blackrock Spire bosses classed as elite, elixir and firewater durations, Malleable Essence of Nature no longer from disenchanting crafted raid items (the disenchant table is TSM's), the Damaged Undermine Supply Crate's contents (containers aren't sources), Warsong Gulch honor, quest fixes.
+
+Waiting:
+- 25 alchemy recipes need fewer herbs, and 4 of them a Crystal Vial instead of an Imbued Vial (11 December): neither Battle.net nor the game files have them yet. `node tools/game-build-changes.ts` lists them once a build has them, and the next refresh brings them in.
+- The item scan for the new raid items: `/fpscan` in game (the "Rescan the hidden items" issue is open).
+- The Barrow Deeps and Hyjal Summit are still not in the game's dungeon finder table.
+- The 191 recipes Battle.net already has cheaper are still not in the game files.
+
 ## Up to 2026-12-09
 
 Sources: [WoW: Forever Hotfixes](https://worldofwarcraft.blizzard.com/news/24315281), entries of 1 to 9 December 2026 (earlier ones were in the data downloaded on 1 December); [World of Warcraft: Forever Raids Now Live!](https://worldofwarcraft.blizzard.com/news/24320506/world-of-warcraft-forever-raids-now-live), 9 December 2026. Game build 1.60.1.71346.
