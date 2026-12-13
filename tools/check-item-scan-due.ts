@@ -4,10 +4,8 @@ import { latestBuild } from "./wago.ts";
 import { publicData } from "./public-data.ts";
 import { scannedItemIds } from "./build-scan-list.ts";
 import { ITEM_SCAN_FILE, SCANNED_ITEMS_FILE } from "./check-item-scan.ts";
-import { reportOutput } from "./github-output.ts";
 
-const BODY_END = "END_OF_REMINDER";
-const RESCAN_STEPS = "Copy `addons/UpgradinatorScanner` to the game's AddOns folder, type `/upscan` in game, `/reload` once it's done, then run `node tools/check-item-scan.ts \"<WoW folder>\"` and release what it writes. The next data refresh closes this issue.";
+const RESCAN_STEPS = "Copy `addons/UpgradinatorScanner` to the game's AddOns folder, type `/upscan` in game, `/reload` once it's done, then run `node tools/check-item-scan.ts \"<WoW folder>\"` and release what it writes.";
 
 function buildNumberOf(version: string): number {
   return Number(version.slice(version.lastIndexOf(".") + 1));
@@ -53,13 +51,12 @@ async function main(): Promise<void> {
     console.log("The item scan is current: Forever " + newestBuild + ", every listed item scanned.");
     return;
   }
-  console.log(reasons.join("\n"));
-  reportOutput(["reminder<<" + BODY_END, reminderText(reasons), BODY_END]);
+  console.log(reminderText(reasons));
 }
 
 if (import.meta.main) {
   main().catch(function report(error) {
-    console.log("::error::Couldn't check the item scan: " + error.message);
+    console.error("Couldn't check the item scan: " + error.message);
     process.exitCode = 1;
   });
 }
