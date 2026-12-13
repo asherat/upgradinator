@@ -1,10 +1,12 @@
-local PROBE_VERSION = "0.7.0"
+local PROBE_VERSION = "0.8.0"
 local WORN_SLOT_FIRST = 1
 local WORN_SLOT_LAST = 19
 local TOOLTIP_LINES_LIMIT = 30
 local SECOND_READ_SECONDS = 12
 local SAMPLE_SIZE = 25
 local EVENTS_LIMIT = 40
+local AURAS_LIMIT = 40
+local CHAT_PREFIX = "|cff33ff99Upgradinator probe:|r "
 local DELAY_SECONDS = 5
 local LEGACY_TREE_ID = 1188
 local TREE_SCAN_FIRST = 1000
@@ -146,7 +148,14 @@ local function entrySpell(configId, entryId)
     spellId = definition.spellID
     spellName = C_Spell.GetSpellName(definition.spellID) or false
   end
-  return { entryId = entryId, maxRanks = entry.maxRanks, spellId = spellId, spellName = spellName }
+  return {
+    entryId = entryId,
+    maxRanks = entry.maxRanks,
+    spellId = spellId,
+    spellName = spellName,
+    descriptionAtRank1 = called("C_Traits.GetTraitDescription", entryId, 1),
+    descriptionAtMaxRank = called("C_Traits.GetTraitDescription", entryId, entry.maxRanks or 1)
+  }
 end
 
 local function traitNode(configId, nodeId)
@@ -244,7 +253,7 @@ local function talentColumns(tree)
       picked[#picked + 1] = name .. " " .. tostring(ranks)
     end
   end
-  return { treeId = tree.treeId, configId = tree.configId, points = points, picked = picked, currencies = tree.currencies }
+  return { treeId = tree.treeId, configId = tree.configId, points = points, picked = picked, currencies = tree.currencies, nodes = tree.nodes }
 end
 
 local function talentGroup(group)
@@ -362,82 +371,6 @@ local function wornItems()
   return items
 end
 
-local function functionNames(source)
-  if type(source) ~= "table" then
-    return type(source)
-  end
-  local names = {}
-  for name, value in pairs(source) do
-    if type(value) == "function" then
-      names[#names + 1] = name
-    end
-  end
-  table.sort(names)
-  return names
-end
-
-local function mentionsHit(text)
-  return type(text) == "string" and string.find(string.lower(text), "hit") ~= nil
-end
-
-local function traitDescription(entryId, rank)
-  if type(C_Traits.GetTraitDescription) ~= "function" then
-    return "missing"
-  end
-  return C_Traits.GetTraitDescription(entryId, rank) or false
-end
-
-local function spellDescription(spellId)
-  if type(C_Spell.GetSpellDescription) ~= "function" then
-    return "missing"
-  end
-  return C_Spell.GetSpellDescription(spellId) or false
-end
-
-local function talentDefinition(details, configId, entryId)
-  local entry = C_Traits.GetEntryInfo(configId, entryId)
-  if not entry or not entry.definitionID then
-    return
-  end
-  local definition = C_Traits.GetDefinitionInfo(entry.definitionID)
-  details.definition = flat(definition)
-  details.entryMaxRanks = entry.maxRanks
-  details.descriptionAtRank1 = safely(traitDescription, entryId, 1)
-  details.descriptionAtMaxRank = safely(traitDescription, entryId, entry.maxRanks or 1)
-  if definition and definition.spellID then
-    details.spellName = C_Spell.GetSpellName(definition.spellID) or false
-    details.spellDescription = safely(spellDescription, definition.spellID)
-  end
-  details.mentionsHit = mentionsHit(details.spellDescription) or mentionsHit(details.descriptionAtRank1) or mentionsHit(details.descriptionAtMaxRank)
-end
-
-local function talentNodeDetails(configId, nodeId)
-  local node = C_Traits.GetNodeInfo(configId, nodeId)
-  local entryId = chosenEntryId(node)
-  local details = {
-    id = nodeId,
-    ranksPurchased = node.ranksPurchased,
-    maxRanks = node.maxRanks,
-    posX = node.posX,
-    entryCount = #(node.entryIDs or {}),
-    entryId = entryId or false
-  }
-  if entryId then
-    talentDefinition(details, configId, entryId)
-  end
-  return details
-end
-
-local function activeTalentNodes()
-  local configId = C_ClassTalents.GetActiveConfigID()
-  local info = C_Traits.GetConfigInfo(configId)
-  local nodes = {}
-  for index, nodeId in ipairs(C_Traits.GetTreeNodes(info.treeIDs[1])) do
-    nodes[index] = safely(talentNodeDetails, configId, nodeId)
-  end
-  return { configId = configId, nodes = nodes }
-end
-
 local function ratingReadings(ratingName)
   local index = _G[ratingName]
   if type(index) ~= "number" then
@@ -451,7 +384,7 @@ local function buffNames()
   if type(C_UnitAuras) ~= "table" or type(C_UnitAuras.GetBuffDataByIndex) ~= "function" then
     return "missing"
   end
-  for index = 1, EVENTS_LIMIT do
+  for index = 1, AURAS_LIMIT do
     local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
     if not aura then
       break
@@ -469,55 +402,14 @@ local function hitReadings()
     melee = safely(ratingReadings, "CR_HIT_MELEE"),
     ranged = safely(ratingReadings, "CR_HIT_RANGED"),
     spell = safely(ratingReadings, "CR_HIT_SPELL"),
-    paperDollFunctions = functionNames(C_PaperDollInfo),
     buffs = safely(buffNames)
   }
-end
-
-local function hitStatsOf(link)
-  local hits = {}
-  for name, value in pairs(C_Item.GetItemStats(link) or {}) do
-    if string.find(name, "HIT") then
-      hits[name] = value
-    end
-  end
-  return hits
-end
-
-local function hitTooltipLines(slot)
-  local lines = {}
-  local data = C_TooltipInfo.GetInventoryItem("player", slot)
-  if type(data) ~= "table" or type(data.lines) ~= "table" then
-    return lines
-  end
-  for _, line in ipairs(data.lines) do
-    if mentionsHit(line.leftText) then
-      lines[#lines + 1] = line.leftText
-    end
-  end
-  return lines
-end
-
-local function gearHit()
-  local slots = {}
-  for slot = WORN_SLOT_FIRST, WORN_SLOT_LAST do
-    local link = GetInventoryItemLink("player", slot)
-    if link then
-      local stats = safely(hitStatsOf, link)
-      local lines = safely(hitTooltipLines, slot)
-      if next(stats) or next(lines) then
-        slots[slot] = { link = link, stats = stats, tooltip = lines }
-      end
-    end
-  end
-  return slots
 end
 
 local function laterReads()
   record("wornItemsLater", wornItems)
   record("hitLater", hitReadings)
-  record("gearHitLater", gearHit)
-  print("|cff33ff99Upgradinator probe:|r done. Log out or /reload to save it.")
+  print(CHAT_PREFIX .. "done. Log out or /reload to save it.")
 end
 
 local function rememberEvent(event, ...)
@@ -564,6 +456,20 @@ local function recordQuestEvent(event, ...)
   end
 end
 
+local function functionNames(source)
+  if type(source) ~= "table" then
+    return type(source)
+  end
+  local names = {}
+  for name, value in pairs(source) do
+    if type(value) == "function" then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  return names
+end
+
 local function mailApi()
   local fullName = false
   if type(GetUnitName) == "function" then
@@ -604,7 +510,7 @@ local function onSendMail(recipient, subject)
   results.sentMail = results.sentMail or {}
   local attachments = sendAttachments()
   results.sentMail[#results.sentMail + 1] = { at = time(), recipient = plain(recipient), hasSubject = subject ~= nil and subject ~= "", attachments = attachments }
-  print("|cff33ff99Upgradinator probe:|r saw a mail to " .. tostring(recipient) .. " with " .. #attachments .. " attachment(s). Now /reload.")
+  print(CHAT_PREFIX .. "saw a mail to " .. tostring(recipient) .. " with " .. #attachments .. " attachment(s). Now /reload.")
 end
 
 local function inboxHeaders()
@@ -640,9 +546,7 @@ local function delayedSnapshot()
   record("talentGroupsDelayed", talentGroups)
   record("loadoutsDelayed", loadouts)
   record("treeScanDelayed", treeScan)
-  record("talentNodesDelayed", activeTalentNodes)
   record("hitDelayed", hitReadings)
-  record("gearHitDelayed", gearHit)
 end
 
 local function scheduleDelayedSnapshot()
@@ -660,7 +564,7 @@ local function onEvent(_, event, ...)
     record("legacyAtLogin", legacyTrees)
     record("wornItemsAtLogin", wornItems)
     record("mailApi", mailApi)
-    print("|cff33ff99Upgradinator probe " .. PROBE_VERSION .. ":|r collecting. Wait for the done message, then log out or /reload.")
+    print(CHAT_PREFIX .. "version " .. PROBE_VERSION .. ", collecting. Wait for the done message, then log out or /reload.")
   elseif event == "PLAYER_ENTERING_WORLD" then
     scheduleDelayedSnapshot()
   elseif MAIL_EVENTS[event] then
