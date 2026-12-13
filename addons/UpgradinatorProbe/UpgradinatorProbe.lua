@@ -107,11 +107,11 @@ local function called(path, ...)
 end
 
 local function attachToSavedVariables()
-  if type(ForeverPlannerProbeDB) ~= "table" or ForeverPlannerProbeDB.probeVersion ~= PROBE_VERSION then
-    ForeverPlannerProbeDB = { probeVersion = PROBE_VERSION, characters = {} }
+  if type(UpgradinatorProbeDB) ~= "table" or UpgradinatorProbeDB.probeVersion ~= PROBE_VERSION then
+    UpgradinatorProbeDB = { probeVersion = PROBE_VERSION, characters = {} }
   end
   local firstName, surname = UnitName("player")
-  ForeverPlannerProbeDB.characters[tostring(firstName) .. " " .. tostring(surname)] = results
+  UpgradinatorProbeDB.characters[tostring(firstName) .. " " .. tostring(surname)] = results
 end
 
 local function character()

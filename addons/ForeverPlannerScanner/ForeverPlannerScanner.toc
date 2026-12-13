@@ -1,8 +1,0 @@
-## Interface: 16001
-## Title: Upgradinator Scanner
-## Notes: Developer tool for the Upgradinator data. Type /fpscan to read the listed items' reputation requirements from the game. It reports progress every 10% and says when it's done; then /reload to save. At login it says when listed items haven't been scanned yet.
-## Version: 0.2.0
-## SavedVariables: ForeverPlannerScannerDB
-
-ScanList.lua
-ForeverPlannerScanner.lua

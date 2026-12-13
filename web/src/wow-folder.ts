@@ -1,4 +1,4 @@
-export const HANDLE_DATABASE_NAME = "foreverPlannerFiles";
+export const HANDLE_DATABASE_NAME = "upgradinatorFiles";
 export const HANDLE_DATABASE_VERSION = 1;
 export const HANDLE_STORE_NAME = "handles";
 const FOREVER_FOLDER_NAME = "_forever_";

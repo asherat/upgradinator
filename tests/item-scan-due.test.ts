@@ -32,6 +32,6 @@ test("listed items the last scan didn't cover make a rescan due, counted", funct
 test("the reminder lists every reason and how to rescan", function theReminder() {
   const text = reminderText(["First reason.", "Second reason."]);
   assert.match(text, /^The hidden-item scan is out of date:\n\n- First reason\.\n- Second reason\.\n\n/);
-  assert.match(text, /\/fpscan/);
+  assert.match(text, /\/upscan/);
   assert.match(text, /tools\/check-item-scan\.ts/);
 });

@@ -35,7 +35,7 @@ interface ReputationCheck {
 
 export const ITEM_SCAN_FILE = "item-scan.js";
 export const SCANNED_ITEMS_FILE = path.join(ROOT, "data", "scanned-items.json");
-const SAVED_VARIABLES_FILE = "ForeverPlannerScanner.lua";
+const SAVED_VARIABLES_FILE = "UpgradinatorScanner.lua";
 const NO_REQUIREMENT = "none";
 const NO_ANSWER = "unanswered";
 
@@ -67,7 +67,7 @@ function scanResults(file: string): Scan {
   const text = fs.readFileSync(file, "utf8");
   const saved = parseLuaValue(text.slice(text.indexOf("=") + 1)) as { items?: Scan } | null;
   if (!saved || !saved.items || !saved.items.results) {
-    throw new Error("The scanner's save has no item scan yet. Run /fpscan in game, then /reload.");
+    throw new Error("The scanner's save has no item scan yet. Run /upscan in game, then /reload.");
   }
   return saved.items;
 }
@@ -161,7 +161,7 @@ function main(): void {
   }
   const file = newestSaveFile(wowFolder);
   if (file === null) {
-    throw new Error("No " + SAVED_VARIABLES_FILE + " in that WoW folder. Run /fpscan in game, then /reload.");
+    throw new Error("No " + SAVED_VARIABLES_FILE + " in that WoW folder. Run /upscan in game, then /reload.");
   }
   const scan = scanResults(file);
   const data = plannerData();
@@ -180,7 +180,7 @@ function main(): void {
   }
   const unscanned = unscannedCount(scan, data);
   if (unscanned > 0) {
-    throw new Error(unscanned + " listed items weren't in this scan, so nothing was written. Copy addons/ForeverPlannerScanner to the game again, /fpscan, /reload and run this again.");
+    throw new Error(unscanned + " listed items weren't in this scan, so nothing was written. Copy addons/UpgradinatorScanner to the game again, /upscan, /reload and run this again.");
   }
   const output = { gameVersion: scan.gameVersion, gameBuild: scan.gameBuild, scannedAt: dateOf(scan.scannedAt), notInGame: missing };
   writePublicData(ITEM_SCAN_FILE, { FOREVER_ITEM_SCAN: output });

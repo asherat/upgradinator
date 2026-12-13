@@ -41,7 +41,7 @@ Game data in `web/public/data/` is generated. Don't edit it by hand.
 - The same workflow keeps the addon loadable after a Forever patch: when the game's interface number changes, it updates the addon's `## Interface`, raises its version, runs every test and, if they pass, releases the site and uploads the addon. The tests use a fake client, so check a new version once in game.
 - To run `data/build.py` yourself, put `BLIZZARD_CLIENT_ID=…` and `BLIZZARD_CLIENT_SECRET=…` in `~/.config/blizzard-api.env`. Downloads are cached in `data/cache/`, which isn't committed.
 - By hand, when Forever changes them: the hover maps (`node tools/build-maps.ts`), what Wowhead says about recipes and trainers (`node tools/read-wowhead-recipes.ts`) and vendor stock limits (`node tools/build-vendor-stock.ts`).
-- Items Forever hides are checked in game with the developer addon in `addons/ForeverPlannerScanner/`: `/fpscan`, `/reload`, then `node tools/check-item-scan.ts "<WoW folder>"`. The refresh opens a "Rescan the hidden items" issue when a scan is due.
+- Items Forever hides are checked in game with the developer addon in `addons/UpgradinatorScanner/`: `/upscan`, `/reload`, then `node tools/check-item-scan.ts "<WoW folder>"`. The refresh opens a "Rescan the hidden items" issue when a scan is due.
 - `node tools/game-build-changes.ts [old build] [new build]` lists what a Forever build changed in the recipes and items the planner has. Read it with a patch's notes.
 
 ## The addon
