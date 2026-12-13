@@ -1,8 +1,11 @@
 import "./legacy.ts";
 import { armorTrainingLevel, armorTypeOf, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentSpecializations, Weights } from "./types.ts";
+import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, Weights } from "./types.ts";
 
-type TalentGroup = NonNullable<TalentSpecializations["specialization_groups"]>[number];
+interface SpecGroup {
+  specKey: string;
+  group: TalentGroup;
+}
 
 const MAIN_STATS = ["STRENGTH", "AGILITY", "INTELLECT", "ATTACK_POWER", "RANGED_ATTACK_POWER", "SPELL_POWER", "SPELL_HEALING_DONE"];
 
@@ -35,20 +38,34 @@ function compareActiveGroupFirst(first: TalentGroup, second: TalentGroup): numbe
   return Number(Boolean(second.is_active)) - Number(Boolean(first.is_active));
 }
 
-export function detectTalentSpecs(className: string, specializations: TalentSpecializations | null): string[] {
-  const detected: string[] = [];
+function groupsBySpec(className: string, specializations: TalentSpecializations | null): SpecGroup[] {
+  const detected: SpecGroup[] = [];
   if (specializations === null) {
     return detected;
   }
+  const seen = new Set<string>();
   const groups = (specializations.specialization_groups || []).slice();
   groups.sort(compareActiveGroupFirst);
   for (const group of groups) {
     const specKey = specForTalentTree(className, mainTreeOfGroup(group));
-    if (specKey !== null && detected.indexOf(specKey) === -1) {
-      detected.push(specKey);
+    if (specKey !== null && !seen.has(specKey)) {
+      seen.add(specKey);
+      detected.push({ specKey: specKey, group: group });
     }
   }
   return detected;
+}
+
+export function detectTalentSpecs(className: string, specializations: TalentSpecializations | null): string[] {
+  return groupsBySpec(className, specializations).map(function specKeyOf(entry) {
+    return entry.specKey;
+  });
+}
+
+export function detectTalentHit(className: string, specializations: TalentSpecializations | null): (TalentHit | null)[] {
+  return groupsBySpec(className, specializations).map(function hitOf(entry) {
+    return entry.group.hit || null;
+  });
 }
 
 export function characterSpecs(character: Character, snapshot: Snapshot): string[] {
@@ -96,6 +113,9 @@ export function specPreset(specKey: string) {
 }
 
 const HASTE_RATING_PER_PERCENT = 10;
+const HIT_RATING_PER_PERCENT = 10;
+const DUAL_WIELD_HIT_PAST_CAP = 0.5;
+const DUAL_WIELD_OFF_HANDS = ["WEAPON", "WEAPONOFFHAND"];
 
 const SPEED_STATS: Record<AttackSpeed, string[]> = {
   melee: ["ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT"],
@@ -123,6 +143,57 @@ function mainStatWeight(weights: Weights): number {
   return strongest;
 }
 
+function hitRatingOf(item: Item | null | undefined): number {
+  if (item === null || item === undefined || item.stats === undefined) {
+    return 0;
+  }
+  return item.stats.HIT_RATING || 0;
+}
+
+function wornHitRating(snapshot: Snapshot): number {
+  let rating = 0;
+  for (const slotDefinition of rules().equipmentSlots) {
+    if (!slotDefinition.cosmetic) {
+      rating += hitRatingOf(snapshot.equipment[slotDefinition.key]);
+    }
+  }
+  return rating;
+}
+
+function isDualWielding(snapshot: Snapshot): boolean {
+  const offHand = snapshot.equipment.OFF_HAND;
+  return offHand !== undefined && DUAL_WIELD_OFF_HANDS.indexOf(offHand.slot) !== -1;
+}
+
+function talentHitPercent(character: Character, snapshot: Snapshot, specKey: string): number {
+  const hit = (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)];
+  if (!hit) {
+    return 0;
+  }
+  if (specPreset(specKey).speed === "spells") {
+    return hit.spell;
+  }
+  return hit.melee;
+}
+
+function addHitCap(weights: Weights, character: Character, snapshot: Snapshot, specKey: string): void {
+  const caps = rules().playstyles[characterPlaystyle(character)].hitCaps;
+  if (!weights.HIT_RATING || !caps) {
+    return;
+  }
+  const speed = specPreset(specKey).speed;
+  let capPercent = caps.melee;
+  if (speed === "spells") {
+    capPercent = caps.spells;
+  }
+  weights.HIT_ROOM_RATING = Math.max(0, capPercent - talentHitPercent(character, snapshot, specKey)) * HIT_RATING_PER_PERCENT;
+  weights.WORN_HIT_RATING = wornHitRating(snapshot);
+  weights.HIT_PAST_CAP_SHARE = 0;
+  if (speed === "melee" && isDualWielding(snapshot)) {
+    weights.HIT_PAST_CAP_SHARE = DUAL_WIELD_HIT_PAST_CAP;
+  }
+}
+
 export function weightsForSpec(character: Character, snapshot: Snapshot, specKey: string): Weights {
   const playstyle = rules().playstyles[characterPlaystyle(character)];
   const weights: Weights = Object.assign({}, specPreset(specKey).weights);
@@ -138,6 +209,7 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
   weights.SWING_AVERAGE_HIT = swing.averageHit;
+  addHitCap(weights, character, snapshot, specKey);
   return weights;
 }
 
@@ -423,8 +495,31 @@ export function slotBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot,
   return baseline;
 }
 
+function countedHitRating(rating: number, weights: Weights): number {
+  const room = weights.HIT_ROOM_RATING;
+  return Math.min(rating, room) + Math.max(0, rating - room) * weights.HIT_PAST_CAP_SHARE;
+}
+
+function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
+  if (weights.HIT_ROOM_RATING === undefined) {
+    return 0;
+  }
+  let replaced = 0;
+  for (const worn of wornItemsReplaced(slotDefinition, snapshot, isTwoHanded(item))) {
+    replaced += hitRatingOf(worn.item);
+  }
+  const before = weights.WORN_HIT_RATING;
+  const after = before - replaced + hitRatingOf(item);
+  const counted = countedHitRating(after, weights) - countedHitRating(before, weights);
+  return (counted - (after - before)) * weights.HIT_RATING;
+}
+
+export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
+  return itemScore(item, weights, slotDefinition.key) - baseline + hitPastCapCorrection(slotDefinition, snapshot, item, weights);
+}
+
 export function exactSlotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
-  return itemScore(item, weights, slotDefinition.key) - slotBaseline(slotDefinition, snapshot, isTwoHanded(item), weights);
+  return gainOverBaseline(slotDefinition, snapshot, item, weights, slotBaseline(slotDefinition, snapshot, isTwoHanded(item), weights));
 }
 
 export function slotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
-import { bestArmorType, bestSuffixVariant, canUseItem, characterWeights, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { bestArmorType, bestSuffixVariant, canUseItem, characterWeights, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, cheapestCost, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
@@ -76,27 +76,77 @@ test("every spec preset weighs the stat its gain badge counts in at exactly 1", 
   }
 });
 
-test("questing halves hit, and a PvP realm keeps stamina worth something", function questingHalvesHit() {
+function closeTo(actual: number, expected: number): boolean {
+  return Math.abs(actual - expected) < 0.000001;
+}
+
+function hitItem(id: number, slot: string, hitRating: number): Item {
+  return sampleItem({ id: id, slot: slot, stats: { HIT_RATING: hitRating } });
+}
+
+test("questing halves expertise and caps hit at mobs your level, and a PvP realm keeps stamina worth something", function questingCapsHit() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
   const cat = window.GAME_RULES.specPresets["feral-cat"].weights;
-  assert.equal(characterWeights(character, snapshot).HIT_RATING, cat.HIT_RATING * 0.5);
+  const questing = characterWeights(character, snapshot);
+  assert.equal(questing.HIT_RATING, cat.HIT_RATING);
+  assert.equal(questing.EXPERTISE_RATING, cat.EXPERTISE_RATING * 0.5);
+  assert.equal(questing.HIT_ROOM_RATING, 50);
   snapshot.ruleset = "PvP";
   const stamina = characterWeights(character, snapshot).STAMINA;
   assert.ok(Math.abs(stamina - cat.AGILITY * 0.6) < 0.001);
 });
 
-test("questing halves expertise too, and dungeons use the preset's hit and expertise as they are", function questingHalvesExpertise() {
-  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+test("dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   const cat = window.GAME_RULES.specPresets["feral-cat"].weights;
-  const questing = characterWeights(character, snapshot);
-  assert.equal(questing.EXPERTISE_RATING, cat.EXPERTISE_RATING * 0.5);
-  assert.equal(questing.HIT_RATING, cat.HIT_RATING * 0.5);
-  character.playstyle = "dungeons";
   const dungeons = characterWeights(character, snapshot);
   assert.equal(dungeons.HIT_RATING, cat.HIT_RATING);
   assert.equal(dungeons.EXPERTISE_RATING, cat.EXPERTISE_RATING);
+  assert.equal(dungeons.HIT_ROOM_RATING, 80);
   snapshot.ruleset = "PvP";
   assert.equal(characterWeights(character, snapshot).STAMINA, cat.STAMINA);
+});
+
+test("hit counts only until the cap, after what talents and the rest of your gear give", function hitCountsUntilTheCap() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.talentHit = [{ melee: 3, spell: 0 }];
+  snapshot.equipment.HEAD = hitItem(2, "HEAD", 10);
+  const weights = characterWeights(character, snapshot);
+  assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), weights), 10 * weights.HIT_RATING));
+  assert.ok(closeTo(exactSlotGain(slotOf("HEAD"), snapshot, hitItem(4, "HEAD", 30), weights), 10 * weights.HIT_RATING));
+  snapshot.talentHit = [{ melee: 5, spell: 0 }];
+  assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), characterWeights(character, snapshot)), 0));
+});
+
+test("a dual-wielder keeps half of hit past the cap, for the auto-attacks the off hand misses", function dualWieldersKeepHalf() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.talentHit = [{ melee: 5, spell: 0 }];
+  snapshot.equipment.OFF_HAND = sampleItem({ id: 5, slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger" });
+  const weights = characterWeights(character, snapshot);
+  assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), weights), 10 * weights.HIT_RATING));
+});
+
+test("the ranking leaves out hit past the cap", function rankingLeavesOutHitPastTheCap() {
+  const hitGloves = sampleItem({ id: 70, name: "Hit Gloves", slot: "HAND", stats: { HIT_RATING: 20 }, sources: [questSource(970, "Glove Quest", "Tanaris")] });
+  const agileGloves = sampleItem({ id: 71, name: "Agile Gloves", slot: "HAND", stats: { AGILITY: 5 }, sources: [questSource(971, "Other Glove Quest", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([hitGloves, agileGloves], { playstyle: "questing" });
+  function ranked(): string[] {
+    return rankedCandidatesForSlot(slotOf("HANDS"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName);
+  }
+  assert.deepEqual(ranked(), ["Hit Gloves", "Agile Gloves"]);
+  snapshot.talentHit = [{ melee: 5, spell: 0 }];
+  assert.deepEqual(ranked(), ["Agile Gloves"]);
+});
+
+test("a spell spec counts spell hit from talents against the spell cap, and the off spec its own talents", function spellSpecsUseSpellHit() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.talentSpecs = ["druid-feral-cat", "druid-balance"];
+  snapshot.talentHit = [{ melee: 5, spell: 0 }, { melee: 0, spell: 3 }];
+  assert.equal(characterWeights(character, snapshot).HIT_ROOM_RATING, 0);
+  character.gearFor = "off";
+  const balance = characterWeights(character, snapshot);
+  assert.equal(balance.HIT_ROOM_RATING, 10);
+  assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), balance), 10 * balance.HIT_RATING));
 });
 
 test("druids can't use plate, and anyone can wear rings", function checksProficiencies() {
