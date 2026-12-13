@@ -5,7 +5,7 @@ local TICK_SECONDS = 0.1
 local ANSWER_TIMEOUT_SECONDS = 15
 local PROGRESS_STEPS = 10
 local STANDING_LEVELS = 8
-local CHAT_PREFIX = "|cff33ff99Forever Planner scanner:|r "
+local CHAT_PREFIX = "|cff33ff99Upgradinator scanner:|r "
 local NO_REQUIREMENT = "none"
 local NO_ANSWER = "unanswered"
 

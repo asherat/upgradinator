@@ -513,10 +513,11 @@ local function gearHit()
   return slots
 end
 
-local function laterWornItems()
+local function laterReads()
   record("wornItemsLater", wornItems)
   record("hitLater", hitReadings)
   record("gearHitLater", gearHit)
+  print("|cff33ff99Upgradinator probe:|r done. Log out or /reload to save it.")
 end
 
 local function rememberEvent(event, ...)
@@ -603,7 +604,7 @@ local function onSendMail(recipient, subject)
   results.sentMail = results.sentMail or {}
   local attachments = sendAttachments()
   results.sentMail[#results.sentMail + 1] = { at = time(), recipient = plain(recipient), hasSubject = subject ~= nil and subject ~= "", attachments = attachments }
-  print("|cff33ff99Forever Planner probe:|r saw a mail to " .. tostring(recipient) .. " with " .. #attachments .. " attachment(s). Now /reload.")
+  print("|cff33ff99Upgradinator probe:|r saw a mail to " .. tostring(recipient) .. " with " .. #attachments .. " attachment(s). Now /reload.")
 end
 
 local function inboxHeaders()
@@ -634,7 +635,7 @@ end
 
 local function delayedSnapshot()
   record("wornItemsDelayed", wornItems)
-  C_Timer.After(SECOND_READ_SECONDS, laterWornItems)
+  C_Timer.After(SECOND_READ_SECONDS, laterReads)
   record("legacyDelayed", legacyTrees)
   record("talentGroupsDelayed", talentGroups)
   record("loadoutsDelayed", loadouts)
@@ -659,7 +660,7 @@ local function onEvent(_, event, ...)
     record("legacyAtLogin", legacyTrees)
     record("wornItemsAtLogin", wornItems)
     record("mailApi", mailApi)
-    print("|cff33ff99Forever Planner probe " .. PROBE_VERSION .. ":|r collecting. Stay in game for at least 20 seconds, then /reload or log out.")
+    print("|cff33ff99Upgradinator probe " .. PROBE_VERSION .. ":|r collecting. Wait for the done message, then log out or /reload.")
   elseif event == "PLAYER_ENTERING_WORLD" then
     scheduleDelayedSnapshot()
   elseif MAIL_EVENTS[event] then
