@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, tsmPrices } from "./helpers/fixtures.ts";
 import type { Item, Snapshot } from "../web/src/types.ts";
 import { NEWEST_ADDON_VERSION, addonInventory, addonSnapshot, applyAddonCharacters, charactersFromSaves, isOlderVersion, oldestAddonVersion, parseAddonSave, parseItemLink, readAddonSaves, rememberAddonCharacters, restoreAddonCharacters, withEarlierCharacters } from "../web/src/addon.ts";
-import { barteringRankOf, listedCharacters, workingOvertimeRankOf } from "../web/src/state.ts";
+import { STORAGE_KEYS, barteringRankOf, listedCharacters, workingOvertimeRankOf } from "../web/src/state.ts";
 import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
 import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
@@ -211,7 +211,7 @@ test("characters come only from the addon saves, are added by themselves, and ar
   state.addonCharacters = null;
   restoreAddonCharacters();
   assert.deepEqual(namesOf(listedCharacters()), []);
-  assert.equal(localStorage.getItem("foreverPlanner.addonCharacters"), null);
+  assert.equal(localStorage.getItem(STORAGE_KEYS.addonCharacters), null);
 });
 
 test("professions and perks are known by their IDs, so a game in another language still matches", function professionsAndPerksAreKnown() {

@@ -1,7 +1,7 @@
 ## Interface: 16001
-## Title: Forever Planner Probe
+## Title: Upgradinator Probe
 ## Notes: Checks which game data the Forever client lets an addon read. Saves it when you log out or /reload.
-## Version: 0.6.0
-## SavedVariables: ForeverPlannerProbeDB
+## Version: 0.8.0
+## SavedVariables: UpgradinatorProbeDB
 
-ForeverPlannerProbe.lua
+UpgradinatorProbe.lua

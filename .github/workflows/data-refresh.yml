@@ -179,14 +179,14 @@ jobs:
         env:
           SIMULATOR_COMMIT: ${{ steps.simulator.outputs.commit }}
         run: |
-          if git diff --quiet -- web/public/data addons/ForeverPlannerScanner/ScanList.lua; then
+          if git diff --quiet -- web/public/data addons/UpgradinatorScanner/ScanList.lua; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "The game data is unchanged."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff --stat -- web/public/data addons/ForeverPlannerScanner/ScanList.lua
+            git diff --stat -- web/public/data addons/UpgradinatorScanner/ScanList.lua
             mkdir -p refreshed
-            git diff --name-only -- web/public/data addons/ForeverPlannerScanner/ScanList.lua | xargs -I{} cp --parents {} refreshed/
+            git diff --name-only -- web/public/data addons/UpgradinatorScanner/ScanList.lua | xargs -I{} cp --parents {} refreshed/
             echo "$SIMULATOR_COMMIT" > refreshed/simulator-commit
           fi
       - name: Keep the new data for the release job
@@ -256,7 +256,7 @@ jobs:
         with:
           version: ${{ steps.version.outputs.next }}
           message: refreshes the game data
-          paths: web/public/data addons/ForeverPlannerScanner/ScanList.lua data/build.py CHANGELOG.md
+          paths: web/public/data addons/UpgradinatorScanner/ScanList.lua data/build.py CHANGELOG.md
       - name: Publish
         if: steps.version.outputs.next != ''
         env:

@@ -6,9 +6,9 @@ import type { DisenchantTable, TsmPrices } from "./tsm.ts";
 import type { Character, FolderCheck, PairedUpgradeOptions, PriceScope, Settings, Snapshot, UpgradeOptions } from "./types.ts";
 
 export const STORAGE_KEYS = {
-  settings: "foreverPlanner.settings",
-  addonCharacters: "foreverPlanner.addonCharacters",
-  crafting: "foreverPlanner.crafting"
+  settings: "upgradinator.settings",
+  addonCharacters: "upgradinator.addonCharacters",
+  crafting: "upgradinator.crafting"
 };
 
 export const DEFAULT_LOOKAHEAD_LEVELS = 3;

@@ -4,7 +4,7 @@ import type { Item } from "../web/src/types.ts";
 import { ROOT } from "./wago.ts";
 import { publicData } from "./public-data.ts";
 
-const OUTPUT_FILE = path.join(ROOT, "addons", "ForeverPlannerScanner", "ScanList.lua");
+const OUTPUT_FILE = path.join(ROOT, "addons", "UpgradinatorScanner", "ScanList.lua");
 const ITEMS_PER_LINE = 20;
 
 function isFromSimulator(item: Item): boolean {
@@ -32,7 +32,7 @@ function luaLines(ids: number[]): string[] {
 }
 
 export function scanListLua(ids: number[]): string {
-  const lines = ["ForeverPlannerScanList = {", "  items = {"].concat(luaLines(ids), ["  }", "}", ""]);
+  const lines = ["UpgradinatorScanList = {", "  items = {"].concat(luaLines(ids), ["  }", "}", ""]);
   return lines.join("\r\n");
 }
 

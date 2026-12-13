@@ -1,10 +1,12 @@
-local PROBE_VERSION = "0.6.0"
+local PROBE_VERSION = "0.8.0"
 local WORN_SLOT_FIRST = 1
 local WORN_SLOT_LAST = 19
 local TOOLTIP_LINES_LIMIT = 30
 local SECOND_READ_SECONDS = 12
 local SAMPLE_SIZE = 25
 local EVENTS_LIMIT = 40
+local AURAS_LIMIT = 40
+local CHAT_PREFIX = "|cff33ff99Upgradinator probe:|r "
 local DELAY_SECONDS = 5
 local LEGACY_TREE_ID = 1188
 local TREE_SCAN_FIRST = 1000
@@ -107,11 +109,11 @@ local function called(path, ...)
 end
 
 local function attachToSavedVariables()
-  if type(ForeverPlannerProbeDB) ~= "table" or ForeverPlannerProbeDB.probeVersion ~= PROBE_VERSION then
-    ForeverPlannerProbeDB = { probeVersion = PROBE_VERSION, characters = {} }
+  if type(UpgradinatorProbeDB) ~= "table" or UpgradinatorProbeDB.probeVersion ~= PROBE_VERSION then
+    UpgradinatorProbeDB = { probeVersion = PROBE_VERSION, characters = {} }
   end
   local firstName, surname = UnitName("player")
-  ForeverPlannerProbeDB.characters[tostring(firstName) .. " " .. tostring(surname)] = results
+  UpgradinatorProbeDB.characters[tostring(firstName) .. " " .. tostring(surname)] = results
 end
 
 local function character()
@@ -146,7 +148,14 @@ local function entrySpell(configId, entryId)
     spellId = definition.spellID
     spellName = C_Spell.GetSpellName(definition.spellID) or false
   end
-  return { entryId = entryId, maxRanks = entry.maxRanks, spellId = spellId, spellName = spellName }
+  return {
+    entryId = entryId,
+    maxRanks = entry.maxRanks,
+    spellId = spellId,
+    spellName = spellName,
+    descriptionAtRank1 = called("C_Traits.GetTraitDescription", entryId, 1),
+    descriptionAtMaxRank = called("C_Traits.GetTraitDescription", entryId, entry.maxRanks or 1)
+  }
 end
 
 local function traitNode(configId, nodeId)
@@ -244,7 +253,7 @@ local function talentColumns(tree)
       picked[#picked + 1] = name .. " " .. tostring(ranks)
     end
   end
-  return { treeId = tree.treeId, configId = tree.configId, points = points, picked = picked, currencies = tree.currencies }
+  return { treeId = tree.treeId, configId = tree.configId, points = points, picked = picked, currencies = tree.currencies, nodes = tree.nodes }
 end
 
 local function talentGroup(group)
@@ -362,8 +371,45 @@ local function wornItems()
   return items
 end
 
-local function laterWornItems()
+local function ratingReadings(ratingName)
+  local index = _G[ratingName]
+  if type(index) ~= "number" then
+    return "missing"
+  end
+  return { index = index, rating = called("GetCombatRating", index), bonus = called("GetCombatRatingBonus", index) }
+end
+
+local function buffNames()
+  local names = {}
+  if type(C_UnitAuras) ~= "table" or type(C_UnitAuras.GetBuffDataByIndex) ~= "function" then
+    return "missing"
+  end
+  for index = 1, AURAS_LIMIT do
+    local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
+    if not aura then
+      break
+    end
+    names[index] = { name = aura.name or false, spellId = aura.spellId or false }
+  end
+  return names
+end
+
+local function hitReadings()
+  return {
+    level = UnitLevel("player"),
+    hitModifier = called("GetHitModifier"),
+    spellHitModifier = called("GetSpellHitModifier"),
+    melee = safely(ratingReadings, "CR_HIT_MELEE"),
+    ranged = safely(ratingReadings, "CR_HIT_RANGED"),
+    spell = safely(ratingReadings, "CR_HIT_SPELL"),
+    buffs = safely(buffNames)
+  }
+end
+
+local function laterReads()
   record("wornItemsLater", wornItems)
+  record("hitLater", hitReadings)
+  print(CHAT_PREFIX .. "done. Log out or /reload to save it.")
 end
 
 local function rememberEvent(event, ...)
@@ -464,7 +510,7 @@ local function onSendMail(recipient, subject)
   results.sentMail = results.sentMail or {}
   local attachments = sendAttachments()
   results.sentMail[#results.sentMail + 1] = { at = time(), recipient = plain(recipient), hasSubject = subject ~= nil and subject ~= "", attachments = attachments }
-  print("|cff33ff99Forever Planner probe:|r saw a mail to " .. tostring(recipient) .. " with " .. #attachments .. " attachment(s). Now /reload.")
+  print(CHAT_PREFIX .. "saw a mail to " .. tostring(recipient) .. " with " .. #attachments .. " attachment(s). Now /reload.")
 end
 
 local function inboxHeaders()
@@ -495,11 +541,12 @@ end
 
 local function delayedSnapshot()
   record("wornItemsDelayed", wornItems)
-  C_Timer.After(SECOND_READ_SECONDS, laterWornItems)
+  C_Timer.After(SECOND_READ_SECONDS, laterReads)
   record("legacyDelayed", legacyTrees)
   record("talentGroupsDelayed", talentGroups)
   record("loadoutsDelayed", loadouts)
   record("treeScanDelayed", treeScan)
+  record("hitDelayed", hitReadings)
 end
 
 local function scheduleDelayedSnapshot()
@@ -517,7 +564,7 @@ local function onEvent(_, event, ...)
     record("legacyAtLogin", legacyTrees)
     record("wornItemsAtLogin", wornItems)
     record("mailApi", mailApi)
-    print("|cff33ff99Forever Planner probe " .. PROBE_VERSION .. ":|r collecting. Stay in game for at least 20 seconds, then /reload or log out.")
+    print(CHAT_PREFIX .. "version " .. PROBE_VERSION .. ", collecting. Wait for the done message, then log out or /reload.")
   elseif event == "PLAYER_ENTERING_WORLD" then
     scheduleDelayedSnapshot()
   elseif MAIL_EVENTS[event] then

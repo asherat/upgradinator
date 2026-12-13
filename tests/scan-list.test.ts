@@ -18,7 +18,7 @@ test("the scan list puts twenty items on a line, each followed by a comma, with 
     ids.push(id);
   }
   assert.equal(scanListLua(ids), [
-    "ForeverPlannerScanList = {",
+    "UpgradinatorScanList = {",
     "  items = {",
     "    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,",
     "    21,",
@@ -29,5 +29,5 @@ test("the scan list puts twenty items on a line, each followed by a comma, with 
 });
 
 test("an empty scan list is still a Lua table", function emptyScanList() {
-  assert.equal(scanListLua([]), "ForeverPlannerScanList = {\r\n  items = {\r\n  }\r\n}\r\n");
+  assert.equal(scanListLua([]), "UpgradinatorScanList = {\r\n  items = {\r\n  }\r\n}\r\n");
 });

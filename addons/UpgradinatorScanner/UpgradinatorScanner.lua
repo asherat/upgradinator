@@ -5,7 +5,7 @@ local TICK_SECONDS = 0.1
 local ANSWER_TIMEOUT_SECONDS = 15
 local PROGRESS_STEPS = 10
 local STANDING_LEVELS = 8
-local CHAT_PREFIX = "|cff33ff99Forever Planner scanner:|r "
+local CHAT_PREFIX = "|cff33ff99Upgradinator scanner:|r "
 local NO_REQUIREMENT = "none"
 local NO_ANSWER = "unanswered"
 
@@ -91,8 +91,8 @@ end
 local function finishScan()
   scan.ticker:Cancel()
   local version, build = GetBuildInfo()
-  ForeverPlannerScannerDB = ForeverPlannerScannerDB or {}
-  ForeverPlannerScannerDB.items = {
+  UpgradinatorScannerDB = UpgradinatorScannerDB or {}
+  UpgradinatorScannerDB.items = {
     scannerVersion = SCANNER_VERSION,
     gameVersion = version,
     gameBuild = build,
@@ -145,19 +145,19 @@ local function onItemLoaded(itemId, succeeded)
 end
 
 local function lastResults()
-  if type(ForeverPlannerScannerDB) ~= "table" or type(ForeverPlannerScannerDB.items) ~= "table" or type(ForeverPlannerScannerDB.items.results) ~= "table" then
+  if type(UpgradinatorScannerDB) ~= "table" or type(UpgradinatorScannerDB.items) ~= "table" or type(UpgradinatorScannerDB.items.results) ~= "table" then
     return {}
   end
-  return ForeverPlannerScannerDB.items.results
+  return UpgradinatorScannerDB.items.results
 end
 
 local function unscannedCount()
-  if type(ForeverPlannerScanList) ~= "table" or type(ForeverPlannerScanList.items) ~= "table" then
+  if type(UpgradinatorScanList) ~= "table" or type(UpgradinatorScanList.items) ~= "table" then
     return 0
   end
   local results = lastResults()
   local count = 0
-  for _, itemId in ipairs(ForeverPlannerScanList.items) do
+  for _, itemId in ipairs(UpgradinatorScanList.items) do
     if results[itemId] == nil then
       count = count + 1
     end
@@ -174,7 +174,7 @@ local function remindIfNeeded()
   if count == 1 then
     what = "1 listed item hasn't"
   end
-  say(what .. " been scanned yet. Type /fpscan when you have a minute, then /reload.")
+  say(what .. " been scanned yet. Type /upscan when you have a minute, then /reload.")
 end
 
 local function onEvent(_, event, ...)
@@ -194,7 +194,7 @@ local function canScan()
 end
 
 local function startScan()
-  if type(ForeverPlannerScanList) ~= "table" or type(ForeverPlannerScanList.items) ~= "table" or #ForeverPlannerScanList.items == 0 then
+  if type(UpgradinatorScanList) ~= "table" or type(UpgradinatorScanList.items) ~= "table" or #UpgradinatorScanList.items == 0 then
     say("the item list is empty. Run tools/build-scan-list.js and restart the game.")
     return
   end
@@ -203,8 +203,8 @@ local function startScan()
     return
   end
   scan = {
-    list = ForeverPlannerScanList.items,
-    total = #ForeverPlannerScanList.items,
+    list = UpgradinatorScanList.items,
+    total = #UpgradinatorScanList.items,
     next = 1,
     pending = {},
     waiting = 0,
@@ -228,8 +228,8 @@ local function scanCommand()
   startScan()
 end
 
-SLASH_FOREVERPLANNERSCANNER1 = "/fpscan"
-SlashCmdList.FOREVERPLANNERSCANNER = scanCommand
+SLASH_UPGRADINATORSCANNER1 = "/upscan"
+SlashCmdList.UPGRADINATORSCANNER = scanCommand
 
 frame:SetScript("OnEvent", onEvent)
 pcall(frame.RegisterEvent, frame, "ITEM_DATA_LOAD_RESULT")
