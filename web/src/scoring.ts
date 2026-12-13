@@ -495,22 +495,26 @@ export function slotBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot,
   return baseline;
 }
 
-function countedHitRating(rating: number, weights: Weights): number {
-  const room = weights.HIT_ROOM_RATING;
-  return Math.min(rating, room) + Math.max(0, rating - room) * weights.HIT_PAST_CAP_SHARE;
+function countedHitRating(rating: number, room: number, pastCapShare: number): number {
+  return Math.min(rating, room) + Math.max(0, rating - room) * pastCapShare;
 }
 
 function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
   if (weights.HIT_ROOM_RATING === undefined) {
     return 0;
   }
+  const twoHanded = isTwoHanded(item);
   let replaced = 0;
-  for (const worn of wornItemsReplaced(slotDefinition, snapshot, isTwoHanded(item))) {
+  for (const worn of wornItemsReplaced(slotDefinition, snapshot, twoHanded)) {
     replaced += hitRatingOf(worn.item);
+  }
+  let pastCapShareAfter = weights.HIT_PAST_CAP_SHARE;
+  if (twoHanded) {
+    pastCapShareAfter = 0;
   }
   const before = weights.WORN_HIT_RATING;
   const after = before - replaced + hitRatingOf(item);
-  const counted = countedHitRating(after, weights) - countedHitRating(before, weights);
+  const counted = countedHitRating(after, weights.HIT_ROOM_RATING, pastCapShareAfter) - countedHitRating(before, weights.HIT_ROOM_RATING, weights.HIT_PAST_CAP_SHARE);
   return (counted - (after - before)) * weights.HIT_RATING;
 }
 

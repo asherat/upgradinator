@@ -124,6 +124,8 @@ test("a dual-wielder keeps half of hit past the cap, for the auto-attacks the of
   snapshot.equipment.OFF_HAND = sampleItem({ id: 5, slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger" });
   const weights = characterWeights(character, snapshot);
   assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), weights), 10 * weights.HIT_RATING));
+  const staff = sampleItem({ id: 6, slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Staff", stats: { HIT_RATING: 20 } });
+  assert.ok(closeTo(exactSlotGain(slotOf("MAIN_HAND"), snapshot, staff, weights), 0));
 });
 
 test("the ranking leaves out hit past the cap", function rankingLeavesOutHitPastTheCap() {
