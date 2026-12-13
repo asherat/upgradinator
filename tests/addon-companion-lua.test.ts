@@ -16,7 +16,7 @@ interface SavedCharacter {
   equipmentIcons: Record<string, number>;
   reputations: Record<number, { reaction: number; standing: number } | undefined>;
   questLog: { questId: number; complete: boolean }[];
-  talents?: { activeGroup: number };
+  talents?: { activeGroup: number; groups?: { points: number[]; hit?: { melee: number; spell: number } }[] };
 }
 
 interface SavedVariables {
@@ -83,6 +83,30 @@ test("a read that fails or comes back empty keeps what was saved before", async 
   const saved = await savedCharacter(wow);
   assert.deepEqual(saved.completedQuestIds, [2, 25]);
   assert.deepEqual(saved.talents, { activeGroup: 1 });
+  wow.close();
+});
+
+const TWO_TALENT_GROUPS = [
+  "GetNumSpecGroups = function() return 2 end",
+  "talentState = { activeGroup = 1, meleeHit = 5, spellHit = 0 }",
+  "C_SpecializationInfo = { GetActiveSpecGroup = function() return talentState.activeGroup end, GetCombatConfigIDForSpecGroup = function(group) return 10 + group end }",
+  "C_Traits = { GetConfigInfo = function() return { treeIDs = { 7 } } end, GetTreeNodes = function() return { 1 } end, GetNodeInfo = function(configId) return { posX = 1500, ranksPurchased = configId } end }",
+  "GetHitModifier = function() return talentState.meleeHit end",
+  "GetSpellHitModifier = function() return talentState.spellHit end"
+].join("; ");
+
+test("talents save the hit they give for the active group, and the other group keeps its last reading", async function talentsSaveTheHit() {
+  const wow = await playedCharacter("UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { talents = { activeGroup = 1, groups = { [2] = { points = { 0, 0, 0 }, hit = { melee = 3, spell = 3 } } } } } } }");
+  await wow.run(TWO_TALENT_GROUPS);
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  let saved = await savedCharacter(wow);
+  assert.deepEqual(saved.talents?.groups?.[0], { points: [11, 0, 0], hit: { melee: 5, spell: 0 } });
+  assert.deepEqual(saved.talents?.groups?.[1], { points: [12, 0, 0], hit: { melee: 3, spell: 3 } });
+  await wow.run("talentState = { activeGroup = 2, meleeHit = 1, spellHit = 1 }; fireEvent(\"TRAIT_CONFIG_UPDATED\")");
+  saved = await savedCharacter(wow);
+  assert.equal(saved.talents?.activeGroup, 2);
+  assert.deepEqual(saved.talents?.groups?.[0].hit, { melee: 5, spell: 0 });
+  assert.deepEqual(saved.talents?.groups?.[1].hit, { melee: 1, spell: 1 });
   wow.close();
 });
 

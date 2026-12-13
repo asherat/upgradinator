@@ -2,12 +2,12 @@ import { markRaw } from "vue";
 import "./legacy.ts";
 import { isLuaTable, parseLuaValue } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
-import { detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
+import { detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
 import { itemById } from "./sources.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
 import type { FileContents } from "./wow-folder.ts";
-import type { Equipment, Item, Snapshot, TalentSpecializations } from "./types.ts";
+import type { Equipment, Item, Snapshot, TalentGroup, TalentHit, TalentSpecializations } from "./types.ts";
 
 export const ADDON_FOLDER = "Upgradinator";
 export const ADDON_SAVED_VARIABLES_FILE = "Upgradinator.lua";
@@ -25,7 +25,7 @@ const EQUIP_LOCATION_PREFIX = "INVTYPE_";
 const EQUIP_LOCATION_SLOTS: Record<string, string> = { INVTYPE_2HWEAPON: "TWOHWEAPON" };
 const PORTRAIT_HOST = "https://render.worldofwarcraft.com/forever-eu";
 const ADDON_VERSION_PATTERN = /\["addonVersion"\]\s*=\s*"([^"]*)"/;
-export const NEWEST_ADDON_VERSION = "0.5.0";
+export const NEWEST_ADDON_VERSION = "0.6.0";
 const PROFESSIONS_BY_SKILL_LINE: Record<string, string> = { "129": "First Aid", "164": "Blacksmithing", "165": "Leatherworking", "171": "Alchemy", "182": "Herbalism", "185": "Cooking", "186": "Mining", "197": "Tailoring", "202": "Engineering", "333": "Enchanting", "356": "Fishing", "393": "Skinning" };
 const PERKS_BY_NODE: Record<string, string> = { "110286": "Bartering", "110290": "Working Overtime" };
 const CLASS_NAMES: Record<string, string> = { DRUID: "Druid", HUNTER: "Hunter", MAGE: "Mage", PALADIN: "Paladin", PRIEST: "Priest", ROGUE: "Rogue", SHAMAN: "Shaman", WARLOCK: "Warlock", WARRIOR: "Warrior" };
@@ -357,18 +357,26 @@ function equipmentOf(slots: LuaTable, icons: LuaTable, details: LuaTable): Equip
   return equipment;
 }
 
+function talentHitOf(value: LuaValue | undefined): TalentHit | undefined {
+  if (!isLuaTable(value)) {
+    return undefined;
+  }
+  return { melee: numberOf(value.melee), spell: numberOf(value.spell) };
+}
+
 function talentSpecializations(className: string, talents: LuaTable): TalentSpecializations {
   const treeNames = window.GAME_RULES.talentTreeOrder[className] || [];
   const activeGroup = numberOf(talents.activeGroup);
-  const groups: NonNullable<TalentSpecializations["specialization_groups"]> = [];
+  const groups: TalentGroup[] = [];
   const groupTables = tableOf(talents.groups);
   for (const groupKey of Object.keys(groupTables)) {
-    const points = listOf(tableOf(groupTables[groupKey]).points);
+    const groupTable = tableOf(groupTables[groupKey]);
+    const points = listOf(groupTable.points);
     const specializations: { specialization_name: string; spent_points: number }[] = [];
     for (let column = 0; column < treeNames.length; column += 1) {
       specializations.push({ specialization_name: treeNames[column], spent_points: numberOf(points[column]) });
     }
-    groups.push({ is_active: Number(groupKey) === activeGroup, specializations: specializations });
+    groups.push({ is_active: Number(groupKey) === activeGroup, specializations: specializations, hit: talentHitOf(groupTable.hit) });
   }
   return { specialization_groups: groups };
 }
@@ -445,6 +453,7 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
   const record = character.record;
   const identity = tableOf(record.character);
   const className = classNameOf(identity);
+  const specializations = talentSpecializations(className, tableOf(record.talents));
   return {
     source: "addon",
     fetchedAt: new Date(character.savedAt).toISOString(),
@@ -458,7 +467,8 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     equipment: equipmentOf(tableOf(record.equipment), tableOf(record.equipmentIcons), tableOf(record.equipmentDetails)),
     professions: professionsOf(record.professions),
     render: portraitUrl(textOf(identity.guid)),
-    talentSpecs: detectTalentSpecs(className, talentSpecializations(className, tableOf(record.talents))),
+    talentSpecs: detectTalentSpecs(className, specializations),
+    talentHit: detectTalentHit(className, specializations),
     reputations: reputationTiers(record.reputations),
     completedQuestIds: numbersOf(record.completedQuestIds),
     questLog: questLogOf(record.questLog),

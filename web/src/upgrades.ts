@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { activeRouteLegs, isRouteActive, legsForSource } from "./route.ts";
-import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
+import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "./types.ts";
@@ -233,7 +233,7 @@ function rankedCandidate(search: SlotSearch, item: Item): Candidate | Rejection 
   }
   const slotKey = search.slotDefinition.key;
   const variant = bestSuffixVariant(item, search.weights, slotKey);
-  const gain = itemScore(variant, search.weights, slotKey) - wornBaseline(search, variant);
+  const gain = gainOverBaseline(search.slotDefinition, search.snapshot, variant, search.weights, wornBaseline(search, variant));
   const worthProblem = worthRejection(search, variant, gain);
   if (worthProblem !== null) {
     return worthProblem;

@@ -1,4 +1,4 @@
-local ADDON_VERSION = "0.5.0"
+local ADDON_VERSION = "0.6.0"
 local DATA_VERSION = 1
 local REFRESH_DELAY_SECONDS = 5
 local CHANGE_DELAY_SECONDS = 2
@@ -221,18 +221,35 @@ local function columnPoints(configId)
   return points
 end
 
+local function savedTalentHit(group)
+  local saved = current.talents
+  if type(saved) ~= "table" or type(saved.groups) ~= "table" or type(saved.groups[group]) ~= "table" then
+    return nil
+  end
+  return saved.groups[group].hit
+end
+
+local function talentHit()
+  return { melee = GetHitModifier(), spell = GetSpellHitModifier() }
+end
+
 local function talents()
+  local activeGroup = C_SpecializationInfo.GetActiveSpecGroup()
   local groups = {}
   for group = 1, GetNumSpecGroups() do
     local configId = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(group)
     if configId then
-      groups[group] = { points = columnPoints(configId) }
+      local hit = savedTalentHit(group)
+      if group == activeGroup then
+        hit = talentHit()
+      end
+      groups[group] = { points = columnPoints(configId), hit = hit }
     end
   end
   if next(groups) == nil then
     return nil
   end
-  return { activeGroup = C_SpecializationInfo.GetActiveSpecGroup(), groups = groups }
+  return { activeGroup = activeGroup, groups = groups }
 end
 
 local function chosenEntryId(node)
