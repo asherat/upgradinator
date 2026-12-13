@@ -9,6 +9,7 @@
 - Only things you can actually get are suggested: your faction and class, a reputation within one standing of yours, quests you haven't done, and items that are in the game.
 - The weapon slots suggest one way to fight: a two-hander, or a one-hander with an off-hand, whichever gains more.
 - Choose main or off spec (cat or bear for ferals), questing or dungeons, and the most gold you'll spend on one upgrade. Questing on a PvP realm values Stamina more.
+- Hit counts only until you can't miss: against mobs your level while questing (5%, spells 4%), against bosses in dungeons (8%, spells 17%). Hit from your talents and the rest of your gear counts first. If you dual-wield, hit past that still counts half, for the auto-attacks that miss more.
 - Item effects such as procs and trinkets count where they can be valued. Hover an item to see how.
 - **Not interested** hides an item, and **Skip <dungeon>** stops counting a dungeon. Both can be undone.
 - If QuestieDB or TradeSkillMaster is missing, a note above the upgrades says what you're missing and where to get it.

@@ -52,7 +52,7 @@ function heroRecord(name: string, pvp: string): string[] {
     "[\"talents\"] = {",
     "[\"activeGroup\"] = 1,",
     "[\"groups\"] = {",
-    "{", "[\"points\"] = {", "4,", "31,", "0,", "},", "},",
+    "{", "[\"points\"] = {", "4,", "31,", "0,", "},", "[\"hit\"] = {", "[\"melee\"] = 3,", "[\"spell\"] = 1,", "},", "},",
     "{", "[\"points\"] = {", "0,", "0,", "33,", "},", "},",
     "},",
     "},",
@@ -116,6 +116,7 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   assert.equal(worn(snapshot, "SHIRT").id, 300);
   assert.deepEqual(worn(snapshot, "SHIRT").stats, {});
   assert.deepEqual(snapshot.talentSpecs, ["druid-feral-cat", "druid-restoration"]);
+  assert.deepEqual(snapshot.talentHit, [{ melee: 3, spell: 1 }, null]);
   assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, recipeIds: [2149, 2152] }]);
   assert.deepEqual(snapshot.reputations, { 76: 5 });
   assert.deepEqual(snapshot.completedQuestIds, [2, 25]);

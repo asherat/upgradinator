@@ -123,6 +123,7 @@ export interface Snapshot {
   ruleset: string;
   equipment: Equipment;
   talentSpecs?: string[];
+  talentHit?: (TalentHit | null)[];
   completedQuestIds?: number[];
   professions: { name: string; skillPoints?: number; recipeIds?: number[] }[];
   reputations: Record<string, number>;
@@ -226,6 +227,7 @@ interface Playstyle {
   multipliers: Weights;
   pvpRulesetLabel?: string;
   pvpRulesetStaminaShare?: number;
+  hitCaps: { melee: number; spells: number };
 }
 
 export interface GameRules {
@@ -244,11 +246,19 @@ export interface GameRules {
   unknownIconId: number;
 }
 
+export interface TalentHit {
+  melee: number;
+  spell: number;
+}
+
+export interface TalentGroup {
+  is_active?: boolean;
+  specializations?: { specialization_name: string; spent_points: number }[];
+  hit?: TalentHit;
+}
+
 export interface TalentSpecializations {
-  specialization_groups?: {
-    is_active?: boolean;
-    specializations?: { specialization_name: string; spent_points: number }[];
-  }[];
+  specialization_groups?: TalentGroup[];
 }
 
 export interface QuestieQuest {

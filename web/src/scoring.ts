@@ -1,8 +1,11 @@
 import "./legacy.ts";
 import { armorTrainingLevel, armorTypeOf, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentSpecializations, Weights } from "./types.ts";
+import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, Weights } from "./types.ts";
 
-type TalentGroup = NonNullable<TalentSpecializations["specialization_groups"]>[number];
+interface SpecGroup {
+  specKey: string;
+  group: TalentGroup;
+}
 
 const MAIN_STATS = ["STRENGTH", "AGILITY", "INTELLECT", "ATTACK_POWER", "RANGED_ATTACK_POWER", "SPELL_POWER", "SPELL_HEALING_DONE"];
 
@@ -35,20 +38,34 @@ function compareActiveGroupFirst(first: TalentGroup, second: TalentGroup): numbe
   return Number(Boolean(second.is_active)) - Number(Boolean(first.is_active));
 }
 
-export function detectTalentSpecs(className: string, specializations: TalentSpecializations | null): string[] {
-  const detected: string[] = [];
+function groupsBySpec(className: string, specializations: TalentSpecializations | null): SpecGroup[] {
+  const detected: SpecGroup[] = [];
   if (specializations === null) {
     return detected;
   }
+  const seen = new Set<string>();
   const groups = (specializations.specialization_groups || []).slice();
   groups.sort(compareActiveGroupFirst);
   for (const group of groups) {
     const specKey = specForTalentTree(className, mainTreeOfGroup(group));
-    if (specKey !== null && detected.indexOf(specKey) === -1) {
-      detected.push(specKey);
+    if (specKey !== null && !seen.has(specKey)) {
+      seen.add(specKey);
+      detected.push({ specKey: specKey, group: group });
     }
   }
   return detected;
+}
+
+export function detectTalentSpecs(className: string, specializations: TalentSpecializations | null): string[] {
+  return groupsBySpec(className, specializations).map(function specKeyOf(entry) {
+    return entry.specKey;
+  });
+}
+
+export function detectTalentHit(className: string, specializations: TalentSpecializations | null): (TalentHit | null)[] {
+  return groupsBySpec(className, specializations).map(function hitOf(entry) {
+    return entry.group.hit || null;
+  });
 }
 
 export function characterSpecs(character: Character, snapshot: Snapshot): string[] {
@@ -96,6 +113,9 @@ export function specPreset(specKey: string) {
 }
 
 const HASTE_RATING_PER_PERCENT = 10;
+const HIT_RATING_PER_PERCENT = 10;
+const DUAL_WIELD_HIT_PAST_CAP = 0.5;
+const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
 const SPEED_STATS: Record<AttackSpeed, string[]> = {
   melee: ["ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT"],
@@ -123,6 +143,50 @@ function mainStatWeight(weights: Weights): number {
   return strongest;
 }
 
+function hitRatingOf(item: Item | null | undefined): number {
+  if (item === null || item === undefined || item.stats === undefined) {
+    return 0;
+  }
+  return item.stats.HIT_RATING || 0;
+}
+
+function wornHitRating(snapshot: Snapshot): number {
+  let rating = 0;
+  for (const slotDefinition of rules().equipmentSlots) {
+    if (!slotDefinition.cosmetic) {
+      rating += hitRatingOf(snapshot.equipment[slotDefinition.key]);
+    }
+  }
+  return rating;
+}
+
+function isDualWielding(snapshot: Snapshot): boolean {
+  const offHand = snapshot.equipment.OFF_HAND;
+  return offHand !== undefined && OFF_HAND_WEAPONS.indexOf(offHand.slot) !== -1;
+}
+
+function talentHitOf(character: Character, snapshot: Snapshot, specKey: string): TalentHit {
+  return (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)] || { melee: 0, spell: 0 };
+}
+
+function addHitCap(weights: Weights, character: Character, snapshot: Snapshot, specKey: string): void {
+  if (!weights.HIT_RATING) {
+    return;
+  }
+  const caps = rules().playstyles[characterPlaystyle(character)].hitCaps;
+  const talentHit = talentHitOf(character, snapshot, specKey);
+  const speed = specPreset(specKey).speed;
+  let room = caps.melee - talentHit.melee;
+  if (speed === "spells") {
+    room = caps.spells - talentHit.spell;
+  }
+  weights.HIT_ROOM_RATING = Math.max(0, room) * HIT_RATING_PER_PERCENT;
+  weights.HIT_PAST_CAP_SHARE = 0;
+  if (speed === "melee" && isDualWielding(snapshot)) {
+    weights.HIT_PAST_CAP_SHARE = DUAL_WIELD_HIT_PAST_CAP;
+  }
+}
+
 export function weightsForSpec(character: Character, snapshot: Snapshot, specKey: string): Weights {
   const playstyle = rules().playstyles[characterPlaystyle(character)];
   const weights: Weights = Object.assign({}, specPreset(specKey).weights);
@@ -138,6 +202,7 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
   weights.SWING_AVERAGE_HIT = swing.averageHit;
+  addHitCap(weights, character, snapshot, specKey);
   return weights;
 }
 
@@ -383,7 +448,7 @@ export function slotItemTypes(slotDefinition: SlotDefinition, snapshot: Snapshot
   const types = slotDefinition.itemSlots.slice();
   const proficiencies = rules().classProficiencies[snapshot.className];
   if (slotDefinition.key === "OFF_HAND" && proficiencies && proficiencies.dualWield) {
-    types.push("WEAPON", "WEAPONOFFHAND");
+    types.push(...OFF_HAND_WEAPONS);
   }
   return types;
 }
@@ -423,8 +488,35 @@ export function slotBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot,
   return baseline;
 }
 
+function countedHitRating(rating: number, room: number, pastCapShare: number): number {
+  return Math.min(rating, room) + Math.max(0, rating - room) * pastCapShare;
+}
+
+function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
+  if (weights.HIT_ROOM_RATING === undefined) {
+    return 0;
+  }
+  const twoHanded = isTwoHanded(item);
+  let replaced = 0;
+  for (const worn of wornItemsReplaced(slotDefinition, snapshot, twoHanded)) {
+    replaced += hitRatingOf(worn.item);
+  }
+  let pastCapShareAfter = weights.HIT_PAST_CAP_SHARE;
+  if (twoHanded) {
+    pastCapShareAfter = 0;
+  }
+  const before = wornHitRating(snapshot);
+  const after = before - replaced + hitRatingOf(item);
+  const counted = countedHitRating(after, weights.HIT_ROOM_RATING, pastCapShareAfter) - countedHitRating(before, weights.HIT_ROOM_RATING, weights.HIT_PAST_CAP_SHARE);
+  return (counted - (after - before)) * weights.HIT_RATING;
+}
+
+export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
+  return itemScore(item, weights, slotDefinition.key) - baseline + hitPastCapCorrection(slotDefinition, snapshot, item, weights);
+}
+
 export function exactSlotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
-  return itemScore(item, weights, slotDefinition.key) - slotBaseline(slotDefinition, snapshot, isTwoHanded(item), weights);
+  return gainOverBaseline(slotDefinition, snapshot, item, weights, slotBaseline(slotDefinition, snapshot, isTwoHanded(item), weights));
 }
 
 export function slotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
@@ -488,7 +580,8 @@ export function slotsForItem(item: Item, snapshot: Snapshot): SlotDefinition[] {
 export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights): SlotGain[] {
   return slotsForItem(item, snapshot).map(function gainInSlot(slotDefinition): SlotGain {
     const variant = bestSuffixVariant(item, weights, slotDefinition.key);
-    return { slotDefinition: slotDefinition, gain: exactSlotGain(slotDefinition, snapshot, variant, weights), baseline: slotBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights) };
+    const baseline = slotBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights);
+    return { slotDefinition: slotDefinition, gain: gainOverBaseline(slotDefinition, snapshot, variant, weights, baseline), baseline: baseline };
   });
 }
 
