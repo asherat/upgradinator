@@ -115,7 +115,7 @@ export function specPreset(specKey: string) {
 const HASTE_RATING_PER_PERCENT = 10;
 const HIT_RATING_PER_PERCENT = 10;
 const DUAL_WIELD_HIT_PAST_CAP = 0.5;
-const DUAL_WIELD_OFF_HANDS = ["WEAPON", "WEAPONOFFHAND"];
+const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
 const SPEED_STATS: Record<AttackSpeed, string[]> = {
   melee: ["ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT"],
@@ -162,32 +162,25 @@ function wornHitRating(snapshot: Snapshot): number {
 
 function isDualWielding(snapshot: Snapshot): boolean {
   const offHand = snapshot.equipment.OFF_HAND;
-  return offHand !== undefined && DUAL_WIELD_OFF_HANDS.indexOf(offHand.slot) !== -1;
+  return offHand !== undefined && OFF_HAND_WEAPONS.indexOf(offHand.slot) !== -1;
 }
 
-function talentHitPercent(character: Character, snapshot: Snapshot, specKey: string): number {
-  const hit = (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)];
-  if (!hit) {
-    return 0;
-  }
-  if (specPreset(specKey).speed === "spells") {
-    return hit.spell;
-  }
-  return hit.melee;
+function talentHitOf(character: Character, snapshot: Snapshot, specKey: string): TalentHit {
+  return (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)] || { melee: 0, spell: 0 };
 }
 
 function addHitCap(weights: Weights, character: Character, snapshot: Snapshot, specKey: string): void {
-  const caps = rules().playstyles[characterPlaystyle(character)].hitCaps;
-  if (!weights.HIT_RATING || !caps) {
+  if (!weights.HIT_RATING) {
     return;
   }
+  const caps = rules().playstyles[characterPlaystyle(character)].hitCaps;
+  const talentHit = talentHitOf(character, snapshot, specKey);
   const speed = specPreset(specKey).speed;
-  let capPercent = caps.melee;
+  let room = caps.melee - talentHit.melee;
   if (speed === "spells") {
-    capPercent = caps.spells;
+    room = caps.spells - talentHit.spell;
   }
-  weights.HIT_ROOM_RATING = Math.max(0, capPercent - talentHitPercent(character, snapshot, specKey)) * HIT_RATING_PER_PERCENT;
-  weights.WORN_HIT_RATING = wornHitRating(snapshot);
+  weights.HIT_ROOM_RATING = Math.max(0, room) * HIT_RATING_PER_PERCENT;
   weights.HIT_PAST_CAP_SHARE = 0;
   if (speed === "melee" && isDualWielding(snapshot)) {
     weights.HIT_PAST_CAP_SHARE = DUAL_WIELD_HIT_PAST_CAP;
@@ -455,7 +448,7 @@ export function slotItemTypes(slotDefinition: SlotDefinition, snapshot: Snapshot
   const types = slotDefinition.itemSlots.slice();
   const proficiencies = rules().classProficiencies[snapshot.className];
   if (slotDefinition.key === "OFF_HAND" && proficiencies && proficiencies.dualWield) {
-    types.push("WEAPON", "WEAPONOFFHAND");
+    types.push(...OFF_HAND_WEAPONS);
   }
   return types;
 }
@@ -512,7 +505,7 @@ function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot
   if (twoHanded) {
     pastCapShareAfter = 0;
   }
-  const before = weights.WORN_HIT_RATING;
+  const before = wornHitRating(snapshot);
   const after = before - replaced + hitRatingOf(item);
   const counted = countedHitRating(after, weights.HIT_ROOM_RATING, pastCapShareAfter) - countedHitRating(before, weights.HIT_ROOM_RATING, weights.HIT_PAST_CAP_SHARE);
   return (counted - (after - before)) * weights.HIT_RATING;
@@ -587,7 +580,8 @@ export function slotsForItem(item: Item, snapshot: Snapshot): SlotDefinition[] {
 export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights): SlotGain[] {
   return slotsForItem(item, snapshot).map(function gainInSlot(slotDefinition): SlotGain {
     const variant = bestSuffixVariant(item, weights, slotDefinition.key);
-    return { slotDefinition: slotDefinition, gain: exactSlotGain(slotDefinition, snapshot, variant, weights), baseline: slotBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights) };
+    const baseline = slotBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights);
+    return { slotDefinition: slotDefinition, gain: gainOverBaseline(slotDefinition, snapshot, variant, weights, baseline), baseline: baseline };
   });
 }
 

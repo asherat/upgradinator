@@ -227,7 +227,7 @@ interface Playstyle {
   multipliers: Weights;
   pvpRulesetLabel?: string;
   pvpRulesetStaminaShare?: number;
-  hitCaps?: { melee: number; spells: number };
+  hitCaps: { melee: number; spells: number };
 }
 
 export interface GameRules {
