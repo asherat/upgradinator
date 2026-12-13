@@ -211,7 +211,7 @@ test("characters come only from the addon saves, are added by themselves, and ar
   state.addonCharacters = null;
   restoreAddonCharacters();
   assert.deepEqual(namesOf(listedCharacters()), []);
-  assert.equal(localStorage.getItem("foreverPlanner.addonCharacters"), null);
+  assert.equal(localStorage.getItem("upgradinator.addonCharacters"), null);
 });
 
 test("professions and perks are known by their IDs, so a game in another language still matches", function professionsAndPerksAreKnown() {

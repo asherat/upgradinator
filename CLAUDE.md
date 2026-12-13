@@ -21,7 +21,7 @@ A static site built with Vite from `web/` (TypeScript + Vue 3), served by GitHub
 
 `state` is a Vue `reactive` object, so views redraw when what they read changes.
 
-- `state.snapshots` is the character map every view reads, built from the addon saves by `applyAddonCharacters` (`addon.ts`). Change the saves through `rememberAddonCharacters`, which also keeps them in storage (`foreverPlanner.addonCharacters`), so a page shows your characters before Chrome grants the folder again (`restoreAddonCharacters`). A character in the settings without a save keeps its path and plans but isn't listed (`listedCharacters`).
+- `state.snapshots` is the character map every view reads, built from the addon saves by `applyAddonCharacters` (`addon.ts`). Change the saves through `rememberAddonCharacters`, which also keeps them in storage (`upgradinator.addonCharacters`), so a page shows your characters before Chrome grants the folder again (`restoreAddonCharacters`). A character in the settings without a save keeps its path and plans but isn't listed (`listedCharacters`).
 - Game data and results (`questie`, `tsm`, `inventory`, `disenchant`, `addonCharacters`, `upgradeOptions`, `upgradesBySlot`) are `shallowRef`s: replace them whole, never edit them in place, so no proxies are built over the Questie database. Snapshots are `markRaw`ed per key for the same reason.
 - Settings, characters (with their route and gear plans), `routeEditor` and the crafting list are deeply reactive: edit them in place. They follow other open tabs (`followOtherTabs`): a tab takes over what another saves and redraws, keeping its own selected character, price scope and crafting items (`reloadSettings`, `reloadCraftingList`).
 - A computed only sees reactive reads. Never let one depend on localStorage or a module variable; pass it in (`vendorDiscountRate(rank)` takes the Bartering rank). Card computeds read `props.candidate`, a new object on every ranking, not the item, which stays the same object.
@@ -81,8 +81,8 @@ All code is in `web/src/`; the page entries are `main.ts` (gear), `crafting.ts` 
 | `tools/check-item-scan.ts`, `check-item-scan-due.ts` | Reads the scanner's save (never printing the account folder) and writes `item-scan.js` and the scanned IDs (`data/scanned-items.json`), nothing while listed items weren't scanned; whether a rescan is due: a newer Forever build, or listed items not in `scanned-items.json` |
 | `tools/review-profession-plans.ts`, `capture-pages.ts`, `why-not-suggested.ts`, `local-wow-folder.ts` | Real-data tools (`real-data-check` and `why-not` skills; the page captures use the made-up `capture-save.lua`) and the WoW folder handle and data scripts they share. The capture tool and the release check share `tests/release/site.ts` (server, folder seeding with the app's own handle store names) |
 | `addons/Upgradinator/` | The companion addon, the only source of character data |
-| `addons/ForeverPlannerScanner/` | Dev-only: `/fpscan` asks the game whether hidden items are in the game yet and their reputation requirements. Kept installed; copy it again after `ScanList.lua` changes |
-| `addons/ForeverPlannerProbe/` | Dev-only: checks what the client lets addons read. Installed only while a check runs |
+| `addons/UpgradinatorScanner/` | Dev-only: `/upscan` asks the game whether hidden items are in the game yet and their reputation requirements. Kept installed; copy it again after `ScanList.lua` changes |
+| `addons/UpgradinatorProbe/` | Dev-only: checks what the client lets addons read. Installed only while a check runs |
 
 ### Data rebuilds
 
@@ -104,13 +104,14 @@ Downloads are cached in `data/cache/` (not committed): wago tables per game buil
 
 Pushes with the workflow's own token start no workflow, so the releasing jobs start the Pages deploy with `gh workflow run`. Only the jobs that push get write rights (`remove-start-tag`, `addon-update`, `release`; `item-scan` writes issues); the rest read, and jobs that don't push keep no git credentials. Every install skips install scripts (`npm ci --ignore-scripts`; the only package with one is macOS's `fsevents`).
 
-By hand: steps 2, 3 and 5 when Forever changes maps, vendors or professions (until step 5 runs, a new recipe starts at yellow or its pattern's skill, and one without a pattern counts as untaught), and the item scan (`/fpscan`, `/reload`, `node tools/check-item-scan.ts "<WoW folder>"`). After each scheduled refresh, and after a Forever patch, follow the `patch-notes` skill; its `log.md` says what it last processed and decided.
+By hand: steps 2, 3 and 5 when Forever changes maps, vendors or professions (until step 5 runs, a new recipe starts at yellow or its pattern's skill, and one without a pattern counts as untaught), and the item scan (`/upscan`, `/reload`, `node tools/check-item-scan.ts "<WoW folder>"`). After each scheduled refresh, and after a Forever patch, follow the `patch-notes` skill; its `log.md` says what it last processed and decided.
 
 ### Companion addon
 
 What the Forever client lets addons read (checked in game with the probe, 2026-11):
 
 - The modern API, not Classic: `C_QuestLog`, `C_Reputation`, `C_TradeSkillUI`, `C_Spell.GetSpellName`, `C_Map`, `TooltipDataProcessor` (it also reports Forever's hidden scanning tooltips; only `GameTooltip` is the player's), `GetQuestID`, `GetQuestItemLink` and `GetLootSlotLink` work. `GetNumQuestLogEntries`, `GetNumFactions`, `GetNumSkillLines`, `GetTradeSkillLine`, `GetSpellInfo`, `GetNumTalentTabs`, `GetTalentInfo` and `TRADE_SKILL_UPDATE` don't exist.
+- `GetHitModifier()` and `GetSpellHitModifier()` give hit from the active talents only, not from gear or buffs (2026-12). Gear hit is a rating, 10 to 1% (`GetCombatRatingBonus(CR_HIT_MELEE)`), shown as a % in tooltips.
 - `UnitName("player")` returns the surname second. The realm name and ID are useless; `C_GameRules.IsGameRuleActive(Enum.GameRule.PvPRuleset)` gives the ruleset.
 - **Nothing can be read at logout**: completed quests come back empty, gear, talents, perks and professions are gone, `GetMoney()` is 0 and no quest reads as complete. Completed quests are read at login.
 - Talents are the class tree of `C_ClassTalents.GetActiveConfigID()`. Every class has one specialization, so specs come from talents: the three Classic trees are columns of one tree, told apart by each node's `posX` (1020–2820, 5020–6820, 9080–10880). Each talent group has its own config (`C_SpecializationInfo.GetCombatConfigIDForSpecGroup`), readable while inactive.
@@ -128,7 +129,7 @@ DataStore (Altoholic) is not a source: its saved file rounds the numbers it pack
 
 ## Settled decisions (don't reopen without a reason)
 
-- **The project is called Upgradinator** (2026-12-03; another Forever addon on CurseForge has the old working name). The addon was never released under the old name, so players never see it and nothing reads old saves: don't mention it in anything players read. Internal names keep the old prefix (the `foreverPlanner.*` storage keys, the dev addons `ForeverPlannerScanner` and `ForeverPlannerProbe`, the project folder), since renaming them would lose saved settings and change nothing a player sees.
+- **The project is called Upgradinator** (2026-12-03; another Forever addon on CurseForge has the old working name). The addon was never released under the old name, so players never see it and nothing reads old saves: don't mention it in anything players read. Internal names are Upgradinator too: the `upgradinator.*` storage keys, the `upgradinatorFiles` folder handle store and the dev addons `UpgradinatorScanner` and `UpgradinatorProbe`. Only the local project folder keeps the old name. Renaming a storage key or the handle store loses every player's saved settings or folder access.
 
 ### Data
 

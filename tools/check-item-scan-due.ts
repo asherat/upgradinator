@@ -7,7 +7,7 @@ import { ITEM_SCAN_FILE, SCANNED_ITEMS_FILE } from "./check-item-scan.ts";
 import { reportOutput } from "./github-output.ts";
 
 const BODY_END = "END_OF_REMINDER";
-const RESCAN_STEPS = "Copy `addons/ForeverPlannerScanner` to the game's AddOns folder, type `/fpscan` in game, `/reload` once it's done, then run `node tools/check-item-scan.ts \"<WoW folder>\"` and release what it writes. The next data refresh closes this issue.";
+const RESCAN_STEPS = "Copy `addons/UpgradinatorScanner` to the game's AddOns folder, type `/upscan` in game, `/reload` once it's done, then run `node tools/check-item-scan.ts \"<WoW folder>\"` and release what it writes. The next data refresh closes this issue.";
 
 function buildNumberOf(version: string): number {
   return Number(version.slice(version.lastIndexOf(".") + 1));
