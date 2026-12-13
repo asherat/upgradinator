@@ -19,7 +19,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Change in the notes | Where the planner has it | How it gets in |
 |---|---|---|
 | Item stats, item level, required level, binding, vendor price, new or removed items | Battle.net and wowsims (`items.js`, `crafting-items.js`) | Refresh |
-| Hidden items Forever reveals | `item-scan.js` | By hand: `/upscan` and `/reload` in game, then `node tools/check-item-scan.ts "<WoW folder>"`; the refresh opens a "Rescan the hidden items" issue when it's due |
+| Hidden items Forever reveals | `item-scan.js` | By hand: `/upscan` and `/reload` in game, then `node tools/check-item-scan.ts "<WoW folder>"`; `node tools/check-item-scan-due.ts` says when it's due (step 5) |
 | Recipe reagents, crafted amount, new recipes and patterns, cooldowns, tools | Battle.net and game files (`recipes.js`, `tools.js`) | Refresh |
 | Recipe yellow and grey | Game files (`recipe-levels.js`) | Refresh |
 | Where orange starts, trainer fees, rank trainers, recipes no trainer teaches | Wowhead (`data/wowhead-recipes.json`) | By hand: `node tools/read-wowhead-recipes.ts` |
@@ -78,7 +78,7 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
    ```bash
    git tag refresh-$(date +%F) origin/main && git push origin refresh-$(date +%F) && git tag -d refresh-$(date +%F)
    ```
-   It downloads everything from Battle.net again (under an hour). Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It rebuilds from `main` and releases by itself as a hotfix when something changed, then merges that into `develop`. Then fetch and run step 3 again on `origin/main`: each change it brought in should now be in our data.
+   It downloads everything from Battle.net again (under an hour). Follow it with `https://api.github.com/repos/asherat/upgradinator/actions/workflows/data-refresh.yml/runs?per_page=3`, then `/actions/runs/<id>/jobs`. It rebuilds from `main` and releases by itself as a hotfix when something changed, then merges that into `develop`. Then fetch and run step 3 again on `origin/main`: each change it brought in should now be in our data, and run `node tools/check-item-scan-due.ts`: when it says a rescan is due, tell the user its steps.
 3. **Waiting items**: tell the user which, and that running step 3 again after the next build shows whether they're out.
 4. **Log**: add an entry at the top of `log.md`: the newest date processed, its sources and game build, then Done, Decided and Waiting. Commit it with the release (or on its own branch when nothing else changed). Write it neutrally: the repository is public.
 
