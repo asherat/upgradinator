@@ -91,12 +91,7 @@ export function gearQuestieItemIds(): number[] {
 }
 
 export function itemsInGame(items: Item[], scan: ItemScan | undefined, laterItemIds: number[] | undefined): Item[] {
-  const leftOut = new Set(laterItemIds || []);
-  if (scan !== undefined) {
-    for (const itemId of scan.notInGame) {
-      leftOut.add(itemId);
-    }
-  }
+  const leftOut = new Set((laterItemIds || []).concat(scan?.notInGame || []));
   return items.filter(function isInGame(item) {
     return !leftOut.has(item.id);
   });

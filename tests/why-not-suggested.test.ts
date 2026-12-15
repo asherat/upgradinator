@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { sampleItem } from "./helpers/fixtures.ts";
 import { chosenItem, inGameLine, matchingItems, whyNotLines } from "../tools/why-not-suggested.ts";
-import type { Item } from "../web/src/types.ts";
+import type { Item, ItemScan } from "../web/src/types.ts";
 
 function ring(itemId: number, name: string, agility: number): Item {
   return sampleItem({ id: itemId, name: name, slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: agility }, sources: [{ type: "quest", questId: itemId * 10, quest: name + " Quest", zone: "Tanaris" }] });
@@ -39,8 +39,9 @@ test("why-not says when the ring's quest is already done", function saysQuestDon
 
 test("why-not tells an item the scan didn't find from one that can't be had yet", function tellsWhyLeftOut() {
   const wanted = ring(3, "Wanted Ring", 8);
-  assert.equal(inGameLine(wanted, [], [3]), "In game per the last item scan: yes | can be had now per the simulator: NO");
-  assert.equal(inGameLine(wanted, [3], []), "In game per the last item scan: NO | can be had now per the simulator: yes");
+  const scan: ItemScan = { gameVersion: "1.60.1", gameBuild: "71139", scannedAt: "2026-12-01", notInGame: [3] };
+  assert.equal(inGameLine(wanted, undefined, [3]), "In game per the last item scan: yes | can be had now per the simulator: NO");
+  assert.equal(inGameLine(wanted, scan, undefined), "In game per the last item scan: NO | can be had now per the simulator: yes");
 });
 
 test("why-not finds an item by ID or by name, and won't guess between partial matches", function findsItems() {

@@ -8,7 +8,7 @@ const LARGEST_SHARE = 0.25;
 export function laterItemIds(database: SimulatorDatabase, gearIds: Set<number>, currentPhase: number): number[] {
   const ids: number[] = [];
   for (const item of database.items) {
-    if (item.phase !== undefined && item.phase !== currentPhase && gearIds.has(item.id)) {
+    if (item.phase !== undefined && item.phase > currentPhase && gearIds.has(item.id)) {
       ids.push(item.id);
     }
   }
