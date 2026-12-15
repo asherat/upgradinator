@@ -89,7 +89,9 @@ export interface GuideSkipCost {
 }
 
 const EASY_SPEND_MARGIN = 0.25;
-const EASY_SAVED_SHARE = 1 / 3;
+const EASY_MONEY_BACK_SHARE = 0.75;
+const EASY_STEP_SHARES = [0, 0.5, EASY_MONEY_BACK_SHARE];
+const PROFIT_STEP_SHARES = [0, 1];
 
 function startsNewStep(step: GuideStep, recipeId: number, skill: number, craftedForPoints: number[]): boolean {
   return step.recipeId !== recipeId || skillRankAt(step.from) !== skillRankAt(skill) || (step.craftedForPoints || []).join() !== craftedForPoints.join();
@@ -170,12 +172,17 @@ export function isPattern(lesson: GuideLesson): boolean {
   return lesson.teachingItemId !== null;
 }
 
-const PLAN_STYLES: PlanStyle[] = [
-  { valuesStock: false, countsMoneyBack: false },
-  { valuesStock: true, countsMoneyBack: false },
-  { valuesStock: false, countsMoneyBack: true },
-  { valuesStock: true, countsMoneyBack: true }
-];
+function planStyles(countsAuctionSales: boolean): PlanStyle[] {
+  let shares = EASY_STEP_SHARES;
+  if (countsAuctionSales) {
+    shares = PROFIT_STEP_SHARES;
+  }
+  const styles: PlanStyle[] = [];
+  for (const share of shares) {
+    styles.push({ valuesStock: false, moneyBackShare: share }, { valuesStock: true, moneyBackShare: share });
+  }
+  return styles;
+}
 
 export function spendOf(guide: Guide): number {
   return guide.total + (guide.heldUsed || 0);
@@ -186,7 +193,7 @@ export function netCost(guide: Guide): number {
 }
 
 function weighedCost(guide: Guide): number {
-  return netCost(guide) + spendOf(guide) * EASY_SAVED_SHARE;
+  return spendOf(guide) - (guide.moneyBack || 0) * EASY_MONEY_BACK_SHARE;
 }
 
 function lowestBy(guides: Guide[], costOf: (guide: Guide) => number): Guide {
@@ -300,7 +307,7 @@ function withPartsMadeEarly(basis: PlanBasis, from: number, to: number, options:
 export function guideVariants(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide[] {
   const basis = planBasis(profession, from, options, supply);
   const plans: PlannedGuide[] = [];
-  for (const style of PLAN_STYLES) {
+  for (const style of planStyles(Boolean(options.countsAuctionSales))) {
     plans.push(...plansCountingLessons(basis, from, to, options, style, supply));
   }
   return withPartsMadeEarly(basis, from, to, options, supply, plans);
