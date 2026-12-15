@@ -30,7 +30,7 @@ A static site built with Vite from `web/` (TypeScript + Vue 3), served by GitHub
 
 ### Pages
 
-All code is in `web/src/`; the page entries are `main.ts` (gear), `crafting.ts` and `professions.ts`. `web/public/` holds what Vite copies as-is: `style.css` and the data scripts (`game-rules.js`, `zone-guide.js`, `boss-drops.js`, `data/*.js`, maps), loaded as plain tags before the entry; Vite's "can't be bundled" warnings for them are expected. Each page body mounts on a `display: contents` wrapper so the page grid stays as it was.
+All code is in `web/src/`; the page entries are `main.ts` (gear), `crafting.ts` and `professions.ts`. `web/public/` holds what Vite copies as-is: `style.css`, the tab icon (`icon.svg`, the pin of `docs/images/logo.svg` without its path, which blurs at 16 pixels) and the data scripts (`game-rules.js`, `zone-guide.js`, `boss-drops.js`, `data/*.js`, maps), loaded as plain tags before the entry; Vite's "can't be bundled" warnings for them are expected. Each page body mounts on a `display: contents` wrapper so the page grid stays as it was.
 
 ### Where data comes from
 
