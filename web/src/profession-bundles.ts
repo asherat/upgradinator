@@ -9,7 +9,7 @@ const LOOKAHEAD_POINTS = 5;
 
 export interface PlanStyle {
   valuesStock: boolean;
-  countsMoneyBack: boolean;
+  moneyBackShare: number;
 }
 
 export interface Bundle {
@@ -109,14 +109,14 @@ function craftForPointsWherePaysOff(bundle: Bundle, inputs: CandidateInput[], sk
 
 function countedMoneyBack(candidate: Candidate, style: PlanStyle, made: Map<number, number>): number {
   const itemId = candidate.info.recipe.itemId;
-  if (!style.countsMoneyBack || itemId === null) {
+  if (itemId === null) {
     return 0;
   }
   let each = candidate.moneyBack.each;
   if ((made.get(itemId) || 0) >= candidate.moneyBack.sellable) {
     each = candidate.moneyBack.fallback;
   }
-  return each * candidate.info.recipe.quantity;
+  return each * candidate.info.recipe.quantity * style.moneyBackShare;
 }
 
 function wantedShare(candidate: Candidate, bundle: Bundle, progress: PlanProgress): number {

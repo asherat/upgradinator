@@ -488,6 +488,38 @@ test("easy leveling spends extra only when that saves at least a third of it", f
   }
 });
 
+function easyGuideOfThreeCrafts(levels: ProfessionData["levels"], prices: [number, number], vendorPrices: [number, number]): Guide {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: levels,
+    prices: { [LINEN]: auction(1000), [WOOL]: auction(prices[0]), [BOLT]: auction(prices[1]) }
+  });
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [vendorPrices[0], 1, 10, ""], 102: [vendorPrices[1], 1, 10, ""] };
+  try {
+    return buildGuide("Tailoring", 80, 100, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+}
+
+test("easy leveling refuses a poor trade on one step even when another step makes a good one", function judgesEachStep() {
+  const easy = easyGuideOfThreeCrafts({ 1: [1, 120, 130, 140], 2: [1, 90, 90, 90], 3: [90, 120, 130, 140] }, [1240, 1240], [260, 480]);
+  assert.deepEqual(stepSpans(easy), [[1, 80, 90], [3, 90, 100]]);
+  assert.equal(easy.total, 22400);
+  assert.equal(netCost(easy), 17600);
+});
+
+test("easy leveling takes a craft that pays back within its limit when the one that pays back most is over it", function findsPlansWithinLimit() {
+  const easy = easyGuideOfThreeCrafts({ 1: [1, 120, 130, 140], 2: [1, 120, 130, 140], 3: [1, 120, 130, 140] }, [1200, 1400], [500, 800]);
+  assert.deepEqual(stepSpans(easy), [[2, 80, 100]]);
+  assert.equal(easy.total, 24000);
+  assert.equal(netCost(easy), 14000);
+});
+
 test("easy leveling never spends more than 25% extra for money back, and profit spends as far as the net cost goes down", function limitsEasySpending() {
   setUpCheapAndPaidBackCrafts(51);
   window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [30, 1, 10, ""] };
