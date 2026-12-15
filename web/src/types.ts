@@ -275,12 +275,12 @@ export interface QuestieItemDetail {
   sources: ItemSource[];
   quests: QuestieQuest[];
   vendorFaction: string | null;
-  dropsFromSimulator?: boolean;
 }
 
-export interface CreatureDrops {
-  items: Record<string, number[]>;
-  names: Record<string, string>;
+export interface BossDrops {
+  npcId: number;
+  name: string;
+  items: number[];
 }
 
 export interface QuestieData {

@@ -61,7 +61,7 @@ test("a creature Questie has no zone for takes the zone the simulator gives it, 
   assert.equal(questie.buildDetails(toc, [400], withZones, []).items[400].sources.find(function isGerstahn(source) { return source.npcId === 9018; })?.zone, "");
 });
 
-test("an item Questie names no creature for takes the simulator's, and Questie's own creatures win", function simulatorFillsMissingDrops() {
+test("an item Questie names no creature for takes the boss confirmed in Forever, and Questie's own creatures win", function confirmedBossesFillGaps() {
   const toc = buildToc([
     tocLine("Item-400-2", encodeBase64([2])),
     tocLine("Item-500-3", encodeBase64([161495, 161496])),
@@ -71,15 +71,14 @@ test("an item Questie names no creature for takes the simulator's, and Questie's
     tocLine("Object-161496-S", encodeBase64({ 1: "Secret Safe" }))
   ]);
   const withZones = Object.assign({ 1584: "Blackrock Depths" }, zones);
-  const drops = { items: { 400: [9034], 500: [9034], 600: [9034] }, names: { 9034: "Chest of The Seven" } };
-  const details = questie.buildDetails(toc, [400, 500, 600], withZones, [], { 9034: 1584 }, drops);
+  const details = questie.buildDetails(toc, [400, 500, 600, 700], withZones, [], { 9034: 1584 }, [{ npcId: 9034, name: "Chest of The Seven", items: [400, 500, 600] }]);
   function named(itemId: number): string[] {
     return details.items[itemId].sources.map(function describe(source) { return source.type + " " + (source.npc || source.name) + " " + source.zone; });
   }
   assert.deepEqual(named(400), ["drop Chief Ukorz Zul'Farrak"]);
   assert.deepEqual(named(500), ["drop Chest of The Seven Blackrock Depths", "object Secret Safe "]);
   assert.deepEqual(named(600), ["drop Chest of The Seven Blackrock Depths"]);
-  assert.deepEqual([400, 500].map(function fromSimulator(itemId) { return details.items[itemId].dropsFromSimulator; }), [false, true]);
+  assert.equal(details.items[700], undefined);
 });
 
 test("puts bosses first among drops and summarises long drop lists as a world drop", function putsBossesFirstAmongDrops() {

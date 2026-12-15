@@ -1,4 +1,4 @@
-import type { CountedEffect, CreatureDrops, GameRules, GuideDungeon, Item, ItemScan, MapZone, ZoneGuide } from "./types.ts";
+import type { BossDrops, CountedEffect, GameRules, GuideDungeon, Item, ItemScan, MapZone, ZoneGuide } from "./types.ts";
 import type { Recipe } from "./crafting-plan.ts";
 import type { TrainingCosts } from "./profession-recipes.ts";
 import type { Tools } from "./profession-tools.ts";
@@ -25,7 +25,7 @@ declare global {
     FOREVER_MAPS: { zones: Record<string, MapZone>; continents: Record<string, { uiMapId: number }> };
     FOREVER_ZONES: Record<string, string>;
     FOREVER_NPC_ZONES?: Record<string, number>;
-    FOREVER_CREATURE_DROPS?: CreatureDrops;
+    FOREVER_BOSS_DROPS?: BossDrops[];
     showDirectoryPicker?: (options: { id: string; mode: string }) => Promise<FileSystemDirectoryHandle>;
   }
 

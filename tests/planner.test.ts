@@ -378,23 +378,6 @@ test("an item you can only buy says so instead of listing chance drops and chest
   assert.equal(auctionOnlyText(ring, snapshot, character), "");
 });
 
-test("a drop shared by four creatures counts only when the simulator names them as its bosses", function countsSharedBossDrops() {
-  const ring = sampleItem({ id: 10795, name: "Drakeclaw Band", slot: "FINGER" });
-  const { character, snapshot, state } = resetPlanner([ring]);
-  const dragons: ItemSource[] = ["Dreamscythe", "Weaver", "Hazzas"].map(function dropOf(npc) { return { type: "drop", npc: npc, zone: "The Temple of Atal'Hakkar" }; });
-  const detail = questieItem([...dragons, { type: "more-drops", count: 1 }]);
-  state.questie = questieDetails({ items: { 10795: detail } });
-  assert.equal(hasKnownSource(ring, snapshot, character, state), false);
-  assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["world-drop"]);
-  detail.dropsFromSimulator = true;
-  resetSourceCaches();
-  assert.equal(hasKnownSource(ring, snapshot, character, state), true);
-  assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["drop", "drop", "drop", "more-drops"]);
-  character.skippedDungeons = Array.from(itemDungeons(ring, snapshot, character, state));
-  assert.equal(character.skippedDungeons.length, 1);
-  assert.equal(hasKnownSource(ring, snapshot, character, state), false);
-});
-
 test("a card says when even the cheapest way to get an item costs more than the character's gold", function saysGoldShort() {
   const ring = sampleItem({ id: 7552, name: "Falcon's Hook", slot: "FINGER" });
   const { character, snapshot, state } = resetPlanner([ring]);

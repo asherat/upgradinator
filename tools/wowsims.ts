@@ -13,20 +13,13 @@ export interface SimulatorItemEffect {
   proc?: SimulatorProc;
 }
 
-interface SimulatorSource {
-  drop?: { npcId?: number };
-}
-
 export interface SimulatorItem {
   id: number;
-  phase?: number;
   itemEffects?: SimulatorItemEffect[];
-  sources?: SimulatorSource[];
 }
 
 interface SimulatorNpc {
   id: number;
-  name?: string;
   zoneId: number;
 }
 
@@ -39,20 +32,16 @@ const BUILD_SCRIPT = path.join(ROOT, "data", "build.py");
 const SIMULATOR_CACHE = path.join(ROOT, "data", "cache", "wowsims");
 const USER_AGENT = "upgradinator-data-builder";
 
-function buildSetting(name: string): string {
-  const match = fs.readFileSync(BUILD_SCRIPT, "utf8").match(new RegExp("^" + name + " = \"?([0-9a-f]+)\"?", "m"));
+function simulatorCommit(): string {
+  const match = fs.readFileSync(BUILD_SCRIPT, "utf8").match(/^SIMULATOR_COMMIT = "([0-9a-f]+)"/m);
   if (match === null) {
-    throw new Error("No " + name + " in data/build.py");
+    throw new Error("No SIMULATOR_COMMIT in data/build.py");
   }
   return match[1];
 }
 
-export function simulatorPhase(): number {
-  return Number(buildSetting("SIMULATOR_CURRENT_PHASE"));
-}
-
 export async function simulatorDatabase(): Promise<SimulatorDatabase> {
-  const commit = buildSetting("SIMULATOR_COMMIT");
+  const commit = simulatorCommit();
   const file = path.join(SIMULATOR_CACHE, commit, "db.json");
   if (!fs.existsSync(file)) {
     const url = "https://raw.githubusercontent.com/wowsims/forever/" + commit + "/assets/database/db.json";
