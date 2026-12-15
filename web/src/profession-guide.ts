@@ -88,7 +88,7 @@ export interface GuideSkipCost {
   spendsMore?: number;
 }
 
-const EASY_SPEND_MARGIN = 0.1;
+const EASY_SPEND_MARGIN = 0.25;
 
 function startsNewStep(step: GuideStep, recipeId: number, skill: number, craftedForPoints: number[]): boolean {
   return step.recipeId !== recipeId || skillRankAt(step.from) !== skillRankAt(skill) || (step.craftedForPoints || []).join() !== craftedForPoints.join();
