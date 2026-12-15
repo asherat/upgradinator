@@ -48,6 +48,9 @@ async function main(): Promise<void> {
     return item.id;
   }));
   const drops = creatureDrops(await simulatorDatabase(), gearIds, simulatorPhase());
+  if (Object.keys(drops.items).length === 0) {
+    throw new Error("The simulator database names no creature for any item: has its format changed?");
+  }
   writePublicData(OUTPUT_FILE, { FOREVER_CREATURE_DROPS: drops });
   console.log("Wrote who drops " + Object.keys(drops.items).length + " items to web/public/data/" + OUTPUT_FILE);
 }

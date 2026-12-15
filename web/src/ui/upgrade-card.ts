@@ -86,6 +86,9 @@ export function creatureRankText(rank: unknown): string {
 }
 
 export function describeSource(source: ItemSource): string {
+  if (source.type === "more-drops" && source.count === 1) {
+    return "…and 1 more creature";
+  }
   if (source.type === "more-drops") {
     return "…and " + source.count + " more creatures";
   }

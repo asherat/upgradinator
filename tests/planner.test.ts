@@ -390,6 +390,9 @@ test("a drop shared by four creatures counts only when the simulator names them 
   resetSourceCaches();
   assert.equal(hasKnownSource(ring, snapshot, character, state), true);
   assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["drop", "drop", "drop", "more-drops"]);
+  character.skippedDungeons = Array.from(itemDungeons(ring, snapshot, character, state));
+  assert.equal(character.skippedDungeons.length, 1);
+  assert.equal(hasKnownSource(ring, snapshot, character, state), false);
 });
 
 test("a card says when even the cheapest way to get an item costs more than the character's gold", function saysGoldShort() {

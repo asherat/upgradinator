@@ -476,7 +476,7 @@ function dropCreatureCount(sources: ItemSource[]): number {
 }
 
 function isObtainableSource(source: ItemSource): boolean {
-  return source.type !== "world-drop" && source.type !== "object";
+  return source.type !== "world-drop" && source.type !== "more-drops" && source.type !== "object";
 }
 
 function gettableSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
