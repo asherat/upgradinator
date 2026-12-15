@@ -8,6 +8,7 @@ declare global {
     GAME_RULES: GameRules;
     FOREVER_ITEMS: Item[];
     FOREVER_ITEM_SCAN?: ItemScan;
+    FOREVER_LATER_ITEMS?: number[];
     FOREVER_ITEM_EFFECTS?: Record<string, Record<string, CountedEffect>>;
     FOREVER_CRAFTING_ITEMS: Record<string, { name: string; quality: string; icon: number | null; vendorPrice?: number; bindOnPickup?: boolean; teachesRank?: [number, number] }>;
     FOREVER_RECIPES: Recipe[];

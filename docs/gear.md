@@ -18,7 +18,7 @@
 ## Leveling path
 
 - Pick the zones you level in. The planner suggests three for your next levels; hover one for its notes, dungeons and map.
-- Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Dungeons always count from the level you can enter them, unless you skip them.
+- Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Dungeons always count from the level you can enter them, unless you skip them. Gear from raids that aren't open yet isn't suggested.
 - Zones you've finished drop off the path by themselves.
 
 ## Your gear plan

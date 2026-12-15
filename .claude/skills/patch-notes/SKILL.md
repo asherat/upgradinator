@@ -29,6 +29,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Quests, drops, spawns | The player's Questie | Nothing: players update QuestieDB |
 | Reputation requirements, factions | Battle.net and the scanner (`reputations.js`, `vendor-reputations.js`) | Refresh; the scan for hidden items |
 | Dungeons, raids and their minimum levels | Dungeon finder table (`dungeons.js`) | Refresh |
+| A raid or other content opening | wowsims' phases (`later-items.js`) | Refresh. Then check that an item from it is no longer in the list; if it is, wowsims hasn't opened it yet: mark it "waiting" |
 | Zone level ranges, tiers, notes | `web/public/zone-guide.js` | Edit by hand |
 | Map art | `web/public/maps/` | By hand: `node tools/build-maps.ts` |
 | Stat value, class or spec balance, hit caps | Spec presets from wowsims (`specPresets` in `game-rules.js`) | See "Stat weights" |

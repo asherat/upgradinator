@@ -90,13 +90,15 @@ export function gearQuestieItemIds(): number[] {
   return Array.from(itemIds);
 }
 
-export function itemsInGame(items: Item[], scan: ItemScan | undefined): Item[] {
-  if (scan === undefined) {
-    return items;
+export function itemsInGame(items: Item[], scan: ItemScan | undefined, laterItemIds: number[] | undefined): Item[] {
+  const leftOut = new Set(laterItemIds || []);
+  if (scan !== undefined) {
+    for (const itemId of scan.notInGame) {
+      leftOut.add(itemId);
+    }
   }
-  const notInGame = new Set(scan.notInGame);
   return items.filter(function isInGame(item) {
-    return !notInGame.has(item.id);
+    return !leftOut.has(item.id);
   });
 }
 
@@ -422,12 +424,15 @@ function unlistedQuestieQuests(context: QuestContext, listedQuestIds: Set<number
 function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Snapshot): ItemSource[] {
   const sources: ItemSource[] = [];
   const ownLetter = factionLetterOf(snapshot.factionType);
-  const dropCreatures = dropCreatureCount(detail.sources);
+  const worldSources = detail.sources.filter(function canBeTaken(source) {
+    return !isDropOfOwnSide(source, ownLetter);
+  });
+  const dropCreatures = dropCreatureCount(worldSources);
   const isWorldDrop = dropCreatures > FARMABLE_DROP_CREATURE_LIMIT;
   if (isWorldDrop) {
     sources.push({ type: "world-drop", count: dropCreatures });
   }
-  for (const source of detail.sources) {
+  for (const source of worldSources) {
     if (isWorldDrop && isDropSource(source)) {
       continue;
     }
@@ -456,6 +461,10 @@ function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: C
     return sources;
   }
   return sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
+}
+
+export function isDropOfOwnSide(source: ItemSource, ownLetter: string): boolean {
+  return source.type === "drop" && source.friendlyTo === ownLetter;
 }
 
 function isDropSource(source: ItemSource): boolean {

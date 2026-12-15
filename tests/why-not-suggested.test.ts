@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { sampleItem } from "./helpers/fixtures.ts";
-import { chosenItem, matchingItems, whyNotLines } from "../tools/why-not-suggested.ts";
+import { chosenItem, inGameLine, matchingItems, whyNotLines } from "../tools/why-not-suggested.ts";
 import type { Item } from "../web/src/types.ts";
 
 function ring(itemId: number, name: string, agility: number): Item {
@@ -35,6 +35,12 @@ test("why-not says when the ring's quest is already done", function saysQuestDon
   assert.match(lineStarting(lines, "Can use"), /quests already done: 30$/);
   assert.equal(lineStarting(lines, "Obtainable"), "Obtainable: none | known source NO | only from skipped dungeons: none");
   assert.match(lineStarting(lines, "  look-ahead 3, FINGER_1"), /not ranked \(no-source\)/);
+});
+
+test("why-not tells an item the scan didn't find from one that can't be had yet", function tellsWhyLeftOut() {
+  const wanted = ring(3, "Wanted Ring", 8);
+  assert.equal(inGameLine(wanted, [], [3]), "In game per the last item scan: yes | can be had now per the simulator: NO");
+  assert.equal(inGameLine(wanted, [3], []), "In game per the last item scan: NO | can be had now per the simulator: yes");
 });
 
 test("why-not finds an item by ID or by name, and won't guess between partial matches", function findsItems() {

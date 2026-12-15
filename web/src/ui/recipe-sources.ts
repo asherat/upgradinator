@@ -6,6 +6,7 @@ import { ownFactionLetter } from "./price-scope.ts";
 import type { Recipe } from "../crafting-plan.ts";
 import { placeForSource } from "./map-popover.ts";
 import { WOWHEAD_URL } from "../prices.ts";
+import { isDropOfOwnSide } from "../sources.ts";
 import { state } from "../state.ts";
 import { trainersById } from "../questie.ts";
 import type { Trainer } from "../questie.ts";
@@ -23,6 +24,9 @@ function teachingSources(itemId: number): ItemSource[] {
   const sources: ItemSource[] = [];
   for (const source of state.questie.items[itemId].sources) {
     if (source.type === "vendor" && source.friendlyTo && (source.friendlyTo as string).indexOf(letter) === -1) {
+      continue;
+    }
+    if (isDropOfOwnSide(source, letter)) {
       continue;
     }
     sources.push(source);

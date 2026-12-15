@@ -101,6 +101,18 @@ test("a vendor of the other faction is left out, and one that sells to both side
   assert.deepEqual(recipeSource(PATTERN_RECIPE, false).lines.map(function nameOf(line) { return line.npcName; }), ["Alliance Supplier", "Goblin Supplier"]);
 });
 
+test("a vendor of your own side sells a pattern but never drops it", function ownSideVendorDropsNothing() {
+  const state = setUp();
+  state.questie = questieFromToc([
+    tocLine("Item-5577-14", encodeBase64([55])),
+    tocLine("Item-5577-2", encodeBase64([55])),
+    tocLine("Npc-55-S", encodeBase64({ 1: "Torvan Ashgrip", 9: 17, 13: "H" }))
+  ], [PATTERN]);
+  const lines = prefixes(recipeSource(PATTERN_RECIPE, true));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /sold by Torvan Ashgrip/);
+});
+
 test("only the first two places that teach a recipe are listed, numbered from 0", function twoPlacesAtMost() {
   const state = setUp();
   patternSoldBy(state, [vendor(1, "First Supplier", "The Barrens", ""), vendor(2, "Second Supplier", "Tanaris", ""), vendor(3, "Third Supplier", "Tanaris", "")]);
