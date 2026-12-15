@@ -89,6 +89,7 @@ export interface GuideSkipCost {
 }
 
 const EASY_SPEND_MARGIN = 0.25;
+const EASY_SAVED_SHARE = 1 / 3;
 
 function startsNewStep(step: GuideStep, recipeId: number, skill: number, craftedForPoints: number[]): boolean {
   return step.recipeId !== recipeId || skillRankAt(step.from) !== skillRankAt(skill) || (step.craftedForPoints || []).join() !== craftedForPoints.join();
@@ -184,11 +185,18 @@ export function netCost(guide: Guide): number {
   return spendOf(guide) - (guide.moneyBack || 0);
 }
 
-function cheaperGuide(first: Guide, second: Guide): Guide {
-  if (netCost(second) < netCost(first)) {
-    return second;
+function weighedCost(guide: Guide): number {
+  return netCost(guide) + spendOf(guide) * EASY_SAVED_SHARE;
+}
+
+function lowestBy(guides: Guide[], costOf: (guide: Guide) => number): Guide {
+  let lowest = guides[0];
+  for (const guide of guides) {
+    if (costOf(guide) < costOf(lowest)) {
+      lowest = guide;
+    }
   }
-  return first;
+  return lowest;
 }
 
 function plansCountingLessons(basis: PlanBasis, from: number, to: number, options: GuideOptions, style: PlanStyle, supply: Supply): PlannedGuide[] {
@@ -225,24 +233,26 @@ function furthestReaching(guides: Guide[]): Guide[] {
   });
 }
 
-export function chosenGuide(guides: Guide[], countsAuctionSales: boolean): Guide {
+function guidesWithinLimit(guides: Guide[], countsAuctionSales: boolean): Guide[] {
   const reaching = furthestReaching(guides);
-  let spendLimit = Infinity;
-  if (!countsAuctionSales) {
-    spendLimit = lowestSpend(reaching) * (1 + EASY_SPEND_MARGIN);
+  if (countsAuctionSales) {
+    return reaching;
   }
-  let best: Guide | null = null;
-  for (const guide of reaching) {
-    if (spendOf(guide) > spendLimit) {
-      continue;
-    }
-    if (best === null) {
-      best = guide;
-    } else {
-      best = cheaperGuide(best, guide);
-    }
+  const spendLimit = lowestSpend(reaching) * (1 + EASY_SPEND_MARGIN);
+  return reaching.filter(function isWithinLimit(guide) {
+    return spendOf(guide) <= spendLimit;
+  });
+}
+
+export function lowestNetGuide(guides: Guide[], countsAuctionSales: boolean): Guide {
+  return lowestBy(guidesWithinLimit(guides, countsAuctionSales), netCost);
+}
+
+export function chosenGuide(guides: Guide[], countsAuctionSales: boolean): Guide {
+  if (countsAuctionSales) {
+    return lowestNetGuide(guides, countsAuctionSales);
   }
-  return best as Guide;
+  return lowestBy(guidesWithinLimit(guides, countsAuctionSales), weighedCost);
 }
 
 function unlearnedRecipeIds(options: GuideOptions): number[] {
