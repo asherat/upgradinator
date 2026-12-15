@@ -1,5 +1,5 @@
 import type { Supply } from "./crafting-plan.ts";
-import { chosenGuide, guideVariants, isPattern, lessonRecipeId, netCost, spendOf } from "./profession-guide.ts";
+import { chosenGuide, guideVariants, isPattern, lessonRecipeId, lowestNetGuide, netCost, spendOf } from "./profession-guide.ts";
 import type { Guide, GuideOptions, GuideSkipCost } from "./profession-guide.ts";
 
 const MORE_PATTERN_ROUNDS = 3;
@@ -76,13 +76,17 @@ export function buildGuideCheckingPatterns(profession: string, from: number, to:
     variantsLeavingOut(trial, worthLeavingOut);
   }
   let best = chosenGuide(triedGuides(trial), countsAuctionSales);
+  let lowestNet = lowestNetGuide(triedGuides(trial), countsAuctionSales);
   for (let round = 0; round < MORE_PATTERN_ROUNDS; round += 1) {
     tryWithoutEachPattern(trial, best);
+    tryWithoutEachPattern(trial, lowestNet);
     const next = chosenGuide(triedGuides(trial), countsAuctionSales);
-    if (next === best) {
+    const nextLowestNet = lowestNetGuide(triedGuides(trial), countsAuctionSales);
+    if (next === best && nextLowestNet === lowestNet) {
       break;
     }
     best = next;
+    lowestNet = nextLowestNet;
   }
   best.skipCosts = skipCostsOf(trial, best);
   return best;
