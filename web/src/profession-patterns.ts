@@ -75,19 +75,12 @@ export function buildGuideCheckingPatterns(profession: string, from: number, to:
   if (worthLeavingOut.length > 1) {
     variantsLeavingOut(trial, worthLeavingOut);
   }
-  let best = chosenGuide(triedGuides(trial), countsAuctionSales);
-  let lowestNet = lowestNetGuide(triedGuides(trial), countsAuctionSales);
   for (let round = 0; round < MORE_PATTERN_ROUNDS; round += 1) {
-    tryWithoutEachPattern(trial, best);
-    tryWithoutEachPattern(trial, lowestNet);
-    const next = chosenGuide(triedGuides(trial), countsAuctionSales);
-    const nextLowestNet = lowestNetGuide(triedGuides(trial), countsAuctionSales);
-    if (next === best && nextLowestNet === lowestNet) {
-      break;
-    }
-    best = next;
-    lowestNet = nextLowestNet;
+    const guides = triedGuides(trial);
+    tryWithoutEachPattern(trial, chosenGuide(guides, countsAuctionSales));
+    tryWithoutEachPattern(trial, lowestNetGuide(guides, countsAuctionSales));
   }
+  const best = chosenGuide(triedGuides(trial), countsAuctionSales);
   best.skipCosts = skipCostsOf(trial, best);
   return best;
 }

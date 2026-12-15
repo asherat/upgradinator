@@ -427,15 +427,19 @@ test("a saved plan shows today's prices for its steps, stages and total, and its
   assert.match(guideSummary(saved, stages).made, /^Prices from /);
 });
 
-test("counts the money back for what you make: a craft that costs a little more but sells back for more wins, and the stages and total show it", function countsMoneyBack() {
-  const character = setUp({
+function setUpCheapAndPaidBackCrafts(paidBackPrice: number): Character {
+  return setUp({
     recipes: [
       { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
       { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
     ],
     levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
-    prices: { [LINEN]: auction(40), [WOOL]: auction(42) }
+    prices: { [LINEN]: auction(40), [WOOL]: auction(paidBackPrice) }
   });
+}
+
+test("counts the money back for what you make: a craft that costs a little more but sells back for more wins, and the stages and total show it", function countsMoneyBack() {
+  const character = setUpCheapAndPaidBackCrafts(42);
   window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [30, 1, 10, ""] };
   try {
     const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
@@ -451,17 +455,6 @@ test("counts the money back for what you make: a craft that costs a little more 
     window.FOREVER_CRAFT_PRODUCTS = undefined;
   }
 });
-
-function setUpCheapAndPaidBackCrafts(paidBackPrice: number): void {
-  setUp({
-    recipes: [
-      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
-      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
-    ],
-    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
-    prices: { [LINEN]: auction(40), [WOOL]: auction(paidBackPrice) }
-  });
-}
 
 test("easy leveling spends up to 25% more when a vendor pays it back", function spendsMoreForMoneyBack() {
   setUpCheapAndPaidBackCrafts(50);

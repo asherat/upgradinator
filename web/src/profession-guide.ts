@@ -208,14 +208,6 @@ function plansCountingLessons(basis: PlanBasis, from: number, to: number, option
   return [planGuide(basis, from, to, options, { style: style, learnedAnyway: paidLessons.map(lessonRecipeId), wanted: new Map() }, supply), first];
 }
 
-function lowestSpend(guides: Guide[]): number {
-  let lowest = Infinity;
-  for (const guide of guides) {
-    lowest = Math.min(lowest, spendOf(guide));
-  }
-  return lowest;
-}
-
 function reachOf(guide: Guide): number {
   if (guide.stuckAt === null) {
     return guide.to;
@@ -238,7 +230,7 @@ function guidesWithinLimit(guides: Guide[], countsAuctionSales: boolean): Guide[
   if (countsAuctionSales) {
     return reaching;
   }
-  const spendLimit = lowestSpend(reaching) * (1 + EASY_SPEND_MARGIN);
+  const spendLimit = spendOf(lowestBy(reaching, spendOf)) * (1 + EASY_SPEND_MARGIN);
   return reaching.filter(function isWithinLimit(guide) {
     return spendOf(guide) <= spendLimit;
   });
