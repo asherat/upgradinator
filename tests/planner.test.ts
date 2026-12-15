@@ -657,11 +657,25 @@ test("a pick is off your path when no zone on it has it, but a dungeon or the au
   assert.equal(isOffPath(valeHelm, snapshot, character, state), false);
 });
 
-test("items the last game scan didn't find are left out, and nothing is without a scan", function leavesOutUnscannedItems() {
+test("items the last game scan didn't find and items that can't be had yet are left out", function leavesOutUnscannedItems() {
   const items = [sampleItem({ id: 1 }), sampleItem({ id: 2 }), sampleItem({ id: 3 })];
   const scan: ItemScan = { gameVersion: "1.60.1", gameBuild: "71139", scannedAt: "2026-12-01", notInGame: [2] };
-  assert.deepEqual(itemsInGame(items, scan).map(function idOf(item) { return item.id; }), [1, 3]);
-  assert.equal(itemsInGame(items, undefined).length, 3);
+  assert.deepEqual(itemsInGame(items, scan, undefined).map(function idOf(item) { return item.id; }), [1, 3]);
+  assert.deepEqual(itemsInGame(items, scan, [3]).map(function idOf(item) { return item.id; }), [1]);
+  assert.deepEqual(itemsInGame(items, undefined, [3]).map(function idOf(item) { return item.id; }), [1, 2]);
+  assert.equal(itemsInGame(items, undefined, undefined).length, 3);
+});
+
+test("a vendor of your own side never drops its goods, but the other side can kill it", function ownSideDropsNothing() {
+  const maul = sampleItem({ id: 19323, name: "Quartermaster's Maul", slot: "TWOHWEAPON" });
+  const { character, snapshot, state } = resetPlanner([maul]);
+  const quartermaster = { npcId: 13218, npc: "Grunnda Wolfheart", zone: "Alterac Valley", friendlyTo: "H" };
+  state.questie = questieDetails({ items: { 19323: questieItem([Object.assign({ type: "vendor" as const }, quartermaster), Object.assign({ type: "drop" as const }, quartermaster)]) } });
+  snapshot.factionType = "HORDE";
+  assert.deepEqual(sourcesForCharacter(maul, snapshot, character, state).map(sourceType), ["vendor"]);
+  snapshot.factionType = "ALLIANCE";
+  resetSourceCaches();
+  assert.deepEqual(sourcesForCharacter(maul, snapshot, character, state).map(sourceType), ["drop"]);
 });
 
 test("an item's sources follow a new inventory without clearing anything", function sourcesFollowInventory() {

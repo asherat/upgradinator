@@ -25,6 +25,7 @@ The first rule that fails is the answer.
 | Line | Fails when | Why |
 |---|---|---|
 | In game per the last item scan | `NO` | The scanner found it isn't in the game yet; it's left out everywhere |
+| can be had now per the simulator | `NO` | It needs content that isn't open yet, such as a closed raid (`later-items.js`); it's left out everywhere |
 | Can use | `NO` | Wrong class, armor or weapon type, or the other faction's item |
 | reputation within reach | `NO` | More than one standing above yours |
 | quests already done | a quest ID | Its quest is done; that source is gone |

@@ -21,7 +21,7 @@ interface Pick {
 }
 
 const USAGE = "Usage: node tools/why-not-suggested.ts \"<WoW folder>\" <item id or name> [class or character name]";
-const DATA_SCRIPTS = ["items.js", "item-scan.js", "item-effects.js", "quests.js", "crafting-items.js", "vendor-stock.js", "vendor-reputations.js", "zones.js", "npc-zones.js"];
+const DATA_SCRIPTS = ["items.js", "item-scan.js", "later-items.js", "item-effects.js", "quests.js", "crafting-items.js", "vendor-stock.js", "vendor-reputations.js", "zones.js", "npc-zones.js"];
 const LOOKAHEADS = [3, 10];
 const PAGE_LOOKAHEAD = 3;
 const TOP_CANDIDATES = 3;
@@ -321,11 +321,15 @@ function characterList(): string {
   }).join(", ");
 }
 
-function scanLine(item: Item, allItems: Item[]): string {
-  const inGame = window.FOREVER_ITEMS.some(function isItem(candidate) {
-    return candidate.id === item.id;
-  });
-  return "In game per the last item scan: " + yesNo(inGame) + " (" + (allItems.length - window.FOREVER_ITEMS.length) + " items left out by the scan)";
+export function inGameLine(item: Item, notInGameIds: number[], laterItemIds: number[]): string {
+  return "In game per the last item scan: " + yesNo(!notInGameIds.includes(item.id)) + " | can be had now per the simulator: " + yesNo(!laterItemIds.includes(item.id));
+}
+
+function notInGameIds(): number[] {
+  if (window.FOREVER_ITEM_SCAN === undefined) {
+    return [];
+  }
+  return window.FOREVER_ITEM_SCAN.notInGame;
 }
 
 async function main(): Promise<void> {
@@ -346,7 +350,7 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  window.FOREVER_ITEMS = itemsInGame(allItems, window.FOREVER_ITEM_SCAN);
+  window.FOREVER_ITEMS = itemsInGame(allItems, window.FOREVER_ITEM_SCAN, window.FOREVER_LATER_ITEMS);
   readFromLocalFolder(wowFolder);
   useFolderScope({ currentPriceScope: selectedPlayerScope, questieItemIds: gearQuestieItemIds, questieQuestIds: gearQuestieQuestIds });
   loadState();
@@ -358,7 +362,7 @@ async function main(): Promise<void> {
     return;
   }
   console.log("Item: " + itemText(item));
-  console.log(scanLine(item, allItems));
+  console.log(inGameLine(item, notInGameIds(), window.FOREVER_LATER_ITEMS || []));
   console.log("Your browser keeps your leveling path, hidden items, skipped dungeons, gold limit and look-ahead; this tool can't see them and uses the defaults: no path, nothing hidden or skipped, no gold limit, look-ahead 3.");
   for (const player of players) {
     state.settings.selectedCharacterSlug = player.character.slug;
