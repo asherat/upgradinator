@@ -6,7 +6,7 @@ Design decisions, code conventions and every data step are in [CLAUDE.md](../CLA
 
 ## Running it locally
 
-The site is built with Vite from `web/`: TypeScript and Vue in `web/src/`; styles, hand-kept game rules and generated data in `web/public/`. It needs Node 26.
+The site is built with Vite from `web/`: TypeScript and Vue in `web/src/`; styles, the tab icon, hand-kept game rules and generated data in `web/public/`. It needs Node 26.
 
 ```
 npm install

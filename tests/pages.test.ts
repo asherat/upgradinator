@@ -97,3 +97,11 @@ test("plain data scripts and stylesheets carry the build stamp, and only the pag
     assert.equal(attributeValues(text, /<script\b[^>]*\bsrc="([^"]+)"/g).length, scripts.length + bundled.length, fileName + " has a script tag neither plain nor the page entry");
   }
 });
+
+test("every page has the pin as its tab icon", function tabIcon() {
+  for (const fileName of PAGES) {
+    const icons = attributeValues(pageText(fileName), /<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/g);
+    assert.deepEqual(icons, ["icon.svg" + BUILD_STAMP], fileName);
+  }
+  assert.match(fs.readFileSync(new URL("icon.svg", PUBLIC_DIRECTORY), "utf8"), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 64 64">/);
+});
