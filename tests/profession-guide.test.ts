@@ -427,15 +427,19 @@ test("a saved plan shows today's prices for its steps, stages and total, and its
   assert.match(guideSummary(saved, stages).made, /^Prices from /);
 });
 
-test("counts the money back for what you make: a craft that costs a little more but sells back for more wins, and the stages and total show it", function countsMoneyBack() {
-  const character = setUp({
+function setUpCheapAndPaidBackCrafts(paidBackPrice: number): Character {
+  return setUp({
     recipes: [
       { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
       { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
     ],
     levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
-    prices: { [LINEN]: auction(40), [WOOL]: auction(42) }
+    prices: { [LINEN]: auction(40), [WOOL]: auction(paidBackPrice) }
   });
+}
+
+test("counts the money back for what you make: a craft that costs a little more but sells back for more wins, and the stages and total show it", function countsMoneyBack() {
+  const character = setUpCheapAndPaidBackCrafts(42);
   window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [30, 1, 10, ""] };
   try {
     const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
@@ -452,15 +456,40 @@ test("counts the money back for what you make: a craft that costs a little more 
   }
 });
 
-test("easy leveling lets money back raise what you spend by at most 10%, and profit as far as the net cost goes down", function limitsEasySpending() {
-  setUp({
-    recipes: [
-      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
-      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
-    ],
-    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
-    prices: { [LINEN]: auction(40), [WOOL]: auction(45) }
-  });
+test("easy leveling spends up to 25% more when a vendor pays it back", function spendsMoreForMoneyBack() {
+  setUpCheapAndPaidBackCrafts(50);
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [30, 1, 10, ""] };
+  try {
+    const easy = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+    assert.deepEqual(easy.steps.map(function recipeOf(step) { return step.recipeId; }), [2, 2]);
+    assert.equal(easy.total, 500);
+    assert.equal(netCost(easy), 200);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
+test("easy leveling spends extra only when that saves at least a third of it", function refusesPoorTrades() {
+  setUpCheapAndPaidBackCrafts(48);
+  const options = { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] };
+  try {
+    window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [10, 1, 10, ""] };
+    const poorTrade = buildGuide("Tailoring", 70, 80, options, currentSupply());
+    assert.deepEqual(poorTrade.steps.map(function recipeOf(step) { return step.recipeId; }), [1, 1]);
+    assert.equal(netCost(poorTrade), 400);
+    const profit = buildGuide("Tailoring", 70, 80, Object.assign({ countsAuctionSales: true }, options), currentSupply());
+    assert.equal(netCost(profit), 380);
+    window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [11, 1, 10, ""] };
+    const fairTrade = buildGuide("Tailoring", 70, 80, options, currentSupply());
+    assert.deepEqual(fairTrade.steps.map(function recipeOf(step) { return step.recipeId; }), [2, 2]);
+    assert.equal(netCost(fairTrade), 370);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
+test("easy leveling never spends more than 25% extra for money back, and profit spends as far as the net cost goes down", function limitsEasySpending() {
+  setUpCheapAndPaidBackCrafts(51);
   window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [30, 1, 10, ""] };
   try {
     const easy = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
@@ -468,8 +497,8 @@ test("easy leveling lets money back raise what you spend by at most 10%, and pro
     assert.equal(easy.total, 400);
     const profit = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [], countsAuctionSales: true }, currentSupply());
     assert.deepEqual(profit.steps.map(function recipeOf(step) { return step.recipeId; }), [2, 2]);
-    assert.equal(profit.total, 450);
-    assert.equal(netCost(profit), 150);
+    assert.equal(profit.total, 510);
+    assert.equal(netCost(profit), 210);
   } finally {
     window.FOREVER_CRAFT_PRODUCTS = undefined;
   }
@@ -1064,6 +1093,29 @@ test("a plan leaves out a pattern that doesn't pay for itself, and says nothing 
   assert.deepEqual(checked.skippedRecipeIds, []);
   assert.deepEqual(checked.lessons.map(function idOf(lesson) { return lesson.recipeId; }), [3]);
   assert.deepEqual(checked.skipCosts, []);
+});
+
+test("easy leveling leaves out two patterns together when leaving out the first alone is a poor trade", function leavesOutPatternPair() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: RANK_BOOK },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 4, profession: "Tailoring", itemId: 103, quantity: 1, reagents: [[DUST, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140], 3: [1, 100, 120, 140], 4: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(40), [WOOL]: auction(48), [BOLT]: auction(49), [DUST]: auction(60), [PATTERN]: auction(1), [RANK_BOOK]: auction(1) }
+  });
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [10, 1, 10, ""], 102: [14, 1, 10, ""], 103: [40, 1, 10, ""] };
+  try {
+    const guide = buildGuideCheckingPatterns("Tailoring", 76, 86, { knownRecipeIds: [3, 4], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+    assert.deepEqual(guide.steps.map(function recipeOf(step) { return step.recipeId; }), [3]);
+    assert.deepEqual(guide.leftOutRecipeIds, [1, 2]);
+    assert.equal(guide.total, 490);
+    assert.equal(netCost(guide), 350);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
 });
 
 test("a plan keeps a pattern it can't do without, even when the plan without it would cost less because it stops early", function keepsNeededPattern() {
