@@ -61,6 +61,27 @@ test("a creature Questie has no zone for takes the zone the simulator gives it, 
   assert.equal(questie.buildDetails(toc, [400], withZones, []).items[400].sources.find(function isGerstahn(source) { return source.npcId === 9018; })?.zone, "");
 });
 
+test("an item Questie names no creature for takes the simulator's, and Questie's own creatures win", function simulatorFillsMissingDrops() {
+  const toc = buildToc([
+    tocLine("Item-400-2", encodeBase64([2])),
+    tocLine("Item-500-3", encodeBase64([161495, 161496])),
+    tocLine("Npc-2-S", encodeBase64({ 1: "Chief Ukorz", 4: 48, 5: 48, 6: 3, 9: 1176 })),
+    tocLine("Npc-9034-S", encodeBase64({ 1: "Hate'rel", 4: 57, 5: 57, 6: 1 })),
+    tocLine("Object-161495-S", encodeBase64({ 1: "Chest of The Seven" })),
+    tocLine("Object-161496-S", encodeBase64({ 1: "Secret Safe" }))
+  ]);
+  const withZones = Object.assign({ 1584: "Blackrock Depths" }, zones);
+  const drops = { items: { 400: [9034], 500: [9034], 600: [9034] }, names: { 9034: "Chest of The Seven" } };
+  const details = questie.buildDetails(toc, [400, 500, 600], withZones, [], { 9034: 1584 }, drops);
+  function named(itemId: number): string[] {
+    return details.items[itemId].sources.map(function describe(source) { return source.type + " " + (source.npc || source.name) + " " + source.zone; });
+  }
+  assert.deepEqual(named(400), ["drop Chief Ukorz Zul'Farrak"]);
+  assert.deepEqual(named(500), ["drop Chest of The Seven Blackrock Depths", "object Secret Safe "]);
+  assert.deepEqual(named(600), ["drop Chest of The Seven Blackrock Depths"]);
+  assert.deepEqual([400, 500].map(function fromSimulator(itemId) { return details.items[itemId].dropsFromSimulator; }), [false, true]);
+});
+
 test("puts bosses first among drops and summarises long drop lists as a world drop", function putsBossesFirstAmongDrops() {
   const dropLines = [tocLine("Item-200-2", encodeBase64([1, 2]))];
   dropLines.push(tocLine("Npc-1-S", encodeBase64({ 1: "Trash Mob", 4: 44, 5: 45, 9: 1176 })));
