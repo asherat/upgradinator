@@ -277,6 +277,12 @@ export interface QuestieItemDetail {
   vendorFaction: string | null;
 }
 
+export interface BossDrops {
+  npcId: number;
+  name: string;
+  items: number[];
+}
+
 export interface QuestieData {
   items: Record<string, QuestieItemDetail>;
   quests?: Record<string, QuestieQuest>;

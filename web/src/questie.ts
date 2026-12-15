@@ -1,4 +1,4 @@
-import type { ItemSource, QuestieData, QuestieItemDetail, QuestieQuest } from "./types.ts";
+import type { BossDrops, ItemSource, QuestieData, QuestieItemDetail, QuestieQuest } from "./types.ts";
 
 type CborValue = number | string | boolean | null | CborValue[] | CborMap;
 interface CborMap {
@@ -11,6 +11,7 @@ interface QuestieReader {
   entries: Map<string, string>;
   cache: Map<string, CborValue | null>;
   npcZones: Record<string, number>;
+  bossDrops: BossDrops[];
 }
 
 export interface Place {
@@ -472,6 +473,24 @@ function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): 
   return placeAt("object", asText(row[OBJECT_FIELDS.name], "Object"), "", spawn, zoneName(zones, row[OBJECT_FIELDS.zone]));
 }
 
+function dropSource(reader: QuestieReader, zones: Zones, drop: NpcInfo): ItemSource {
+  const place = npcLocation(reader, zones, drop.id);
+  return { type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank };
+}
+
+function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: number[]): BossDrops | undefined {
+  if (questieNpcIds.length > 0) {
+    return undefined;
+  }
+  return reader.bossDrops.find(function dropsItem(boss) {
+    return boss.items.includes(itemId);
+  });
+}
+
+function bossSource(reader: QuestieReader, zones: Zones, boss: BossDrops): ItemSource {
+  return dropSource(reader, zones, Object.assign(npcInfo(reader, zones, boss.npcId), { name: boss.name }));
+}
+
 function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): QuestieItemDetail {
   const sources: ItemSource[] = [];
   const vendors: NpcInfo[] = [];
@@ -491,16 +510,22 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
     }
     drops.sort(compareDropSources);
     for (const drop of drops.slice(0, MAX_DROP_SOURCES)) {
-      const place = npcLocation(reader, zones, drop.id);
-      sources.push({ type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank });
+      sources.push(dropSource(reader, zones, drop));
     }
     if (drops.length > MAX_DROP_SOURCES) {
       sources.push({ type: "more-drops", count: drops.length - MAX_DROP_SOURCES });
     }
   }
+  const boss = confirmedBoss(reader, itemId, dropNpcIds);
+  if (boss !== undefined) {
+    sources.push(bossSource(reader, zones, boss));
+  }
   for (const objectId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.objectDrops)).slice(0, MAX_DROP_SOURCES)) {
     const row = entityScalars(reader, "Object", objectId);
-    sources.push({ type: "object", name: asText(row[OBJECT_FIELDS.name], "Container"), zone: zoneName(zones, row[OBJECT_FIELDS.zone]) });
+    const name = asText(row[OBJECT_FIELDS.name], "Container");
+    if (name !== boss?.name) {
+      sources.push({ type: "object", name: name, zone: zoneName(zones, row[OBJECT_FIELDS.zone]) });
+    }
   }
   const quests: QuestieQuest[] = [];
   for (const questId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.questRewards))) {
@@ -604,9 +629,9 @@ function questChain(details: QuestieDetails, questId: number): ChainStep[] {
   return steps;
 }
 
-function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>): QuestieDetails {
+function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[]): QuestieDetails {
   const index = indexToc(text);
-  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {} };
+  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, bossDrops: bossDrops || [] };
   const items: Record<string, QuestieItemDetail> = {};
   for (const itemId of itemIds) {
     const itemDetail = itemDetails(reader, zones, itemId);

@@ -53,7 +53,7 @@ async function readQuestieFile(places: FolderPlaces): Promise<void> {
     state.questie = null;
     return;
   }
-  const details = QUESTIE.buildDetails(questieText, pageScope.questieItemIds(), window.FOREVER_ZONES, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES) as QuestieDetails;
+  const details = QUESTIE.buildDetails(questieText, pageScope.questieItemIds(), window.FOREVER_ZONES, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS) as QuestieDetails;
   details.modifiedAt = questieFile.lastModified;
   details.dungeonEntrances = {};
   const dungeonFile = await WOW_FOLDER.readAddonFile(addons, QUESTIE.addonName, QUESTIE.dungeonFile);

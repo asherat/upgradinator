@@ -40,7 +40,7 @@ A character you deleted in game can be removed in **Settings → Characters**.
 
 - Game data: Blizzard's Battle.net API, and the game's own files through [wago.tools](https://wago.tools).
 - Items Forever hides from those, stat weights and how often procs trigger: the [wowsims/forever](https://github.com/wowsims/forever) simulator (MIT).
-- Trainer recipe levels and fees, the trainers of each rank and recipe, and vendors with limited stock: [Wowhead](https://www.wowhead.com/forever).
+- Trainer recipe levels and fees, the trainers of each rank and recipe, vendors with limited stock, and some boss drops: [Wowhead](https://www.wowhead.com/forever).
 
 ## Development
 
