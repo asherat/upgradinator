@@ -109,7 +109,7 @@ function craftForPointsWherePaysOff(bundle: Bundle, inputs: CandidateInput[], sk
 
 function countedMoneyBack(candidate: Candidate, style: PlanStyle, made: Map<number, number>): number {
   const itemId = candidate.info.recipe.itemId;
-  if (style.moneyBackShare === 0 || itemId === null) {
+  if (itemId === null) {
     return 0;
   }
   let each = candidate.moneyBack.each;
