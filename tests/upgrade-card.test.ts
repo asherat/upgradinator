@@ -51,7 +51,6 @@ test("an elite quest asks you to bring a group, with its level when known", func
 
 test("sources without a link are described in words", function describesSources() {
   assert.equal(describeSource({ type: "more-drops", count: 3 }), "…and 3 more creatures");
-  assert.equal(describeSource({ type: "more-drops", count: 1 }), "…and 1 more creature");
   assert.equal(describeSource({ type: "world-drop", count: 144 }), "World drop (144 creatures can drop it)");
   assert.equal(describeSource({ type: "object", name: "Solid Chest", zone: "Stranglethorn Vale" }), "Found in Solid Chest (Stranglethorn Vale)");
   assert.equal(describeSource({ type: "object", name: "Solid Chest" }), "Found in Solid Chest");

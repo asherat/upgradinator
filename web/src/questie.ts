@@ -1,4 +1,4 @@
-import type { CreatureDrops, ItemSource, QuestieData, QuestieItemDetail, QuestieQuest } from "./types.ts";
+import type { BossDrops, ItemSource, QuestieData, QuestieItemDetail, QuestieQuest } from "./types.ts";
 
 type CborValue = number | string | boolean | null | CborValue[] | CborMap;
 interface CborMap {
@@ -11,7 +11,7 @@ interface QuestieReader {
   entries: Map<string, string>;
   cache: Map<string, CborValue | null>;
   npcZones: Record<string, number>;
-  creatureDrops: CreatureDrops;
+  bossDrops: BossDrops[];
 }
 
 export interface Place {
@@ -74,7 +74,6 @@ const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
 const HORDE_RACE_MASK = 2 + 16 + 32 + 128;
 const MAX_DROP_SOURCES = 3;
-const NO_CREATURE_DROPS: CreatureDrops = { items: {}, names: {} };
 const ITEM_NAME_FIELD = 1;
 const WORLD_DROP_THRESHOLD = 12;
 const utf8Decoder = new TextDecoder("utf-8");
@@ -474,49 +473,19 @@ function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): 
   return placeAt("object", asText(row[OBJECT_FIELDS.name], "Object"), "", spawn, zoneName(zones, row[OBJECT_FIELDS.zone]));
 }
 
-function dropSources(reader: QuestieReader, zones: Zones, creatures: NpcInfo[]): ItemSource[] {
-  const sources: ItemSource[] = [];
-  const bossesFirst = creatures.slice().sort(compareDropSources);
-  for (const drop of bossesFirst.slice(0, MAX_DROP_SOURCES)) {
-    const place = npcLocation(reader, zones, drop.id);
-    sources.push({ type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank });
-  }
-  if (creatures.length > MAX_DROP_SOURCES) {
-    sources.push({ type: "more-drops", count: creatures.length - MAX_DROP_SOURCES });
-  }
-  return sources;
+function dropSource(reader: QuestieReader, zones: Zones, drop: NpcInfo): ItemSource {
+  const place = npcLocation(reader, zones, drop.id);
+  return { type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank };
 }
 
-function questieDropSources(reader: QuestieReader, zones: Zones, npcIds: number[]): ItemSource[] {
-  if (npcIds.length > WORLD_DROP_THRESHOLD) {
-    return [{ type: "world-drop", count: npcIds.length }];
-  }
-  return dropSources(reader, zones, npcIds.map(function infoOf(npcId) {
-    return npcInfo(reader, zones, npcId);
-  }));
-}
-
-function simulatorCreatures(reader: QuestieReader, zones: Zones, itemId: number): NpcInfo[] {
-  return (reader.creatureDrops.items[itemId] || []).map(function namedInfoOf(npcId) {
-    const creature = npcInfo(reader, zones, npcId);
-    return Object.assign(creature, { name: reader.creatureDrops.names[npcId] || creature.name });
+function confirmedBosses(reader: QuestieReader, itemId: number): BossDrops[] {
+  return reader.bossDrops.filter(function dropsItem(boss) {
+    return boss.items.includes(itemId);
   });
 }
 
-function nameOf(creature: NpcInfo): string {
-  return creature.name;
-}
-
-function objectSources(reader: QuestieReader, zones: Zones, itemId: number, listedNames: string[]): ItemSource[] {
-  const sources: ItemSource[] = [];
-  for (const objectId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.objectDrops)).slice(0, MAX_DROP_SOURCES)) {
-    const row = entityScalars(reader, "Object", objectId);
-    const name = asText(row[OBJECT_FIELDS.name], "Container");
-    if (!listedNames.includes(name)) {
-      sources.push({ type: "object", name: name, zone: zoneName(zones, row[OBJECT_FIELDS.zone]) });
-    }
-  }
-  return sources;
+function bossSource(reader: QuestieReader, zones: Zones, boss: BossDrops): ItemSource {
+  return dropSource(reader, zones, Object.assign(npcInfo(reader, zones, boss.npcId), { name: boss.name }));
 }
 
 function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): QuestieItemDetail {
@@ -528,17 +497,41 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
     vendors.push(vendor);
     sources.push({ type: "vendor", npcId: npcId, npc: vendor.name, title: vendor.title, zone: place.zone || vendor.zone, x: place.x, y: place.y, friendlyTo: vendor.friendlyTo, factionTemplate: vendor.factionTemplate });
   }
-  const questieNpcIds = asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.npcDrops));
-  let creatures: NpcInfo[] = [];
-  if (questieNpcIds.length === 0) {
-    creatures = simulatorCreatures(reader, zones, itemId);
+  const dropNpcIds = asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.npcDrops));
+  if (dropNpcIds.length > WORLD_DROP_THRESHOLD) {
+    sources.push({ type: "world-drop", count: dropNpcIds.length });
+  } else {
+    const drops: NpcInfo[] = [];
+    for (const npcId of dropNpcIds) {
+      drops.push(npcInfo(reader, zones, npcId));
+    }
+    drops.sort(compareDropSources);
+    for (const drop of drops.slice(0, MAX_DROP_SOURCES)) {
+      sources.push(dropSource(reader, zones, drop));
+    }
+    if (drops.length > MAX_DROP_SOURCES) {
+      sources.push({ type: "more-drops", count: drops.length - MAX_DROP_SOURCES });
+    }
   }
-  sources.push(...questieDropSources(reader, zones, questieNpcIds), ...dropSources(reader, zones, creatures), ...objectSources(reader, zones, itemId, creatures.map(nameOf)));
+  const bossNames = new Set<string>();
+  if (dropNpcIds.length === 0) {
+    for (const boss of confirmedBosses(reader, itemId)) {
+      bossNames.add(boss.name);
+      sources.push(bossSource(reader, zones, boss));
+    }
+  }
+  for (const objectId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.objectDrops)).slice(0, MAX_DROP_SOURCES)) {
+    const row = entityScalars(reader, "Object", objectId);
+    const name = asText(row[OBJECT_FIELDS.name], "Container");
+    if (!bossNames.has(name)) {
+      sources.push({ type: "object", name: name, zone: zoneName(zones, row[OBJECT_FIELDS.zone]) });
+    }
+  }
   const quests: QuestieQuest[] = [];
   for (const questId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.questRewards))) {
     quests.push(questInfo(reader, zones, questId));
   }
-  return { sources: sources, quests: quests, vendorFaction: vendorFaction(vendors), dropsFromSimulator: creatures.length > 0 };
+  return { sources: sources, quests: quests, vendorFaction: vendorFaction(vendors) };
 }
 
 function questStarter(reader: QuestieReader, zones: Zones, questId: number): Place | null {
@@ -636,9 +629,9 @@ function questChain(details: QuestieDetails, questId: number): ChainStep[] {
   return steps;
 }
 
-function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, creatureDrops?: CreatureDrops): QuestieDetails {
+function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[]): QuestieDetails {
   const index = indexToc(text);
-  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, creatureDrops: creatureDrops || NO_CREATURE_DROPS };
+  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, bossDrops: bossDrops || [] };
   const items: Record<string, QuestieItemDetail> = {};
   for (const itemId of itemIds) {
     const itemDetail = itemDetails(reader, zones, itemId);
