@@ -7,7 +7,7 @@ import type { SlotGain } from "../web/src/scoring.ts";
 import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
 import { listedCharacters, loadState, selectedPlayerScope, state } from "../web/src/state.ts";
 import { candidateVerdict, rankEverySlot, rankedCandidatesForSlot, routeAvailability } from "../web/src/upgrades.ts";
-import type { Candidate, Character, FolderData, Item, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
+import type { Candidate, Character, FolderData, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
 import { readFromLocalFolder, runDataScripts } from "./local-wow-folder.ts";
 
 interface Player {
@@ -321,15 +321,10 @@ function characterList(): string {
   }).join(", ");
 }
 
-export function inGameLine(item: Item, notInGameIds: number[], laterItemIds: number[]): string {
-  return "In game per the last item scan: " + yesNo(!notInGameIds.includes(item.id)) + " | can be had now per the simulator: " + yesNo(!laterItemIds.includes(item.id));
-}
-
-function notInGameIds(): number[] {
-  if (window.FOREVER_ITEM_SCAN === undefined) {
-    return [];
-  }
-  return window.FOREVER_ITEM_SCAN.notInGame;
+export function inGameLine(item: Item, scan: ItemScan | undefined, laterItemIds: number[] | undefined): string {
+  const scanned = itemsInGame([item], scan, undefined).length > 0;
+  const canBeHad = itemsInGame([item], undefined, laterItemIds).length > 0;
+  return "In game per the last item scan: " + yesNo(scanned) + " | can be had now per the simulator: " + yesNo(canBeHad);
 }
 
 async function main(): Promise<void> {
@@ -362,7 +357,7 @@ async function main(): Promise<void> {
     return;
   }
   console.log("Item: " + itemText(item));
-  console.log(inGameLine(item, notInGameIds(), window.FOREVER_LATER_ITEMS || []));
+  console.log(inGameLine(item, window.FOREVER_ITEM_SCAN, window.FOREVER_LATER_ITEMS));
   console.log("Your browser keeps your leveling path, hidden items, skipped dungeons, gold limit and look-ahead; this tool can't see them and uses the defaults: no path, nothing hidden or skipped, no gold limit, look-ahead 3.");
   for (const player of players) {
     state.settings.selectedCharacterSlug = player.character.slug;
