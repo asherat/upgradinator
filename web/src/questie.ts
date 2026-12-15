@@ -478,8 +478,11 @@ function dropSource(reader: QuestieReader, zones: Zones, drop: NpcInfo): ItemSou
   return { type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank };
 }
 
-function confirmedBosses(reader: QuestieReader, itemId: number): BossDrops[] {
-  return reader.bossDrops.filter(function dropsItem(boss) {
+function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: number[]): BossDrops | undefined {
+  if (questieNpcIds.length > 0) {
+    return undefined;
+  }
+  return reader.bossDrops.find(function dropsItem(boss) {
     return boss.items.includes(itemId);
   });
 }
@@ -513,17 +516,14 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
       sources.push({ type: "more-drops", count: drops.length - MAX_DROP_SOURCES });
     }
   }
-  const bossNames = new Set<string>();
-  if (dropNpcIds.length === 0) {
-    for (const boss of confirmedBosses(reader, itemId)) {
-      bossNames.add(boss.name);
-      sources.push(bossSource(reader, zones, boss));
-    }
+  const boss = confirmedBoss(reader, itemId, dropNpcIds);
+  if (boss !== undefined) {
+    sources.push(bossSource(reader, zones, boss));
   }
   for (const objectId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.objectDrops)).slice(0, MAX_DROP_SOURCES)) {
     const row = entityScalars(reader, "Object", objectId);
     const name = asText(row[OBJECT_FIELDS.name], "Container");
-    if (!bossNames.has(name)) {
+    if (name !== boss?.name) {
       sources.push({ type: "object", name: name, zone: zoneName(zones, row[OBJECT_FIELDS.zone]) });
     }
   }
