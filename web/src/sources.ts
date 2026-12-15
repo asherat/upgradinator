@@ -463,7 +463,7 @@ function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: C
   return sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
 }
 
-function isDropOfOwnSide(source: ItemSource, ownLetter: string): boolean {
+export function isDropOfOwnSide(source: ItemSource, ownLetter: string): boolean {
   return source.type === "drop" && source.friendlyTo === ownLetter;
 }
 
