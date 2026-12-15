@@ -423,7 +423,7 @@ function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Sn
   const sources: ItemSource[] = [];
   const ownLetter = factionLetterOf(snapshot.factionType);
   const dropCreatures = dropCreatureCount(detail.sources);
-  const isWorldDrop = dropCreatures > FARMABLE_DROP_CREATURE_LIMIT;
+  const isWorldDrop = !detail.dropsFromSimulator && dropCreatures > FARMABLE_DROP_CREATURE_LIMIT;
   if (isWorldDrop) {
     sources.push({ type: "world-drop", count: dropCreatures });
   }
@@ -476,7 +476,7 @@ function dropCreatureCount(sources: ItemSource[]): number {
 }
 
 function isObtainableSource(source: ItemSource): boolean {
-  return source.type !== "world-drop" && source.type !== "object";
+  return source.type !== "world-drop" && source.type !== "more-drops" && source.type !== "object";
 }
 
 function gettableSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
