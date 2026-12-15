@@ -1,6 +1,6 @@
 ---
 name: patch-notes
-description: Adapts Upgradinator to a WoW Forever patch - splits the patch notes into single changes, sorts each by where the planner gets that fact (game data the refresh downloads, Wowhead facts read by hand, hand-kept files, rules in the code, wowsims stat weights, the addon), checks the newest game files with tools/game-build-changes.ts, agrees the list with the user, then refreshes the data, makes the hand changes and notes it all in log.md. Use after each scheduled data refresh (the 1st and 15th), when the user shares patch notes, a hotfix list or a link to them, or asks whether a Forever change needs work in the planner.
+description: Adapts Upgradinator to a WoW Forever patch - splits the patch notes into single changes, sorts each by where the planner gets that fact (game data the refresh downloads, Wowhead facts read by hand, hand-kept files, rules in the code, wowsims stat weights, the addon), checks the newest game files with tools/game-build-changes.ts, agrees the list with the user, then refreshes the data, makes the hand changes and notes it all in log.md. Use after each data refresh that started by itself (15 days after the last one), when the user shares patch notes, a hotfix list or a link to them, or asks whether a Forever change needs work in the planner.
 argument-hint: "[patch notes text or link; default: everything after log.md]"
 ---
 
