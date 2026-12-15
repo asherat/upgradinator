@@ -475,7 +475,7 @@ function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): 
 
 function dropSource(reader: QuestieReader, zones: Zones, drop: NpcInfo): ItemSource {
   const place = npcLocation(reader, zones, drop.id);
-  return { type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank };
+  return { type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank, friendlyTo: drop.friendlyTo };
 }
 
 function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: number[]): BossDrops | undefined {

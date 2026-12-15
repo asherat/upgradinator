@@ -159,6 +159,7 @@ jobs:
           node tools/build-craft-products.ts 2>&1 | tee -a rebuild.log
           node tools/build-item-effects.ts 2>&1 | tee -a rebuild.log
           node tools/build-npc-zones.ts 2>&1 | tee -a rebuild.log
+          node tools/build-later-items.ts 2>&1 | tee -a rebuild.log
           node tools/build-vendor-reputations.ts 2>&1 | tee -a rebuild.log
           node tools/build-recipe-levels.ts 2>&1 | tee -a rebuild.log
           node tools/build-scan-list.ts 2>&1 | tee -a rebuild.log

@@ -1034,7 +1034,7 @@ def simulator_suffixes(item, suffixes_by_id, budget):
 
 def compact_simulator_item(item, zone_names_by_id, reputation_names_by_id, suffixes_by_id):
     slot = simulator_slot(item)
-    if slot is None or item.get("phase") != SIMULATOR_CURRENT_PHASE or item.get("quality") not in SIMULATOR_QUALITIES:
+    if slot is None or not 0 < item.get("phase", 0) <= SIMULATOR_CURRENT_PHASE or item.get("quality") not in SIMULATOR_QUALITIES:
         return None
     if EXCLUDED_NAME_PATTERN.search(item["name"]) or item.get("reqLvl", 0) > MAX_REQUIRED_LEVEL:
         return None
