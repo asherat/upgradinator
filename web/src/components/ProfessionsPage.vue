@@ -157,7 +157,7 @@ function discard(): void {
     <p class="muted">The cheapest way to level a profession at today's prices.</p>
     <details class="page-help">
       <summary>How the plan works</summary>
-      <p class="muted">Every plan comes in two kinds, side by side in the tabs. Easy leveling keeps what you spend low and only counts what a vendor pays for what you make. Profit also counts selling it on the auction house: it can cost less in the end, but only if those sales happen.</p>
+      <p class="muted">Every plan comes in two kinds, side by side in the tabs. "Sell to vendors" keeps what you spend low and only counts what a vendor pays for what you make. "Use the auction house" also counts selling it there: it can cost less in the end, but only if those sales happen.</p>
       <p class="muted">Orange recipes always give a skill point; yellow and green ones give one less often, so the plan counts the extra crafts. The Working Overtime Legacy perk raises that chance by 4% a rank, and the plan counts the rank the addon read. Crafting a recipe's own components gives skill too. Each trainer rank has its own recipes to learn and materials to buy, and steps below your skill tick themselves.</p>
     </details>
     <DataStatusChip />

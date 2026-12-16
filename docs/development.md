@@ -27,7 +27,7 @@ python -m unittest discover -s tests -p "test_*.py"
 
 Three tools read your real WoW folder (`<WoW folder>` is the `_forever_` folder) and write only to your temp folder:
 
-- `node tools/review-profession-plans.ts "<WoW folder>"` writes every character's Easy and Profit profession plans as the page shows them, and lists anything that reads wrong.
+- `node tools/review-profession-plans.ts "<WoW folder>"` writes both profession plans of every character as the page shows them, and lists anything that reads wrong.
 - `node tools/capture-pages.ts "<WoW folder>" <base site> <branch site>` saves nine page states of two builds as HTML and says which differ.
 - `node tools/why-not-suggested.ts "<WoW folder>" <item ID or name> [class or character name]` explains why the gear page does or doesn't suggest an item.
 

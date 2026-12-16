@@ -882,7 +882,7 @@ test("each tab shows what its plan costs, gets back and nets, and how much of th
     assert.ok(profit.salesBack > 0);
     assert.ok(profit.total - profit.moneyBack < easy.total - easy.moneyBack);
     const tabs = planTabs("easy", easy, profit, "");
-    assert.deepEqual(tabs.map(function tabOf(tab) { return [tab.path, tab.title, tab.open, tab.hasPlan, tab.showsRisk]; }), [["easy", "Easy leveling", true, true, false], ["profit", "Profit: sell what you make", false, true, true]]);
+    assert.deepEqual(tabs.map(function tabOf(tab) { return [tab.path, tab.title, tab.open, tab.hasPlan, tab.showsRisk]; }), [["easy", "Sell to vendors", true, true, false], ["profit", "Use the auction house", false, true, true]]);
     assert.equal(tabs[1].net, profit.total - profit.moneyBack);
     assert.equal(tabs[1].salesBack, profit.salesBack);
     assert.deepEqual(tabs.map(function sameOf(tab) { return tab.sameAsEasy; }), [false, false]);
@@ -890,7 +890,6 @@ test("each tab shows what its plan costs, gets back and nets, and how much of th
     assert.deepEqual(making.map(function stateOf(tab) { return [tab.hasPlan, tab.busy]; }), [[true, false], [false, true]]);
     const same = planTabs("profit", easy, easy, "");
     assert.deepEqual(same.map(function sameOf(tab) { return [tab.path, tab.sameAsEasy, tab.showsRisk]; }), [["easy", false, false], ["profit", true, false]]);
-    assert.deepEqual(same.map(function labelOf(tab) { return tab.backLabel; }), ["vendors pay you", "selling pays you"]);
     const remaking = planTabs("easy", easy, easy, "tab:profit");
     assert.equal(remaking[1].sameAsEasy, false);
   } finally {
