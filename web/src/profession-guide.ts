@@ -89,9 +89,8 @@ export interface GuideSkipCost {
 }
 
 const EASY_SPEND_MARGIN = 0.25;
-const EASY_MONEY_BACK_SHARE = 0.75;
-const EASY_STEP_SHARES = [0, 0.5, EASY_MONEY_BACK_SHARE];
-const PROFIT_STEP_SHARES = [0, 1];
+const COUNTED_BACK_SHARE = 0.75;
+const STEP_BACK_SHARES = [0, 0.5, COUNTED_BACK_SHARE];
 
 function startsNewStep(step: GuideStep, recipeId: number, skill: number, craftedForPoints: number[]): boolean {
   return step.recipeId !== recipeId || skillRankAt(step.from) !== skillRankAt(skill) || (step.craftedForPoints || []).join() !== craftedForPoints.join();
@@ -172,13 +171,9 @@ export function isPattern(lesson: GuideLesson): boolean {
   return lesson.teachingItemId !== null;
 }
 
-function planStyles(countsAuctionSales: boolean): PlanStyle[] {
-  let shares = EASY_STEP_SHARES;
-  if (countsAuctionSales) {
-    shares = PROFIT_STEP_SHARES;
-  }
+function planStyles(): PlanStyle[] {
   const styles: PlanStyle[] = [];
-  for (const share of shares) {
+  for (const share of STEP_BACK_SHARES) {
     styles.push({ valuesStock: false, moneyBackShare: share }, { valuesStock: true, moneyBackShare: share });
   }
   return styles;
@@ -193,7 +188,7 @@ export function netCost(guide: Guide): number {
 }
 
 function weighedCost(guide: Guide): number {
-  return spendOf(guide) - (guide.moneyBack || 0) * EASY_MONEY_BACK_SHARE;
+  return spendOf(guide) - (guide.moneyBack || 0) * COUNTED_BACK_SHARE;
 }
 
 function lowestBy(guides: Guide[], costOf: (guide: Guide) => number): Guide {
@@ -248,9 +243,6 @@ export function lowestNetGuide(guides: Guide[], countsAuctionSales: boolean): Gu
 }
 
 export function chosenGuide(guides: Guide[], countsAuctionSales: boolean): Guide {
-  if (countsAuctionSales) {
-    return lowestNetGuide(guides, countsAuctionSales);
-  }
   return lowestBy(guidesWithinLimit(guides, countsAuctionSales), weighedCost);
 }
 
@@ -307,7 +299,7 @@ function withPartsMadeEarly(basis: PlanBasis, from: number, to: number, options:
 export function guideVariants(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide[] {
   const basis = planBasis(profession, from, options, supply);
   const plans: PlannedGuide[] = [];
-  for (const style of planStyles(Boolean(options.countsAuctionSales))) {
+  for (const style of planStyles()) {
     plans.push(...plansCountingLessons(basis, from, to, options, style, supply));
   }
   return withPartsMadeEarly(basis, from, to, options, supply, plans);
