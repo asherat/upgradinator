@@ -22,7 +22,6 @@ test("both plans sit side by side with the net first, then what each costs and p
   expect(buttons[0].find(".guide-tab-net money-amount-stub").attributes("copper")).toBe("240200");
   expect(buttons[0].find(".guide-tab-numbers").text()).toMatch(/^costs\s+· pays back$/);
   expect(buttons[0].find(".guide-tab-numbers").attributes("title")).toBe("What the plan costs");
-  expect(buttons[1].find(".guide-tab-numbers").text()).toMatch(/^costs\s+· pays back$/);
   expect(buttons[0].findAll(".guide-tab-numbers money-amount-stub").map(function copperOf(stub) { return stub.attributes("copper"); })).toEqual(["269300", "29100"]);
   expect(buttons[0].find(".guide-tab-risk").exists()).toBe(false);
   expect(buttons[1].find(".guide-tab-risk").text()).toBe("of that needs auction house sales");

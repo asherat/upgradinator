@@ -91,6 +91,9 @@ export interface GuideSkipCost {
 const EASY_SPEND_MARGIN = 0.25;
 const COUNTED_BACK_SHARE = 0.75;
 const STEP_BACK_SHARES = [0, 0.5, COUNTED_BACK_SHARE];
+const PLAN_STYLES: PlanStyle[] = STEP_BACK_SHARES.flatMap(function stylesWith(share) {
+  return [{ valuesStock: false, moneyBackShare: share }, { valuesStock: true, moneyBackShare: share }];
+});
 
 function startsNewStep(step: GuideStep, recipeId: number, skill: number, craftedForPoints: number[]): boolean {
   return step.recipeId !== recipeId || skillRankAt(step.from) !== skillRankAt(skill) || (step.craftedForPoints || []).join() !== craftedForPoints.join();
@@ -169,14 +172,6 @@ function hasCost(lesson: GuideLesson): boolean {
 
 export function isPattern(lesson: GuideLesson): boolean {
   return lesson.teachingItemId !== null;
-}
-
-function planStyles(): PlanStyle[] {
-  const styles: PlanStyle[] = [];
-  for (const share of STEP_BACK_SHARES) {
-    styles.push({ valuesStock: false, moneyBackShare: share }, { valuesStock: true, moneyBackShare: share });
-  }
-  return styles;
 }
 
 export function spendOf(guide: Guide): number {
@@ -299,7 +294,7 @@ function withPartsMadeEarly(basis: PlanBasis, from: number, to: number, options:
 export function guideVariants(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide[] {
   const basis = planBasis(profession, from, options, supply);
   const plans: PlannedGuide[] = [];
-  for (const style of planStyles()) {
+  for (const style of PLAN_STYLES) {
     plans.push(...plansCountingLessons(basis, from, to, options, style, supply));
   }
   return withPartsMadeEarly(basis, from, to, options, supply, plans);
