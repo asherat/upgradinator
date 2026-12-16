@@ -470,7 +470,7 @@ test("the tabs show once either plan exists, and a missing plan offers to be mad
   const missing = planControlsView(null, { total: 100, moneyBack: 0, salesBack: 0 });
   assert.equal(missing.showsTabs, true);
   assert.equal(missing.isMissingPlan, true);
-  assert.equal(missing.missingPlanText, "There's no Easy leveling plan for these skills yet.");
+  assert.equal(missing.missingPlanText, "There's no \"Sell to vendors\" plan for these skills yet.");
   assert.equal(missing.missingPlanLabel, "Make this plan");
   assert.deepEqual(missing.tabs.map(function hasPlanOf(tab) { return [tab.path, tab.hasPlan]; }), [["easy", false], ["profit", true]]);
 });

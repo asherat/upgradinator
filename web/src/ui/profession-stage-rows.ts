@@ -613,16 +613,13 @@ export interface PlanTab {
   net: number;
   salesBack: number;
   showsRisk: boolean;
-  backLabel: string;
   numbersTitle: string;
   sameAsEasy: boolean;
 }
 
 const MIN_SHOWN_SALES_BACK = 100;
 
-const PLAN_TAB_TITLES: Record<PlanPath, string> = { easy: "Easy leveling", profit: "Profit: sell what you make" };
-
-const BACK_LABELS: Record<PlanPath, string> = { easy: "vendors pay you", profit: "selling pays you" };
+const PLAN_TAB_TITLES: Record<PlanPath, string> = { easy: "Sell to vendors", profit: "Use the auction house" };
 
 const NUMBERS_TITLES: Record<PlanPath, string> = {
   easy: "What the plan costs, and what you get back selling what it makes to a vendor",
@@ -634,7 +631,7 @@ function planTabTitle(path: PlanPath): string {
 }
 
 function planTab(path: PlanPath, totals: PlanTotals | null, open: boolean, busy: boolean): PlanTab {
-  const tab: PlanTab = { path: path, title: planTabTitle(path), open: open, hasPlan: false, busy: busy, total: 0, moneyBack: 0, net: 0, salesBack: 0, showsRisk: false, backLabel: BACK_LABELS[path], numbersTitle: NUMBERS_TITLES[path], sameAsEasy: false };
+  const tab: PlanTab = { path: path, title: planTabTitle(path), open: open, hasPlan: false, busy: busy, total: 0, moneyBack: 0, net: 0, salesBack: 0, showsRisk: false, numbersTitle: NUMBERS_TITLES[path], sameAsEasy: false };
   if (totals === null) {
     return tab;
   }
@@ -791,7 +788,7 @@ export function planControlsView(plan: ProfessionPlanView | null, otherTotals: P
     comparedPlace: comparison.place,
     comparedNote: comparisonNote(openPath),
     isMissingPlan: plan === null && otherTotals !== null,
-    missingPlanText: "There's no " + planTabTitle(openPath) + " plan for these skills yet.",
+    missingPlanText: "There's no \"" + planTabTitle(openPath) + "\" plan for these skills yet.",
     missingPlanLabel: planningLabel("tab:" + openPath, "Make this plan"),
     freshPlanLabel: planningLabel("hint", "Make a new plan"),
     busy: planning.busy,

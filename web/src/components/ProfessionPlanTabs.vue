@@ -29,12 +29,12 @@ function chosen(tab: PlanTab): void {
       <span class="guide-tab-head">
         <span class="guide-tab-title">{{ tab.title }}</span>
         <span v-if="tab.busy" class="muted">{{ MAKING_PLAN_LABEL }}</span>
-        <span v-else-if="tab.sameAsEasy" class="guide-tab-net muted">same as Easy</span>
+        <span v-else-if="tab.sameAsEasy" class="guide-tab-net muted">same plan</span>
         <span v-else-if="tab.hasPlan" class="guide-tab-net">{{ "net " }}<MoneyAmount :copper="tab.net" /></span>
         <span v-else class="muted">No plan yet</span>
       </span>
       <span v-if="tab.sameAsEasy" class="guide-tab-numbers muted">Nothing here sells for more on the auction house.</span>
-      <span v-else-if="numbersShown(tab)" class="guide-tab-numbers muted" :title="tab.numbersTitle">{{ "costs " }}<MoneyAmount :copper="tab.total" />{{ " · " + tab.backLabel + " " }}<MoneyAmount :copper="tab.moneyBack" /></span>
+      <span v-else-if="numbersShown(tab)" class="guide-tab-numbers muted" :title="tab.numbersTitle">{{ "costs " }}<MoneyAmount :copper="tab.total" />{{ " · pays back " }}<MoneyAmount :copper="tab.moneyBack" /></span>
       <span v-if="tab.showsRisk" class="guide-tab-risk"><MoneyAmount :copper="tab.salesBack" />{{ " of that needs auction house sales" }}</span>
     </button>
   </div>
