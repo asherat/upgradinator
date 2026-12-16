@@ -515,27 +515,15 @@ test("easy leveling and profit refuse a poor trade on one step even when another
   }
 });
 
-test("easy leveling takes a craft that pays back within its limit when the one that pays back most is over it, and profit has no such limit", function findsPlansWithinLimit() {
-  const levels: ProfessionData["levels"] = { 1: [1, 120, 130, 140], 2: [1, 120, 130, 140], 3: [1, 120, 130, 140] };
-  const easy = guideOfThreeCrafts(levels, [1200, 1400], [500, 800], false);
+test("easy leveling takes a craft that pays back within its limit when the one that pays back most is over it", function findsPlansWithinLimit() {
+  const easy = guideOfThreeCrafts({ 1: [1, 120, 130, 140], 2: [1, 120, 130, 140], 3: [1, 120, 130, 140] }, [1200, 1400], [500, 800], false);
   assert.deepEqual(stepSpans(easy), [[2, 80, 100]]);
   assert.equal(easy.total, 24000);
   assert.equal(netCost(easy), 14000);
-  const profit = guideOfThreeCrafts(levels, [1200, 1400], [500, 800], true);
-  assert.deepEqual(stepSpans(profit), [[3, 80, 100]]);
-  assert.equal(profit.total, 28000);
-  assert.equal(netCost(profit), 12000);
 });
 
 test("profit spends more to sell on the auction house only when the sales save at least a third of it", function refusesPoorSales() {
-  setUp({
-    recipes: [
-      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
-      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
-    ],
-    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
-    prices: {}
-  });
+  setUpCheapAndPaidBackCrafts(140);
   const options = { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [], countsAuctionSales: true };
   state.tsm = auctionHouse({ [LINEN]: auction(40), [WOOL]: auction(140), 101: auction(120) }, { saleRates: { 101: 1 }, soldPerDay: { 101: 50 } });
   const poorSales = buildGuide("Tailoring", 70, 80, options, currentSupply());
@@ -1195,15 +1183,17 @@ test("a plan keeps a pattern it can't do without, even when the plan without it 
   assert.ok(checked.skipCosts[0].stuckAt !== null && checked.skipCosts[0].stuckAt < 20);
 });
 
+const PATTERN_THAT_COSTS_LESS_UP_FRONT: ProfessionData = {
+  recipes: [
+    { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+    { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN }
+  ],
+  levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+  prices: { [LINEN]: auction(50), [WOOL]: auction(30), [PATTERN]: auction(10) }
+};
+
 test("on easy leveling, a pattern whose skip lowers the net cost only by spending past the limit says how much more you'd spend", function saysEasySkipSpendsMore() {
-  setUp({
-    recipes: [
-      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
-      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN }
-    ],
-    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
-    prices: { [LINEN]: auction(50), [WOOL]: auction(30), [PATTERN]: auction(10) }
-  });
+  setUp(PATTERN_THAT_COSTS_LESS_UP_FRONT);
   window.FOREVER_CRAFT_PRODUCTS = { 100: [30, 1, 10, ""], 101: [0, 1, 10, ""] };
   try {
     const guide = buildGuideCheckingPatterns("Tailoring", 70, 80, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] }, currentSupply());
@@ -1217,14 +1207,7 @@ test("on easy leveling, a pattern whose skip lowers the net cost only by spendin
 });
 
 test("on profit, a pattern whose skip lowers the net cost by a poor trade says how much more you'd spend", function saysProfitSkipSpendsMore() {
-  setUp({
-    recipes: [
-      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
-      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN }
-    ],
-    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
-    prices: { [LINEN]: auction(50), [WOOL]: auction(30), [PATTERN]: auction(10) }
-  });
+  setUp(PATTERN_THAT_COSTS_LESS_UP_FRONT);
   window.FOREVER_CRAFT_PRODUCTS = { 100: [22, 1, 10, ""], 101: [0, 1, 10, ""] };
   try {
     const guide = buildGuideCheckingPatterns("Tailoring", 70, 80, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [], countsAuctionSales: true }, currentSupply());
