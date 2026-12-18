@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { activeRouteLegs, isRouteActive, legsForSource } from "./route.ts";
-import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
+import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "./types.ts";
@@ -34,6 +34,7 @@ interface PathContext {
   character: Character;
   folder: FolderData;
   routeActive: boolean;
+  onlyPathSources: boolean;
   pathLegs: RouteLeg[];
 }
 
@@ -46,8 +47,12 @@ function compareCandidates(first: Candidate, second: Candidate): number {
   return second.gain - first.gain;
 }
 
+function countsOnlyPathSources(character: Character): boolean {
+  return isRouteActive(character) || levelsInDungeons(character);
+}
+
 function pathContext(snapshot: Snapshot, character: Character, folder: FolderData): PathContext {
-  return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), pathLegs: activeRouteLegs(character, snapshot) };
+  return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), onlyPathSources: countsOnlyPathSources(character), pathLegs: activeRouteLegs(character, snapshot) };
 }
 
 function isAnywhereSource(source: ItemSource): boolean {
@@ -130,7 +135,7 @@ function isPathLeg(leg: RouteLeg): boolean {
 }
 
 export function isOffPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
-  return isRouteActive(character) && routeAvailability(item, snapshot, character, folder) === null;
+  return countsOnlyPathSources(character) && routeAvailability(item, snapshot, character, folder) === null;
 }
 
 export function reachProblem(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ReachProblem | null {
@@ -250,7 +255,7 @@ function worthRejection(search: SlotSearch, variant: Item, gain: number): Reject
 }
 
 function whenAvailable(search: SlotSearch, item: Item, variant: Item): Availability | null {
-  if (search.routeActive) {
+  if (search.onlyPathSources) {
     return availabilityOnPath(variant, search);
   }
   return { level: Math.max(itemUsableLevel(item, search.snapshot, search.folder), earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
