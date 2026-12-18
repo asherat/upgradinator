@@ -2,12 +2,12 @@ import "../tests/helpers/globals.ts";
 import { readWowFolder, useFolderScope } from "../web/src/folder-data.ts";
 import { formatMoney } from "../web/src/prices.ts";
 import { isRouteActive } from "../web/src/route.ts";
-import { canUseItem, characterSpecs, gainsInEverySlot, isWorthwhileGain, isWorthwhileOnPath, itemScore, slotShare, specLabel, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, canUseItem, gainsInEverySlot, isWorthwhileGain, isWorthwhileOnPath, itemScore, slotShare, specLabel, suitsSpec, talentSpecsOf, weightsForSpec } from "../web/src/scoring.ts";
 import type { SlotGain } from "../web/src/scoring.ts";
 import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
 import { listedCharacters, loadState, selectedPlayerScope, state } from "../web/src/state.ts";
 import { candidateVerdict, rankEverySlot, rankedCandidatesForSlot, routeAvailability } from "../web/src/upgrades.ts";
-import type { Candidate, Character, FolderData, GearFor, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
+import type { Candidate, Character, FolderData, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
 import { readFromLocalFolder, runDataScripts } from "./local-wow-folder.ts";
 
 interface Player {
@@ -201,24 +201,16 @@ function specLines(item: Item, player: Player, specKey: string): string[] {
   return lines;
 }
 
-function gearForSpec(index: number): GearFor {
-  if (index === 0) {
-    return "main";
-  }
-  return "off";
-}
-
 function everySpecLines(item: Item, player: Player): string[] {
-  const savedGearFor = player.character.gearFor;
+  const savedSpec = player.character.spec;
   const lines: string[] = [];
-  const specs = characterSpecs(player.character, player.snapshot);
   try {
-    for (let index = 0; index < specs.length; index++) {
-      player.character.gearFor = gearForSpec(index);
-      lines.push(...specLines(item, player, specs[index]));
+    for (const talentSpec of talentSpecsOf(player.snapshot)) {
+      player.character.spec = talentSpec;
+      lines.push(...specLines(item, player, activeSpec(player.character, player.snapshot)));
     }
   } finally {
-    player.character.gearFor = savedGearFor;
+    player.character.spec = savedSpec;
   }
   return lines;
 }

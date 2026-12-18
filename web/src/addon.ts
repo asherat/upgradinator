@@ -2,12 +2,12 @@ import { markRaw } from "vue";
 import "./legacy.ts";
 import { isLuaTable, parseLuaValue } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
-import { detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
+import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
 import { itemById } from "./sources.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
 import type { FileContents } from "./wow-folder.ts";
-import type { Equipment, Item, Snapshot, TalentGroup, TalentHit, TalentSpecializations } from "./types.ts";
+import type { Equipment, Item, Snapshot, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints } from "./types.ts";
 
 export const ADDON_FOLDER = "Upgradinator";
 export const ADDON_SAVED_VARIABLES_FILE = "Upgradinator.lua";
@@ -372,7 +372,7 @@ function talentSpecializations(className: string, talents: LuaTable): TalentSpec
   for (const groupKey of Object.keys(groupTables)) {
     const groupTable = tableOf(groupTables[groupKey]);
     const points = listOf(groupTable.points);
-    const specializations: { specialization_name: string; spent_points: number }[] = [];
+    const specializations: TalentTreePoints[] = [];
     for (let column = 0; column < treeNames.length; column += 1) {
       specializations.push({ specialization_name: treeNames[column], spent_points: numberOf(points[column]) });
     }
@@ -457,6 +457,7 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     professions: professionsOf(record.professions),
     render: portraitUrl(textOf(identity.guid)),
     talentSpecs: detectTalentSpecs(className, specializations),
+    offTalentSpecs: detectOffTalentSpecs(className, specializations),
     talentHit: detectTalentHit(className, specializations),
     reputations: reputationTiers(record.reputations),
     completedQuestIds: numbersOf(record.completedQuestIds),

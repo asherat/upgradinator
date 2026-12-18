@@ -53,11 +53,11 @@ test("each spec has its own plan, cat and bear included", function keepsPlanPerS
   const { character, snapshot } = resetPlanner([helm, robe]);
   snapshot.talentSpecs = ["druid-feral-cat", "druid-restoration"];
   togglePick("HEAD", helm);
-  character.gearFor = "off";
+  character.spec = "druid-restoration";
   assert.equal(isPicked(character, "HEAD", helm), false);
   togglePick("CHEST", robe);
   assert.equal(planGroups(character, snapshot).flatMap(entriesOf).length, 1);
-  character.gearFor = "main";
+  character.spec = "druid-feral-cat";
   character.feralForm = "bear";
   assert.equal(isPicked(character, "HEAD", helm), false);
   assert.deepEqual(Object.keys(characterPlan(character)), []);
