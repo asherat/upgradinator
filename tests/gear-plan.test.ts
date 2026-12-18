@@ -116,6 +116,16 @@ test("a dungeon pick goes after its zone's leg, the zone taken from Questie's du
   assert.equal(planGroups(character, snapshot)[0].key, "dungeon:Scarlet Monastery");
 });
 
+test("the zone guide decides a dungeon's zone where it names the dungeon, and an entrance without a zone name doesn't count", function prefersGuideDungeonZone() {
+  const trollRing = sampleItem({ id: 19, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 11, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const monasteryHelm = sampleItem({ id: 26, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 10, npc: "Scarlet Boss", zone: "Scarlet Monastery" }] });
+  const { character, snapshot, state } = resetPlanner([trollRing, monasteryHelm], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = questieDetails({ dungeonEntrances: { "Zul'Farrak": { zone: "Thousand Needles", x: 38.7, y: 20.1 }, "Scarlet Monastery": { zone: "", x: 82.6, y: 33.8 } } });
+  togglePick("FINGER_1", trollRing);
+  togglePick("HEAD", monasteryHelm);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Zul'Farrak (dungeon in Tanaris)", "Scarlet Monastery (dungeon)"]);
+});
+
 test("an item you could also buy is filed under its path zone's leg, so a zone is listed once", function filesBuyableItemUnderLeg() {
   const questHelm = sampleItem({ id: 30, name: "Quest Helm", slot: "HEAD", sources: [{ type: "quest", questId: 300, quest: "Desert Quest", zone: "Tanaris" }] });
   const listedBoots = sampleItem({ id: 31, name: "Listed Boots", slot: "FEET", sources: [{ type: "quest", questId: 301, quest: "Sand Quest", zone: "Tanaris" }] });

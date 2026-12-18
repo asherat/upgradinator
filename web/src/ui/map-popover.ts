@@ -199,11 +199,15 @@ function guideZoneOfDungeon(dungeonName: string): string | null {
 }
 
 export function dungeonZone(dungeonName: string): string | null {
-  const entrance = dungeonEntrance(dungeonName);
-  if (entrance !== null) {
-    return entrance.zone;
+  const guideZone = guideZoneOfDungeon(dungeonName);
+  if (guideZone !== null) {
+    return guideZone;
   }
-  return guideZoneOfDungeon(dungeonName);
+  const entrance = dungeonEntrance(dungeonName);
+  if (entrance === null || !entrance.zone) {
+    return null;
+  }
+  return entrance.zone;
 }
 
 export function placeForSource(source: PlaceSource): Place {
