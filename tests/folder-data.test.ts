@@ -325,3 +325,36 @@ test("choosing a character on the gear page redraws through the page's own redra
   assert.equal(redraws, 2);
   localStorage.clear();
 });
+
+test("a gear page Refresh that Chrome isn't allowed to read says nothing was updated and leaves the plan alone", async function refusedRefresh() {
+  const helm = sampleItem({ id: 20, name: "Picked Helm", slot: "HEAD", stats: { AGILITY: 10 } });
+  const { state, character } = resetPlanner([helm], { hiddenItemIds: [999] });
+  state.addonCharacters = [{ slug: "test-hero", displayName: "Test Hero", savedAt: 1, record: {}, perks: null, addonVersion: "0.6.0" }];
+  const root = folder("_forever_", {});
+  root.queryPermission = async function askedAgain() {
+    return "prompt";
+  };
+  const refusingRoot = Object.assign(root, {
+    requestPermission: async function refused() {
+      return "denied";
+    }
+  });
+  useFolder(refusingRoot);
+  const statusLine = { textContent: "", dataset: {} };
+  globalThis.document = { getElementById: function statusElement() { return statusLine; } } as unknown as Document;
+  useGearFolderPage();
+  await refreshFolderData();
+  Reflect.deleteProperty(globalThis, "document");
+  assert.equal(state.folderNeedsPermission, true);
+  assert.equal(statusLine.textContent, "");
+  assert.deepEqual(character.hiddenItemIds, [999]);
+});
+
+test("the WoW folder settings say when the folder just picked isn't the game's", function refusedInSettings() {
+  const { state } = resetPlanner();
+  state.wowFolderConnected = false;
+  state.folderCheck = { isGameFolder: false, addons: [] };
+  assert.equal(settingsFolderView().status, "That isn't the World of Warcraft folder. Pick the one that holds _forever_.");
+  state.folderCheck = null;
+  assert.equal(settingsFolderView().status, "Not connected.");
+});

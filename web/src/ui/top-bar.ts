@@ -82,7 +82,7 @@ function pruneMessages(character: Character, snapshot: Snapshot): string[] {
 function showRefreshedCharacter(): void {
   const player = selectedPlayer();
   const fromAddon = addonCharacterFor(state.settings.selectedCharacterSlug || "");
-  if (player === null || fromAddon === null) {
+  if (!state.wowFolderConnected || player === null || fromAddon === null) {
     setStatus("", "info");
     redrawPage();
     return;

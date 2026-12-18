@@ -9,6 +9,7 @@ import type { FolderSource } from "../state.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { auctionHouseName } from "./missing-data.ts";
+import { FOLDER_REFUSALS } from "./folder-picker.ts";
 
 const SETTINGS_TABS = [
   { key: "characters", label: "Characters" },
@@ -232,6 +233,9 @@ interface SettingsFolderView {
 }
 
 function folderStatusText(): string {
+  if (state.folderCheck !== null && !state.folderCheck.isGameFolder) {
+    return FOLDER_REFUSALS["wrong-folder"];
+  }
   if (state.wowFolderConnected) {
     return "Connected.";
   }
