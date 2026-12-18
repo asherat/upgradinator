@@ -4,7 +4,7 @@
 
 ## Making a plan
 
-- Pick a character, a profession and a target skill (by default the end of your current trainer rank), then **Make a plan**. The plan uses your auction house's prices and picks the cheapest recipe for each skill point. Parts a later step needs are made early, while they still give points. Materials your characters already have in their bags, bank or mailbox count at what they would sell for, so cheap ones get used and expensive ones are kept for you to sell when a cheaper route exists.
+- Pick a character, a profession and a target skill (by default the end of your current trainer rank), then **Make a plan**. The plan uses your auction house's prices and picks the cheapest recipe for each skill point, leaving out recipes for items not in the game yet. Parts a later step needs are made early, while they still give points. Materials your characters already have in their bags, bank or mailbox count at what they would sell for, so cheap ones get used and expensive ones are kept for you to sell when a cheaper route exists.
 - Every plan comes as two tabs:
   - **Sell to vendors** keeps what you spend low. It only counts what a vendor pays for what you make.
   - **Use the auction house** also counts selling on the auction house and disenchanting. It can cost less in the end, but you have to sell. Like the vendor plan, it spends extra only when that saves you at least a third of it. The tab says how much of what it pays back depends on auction house sales, or "same plan" when the auction house wouldn't change the plan.
@@ -18,7 +18,7 @@
 - Each rank says where to learn it: up to two trainers on your side who teach it (neutral ones only when your side has none), or for Expert Cooking and First Aid the book and who sells it. The book's price counts in the plan. A rank your character has already trained costs nothing and isn't listed. A recipe to learn names up to two trainers on your side who teach it, the rank's trainers first; not every trainer of a rank teaches all its recipes.
 - Each step says what to craft and about how many times, since yellow and green recipes don't always give a point. Hover its net for the cost and money back, and its colour bar for the recipe's skill ranges.
 - Materials your characters already have are used first, and the plan says who has them. One worth more sold than bought is the exception: the plan buys it and leaves yours to sell. Untick an alt in the side list to leave its materials out of this plan. It still crafts and disenchants for it.
-- In a step's materials, click another way to get one (auction house, vendor or crafting it) to use it for the whole plan.
+- In a step's materials, click another way to get one (auction house, vendor or crafting it) to use it for the whole plan. A green outline marks the planner's pick.
 - Some vendors sell a material only a few at a time, so the plan doesn't count on them. The shopping list says which of those to buy if a vendor has them and which to avoid. What you buy is used once the addon sees it in your bags.
 - Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too. A part gets its own skill range only when every craft of it gives a point; otherwise it says whether it may give one.
 - Patterns, vendors and trainers link to Wowhead. A pattern shows the item it makes and links to the pattern.

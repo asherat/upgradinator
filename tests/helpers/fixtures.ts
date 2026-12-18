@@ -12,6 +12,10 @@ export function auction(copper: number): Record<string, number> {
   return { marketValue: copper };
 }
 
+export function listed(copper: number): Record<string, number> {
+  return { marketValue: copper, minBuyout: copper, numAuctions: 1 };
+}
+
 export function questieItem(sources: ItemSource[], fields?: Partial<QuestieItemDetail>): QuestieItemDetail {
   return Object.assign({ sources: sources, quests: [], vendorFaction: null }, fields);
 }

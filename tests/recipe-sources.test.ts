@@ -80,7 +80,8 @@ test("a pattern sold by a vendor names the pattern, the vendor with a Wowhead li
       suffix: " in The Barrens",
       coordinates: " (45.0, 58.0)",
       mapAttributes: { "data-map-zone": "The Barrens", "data-map-x": "45", "data-map-y": "58", "data-map-caption": "Torvan Ashgrip, The Barrens (45.0, 58.0)" },
-      classes: "recipe-source-line has-map"
+      classes: "recipe-source-line has-map",
+      tabIndex: 0
     }]
   });
 });
@@ -123,7 +124,7 @@ test("only the first two places that teach a recipe are listed, numbered from 0"
 test("a pattern that is a world drop says so, with no place to show on a map", function worldDropPattern() {
   const state = setUp();
   patternSoldBy(state, [{ type: "world-drop", count: 40 }]);
-  assert.deepEqual(recipeSource(PATTERN_RECIPE, false).lines, [{ key: 0, prefix: "World drop", npcUrl: "", npcName: "", suffix: "", coordinates: "", mapAttributes: {}, classes: "recipe-source-line" }]);
+  assert.deepEqual(recipeSource(PATTERN_RECIPE, false).lines, [{ key: 0, prefix: "World drop", npcUrl: "", npcName: "", suffix: "", coordinates: "", mapAttributes: {}, classes: "recipe-source-line", tabIndex: undefined }]);
   assert.equal(recipeSource(PATTERN_RECIPE, true).lines[0].prefix, "Pattern: Fine Leather Belt: world drop");
 });
 
@@ -226,7 +227,8 @@ test("a rank names the trainers Wowhead says teach it, whatever their title, onl
         suffix: " in The Barrens",
         coordinates: " (13.0, 43.0)",
         mapAttributes: { "data-map-zone": "The Barrens", "data-map-x": "13", "data-map-y": "43", "data-map-caption": "Drakk Stonehand" },
-        classes: "recipe-source-line has-map"
+        classes: "recipe-source-line has-map",
+        tabIndex: 0
       }
     ]
   });

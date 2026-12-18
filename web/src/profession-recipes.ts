@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { buyOneOffer } from "./crafting-plan.ts";
+import { buyOneOffer, canBeCrafted } from "./crafting-plan.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
 
@@ -76,7 +76,7 @@ export function givesAPointEveryCraft(levels: RecipeLevels, from: number, to: nu
 
 export function professionRecipes(profession: string): Recipe[] {
   return window.FOREVER_RECIPES.filter(function isOfProfession(recipe) {
-    return recipe.profession === profession && recipeLevels(recipe.id) !== null;
+    return recipe.profession === profession && recipeLevels(recipe.id) !== null && canBeCrafted(recipe);
   });
 }
 

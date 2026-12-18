@@ -1,6 +1,6 @@
 import type { InventoryCharacter, Supply } from "../crafting-plan.ts";
 import { factionLetterOf } from "../prices.ts";
-import { professionOf, savedBarteringRank, selectedCharacter, state } from "../state.ts";
+import { barteringRankOf, professionOf, selectedCharacter, state } from "../state.ts";
 import type { Character, PriceScope, Snapshot } from "../types.ts";
 import { crafting } from "./crafting-settings.ts";
 
@@ -75,6 +75,20 @@ export function snapshotsInScope(): CharacterInScope[] {
   return found;
 }
 
+export function crafterInScope(): Character | null {
+  const found = snapshotsInScope();
+  const selected = selectedCharacter();
+  for (const entry of found) {
+    if (selected !== null && entry.character.slug === selected.slug) {
+      return entry.character;
+    }
+  }
+  if (found.length > 0) {
+    return found[0].character;
+  }
+  return null;
+}
+
 export function inventoryCharactersInScope(): InventoryCharacter[] {
   const characters: InventoryCharacter[] = [];
   const known = state.inventory;
@@ -114,7 +128,7 @@ function hasEnchantingInBags(character: InventoryCharacter): boolean {
 
 function supplyWith(stock: InventoryCharacter[]): Supply {
   const hasEnchanter = snapshotsInScope().some(isEnchanter) || stock.some(hasEnchantingInBags);
-  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: savedBarteringRank(), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter };
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: barteringRankOf(crafterInScope()), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter };
 }
 
 export function currentSupply(): Supply {

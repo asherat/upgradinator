@@ -57,7 +57,7 @@ interface TreeSummary {
   count: string;
   status: string;
   fixed: string;
-  options: (string | number)[][];
+  options: (string | number | boolean)[][];
   children: TreeSummary[];
 }
 
@@ -1519,7 +1519,7 @@ function describeTree(rows: MaterialTreeRow[]): TreeSummary[] {
       count: row.count,
       status: row.status,
       fixed: row.fixedSource,
-      options: row.options.map(function optionOf(option) { return [option.label, option.cost, option.classes]; }),
+      options: row.options.map(function optionOf(option) { return [option.label, option.copper, option.pressed, option.classes]; }),
       children: describeTree(row.children)
     };
   });
@@ -1533,14 +1533,14 @@ test("each step shows where its materials come from, and a chosen source is used
   const saved = savedPlan(guide);
   assert.deepEqual(describeTree(stageRows(saved, null, character)[0].steps[0].materialTree), [{
     item: BOLT, count: "1 / 4 ×", status: "material-row material-partial", fixed: "",
-    options: [["AH", 300, "material-source"], ["Craft · Alt Smith", 60, "material-source material-source-chosen material-source-recommended"]],
-    children: [{ item: LINEN, count: "0 / 6 ×", status: "material-row material-none", fixed: "", options: [["AH", 60, "material-source material-source-chosen material-source-recommended"]], children: [] }]
+    options: [["AH ", 300, false, "mode-button"], ["Craft · Alt Smith ", 60, true, "mode-button mode-button-recommended"]],
+    children: [{ item: LINEN, count: "0 / 6 ×", status: "material-row material-none", fixed: "", options: [["AH ", 60, true, "mode-button mode-button-recommended"]], children: [] }]
   }]);
   saved.materialChoices = { [BOLT]: "ah" };
   const stages = stageRows(saved, null, character);
   assert.deepEqual(describeTree(stages[0].steps[0].materialTree), [{
     item: BOLT, count: "1 / 4 ×", status: "material-row material-partial", fixed: "",
-    options: [["AH", 300, "material-source material-source-chosen"], ["Craft · Alt Smith", 60, "material-source material-source-recommended"]],
+    options: [["AH ", 300, true, "mode-button"], ["Craft · Alt Smith ", 60, false, "mode-button mode-button-recommended"]],
     children: []
   }]);
   assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[BOLT, "3×"]]);

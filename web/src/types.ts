@@ -1,4 +1,4 @@
-import type { Inventory } from "./crafting-plan.ts";
+import type { Inventory, MaterialSource } from "./crafting-plan.ts";
 import type { Guide } from "./profession-guide.ts";
 import type { QuestieDetails } from "./questie.ts";
 import type { TsmPrices } from "./tsm.ts";
@@ -151,7 +151,6 @@ export interface Character {
   [field: string]: unknown;
 }
 
-export type MaterialSource = "ah" | "vendor" | "craft";
 
 export type PlanPath = "easy" | "profit";
 

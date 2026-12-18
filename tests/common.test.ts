@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { formatMoney, roundedMoney, iconUrlForItem, isVendorSoldFor, preferredOffer, priceFor, unitCost, vendorDiscountRate, wowheadUrl } from "../web/src/prices.ts";
-import { savedBarteringRank } from "../web/src/state.ts";
+import { currentSupply } from "../web/src/ui/price-scope.ts";
 
 test("formats copper as gold, silver and copper", function formatsCopper() {
   assert.equal(formatMoney(0), "0c");
@@ -33,9 +33,9 @@ test("applies five percent per Bartering rank, using the selected character's ra
   const { character, state } = resetPlanner();
   assert.equal(vendorDiscountRate(0), 0);
   assert.equal(Math.round(vendorDiscountRate(2) * 100), 10);
-  assert.equal(savedBarteringRank(), 0);
+  assert.equal(currentSupply().barteringRank, 0);
   state.snapshots[character.slug] = Object.assign({}, state.snapshots[character.slug], { perks: { Bartering: 2 } });
-  assert.equal(savedBarteringRank(), 2);
+  assert.equal(currentSupply().barteringRank, 2);
 });
 
 test("only counts vendors that are friendly to the character's faction", function countsFriendlyVendors() {

@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import type { Character, SavedGuide } from "../web/src/types.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, SkipNote } from "../web/src/ui/profession-checklist.ts";
-import type { MaterialTreeRow, SourceOption, StepRow } from "../web/src/ui/profession-step-rows.ts";
+import type { MaterialTreeRow, StepRow } from "../web/src/ui/profession-step-rows.ts";
+import type { MaterialChoice } from "../web/src/ui/material-choice.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
 import type { RecipeSourceView } from "../web/src/ui/recipe-sources.ts";
 
@@ -12,7 +13,7 @@ interface ReviewContext {
   stage: string;
 }
 
-const DATA_SCRIPTS = ["zones.js", "npc-zones.js", "recipes.js", "crafting-items.js", "stack-sizes.js", "training-costs.js", "vendor-stock.js", "recipe-levels.js", "tools.js", "craft-products.js"];
+const DATA_SCRIPTS = ["zones.js", "npc-zones.js", "recipes.js", "crafting-items.js", "item-scan.js", "later-items.js", "stack-sizes.js", "training-costs.js", "vendor-stock.js", "recipe-levels.js", "tools.js", "craft-products.js"];
 const CRAFTING = ["Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring", "Cooking", "First Aid"];
 const LAST_SKILL = 300;
 const PLAN_PATHS = ["easy", "profit"] as const;
@@ -140,9 +141,9 @@ function lineText(line: ChecklistLine): string {
   return text;
 }
 
-function optionText(option: SourceOption): string {
-  let text = option.label + " " + money(option.cost);
-  if (option.classes.indexOf("chosen") !== -1) {
+function optionText(option: MaterialChoice): string {
+  let text = option.label + money(option.copper);
+  if (option.pressed) {
     text += "*";
   }
   return text;
