@@ -497,6 +497,10 @@ test("a talent group gives its top tree and every tree with at least half its po
   assert.deepEqual(detectTalentSpecs("Paladin", dual), ["paladin-retribution", "paladin-protection", "paladin-holy"]);
   assert.deepEqual(detectOffTalentSpecs("Paladin", dual), ["paladin-holy"]);
   assert.equal(detectTalentHit("Paladin", dual).length, 3);
+  const tankOff = { specialization_groups: [paladinGroup(0, 20, 31, true), { ...paladinGroup(0, 31, 20, false), hit: { melee: 2, spell: 0 } }] };
+  assert.deepEqual(detectTalentSpecs("Paladin", tankOff), ["paladin-retribution", "paladin-protection"]);
+  assert.deepEqual(detectOffTalentSpecs("Paladin", tankOff), ["paladin-protection"]);
+  assert.deepEqual(detectTalentHit("Paladin", tankOff), [null, { melee: 2, spell: 0 }]);
 });
 
 test("the chosen spec stays chosen as talent points move, and an old off spec choice takes the off group's spec", function keepsChosenSpec() {

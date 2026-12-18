@@ -137,7 +137,7 @@ export interface Snapshot {
   perks?: Record<string, number>;
 }
 
-export type GearFor = "main" | "off";
+type GearFor = "main" | "off";
 
 export type FeralForm = "cat" | "bear";
 

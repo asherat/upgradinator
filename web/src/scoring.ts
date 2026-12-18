@@ -5,7 +5,8 @@ import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, It
 interface SpecGroup {
   specKey: string;
   group: TalentGroup;
-  isOff: boolean;
+  groupIndex: number;
+  rank: number;
 }
 
 interface TreePoints {
@@ -49,6 +50,21 @@ function compareActiveGroupFirst(first: TalentGroup, second: TalentGroup): numbe
   return Number(Boolean(second.is_active)) - Number(Boolean(first.is_active));
 }
 
+function compareGroupThenRank(first: SpecGroup, second: SpecGroup): number {
+  if (first.groupIndex !== second.groupIndex) {
+    return first.groupIndex - second.groupIndex;
+  }
+  return first.rank - second.rank;
+}
+
+function mostTrees(treesByGroup: string[][]): number {
+  let most = 0;
+  for (const trees of treesByGroup) {
+    most = Math.max(most, trees.length);
+  }
+  return most;
+}
+
 function groupsBySpec(className: string, specializations: TalentSpecializations | null): SpecGroup[] {
   const detected: SpecGroup[] = [];
   if (specializations === null) {
@@ -57,16 +73,17 @@ function groupsBySpec(className: string, specializations: TalentSpecializations 
   const seen = new Set<string>();
   const groups = (specializations.specialization_groups || []).slice();
   groups.sort(compareActiveGroupFirst);
-  for (let index = 0; index < groups.length; index += 1) {
-    for (const treeName of treesOfGroup(groups[index])) {
-      const specKey = specForTalentTree(className, treeName);
+  const treesByGroup = groups.map(treesOfGroup);
+  for (let rank = 0; rank < mostTrees(treesByGroup); rank += 1) {
+    for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
+      const specKey = specForTalentTree(className, treesByGroup[groupIndex][rank] || null);
       if (specKey !== null && !seen.has(specKey)) {
         seen.add(specKey);
-        detected.push({ specKey: specKey, group: groups[index], isOff: index > 0 });
+        detected.push({ specKey: specKey, group: groups[groupIndex], groupIndex: groupIndex, rank: rank });
       }
     }
   }
-  return detected;
+  return detected.sort(compareGroupThenRank);
 }
 
 function specKeyOf(entry: SpecGroup): string {
@@ -74,7 +91,7 @@ function specKeyOf(entry: SpecGroup): string {
 }
 
 function isOffEntry(entry: SpecGroup): boolean {
-  return entry.isOff;
+  return entry.groupIndex > 0;
 }
 
 export function detectTalentSpecs(className: string, specializations: TalentSpecializations | null): string[] {
