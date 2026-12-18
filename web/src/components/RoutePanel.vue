@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import "../legacy.ts";
-import { routeEditor } from "../route.ts";
+import { routeEditor } from "../state.ts";
 import { toggleAllZones } from "../ui/route-actions.ts";
 import { routePanelView, zoneChoicesView } from "../ui/route-views.ts";
 import EmptyLevels from "./EmptyLevels.vue";

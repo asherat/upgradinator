@@ -265,7 +265,7 @@ export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snap
     let damageText = newDamage.toFixed(1) + " damage per second" + differenceText(damageDifference);
     if (weaponDamageWeight(upgradeItem, characterWeights(character, snapshot), slotDefinition.key) <= 0) {
       damageClass = "tooltip-irrelevant";
-      damageText += ", not used by your specs";
+      damageText += ", not used by your spec";
     }
     lines.push({ className: damageClass, text: damageText });
   }

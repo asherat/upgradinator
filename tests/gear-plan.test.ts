@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { candidateOf, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
+import { candidateOf, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
@@ -105,6 +105,27 @@ test("the plan is grouped by where: buy and craft first, then path zones in orde
   assert.equal(groups[6].entries[0].price, 800);
 });
 
+test("a dungeon pick goes after its zone's leg, the zone taken from Questie's dungeon entrances", function filesDungeonByEntrance() {
+  const monasteryHelm = sampleItem({ id: 18, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 10, npc: "Scarlet Boss", zone: "Scarlet Monastery" }] });
+  const { character, snapshot, state } = resetPlanner([monasteryHelm], { route: { startLevel: 43, legs: [{ zone: "Tirisfal Glades", toLevel: 45 }] } });
+  togglePick("HEAD", monasteryHelm);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Monastery (dungeon)"]);
+  state.questie = questieDetails({ dungeonEntrances: { "Scarlet Monastery: Library": { zone: "Tirisfal Glades", x: 82.6, y: 33.8 } } });
+  resetSourceCaches();
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Monastery (dungeon in Tirisfal Glades)"]);
+  assert.equal(planGroups(character, snapshot)[0].key, "dungeon:Scarlet Monastery");
+});
+
+test("the zone guide decides a dungeon's zone where it names the dungeon, and an entrance without a zone name doesn't count", function prefersGuideDungeonZone() {
+  const trollRing = sampleItem({ id: 19, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 11, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const monasteryHelm = sampleItem({ id: 26, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 10, npc: "Scarlet Boss", zone: "Scarlet Monastery" }] });
+  const { character, snapshot, state } = resetPlanner([trollRing, monasteryHelm], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = questieDetails({ dungeonEntrances: { "Zul'Farrak": { zone: "Thousand Needles", x: 38.7, y: 20.1 }, "Scarlet Monastery": { zone: "", x: 82.6, y: 33.8 } } });
+  togglePick("FINGER_1", trollRing);
+  togglePick("HEAD", monasteryHelm);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Zul'Farrak (dungeon in Tanaris)", "Scarlet Monastery (dungeon)"]);
+});
+
 test("an item you could also buy is filed under its path zone's leg, so a zone is listed once", function filesBuyableItemUnderLeg() {
   const questHelm = sampleItem({ id: 30, name: "Quest Helm", slot: "HEAD", sources: [{ type: "quest", questId: 300, quest: "Desert Quest", zone: "Tanaris" }] });
   const listedBoots = sampleItem({ id: 31, name: "Listed Boots", slot: "FEET", sources: [{ type: "quest", questId: 301, quest: "Sand Quest", zone: "Tanaris" }] });
@@ -121,6 +142,27 @@ test("an item you could also buy is filed under its path zone's leg, so a zone i
   const laterGroups = planGroups(character, snapshot);
   assert.deepEqual(laterGroups.map(function titleOf(group) { return group.title; }), ["Tanaris (43–45)", "Tanaris (48–52)"]);
   assert.equal(laterGroups[1].entries[0].item.name, "Listed Boots");
+});
+
+test("with a path, an item you can buy is filed under its quest or drop zone only when that is on your path at a level you can use it", function filesOffPathBuyableItemToBuy() {
+  const latePendant = sampleItem({ id: 34, name: "Late Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 46, usableLevel: 46, sources: [{ type: "drop", npcId: 7, npc: "Mad Marrius", zone: "Stranglethorn Vale" }] });
+  const farRing = sampleItem({ id: 35, name: "Far Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "quest", questId: 302, quest: "Far Quest", zone: "Desolace" }] });
+  const farBelt = sampleItem({ id: 36, name: "Far Belt", slot: "WAIST", sources: [{ type: "quest", questId: 303, quest: "Belt Quest", zone: "Desolace" }] });
+  const { character, snapshot, state } = resetPlanner([latePendant, farRing, farBelt], { route: { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 44 }] } });
+  state.tsm = tsmPrices({ prices: { 34: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 }, 35: { marketValue: 20000, minBuyout: 20000, numAuctions: 4 } } });
+  togglePick("NECK", latePendant);
+  togglePick("FINGER_1", farRing);
+  togglePick("WAIST", farBelt);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Desolace"]);
+  assert.deepEqual(groups[0].entries.map(function priceOf(entry) { return [entry.item.name, entry.price]; }).sort(), [["Far Ring", 20000], ["Late Pendant", 30000]]);
+  assert.equal(groups[1].entries[0].item.name, "Far Belt");
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
+  resetSourceCaches();
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Stranglethorn Vale (43–45)", "Desolace"]);
+  character.route = { startLevel: null, legs: [] };
+  resetSourceCaches();
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Desolace", "Stranglethorn Vale"]);
 });
 
 test("the plan buys gear from a vendor unless the auction house is more than 15% cheaper", function prefersVendorWithinMargin() {

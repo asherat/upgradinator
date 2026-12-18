@@ -1,11 +1,11 @@
 import "../legacy.ts";
-import { guideZone, isEmptyLeg, MAX_CHARACTER_LEVEL, nextZoneSuggestions, routeEditor, routeEndLevel, routeLegs, shownZoneSuggestions } from "../route.ts";
+import { guideZone, isEmptyLeg, isGapAtPathEnd, MAX_CHARACTER_LEVEL, nextZoneSuggestions, routeEndLevel, routeLegs, shownZoneSuggestions } from "../route.ts";
 import type { PendingGap } from "../route.ts";
-import type { GuideZone, RouteLeg, Snapshot } from "../types.ts";
-import { hasMap, zoneMapAttributes } from "./map-target.ts";
+import type { Character, GuideZone, RouteLeg, Snapshot } from "../types.ts";
+import { hasMap, zoneChoiceAttributes, zoneMapAttributes } from "./map-target.ts";
 import type { MapAttributes } from "./map-target.ts";
 import { tierColor } from "./tiers.ts";
-import { selectedPlayer } from "../state.ts";
+import { routeEditor, selectedPlayer } from "../state.ts";
 
 const FILLER_ZONES_SHOWN = 3;
 
@@ -185,6 +185,14 @@ function asksWhereNext(pendingGap: PendingGap | null, status: PathStatus): boole
   return pendingGap === null && status === "open";
 }
 
+function currentGap(character: Character, snapshot: Snapshot): PendingGap | null {
+  const gap = routeEditor.pendingGap;
+  if (gap === null || !isGapAtPathEnd(gap, character, snapshot)) {
+    return null;
+  }
+  return gap;
+}
+
 export function routePanelView(): RoutePanelView | null {
   const panel = selectedPlayer();
   if (panel === null) {
@@ -193,7 +201,7 @@ export function routePanelView(): RoutePanelView | null {
   const legs = routeLegs(panel.character, panel.snapshot);
   const endLevel = routeEndLevel(panel.character, panel.snapshot);
   const status = routePathStatus(endLevel, legs);
-  const pendingGap = routeEditor.pendingGap;
+  const pendingGap = currentGap(panel.character, panel.snapshot);
   let suggestions: ZoneSuggestions = { ready: [], later: [] };
   if (asksWhereNext(pendingGap, status)) {
     suggestions = routeZoneSuggestions(panel.snapshot, legs, endLevel);
@@ -239,12 +247,22 @@ export function zoneChoicesView(panel: RoutePanelView | null, showsAll: boolean)
   };
 }
 
-export function zoneChoiceClasses(zone: GuideZone, attributes: MapAttributes): string {
+interface ZoneChoiceView {
+  mapAttributes: MapAttributes;
+  classes: string;
+}
+
+function zoneChoiceClasses(zone: GuideZone, attributes: MapAttributes): string {
   const classNames = ["zone-choice", tierColor(zone.tier)];
   if (hasMap(attributes)) {
     classNames.push("has-map");
   }
   return classNames.join(" ");
+}
+
+export function zoneChoiceView(zone: GuideZone): ZoneChoiceView {
+  const mapAttributes = zoneChoiceAttributes(zone);
+  return { mapAttributes: mapAttributes, classes: zoneChoiceClasses(zone, mapAttributes) };
 }
 
 function zoneFiller(zone: GuideZone, text: string): ZoneFiller {
