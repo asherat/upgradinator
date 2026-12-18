@@ -61,7 +61,7 @@ function isAnywhereSource(source: ItemSource): boolean {
 function availabilityOnPath(item: Item, context: PathContext): Availability | null {
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
-  const onPath = bestSourceOnPath(sources.filter(isFreeSource), usableLevel, context.pathLegs, isAnyLeg);
+  const onPath = bestSourceOnPath(sources.filter(isFreeSource), usableLevel, context.pathLegs, countedLegs(context.character));
   if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
     return { level: usableLevel, leg: legOf(onPath) };
   }
@@ -117,7 +117,7 @@ export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Char
   if (!countsOnlyPathSources(character)) {
     return null;
   }
-  return freeSourceOnPathOf(item, pathContext(snapshot, character, folder), isAnyLeg);
+  return freeSourceOnPathOf(item, pathContext(snapshot, character, folder), countedLegs(character));
 }
 
 function isFreeSource(source: ItemSource): boolean {
@@ -130,6 +130,13 @@ function isAnyLeg(): boolean {
 
 function isPathLeg(leg: RouteLeg): boolean {
   return !leg.anywhere;
+}
+
+function countedLegs(character: Character): (leg: RouteLeg) => boolean {
+  if (isRouteActive(character) && levelsInDungeons(character)) {
+    return isPathLeg;
+  }
+  return isAnyLeg;
 }
 
 export function isOffPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
