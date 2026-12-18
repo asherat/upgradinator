@@ -180,6 +180,15 @@ class SimulatorItemTest(unittest.TestCase):
         self.assertEqual(record["faction"], "HORDE")
 
 
+class SimulatorSuffixTest(unittest.TestCase):
+    def test_reads_a_suffixs_stat_allocations_from_its_unit_stats(self):
+        item = {"randomSuffixOptions": [12718, 99]}
+        suffixes_by_id = {12718: {"id": 12718, "name": "of the Eagle", "unitStats": {"stats": [0, 0, 6666, 6666, 0]}}}
+        suffixes = build.simulator_suffixes(item, suffixes_by_id, 20)
+        self.assertEqual([(suffix["bonusId"], suffix["name"]) for suffix in suffixes], [(12718, "of the Eagle")])
+        self.assertEqual(suffixes[0]["stats"], build.simulator_stats({"2": 6666, "3": 6666}, 20))
+
+
 class DungeonNameTest(unittest.TestCase):
     def test_merges_wings_into_one_instance(self):
         self.assertEqual(build.instance_name("Dire Maul - East"), "Dire Maul")
