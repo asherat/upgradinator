@@ -46,6 +46,7 @@ test("an elite quest asks you to bring a group, with its level when known", func
   assert.equal(questLevelText({ type: "quest", elite: true, questLevel: 52, level: 50 }), "level 52, bring a group");
   assert.equal(questLevelText({ type: "quest", elite: true }), "bring a group");
   assert.equal(questLevelText({ type: "quest", level: 30 }), "level 30");
+  assert.equal(questLevelText({ type: "quest", level: 28, questLevel: 38 }), "level 38", "a dungeon quest shows its own level, though it counts from its required level");
   assert.equal(questLevelText({ type: "quest" }), "");
 });
 

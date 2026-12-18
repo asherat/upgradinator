@@ -75,6 +75,9 @@ export function questLevelText(source: ItemSource): string {
   if (source.elite) {
     return "bring a group";
   }
+  if (source.questLevel) {
+    return "level " + source.questLevel;
+  }
   if (source.level) {
     return "level " + source.level;
   }

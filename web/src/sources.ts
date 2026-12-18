@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
+import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
 import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
@@ -391,9 +391,12 @@ function isEliteQuest(questId: number): boolean {
   return eliteQuestIds.has(questId);
 }
 
-function questLevelFields(questId: number, quest: { questLevel: number; requiredLevel: number }): Partial<ItemSource> {
+function questLevelFields(questId: number, quest: { questLevel: number; requiredLevel: number }, zone: string | undefined): Partial<ItemSource> {
   if (isEliteQuest(questId) && quest.requiredLevel > 0) {
     return { level: quest.requiredLevel, questLevel: quest.questLevel, elite: true };
+  }
+  if (dungeonForArea(zone) !== null && quest.requiredLevel > 0) {
+    return { level: quest.requiredLevel, questLevel: quest.questLevel };
   }
   return { level: quest.questLevel };
 }
@@ -401,11 +404,11 @@ function questLevelFields(questId: number, quest: { questLevel: number; required
 function withQuestLevel(source: ItemSource, questId: number, context: QuestContext, folder: FolderData): ItemSource {
   const characterQuest = context.questieQuests.get(questId);
   if (characterQuest !== undefined) {
-    return Object.assign({}, source, questLevelFields(questId, characterQuest));
+    return Object.assign({}, source, questLevelFields(questId, characterQuest, source.zone));
   }
   const knownQuest = questieQuest(questId, folder);
   if (!source.level && knownQuest !== null) {
-    return Object.assign({}, source, questLevelFields(questId, knownQuest));
+    return Object.assign({}, source, questLevelFields(questId, knownQuest, source.zone));
   }
   if (isEliteQuest(questId)) {
     return Object.assign({}, source, { elite: true });
@@ -436,7 +439,7 @@ function unlistedQuestieQuests(context: QuestContext, listedQuestIds: Set<number
   const sources: ItemSource[] = [];
   for (const quest of context.questieQuests.values()) {
     if (!listedQuestIds.has(quest.id)) {
-      sources.push(Object.assign({ type: "quest", questId: quest.id, quest: quest.name, zone: quest.zone }, questLevelFields(quest.id, quest)));
+      sources.push(Object.assign({ type: "quest", questId: quest.id, quest: quest.name, zone: quest.zone }, questLevelFields(quest.id, quest, quest.zone)));
     }
   }
   return sources;

@@ -363,12 +363,31 @@ function scarletQuestie(): ReturnType<typeof QUESTIE.buildDetails> {
     "## Version: 9.9.9",
     "## X-Quest-1053-S: " + encodeBase64({ 1: "In the Name of the Light", 4: 34, 5: 40, 17: 796 }),
     "## X-Quest-1053-10: " + encodeBase64([[[3974], [3975]]]),
+    "## X-Quest-1049-S: " + encodeBase64({ 1: "Compendium of the Fallen", 4: 28, 5: 38, 17: 796 }),
+    "## X-Quest-1049-10: " + encodeBase64({ 2: [[19283]] }),
     "## X-Quest-7462-S: " + encodeBase64({ 1: "The Treasure of the Shen'dralar", 4: 56, 5: 60, 17: 2557 }),
     "## X-Quest-7462-2: " + encodeBase64([[14358]]),
     "## X-Quest-7462-3: " + encodeBase64({ 2: [179517] })
   ].join("\r\n");
-  return QUESTIE.buildDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1053, 7462]);
+  return QUESTIE.buildDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1049, 1053, 7462]);
 }
+
+test("a dungeon quest counts from its required level, but not before its part opens", function dungeonQuestCountsFromRequiredLevel() {
+  const orb = sampleItem({ id: 54, name: "Library Orb", usableLevel: 35, sources: [questSource(1049, "Compendium of the Fallen", "Scarlet Monastery")] });
+  const charm = sampleItem({ id: 55, name: "Library Charm", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 25, sources: [questSource(1049, "Compendium of the Fallen", "Scarlet Monastery")] });
+  const { character, snapshot, state } = resetPlanner([orb, charm]);
+  state.questie = scarletQuestie();
+  resetSourceCaches();
+  const source = obtainableSources(orb, snapshot, character, state)[0];
+  assert.equal(source.dungeon, "Scarlet Library");
+  assert.equal(source.level, 28);
+  assert.equal(source.questLevel, 38);
+  assert.equal(earliestSourceLevel(charm, snapshot, character, state), 33, "not before the Library opens");
+  character.route = { startLevel: 33, legs: [{ zone: "Scarlet Library", toLevel: 36 }] };
+  const availability = routeAvailability(orb, snapshot, character, state);
+  assert.equal(availability?.leg?.zone, "Scarlet Library");
+  assert.equal(availability?.level, 35);
+});
 
 test("in a split instance a drop counts from its boss's part, and a quest from the latest part its objectives need, else its givers' part", function countsSplitInstanceParts() {
   const armoryDrop = sampleItem({ id: 46, name: "Champion's Helm", usableLevel: 30, sources: [{ type: "drop", npcId: 3975, npc: "Herod", zone: "Scarlet Monastery" }] });
