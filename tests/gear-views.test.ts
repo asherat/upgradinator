@@ -15,7 +15,7 @@ import { moneyAmountView } from "../web/src/ui/money-amount.ts";
 import { notInterestedView } from "../web/src/ui/not-interested.ts";
 import { paperDollSlotView } from "../web/src/ui/paper-doll-slot.ts";
 import { planEntryView } from "../web/src/ui/plan-entry.ts";
-import { playControlsView } from "../web/src/ui/play-controls.ts";
+import { chooseGearFor, playControlsView } from "../web/src/ui/play-controls.ts";
 import { topBarControlsView } from "../web/src/ui/top-bar.ts";
 import { upgradeOptionPickView, upgradeOptionView } from "../web/src/ui/upgrade-option.ts";
 import type { Item, ItemSource, UpgradeOptions } from "../web/src/types.ts";
@@ -108,7 +108,27 @@ test("the play controls show your gold, your gold limit and a spec choice only w
   assert.ok(twoSpecs);
   assert.equal(twoSpecs.money, null);
   assert.equal(twoSpecs.goldLimit, "");
-  assert.deepEqual(twoSpecs.gearFor?.choices.map(function valueOf(choice) { return choice.value; }), ["main", "off"]);
+  assert.deepEqual(twoSpecs.gearFor?.choices.map(function valueOf(choice) { return choice.value; }), ["druid-feral-cat", "druid-restoration"]);
+});
+
+test("split talents offer each close tree by name, two talent groups say which is main and off, and the choice keeps the spec", function specChoices() {
+  const { character, snapshot } = resetPlanner([]);
+  function labels(): string[] {
+    return (playControlsView()?.gearFor?.choices || []).map(function labelOf(choice) { return choice.label; });
+  }
+  snapshot.talentSpecs = ["druid-feral-cat", "druid-balance"];
+  assert.deepEqual(labels(), ["Feral (cat)", "Balance"]);
+  assert.equal(playControlsView()?.gearFor?.selected, "druid-feral-cat");
+  character.gearFor = "off";
+  chooseGearFor("druid-balance");
+  assert.equal(character.spec, "druid-balance");
+  assert.equal(character.gearFor, undefined);
+  assert.equal(playControlsView()?.gearFor?.selected, "druid-balance");
+  snapshot.talentSpecs = ["druid-feral-cat", "druid-balance", "druid-restoration"];
+  snapshot.offTalentSpecs = ["druid-restoration"];
+  character.feralForm = "bear";
+  assert.deepEqual(labels(), ["Main: Feral (bear)", "Main: Balance", "Off: Restoration"]);
+  assert.deepEqual(playControlsView()?.gearFor?.choices.map(function valueOf(choice) { return choice.value; }), ["druid-feral-cat", "druid-balance", "druid-restoration"]);
 });
 
 test("the character header is the selected character's, and missing until it has a save", function headerOfSelected() {

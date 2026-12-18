@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
-import { bestArmorType, bestSuffixVariant, canUseItem, characterWeights, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, bestArmorType, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, cheapestCost, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
@@ -12,7 +12,7 @@ import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel } from "../web/src/ui/upgrade-card.ts";
-import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, SlotDefinition, Swing } from "../web/src/types.ts";
+import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
 
 const LOOKAHEAD_LEVELS = 3;
 
@@ -147,7 +147,7 @@ test("a spell spec counts spell hit from talents against the spell cap, and the 
   snapshot.talentSpecs = ["druid-feral-cat", "druid-balance"];
   snapshot.talentHit = [{ melee: 5, spell: 0 }, { melee: 0, spell: 3 }];
   assert.equal(characterWeights(character, snapshot).HIT_ROOM_RATING, 0);
-  character.gearFor = "off";
+  character.spec = "druid-balance";
   const balance = characterWeights(character, snapshot);
   assert.equal(balance.HIT_ROOM_RATING, 10);
   assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), balance), 10 * balance.HIT_RATING));
@@ -483,6 +483,40 @@ test("a card says when even the cheapest way to get an item costs more than the 
   assert.equal(goldShortOf(ring, snapshot, character), null);
 });
 
+function paladinGroup(holy: number, protection: number, retribution: number, isActive: boolean): TalentGroup {
+  return { is_active: isActive, specializations: [{ specialization_name: "Holy", spent_points: holy }, { specialization_name: "Protection", spent_points: protection }, { specialization_name: "Retribution", spent_points: retribution }] };
+}
+
+test("a talent group gives its top tree and every tree with at least half its points, the active group's first", function detectsCloseTrees() {
+  resetPlanner([]);
+  assert.deepEqual(detectTalentSpecs("Paladin", { specialization_groups: [paladinGroup(0, 11, 12, true)] }), ["paladin-retribution", "paladin-protection"]);
+  assert.deepEqual(detectTalentSpecs("Paladin", { specialization_groups: [paladinGroup(0, 12, 12, true)] }), ["paladin-protection", "paladin-retribution"]);
+  assert.deepEqual(detectTalentSpecs("Paladin", { specialization_groups: [paladinGroup(1, 12, 0, true)] }), ["paladin-protection"]);
+  assert.deepEqual(detectTalentSpecs("Paladin", { specialization_groups: [paladinGroup(0, 0, 0, true)] }), []);
+  const dual = { specialization_groups: [paladinGroup(31, 0, 11, false), paladinGroup(0, 11, 12, true)] };
+  assert.deepEqual(detectTalentSpecs("Paladin", dual), ["paladin-retribution", "paladin-protection", "paladin-holy"]);
+  assert.deepEqual(detectOffTalentSpecs("Paladin", dual), ["paladin-holy"]);
+  assert.equal(detectTalentHit("Paladin", dual).length, 3);
+});
+
+test("the chosen spec stays chosen as talent points move, and an old off spec choice takes the off group's spec", function keepsChosenSpec() {
+  const { character, snapshot } = resetPlanner([]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-retribution", "paladin-protection"];
+  assert.equal(activeSpec(character, snapshot), "paladin-retribution");
+  character.spec = "paladin-protection";
+  assert.equal(activeSpec(character, snapshot), "paladin-protection");
+  snapshot.talentSpecs = ["paladin-protection", "paladin-retribution"];
+  assert.equal(activeSpec(character, snapshot), "paladin-protection");
+  snapshot.talentSpecs = ["paladin-retribution"];
+  assert.equal(activeSpec(character, snapshot), "paladin-retribution");
+  delete character.spec;
+  character.gearFor = "off";
+  snapshot.talentSpecs = ["paladin-retribution", "paladin-protection", "paladin-holy"];
+  snapshot.offTalentSpecs = ["paladin-holy"];
+  assert.equal(activeSpec(character, snapshot), "paladin-holy");
+});
+
 test("feral only gets leather armor; resto may still use cloth, and cloaks are fine for both", function feralGetsLeatherOnly() {
   const clothMask = sampleItem({ id: 80, name: "White Bandit Mask", slot: "HEAD", itemSubclass: "Cloth", stats: { AGILITY: 11, STRENGTH: 11, INTELLECT: 9 }, sources: [questSource(950, "Mask Quest", "Tanaris")] });
   const leatherCap = sampleItem({ id: 81, name: "Leather Cap", slot: "HEAD", itemSubclass: "Leather", stats: { AGILITY: 4, INTELLECT: 2 }, sources: [questSource(951, "Cap Quest", "Tanaris")] });
@@ -496,10 +530,10 @@ test("feral only gets leather armor; resto may still use cloth, and cloaks are f
   }
   assert.deepEqual(names(head), ["Leather Cap"]);
   assert.deepEqual(names(back), ["Agile Cloak"]);
-  character.gearFor = "off";
+  character.spec = "druid-restoration";
   resetSourceCaches();
   assert.equal(names(head)[0], "White Bandit Mask");
-  character.gearFor = "main";
+  character.spec = "druid-feral-cat";
   assert.equal(isUpgradeForAnySpec(clothMask, character, snapshot, state), true);
 });
 
