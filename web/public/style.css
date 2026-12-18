@@ -1233,6 +1233,11 @@ legend {
   gap: 4px;
 }
 
+.route-leg-quests {
+  font-size: var(--text-xs);
+  margin-top: 2px;
+}
+
 .route-end {
   width: 4.2em;
   padding: 2px 6px;

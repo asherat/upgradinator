@@ -29,7 +29,7 @@ function guideZoneNamed(name: string): GuideZone {
 
 test("suggests zones for the level and faction, best tier first", function suggestsZones() {
   freshRoute();
-  const suggestions = nextZoneSuggestions(42, "HORDE", null);
+  const suggestions = nextZoneSuggestions(42, "HORDE", null, false);
   const ready = zoneNames(suggestions.ready);
   assert.ok(ready.includes("Riverglades"));
   assert.ok(ready.includes("Tanaris"));
@@ -103,6 +103,62 @@ test("a dungeon on or off the path counts from its game level", function countsD
   assert.equal(legForSource(character, snapshot, { type: "drop", zone: "Zul'Farrak" })?.fromLevel, 42);
   assert.equal(legForSource(character, snapshot, { type: "quest", zone: "Zul'Farrak" })?.fromLevel, 42);
   assert.equal(legForSource(character, snapshot, { type: "drop", zone: "Feralas" }), null);
+});
+
+const LEVELING_DUNGEONS = [
+  { name: "Ragefire Chasm", minLevel: 13, areas: ["Ragefire Chasm"], questIds: [], faction: "horde" },
+  { name: "The Deadmines", minLevel: 16, areas: ["The Deadmines"], questIds: [] },
+  { name: "Wailing Caverns", minLevel: 17, areas: ["Wailing Caverns"], questIds: [] },
+  { name: "Shadowfang Keep", minLevel: 18, areas: ["Shadowfang Keep"], questIds: [] },
+  { name: "Blackfathom Deeps", minLevel: 22, areas: ["Blackfathom Deeps"], questIds: [] },
+  { name: "The Stockade", minLevel: 23, areas: ["The Stockade", "Stormwind Stockade"], questIds: [], faction: "alliance" },
+  { name: "Molten Core", minLevel: 60, areas: ["Molten Core"], questIds: [] }
+];
+
+test("with dungeons as the way to level, the path suggests the dungeons open for the level and side, newest first", function suggestsDungeons() {
+  const { snapshot } = freshRoute();
+  window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
+  window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonEndLevels: { "Ragefire Chasm": 18, "Shadowfang Keep": 23, "Blackfathom Deeps": 27 } });
+  snapshot.level = 20;
+  const suggestions = nextZoneSuggestions(20, "HORDE", null, true);
+  assert.deepEqual(zoneNames(suggestions.ready), ["Shadowfang Keep", "Wailing Caverns"]);
+  assert.deepEqual(zoneNames(suggestions.later), ["Blackfathom Deeps"]);
+  assert.equal(suggestions.ready[0].maxLevel, 23);
+  assert.equal(suggestions.ready[1].maxLevel, 21, "a dungeon without a hand-set end level is suggested for four levels");
+  assert.equal(suggestions.ready[0].tier, "");
+  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "ALLIANCE", null, true).ready), ["The Stockade", "Blackfathom Deeps", "Shadowfang Keep"]);
+  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "HORDE", null, true).ready), ["Blackfathom Deeps", "Shadowfang Keep"], "a dungeon only one side can reach is left out for the other");
+  assert.ok(!zoneNames(nextZoneSuggestions(59, "HORDE", null, true).ready).includes("Molten Core"), "content that opens at the top level isn't part of leveling");
+});
+
+test("a chosen dungeon becomes a dungeon leg up to its end level, and its drops and quests count on that leg", function choosesDungeon() {
+  const { character, snapshot } = freshRoute();
+  window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
+  window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonEndLevels: { "Shadowfang Keep": 23, "Blackfathom Deeps": 27 } });
+  snapshot.level = 20;
+  chooseZone(character, snapshot, "Shadowfang Keep");
+  chooseZone(character, snapshot, "Blackfathom Deeps");
+  assert.deepEqual(character.route?.legs, [{ zone: "Shadowfang Keep", toLevel: 23, dungeon: true }, { zone: "Blackfathom Deeps", toLevel: 27, dungeon: true }]);
+  assert.deepEqual(routeLegs(character, snapshot).map(function shape(leg) { return [leg.zone, leg.fromLevel, leg.toLevel, leg.dungeon]; }), [["Shadowfang Keep", 20, 23, true], ["Blackfathom Deeps", 23, 27, true]]);
+  const drop = legForSource(character, snapshot, { type: "drop", zone: "Blackfathom Deeps" });
+  assert.equal(drop?.fromLevel, 23);
+  assert.equal(drop?.toLevel, 27);
+  assert.equal(drop?.anywhere, undefined);
+  assert.equal(legForSource(character, snapshot, { type: "drop", zone: "Wailing Caverns" })?.anywhere, true);
+});
+
+test("a dungeon fills empty levels and closes a gap like a zone does", function fillsWithDungeon() {
+  const { character, snapshot } = freshRoute();
+  window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
+  snapshot.level = 16;
+  character.route = { startLevel: 16, legs: [{ zone: null, toLevel: 20, removedZones: ["The Deadmines"] }, { zone: "Blackfathom Deeps", toLevel: 27, dungeon: true }] };
+  fillEmptyLevels(character, 0, "Wailing Caverns");
+  assert.deepEqual(character.route.legs[0], { zone: "Wailing Caverns", toLevel: 20, dungeon: true });
+  const gap = chooseZone(character, snapshot, "Molten Core");
+  assert.ok(gap !== null);
+  resolveGap(character, snapshot, gap, "fill", "Shadowfang Keep");
+  assert.equal(character.route.legs[2].zone, "Shadowfang Keep");
+  assert.equal(character.route.legs[2].dungeon, true);
 });
 
 function fullPath(character: Character, snapshot: Snapshot): void {

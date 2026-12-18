@@ -194,6 +194,7 @@ export interface SavedLeg {
   zone: string | null;
   toLevel: number;
   removedZones?: string[];
+  dungeon?: boolean;
 }
 
 export interface SavedRoute {
@@ -320,6 +321,7 @@ export interface GuideDungeon {
   minLevel: number;
   areas: string[];
   questIds: number[];
+  faction?: string;
 }
 
 export interface GuideZone {
@@ -330,6 +332,7 @@ export interface GuideZone {
   faction: string;
   note: string;
   dungeons?: { name: string }[];
+  isDungeon?: boolean;
 }
 
 export interface RouteLeg {
@@ -337,6 +340,7 @@ export interface RouteLeg {
   fromLevel: number;
   toLevel: number;
   dungeon?: boolean;
+  anywhere?: boolean;
   removedZones?: string[];
 }
 
@@ -375,5 +379,6 @@ export interface MapZone {
 
 export interface ZoneGuide {
   tierOrder: string[];
+  dungeonEndLevels?: Record<string, number>;
   zones: GuideZone[];
 }
