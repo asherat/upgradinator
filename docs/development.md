@@ -38,7 +38,7 @@ Claude Code runs them through the project skills in `.claude/skills/` (`real-dat
 Game data in `web/public/data/` is generated. Don't edit it by hand.
 
 - The **Refresh game data** workflow rebuilds it 15 days after its last successful run, from the Actions tab, or when you push a tag named `refresh-<anything>` (it deletes the tag). The **Start a due data refresh** workflow checks every day whether it's time, so a refresh you start yourself moves the next one. It checks `main`, rebuilds the data, and when something changed tests, releases and publishes by itself. If its release job fails, fix the cause and use **Re-run failed jobs**: the rebuilt data is reused.
-- The same workflow keeps the addon loadable after a Forever patch: when the game's interface number changes, it updates the addon's `## Interface`, raises its version, runs every test and, if they pass, releases the site and uploads the addon. The tests use a fake client, so check a new version once in game.
+- The same workflow keeps the addon loadable after a Forever patch: when the game's interface number changes, it updates the addon's `## Interface`, raises its version and runs every test. If they pass, it uploads the addon to CurseForge and, once that worked, releases the site. The tests use a fake client, so check a new version once in game.
 - To run `data/build.py` yourself, put `BLIZZARD_CLIENT_ID=…` and `BLIZZARD_CLIENT_SECRET=…` in `~/.config/blizzard-api.env`. Downloads are cached in `data/cache/`, which isn't committed.
 - By hand, when Forever changes them: the hover maps (`node tools/build-maps.ts`), what Wowhead says about recipes and trainers (`node tools/read-wowhead-recipes.ts`) and vendor stock limits (`node tools/build-vendor-stock.ts`).
 - Items Forever hides are checked in game with the developer addon in `addons/UpgradinatorScanner/`: `/upscan`, `/reload`, then `node tools/check-item-scan.ts "<WoW folder>"`. `node tools/check-item-scan-due.ts` says whether a scan is due: a newer Forever build, or listed items the last scan didn't cover.
@@ -46,7 +46,7 @@ Game data in `web/public/data/` is generated. Don't edit it by hand.
 
 ## The addon
 
-A new Upgradinator version changes `## Version` in its `.toc`, `ADDON_VERSION` in its Lua and `NEWEST_ADDON_VERSION` in `web/src/addon.ts` together (a test fails if they differ); the site then tells players with an older addon to update. To publish it, push a tag `addon-vX.Y.Z` on the feature branch's last commit and release the site once the upload worked: the "Upload addon to CurseForge" workflow uploads it, with QuestieDB as a required and TradeSkillMaster as an optional dependency. It needs a CurseForge API token in the repository secret `CF_API_KEY`.
+A new Upgradinator version changes `## Version` in its `.toc`, `ADDON_VERSION` in its Lua and `NEWEST_ADDON_VERSION` in `web/src/addon.ts` together (a test fails if they differ); the site then tells players with an older addon to update. To publish it, push a tag `addon-vX.Y.Z` on the release branch before its merges, so the site goes live only once the upload worked (the `release` skill does both): the "Upload addon to CurseForge" workflow uploads it, with QuestieDB as a required and TradeSkillMaster as an optional dependency. It needs a CurseForge API token in the repository secret `CF_API_KEY`.
 
 ## Branches and releases
 

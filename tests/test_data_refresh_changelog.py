@@ -26,6 +26,12 @@ class DataRefreshChangelogTest(unittest.TestCase):
     def test_versions_before_one_leave_the_changelog_as_it_is(self):
         self.assertEqual(changelog.with_refresh_entry(INTRO + BEFORE_ONE, "0.145.19", "2026-12-15"), INTRO + BEFORE_ONE)
 
+    def test_an_addon_update_gets_its_own_line(self):
+        line = changelog.entry_line(["--addon", "0.6.1", "1.61.0.80000"])
+        self.assertEqual(line, "- The Upgradinator addon 0.6.1 updated for Forever 1.61.0.80000.")
+        self.assertEqual(changelog.with_refresh_entry(INTRO + BEFORE_ONE, "1.0.2", "2027-01-20", line), INTRO + "## v1.0.2 — 2027-01-20\n\n" + line + "\n\n" + BEFORE_ONE)
+        self.assertEqual(changelog.entry_line([]), changelog.DATA_LINE)
+
     def test_the_changelog_in_the_repository_takes_its_first_entry(self):
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         updated = changelog.with_refresh_entry(text, "1.0.1", "2027-01-15")
