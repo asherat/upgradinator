@@ -187,6 +187,23 @@ test("with a path, an item you can buy is filed under its quest or drop zone onl
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Desolace", "Stranglethorn Vale"]);
 });
 
+test("in Dungeons mode without a path, the plan files gear as on a path: dungeons under their dungeon, a listed world drop to buy, a world-only pick marked", function dungeonsModePlanWithoutPath() {
+  const trollHelm = sampleItem({ id: 61, name: "Troll Helm", sources: [{ type: "drop", npcId: 9, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const tradedRing = sampleItem({ id: 62, name: "Traded Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 8, npc: "Other Rare", zone: "Tanaris" }] });
+  const rareBelt = sampleItem({ id: 63, name: "Rare Belt", slot: "WAIST", sources: [{ type: "drop", npcId: 7, npc: "Rare Spawn", zone: "Desolace" }] });
+  const { character, snapshot, state } = resetPlanner([trollHelm, tradedRing, rareBelt], { playstyle: "dungeons" });
+  state.tsm = tsmPrices({ prices: { 62: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  togglePick("HEAD", trollHelm);
+  togglePick("FINGER_1", tradedRing);
+  togglePick("WAIST", rareBelt);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Desolace", "Zul'Farrak (dungeon in Tanaris)"]);
+  assert.deepEqual([groups[0].entries[0].item.name, groups[0].entries[0].price], ["Traded Ring", 30000]);
+  assert.equal(groups[1].entries[0].offPathNote, "Not from a dungeon");
+  assert.equal(groups[2].entries[0].offPathNote, "");
+  assert.equal(offPathText(rareBelt, snapshot, character), "Not from a dungeon");
+});
+
 test("the plan buys gear from a vendor unless the auction house is more than 15% cheaper", function prefersVendorWithinMargin() {
   const cheapOnAuction = sampleItem({ id: 32, name: "Cheap Cloak", slot: "CLOAK", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
   const nearlyVendorPrice = sampleItem({ id: 33, name: "Fair Belt", slot: "WAIST", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });

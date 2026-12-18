@@ -1,12 +1,12 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { activeRouteLegs, dungeonOfSource, isRouteActive, routeLegs } from "../route.ts";
+import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { freeSourceOnPath, reachProblem } from "../upgrades.ts";
+import { countsOnlyPathSources, freeSourceOnPath, reachProblem } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
 import { reachNote } from "./upgrade-card.ts";
 
@@ -413,7 +413,7 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
-  if (isRouteActive(character)) {
+  if (countsOnlyPathSources(character)) {
     return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
   }
   return freePlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || otherPlacement();
