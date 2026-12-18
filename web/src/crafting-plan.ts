@@ -756,7 +756,7 @@ export function recommendedSource(node: PlanNode): MaterialSource {
 }
 
 export function isReadyMade(plan: Plan): boolean {
-  return plan.root.recipe === null;
+  return plan.root.recipe === null && madeEarlierUsed(plan.root) === 0;
 }
 
 function plannedInOrder(list: CraftingList, order: number[], crafterName: string, supply: Supply): Plan[] {

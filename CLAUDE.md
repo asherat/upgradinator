@@ -181,7 +181,7 @@ DataStore (Altoholic) is not a source: its saved file rounds the numbers it pack
 
 - **No tie to the gear page**: it starts empty, and only "Craft all" fills it (`#items=`).
 - **A bind-on-pickup material counts only in the crafter's own bags** (`canBeMailed`): an alt can't mail it. This holds for profession plans too.
-- **Materials are shared down the list** (`sharesMaterials`, on by default): the first craft takes them, and what a batch makes beyond its own craft is stock for the crafts below, used before your characters' (`keepSpareParts`, `takingRank`, as in profession plans). Reorder with ↑ ↓; items that need no crafting come first and take materials first (`isReadyMade`, `planList`).
+- **Materials are shared down the list** (`sharesMaterials`, on by default): the first craft takes them, and what a batch makes beyond its own craft is stock for the crafts below, used before your characters' (`keepSpareParts`, `takingRank`, as in profession plans). Reorder with ↑ ↓; items that need no crafting come first and take materials first (`isReadyMade`, `planList`); one that uses a craft's spare parts stays with the crafts.
 - **The crafter is the selected character**, or, when the top bar prices at another ruleset or faction, the first character there (`crafterInScope`): its bags go first, its bind-on-pickup materials count and its Bartering prices vendors.
 - **Ready-made is priced for what stock leaves** (`readyMadeCost`), like the plan's own cost.
 - **Search suggests as you type** from 2 letters (`searchSuggestions`): starts-with first, with icon and profession. Hovering shows the item's tooltip (`craftedItemTooltip`); `items.js` loads on the first hover only (`loadItemData`).

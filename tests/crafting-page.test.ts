@@ -5,12 +5,12 @@ import type { HTMLElement as PageElement } from "happy-dom";
 import { resetPlanner } from "./helpers/realm.ts";
 import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { aggregatePlans, defaultCraftingList } from "../web/src/crafting-plan.ts";
-import type { CraftingEntry, Inventory, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
+import type { CraftingEntry, Inventory, Plan, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
 import { STORAGE_KEYS } from "../web/src/state.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
 import { ICON_PATHS } from "../web/src/ui/icons.ts";
-import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, includeCharacter, inventoryRows, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
+import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, includeCharacter, inventoryRows, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
 
 const LEATHER = 2318;
 const THREAD = 2320;
@@ -142,6 +142,20 @@ test("what a batch makes beyond its own craft goes to the crafts below it, witho
   plans = plannedList();
   assert.equal(nodeExplanation(plans[1].root.children[2]), "craft 1× (makes 5 each) · 3 left over");
 });
+
+test("an entry covered by what a craft above makes over stays with the crafts, after the craft that makes it", function leftoversStayWithCrafts() {
+  const kitRecipe: Recipe = { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 5, reagents: [[LEATHER, 1]] };
+  setUp({ entries: [{ itemId: KIT, quantity: 3 }, { itemId: KIT, quantity: 2 }], recipes: [kitRecipe], prices: { [LEATHER]: auction(50), [KIT]: auction(900) } });
+  const plans = plannedList();
+  assert.deepEqual(plans.map(rootExplanation), ["craft 1× (makes 5 each) · 2 left over", "use 2 left over from above"]);
+  const groups = craftingGroups(plans);
+  assert.deepEqual(groups.readyMade, []);
+  assert.deepEqual(groups.toCraft.map(function indexOf(row) { return row.index; }), [0, 1]);
+});
+
+function rootExplanation(plan: Plan): string {
+  return nodeExplanation(plan.root);
+}
 
 test("a material you have but don't use says how many you have, and one without a price says so", function explanationHaveAndNoPrice() {
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
