@@ -7,6 +7,7 @@ import { describeError, folderSeed, launchOptions, originOf, seedWowFolder, star
 
 const SITE_DIRECTORY = path.join(import.meta.dirname, "..", "..", "dist");
 const TIMEOUT_MILLISECONDS = 20000;
+const PHONE_SIZE = { width: 390, height: 844 };
 
 function watchProblems(page: Page, origin: string, problems: string[]): void {
   page.on("pageerror", function pageError(error) {
@@ -58,8 +59,14 @@ async function checkCraftingPage(page: Page, origin: string): Promise<void> {
   await page.goto(origin + "/crafting.html");
   await page.getByRole("heading", { name: "Crafting", level: 1 }).waitFor({ timeout: TIMEOUT_MILLISECONDS });
   await page.locator("#crafting-search").fill("Linen Bandage");
+  await page.locator("#crafting-search-list").waitFor({ timeout: TIMEOUT_MILLISECONDS });
   await page.locator("#crafting-add-button").click();
   await page.locator(".crafting-entry").filter({ hasText: "Linen Bandage" }).first().waitFor({ timeout: TIMEOUT_MILLISECONDS });
+}
+
+async function checkCraftingPageOnPhone(page: Page, origin: string): Promise<void> {
+  await page.setViewportSize(PHONE_SIZE);
+  await checkCraftingPage(page, origin);
 }
 
 function checkVersionStamp(html: string): string[] {
@@ -97,6 +104,7 @@ async function main(): Promise<void> {
     await runCheck("professions page makes a First Aid plan", checkProfessionsPage, page, origin, problems);
     await runCheck("crafting page plans a Linen Bandage", checkCraftingPage, page, origin, problems);
     await runCheck("settings open on every page", checkSettingsOnEveryPage, page, origin, problems);
+    await runCheck("crafting page adds with suggestions open on a phone", checkCraftingPageOnPhone, page, origin, problems);
     for (const flow of SETUP_FLOWS) {
       const context = await browser.newContext();
       await context.addInitScript(pickFromPrivateFolder);

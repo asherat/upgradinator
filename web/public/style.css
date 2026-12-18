@@ -3092,7 +3092,6 @@ legend {
 
 .item-search {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -3209,5 +3208,15 @@ legend {
 @media (max-width: 900px) {
   .item-search-tooltip {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .item-search {
+    position: relative;
+  }
+
+  .item-search-field {
+    position: static;
   }
 }
