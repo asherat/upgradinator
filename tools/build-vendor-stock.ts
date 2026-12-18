@@ -13,6 +13,7 @@ const WOWHEAD_LIST_LIMIT = 1000;
 const UNLIMITED = -1;
 const CAN_BUY = 1;
 const FACTIONS: [string, number][] = [["A", 0], ["H", 1]];
+const LARGEST_DROP = 0.1;
 
 function buyableItemIds(recipes: Recipe[], tools: Tools): Set<number> {
   const itemIds = new Set<number>();
@@ -80,7 +81,7 @@ function limitFor(vendors: ListRow[], reactIndex: number): number | null {
   return limit;
 }
 
-function stockLimits(vendors: ListRow[]): Record<string, number> {
+export function stockLimits(vendors: ListRow[]): Record<string, number> {
   const limits: Record<string, number> = {};
   for (const faction of FACTIONS) {
     const limit = limitFor(vendors, faction[1]);
@@ -89,6 +90,13 @@ function stockLimits(vendors: ListRow[]): Record<string, number> {
     }
   }
   return limits;
+}
+
+export function vendorStockProblem(limitedCount: number, previousCount: number): string | null {
+  if (limitedCount < previousCount * (1 - LARGEST_DROP)) {
+    return "Only " + limitedCount + " items have limited vendor stock, down from " + previousCount + ": Wowhead's item pages may have changed. Nothing was written; delete the cached sold-by lists in data/cache/wowhead after checking a page.";
+  }
+  return null;
 }
 
 async function main(): Promise<void> {
@@ -114,8 +122,17 @@ async function main(): Promise<void> {
   } finally {
     await closeBrowser(open);
   }
+  const problem = vendorStockProblem(Object.keys(limited).length, Object.keys(publicData(OUTPUT_FILE, "FOREVER_VENDOR_LIMITS")).length);
+  if (problem !== null) {
+    throw new Error(problem);
+  }
   writePublicData(OUTPUT_FILE, { FOREVER_VENDOR_LIMITS: limited });
   console.error("Wrote " + Object.keys(limited).length + " items with only limited vendor stock to web/public/data/" + OUTPUT_FILE);
 }
 
-main();
+if (import.meta.main) {
+  main().catch(function reportFailure(error) {
+    console.error(error);
+    process.exit(1);
+  });
+}

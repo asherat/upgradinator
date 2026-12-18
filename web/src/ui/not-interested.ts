@@ -4,7 +4,7 @@ import { itemById, itemName } from "../sources.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
 import { dungeonsWithUpgrades, isUpgradeForAnySpec } from "../upgrades.ts";
 import { findCharacter, saveSettings, selectedCharacter, state } from "../state.ts";
-import { render } from "../gear.ts";
+import { redrawPage } from "./page-redraw.ts";
 
 export interface UndoAction {
   slug: string;
@@ -40,7 +40,7 @@ export function hideItem(itemId: number): void {
     saveSettings();
   }
   rememberUndo({ slug: character.slug, kind: "item", itemId: itemId, dungeonName: "", text: "Hid " + itemName(itemId) + "." });
-  render();
+  redrawPage();
 }
 
 export function skipDungeon(dungeonName: string): void {
@@ -56,7 +56,7 @@ export function skipDungeon(dungeonName: string): void {
     saveSettings();
   }
   rememberUndo({ slug: character.slug, kind: "dungeon", itemId: 0, dungeonName: dungeonName, text: "Skipped " + dungeonName + ": its drops and quests no longer count." });
-  render();
+  redrawPage();
 }
 
 function isOtherValue<Value>(this: Value, value: Value): boolean {
@@ -69,7 +69,7 @@ function restoreItemFor(character: Character | null, itemId: number): void {
   }
   character.hiddenItemIds = (character.hiddenItemIds || []).filter(isOtherValue, itemId);
   saveSettings();
-  render();
+  redrawPage();
 }
 
 function restoreDungeonFor(character: Character | null, dungeonName: string): void {
@@ -78,7 +78,7 @@ function restoreDungeonFor(character: Character | null, dungeonName: string): vo
   }
   character.skippedDungeons = (character.skippedDungeons || []).filter(isOtherValue, dungeonName);
   saveSettings();
-  render();
+  redrawPage();
 }
 
 export function restoreItem(itemId: number): void {
@@ -170,10 +170,19 @@ function itemEntry(itemId: number): HiddenEntry {
   };
 }
 
-export function notInterestedEntries(): HiddenEntry[] {
-  const character = selectedCharacter();
+interface NotInterestedView {
+  entries: HiddenEntry[];
+  hasEntries: boolean;
+}
+
+function hiddenEntries(character: Character | null): HiddenEntry[] {
   if (character === null) {
     return [];
   }
   return (character.skippedDungeons || []).map(dungeonEntry).concat((character.hiddenItemIds || []).map(itemEntry));
+}
+
+export function notInterestedView(): NotInterestedView {
+  const entries = hiddenEntries(selectedCharacter());
+  return { entries: entries, hasEntries: entries.length > 0 };
 }

@@ -1,11 +1,11 @@
 import "../legacy.ts";
 import { addonCharacterFor } from "../addon.ts";
 import { shortDateTime } from "../dates.ts";
-import { dropFinishedZones, routeEditor } from "../route.ts";
+import { dropFinishedZones } from "../route.ts";
 import { pruneNotInterested } from "./not-interested.ts";
 import { pruneGearPlan } from "./gear-plan.ts";
 import { readWowFolder } from "../folder-data.ts";
-import { saveSettings, selectedPlayer, setStatus, state } from "../state.ts";
+import { routeEditor, saveSettings, selectedPlayer, setStatus, state } from "../state.ts";
 import type { Character, Snapshot } from "../types.ts";
 import { characterOptions } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
