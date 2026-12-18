@@ -66,10 +66,12 @@ export const routeEditor: { pendingGap: PendingGap | null; showAllZones: boolean
   showAllZones: false
 });
 
-export function setStatus(message: string, kind: string): void {
+export type StatusKind = "info" | "success" | "error";
+
+export function setStatus(message: string, kind: StatusKind): void {
   const statusLine = document.getElementById("status-line") as HTMLElement;
   statusLine.textContent = message;
-  statusLine.dataset.kind = kind || "info";
+  statusLine.dataset.kind = kind;
 }
 
 export function readStorage<Value>(key: string, fallback: Value): Value {

@@ -4,16 +4,11 @@ import { activeRouteLegs, dungeonForArea, isRouteActive, routeLegs } from "../ro
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, unitCost } from "../prices.ts";
-import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
-import type { Character, Item, ItemSource, PairedUpgradeOptions, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
+import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
+import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
 import { freeSourceOnPath, reachProblem } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
 import { reachNote } from "./upgrade-card.ts";
-
-export interface PlanPick {
-  itemId: number;
-  suffixName?: string;
-}
 
 export type PlanKind = "owned" | "quest" | "drop" | "vendor" | "craft" | "auction" | "unknown";
 
@@ -91,15 +86,15 @@ type StoredPlan = Record<string, PlanPick[] | PlanPick>;
 type SpecPlans = Record<string, Record<string, PlanPick[]>>;
 
 function planSpec(character: Character): string | null {
-  const snapshot = state.snapshots[character.slug];
-  if (!snapshot) {
+  const snapshot = snapshotOf(character);
+  if (snapshot === null) {
     return null;
   }
   return activeSpec(character, snapshot);
 }
 
 function specPlans(character: Character): SpecPlans {
-  return (character.plans || {}) as SpecPlans;
+  return character.plans || {};
 }
 
 export function characterPlan(character: Character): Record<string, PlanPick[]> {
@@ -118,7 +113,7 @@ function editableSpecPlan(character: Character, specKey: string): Record<string,
   if (!character.plans) {
     character.plans = {};
   }
-  const plans = character.plans as SpecPlans;
+  const plans = character.plans;
   if (!plans[specKey]) {
     plans[specKey] = {};
   }

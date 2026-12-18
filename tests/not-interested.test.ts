@@ -7,7 +7,7 @@ import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
 import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { render } from "../web/src/gear.ts";
-import type { Item, ItemSource, Settings, UpgradeOptions } from "../web/src/types.ts";
+import type { Character, Item, ItemSource, Settings, UpgradeOptions } from "../web/src/types.ts";
 
 usePageRedraw(render);
 
@@ -31,7 +31,7 @@ function upgradeNames(slotKey: string): string[] {
   return names;
 }
 
-function savedCharacterField(field: string): unknown {
+function savedCharacterField(field: keyof Character): unknown {
   const saved = readStorage<Settings | null>(STORAGE_KEYS.settings, null);
   assert.ok(saved);
   return saved.characters[0][field];

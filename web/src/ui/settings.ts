@@ -4,8 +4,9 @@ import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
 import { keptAddonCharacters, leaveOutRemovedCharacters } from "../folder-data.ts";
 import { applyAddonCharacters } from "../addon.ts";
-import { findCharacter, listedCharacters, saveSettings, setStatus, state } from "../state.ts";
+import { findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
+import type { Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { auctionHouseName } from "./missing-data.ts";
@@ -106,7 +107,7 @@ function savedAtOf(slug: string): number {
 export function characterRows(): CharacterRow[] {
   const now = Date.now();
   return listedCharacters().map(function rowOf(character) {
-    const snapshot = state.snapshots[character.slug];
+    const snapshot = snapshotOf(character) as Snapshot;
     const specNames = characterSpecs(character, snapshot).map(specLabel);
     const savedAt = savedAtOf(character.slug);
     return {

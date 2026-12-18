@@ -1,7 +1,7 @@
 import "../legacy.ts";
 import { activeSpec, characterPlaystyle, characterSpecs, hasFeralSpec, isPvpRuleset, specLabel } from "../scoring.ts";
 import { specIconUrl } from "../prices.ts";
-import type { Character, Snapshot } from "../types.ts";
+import type { Character, FeralForm, GearFor, Snapshot } from "../types.ts";
 import { saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
 import { clampedLookahead } from "../settings.ts";
 import { redrawPage } from "./page-redraw.ts";
@@ -122,15 +122,29 @@ export function choosePlaystyle(value: string): void {
   });
 }
 
+function gearForOf(value: string): GearFor {
+  if (value === "off") {
+    return "off";
+  }
+  return "main";
+}
+
+function feralFormOf(value: string): FeralForm {
+  if (value === "bear") {
+    return "bear";
+  }
+  return "cat";
+}
+
 export function chooseGearFor(value: string): void {
   applyChoice(function setGearFor(character) {
-    character.gearFor = value;
+    character.gearFor = gearForOf(value);
   });
 }
 
 export function chooseFeralForm(value: string): void {
   applyChoice(function setFeralForm(character) {
-    character.feralForm = value;
+    character.feralForm = feralFormOf(value);
   });
 }
 
