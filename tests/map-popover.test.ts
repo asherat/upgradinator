@@ -114,6 +114,16 @@ test("a dungeon listed by wing finds the entrance of its first wing, and nothing
   assert.equal(dungeonEntrance("Scarlet Monastery"), null);
 });
 
+test("on a page without the dungeon list, places and entrances are still found", function placesWithoutDungeonList() {
+  const { state } = resetPlanner();
+  state.questie = questieWithSources();
+  const dungeons = window.FOREVER_DUNGEONS;
+  Object.assign(window, { FOREVER_DUNGEONS: undefined });
+  assert.deepEqual(placeForSource({ zone: "The Barrens", x: 45, y: 58, npc: "Torvan Ashgrip" }).caption, "Torvan Ashgrip, The Barrens (45.0, 58.0)");
+  assert.deepEqual(dungeonEntrance("Zul'Farrak"), ZUL_FARRAK_ENTRANCE);
+  window.FOREVER_DUNGEONS = dungeons;
+});
+
 test("a dungeon part has its instance's entrance and zone", function partOfInstance() {
   const { state } = resetPlanner();
   state.questie = questieWithSources();

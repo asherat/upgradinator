@@ -52,7 +52,7 @@ function savedRouteOf(character: Character): SavedRoute {
 }
 
 export function dungeonByName(dungeonName: string): GuideDungeon | null {
-  for (const dungeon of window.FOREVER_DUNGEONS) {
+  for (const dungeon of window.FOREVER_DUNGEONS || []) {
     if (dungeon.name === dungeonName) {
       return dungeon;
     }
