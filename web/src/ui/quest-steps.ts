@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { completedQuests, questSuitsCharacter } from "../sources.ts";
+import { characterChainSteps, completedQuests, completedStepCount, isQuestieConnected } from "../sources.ts";
 import type { Snapshot } from "../types.ts";
 import { QUESTIE } from "../questie.ts";
 import type { ChainStep, Place, QuestieDetails } from "../questie.ts";
@@ -40,16 +40,6 @@ interface QuestStepsView {
   progress: string;
   otherSteps: ChainStepView[];
   moreText: string;
-}
-
-function completedStepCount(steps: ChainStep[], completed: Set<number>): number {
-  let count = 0;
-  for (const step of steps) {
-    if (completed.has(step.id)) {
-      count += 1;
-    }
-  }
-  return count;
 }
 
 export function waypointText(place: Place): string {
@@ -126,19 +116,6 @@ export function questPlaceView(place: Place | null): QuestPlaceView {
   };
 }
 
-function isQuestieConnected(questie: QuestieDetails | null): boolean {
-  return questie !== null && Boolean((questie as { reader?: unknown }).reader);
-}
-
-function chainStepsFor(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): ChainStep[] {
-  if (questie === null || !isQuestieConnected(questie)) {
-    return [];
-  }
-  return QUESTIE.questChain(questie, questId).filter(function isForCharacter(step) {
-    return questSuitsCharacter(step, snapshot);
-  });
-}
-
 function chainProgressText(steps: ChainStep[], completed: Set<number>): string {
   if (steps.length <= 1) {
     return "";
@@ -177,7 +154,7 @@ function moreStepsText(available: ChainStep[]): string {
 
 export function questStepsView(questie: QuestieDetails | null, questId: number, questName: string, snapshot: Snapshot): QuestStepsView {
   const hasQuestie = isQuestieConnected(questie);
-  const steps = chainStepsFor(questie, questId, snapshot);
+  const steps = characterChainSteps(questie, questId, snapshot);
   const completed = completedQuests(snapshot);
   const available = QUESTIE.availableSteps(steps, completed);
   const nextStep = firstAvailableStep(available);

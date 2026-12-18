@@ -42,6 +42,7 @@ EQUIPPABLE_ITEM_CLASSES = {"Armor", "Weapon"}
 EXCLUDED_QUALITIES = {"POOR"}
 EXCLUDED_QUEST_NAME_PATTERN = re.compile(r"^DNT$|^<TXT>")
 DUNGEON_FINDER_INSTANCE_TYPE = "0"
+DUNGEON_FACTIONS = {"0": "horde", "1": "alliance"}
 DUNGEON_WING_PATTERN = re.compile(r"^(Lower|Upper) | - (East|West|North)$")
 DUNGEON_FINDER_NAME_FIXES = {
     "Zul'Farak": "Zul'Farrak",
@@ -1135,6 +1136,9 @@ def build_dungeons():
         level = tuning_levels.get(row["ContentTuningID"], 0)
         if name not in dungeons:
             dungeons[name] = {"name": name, "minLevel": level, "areas": [name] + DUNGEON_EXTRA_AREAS.get(name, [])}
+            faction = DUNGEON_FACTIONS.get(row.get("Faction", ""))
+            if faction is not None:
+                dungeons[name]["faction"] = faction
         dungeons[name]["minLevel"] = min(dungeons[name]["minLevel"], level)
     for dungeon in dungeons.values():
         quest_ids = []

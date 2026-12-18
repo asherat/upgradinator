@@ -8,7 +8,7 @@ import type { Place, QuestieDetails } from "../web/src/questie.ts";
 import { chooseZone } from "../web/src/route.ts";
 import type { PendingGap } from "../web/src/route.ts";
 import type { Character, GuideZone, ItemSource, RouteLeg, SavedLeg, Snapshot } from "../web/src/types.ts";
-import { routeEditor } from "../web/src/state.ts";
+import { routeEditor, selectedPlayer } from "../web/src/state.ts";
 import type { PairedUpgradeRow, SlotUpgradeRow } from "../web/src/ui/upgrade-rows.ts";
 import { sourceLineView } from "../web/src/ui/source-line.ts";
 import { questPlaceView, questStepsView } from "../web/src/ui/quest-steps.ts";
@@ -33,6 +33,10 @@ const DUNMOOR = guideZone("Dunmoor", "B", 40, 50, "alliance");
 const MIRELANDS = guideZone("Mirelands", "D", 40, 50, "both");
 const FROSTCLIFF = guideZone("Frostcliff", "A", 50, 58, "both");
 const HIGHPEAK = guideZone("Highpeak", "S", 55, 60, "both");
+
+function atLevel(level: number): Snapshot {
+  return Object.assign({}, (selectedPlayer() as { snapshot: Snapshot }).snapshot, { level: level });
+}
 
 function useTestGuide(): ReturnType<typeof resetPlanner> {
   const setUp = resetPlanner();
@@ -251,18 +255,18 @@ test("a lone quest or a finished chain keeps the quest's own name and link and s
 test("a leg shows its zone's tier, marks the leg you are on or past, and a zone outside the guide reads as tier C without a map", function showsLegState() {
   useTestGuide();
   const sunfield = leg("Sunfield", 42, 46);
-  const ahead = routeLegView(sunfield, 0, 40);
+  const ahead = routeLegView(sunfield, 0, atLevel(40));
   assert.equal(ahead.tier, "S");
   assert.equal(ahead.classes, "route-leg tier-orange");
-  assert.equal(routeLegView(sunfield, 0, 43).classes, "route-leg tier-orange route-leg-current");
-  assert.equal(routeLegView(sunfield, 0, 46).classes, "route-leg tier-orange route-leg-done");
+  assert.equal(routeLegView(sunfield, 0, atLevel(43)).classes, "route-leg tier-orange route-leg-current");
+  assert.equal(routeLegView(sunfield, 0, atLevel(46)).classes, "route-leg tier-orange route-leg-done");
   assert.deepEqual(ahead.mapAttributes, { "data-map-zone": "Sunfield", "data-map-caption": "Sunfield" });
   assert.equal(ahead.zoneClasses, "route-leg-zone has-map");
   assert.equal(ahead.tabIndex, 0);
-  const unmapped = routeLegView(leg("Ashvale", 42, 46), 0, 40);
+  const unmapped = routeLegView(leg("Ashvale", 42, 46), 0, atLevel(40));
   assert.equal(unmapped.zoneClasses, "route-leg-zone");
   assert.equal(unmapped.tabIndex, 0);
-  const outside = routeLegView(leg("Nowhere", 42, 46), 0, 40);
+  const outside = routeLegView(leg("Nowhere", 42, 46), 0, atLevel(40));
   assert.equal(outside.tier, "C");
   assert.deepEqual(outside.mapAttributes, {});
   assert.equal(outside.zoneClasses, "route-leg-zone");
@@ -271,7 +275,7 @@ test("a leg shows its zone's tier, marks the leg you are on or past, and a zone 
 
 test("a leg's level box starts one level above the leg's start and names the zone you leave", function labelsLegEnd() {
   useTestGuide();
-  const view = routeLegView(leg("Sunfield", 42, 46), 2, 40);
+  const view = routeLegView(leg("Sunfield", 42, 46), 2, atLevel(40));
   assert.equal(view.lowestEnd, 43);
   assert.equal(view.inputId, "route-end-2");
   assert.equal(view.endLabel, "Leave Sunfield at level");
@@ -279,9 +283,9 @@ test("a leg's level box starts one level above the leg's start and names the zon
 
 test("a leg warns when it runs past its zone's range or starts below the zone's level", function warnsAboutLegs() {
   useTestGuide();
-  assert.deepEqual(routeLegView(leg("Sunfield", 38, 52), 0, 40).warnings, [" past the zone's range, quests turn green", " · starts before the zone's level 40, quests will be harder"]);
-  assert.deepEqual(routeLegView(leg("Sunfield", 39, 51), 0, 40).warnings, []);
-  assert.deepEqual(routeLegView(leg("Nowhere", 38, 52), 0, 40).warnings, []);
+  assert.deepEqual(routeLegView(leg("Sunfield", 38, 52), 0, atLevel(40)).warnings, [" past the zone's range, quests turn green", " · starts before the zone's level 40, quests will be harder"]);
+  assert.deepEqual(routeLegView(leg("Sunfield", 39, 51), 0, atLevel(40)).warnings, []);
+  assert.deepEqual(routeLegView(leg("Nowhere", 38, 52), 0, atLevel(40)).warnings, []);
 });
 
 test("the route panel follows the selected character and its path, and is empty without a snapshot", function followsSelectedCharacter() {
@@ -397,7 +401,7 @@ test("a zone choice carries its tier colour and is marked when it has a map", fu
 
 test("empty levels name the removed zones and offer up to three other zones that fit them", function fillsEmptyLevels() {
   useTestGuide();
-  const view = emptyLevelsView(leg(null, 42, 46, ["Ashvale", "Dunmoor"]), "Frostcliff", "HORDE");
+  const view = emptyLevelsView(leg(null, 42, 46, ["Ashvale", "Dunmoor"]), "Frostcliff", "HORDE", false);
   assert.equal(view.question, "Levels 42–46 are empty (you removed Ashvale and Dunmoor). Where do you want to level instead?");
   assert.deepEqual(view.fillers, [
     { zone: SUNFIELD, classes: "route-gap-option tier-orange", text: " Sunfield from 42 to 46" },
@@ -408,17 +412,17 @@ test("empty levels name the removed zones and offer up to three other zones that
 
 test("starting the next zone earlier warns only when it starts above the empty levels", function startsNextZoneEarlier() {
   useTestGuide();
-  assert.equal(emptyLevelsView(leg(null, 46, 50), "Frostcliff", "HORDE").startEarlyText, "Start Frostcliff at 46 (quests will be harder)");
-  assert.equal(emptyLevelsView(leg(null, 49, 50), "Frostcliff", "HORDE").startEarlyText, "Start Frostcliff at 49");
+  assert.equal(emptyLevelsView(leg(null, 46, 50), "Frostcliff", "HORDE", false).startEarlyText, "Start Frostcliff at 46 (quests will be harder)");
+  assert.equal(emptyLevelsView(leg(null, 49, 50), "Frostcliff", "HORDE", false).startEarlyText, "Start Frostcliff at 49");
 });
 
 test("a level gap offers to stay in the last zone, fill it in one of three zones, or start early", function closesGaps() {
   useTestGuide();
   const gap: PendingGap = { zone: "Frostcliff", fromLevel: 46, startLevel: 50 };
-  const view = gapResolverView(gap, [leg("Sunfield", 42, 46)], "HORDE");
+  const view = gapResolverView(gap, [leg("Sunfield", 42, 46)], "HORDE", false);
   assert.equal(view.question, "Frostcliff starts at level 50, but your path reaches 46. How do you want to close the gap?");
   assert.equal(view.stayText, "Stay in Sunfield until 50");
-  assert.equal(gapResolverView(gap, [], "HORDE").stayText, "");
+  assert.equal(gapResolverView(gap, [], "HORDE", false).stayText, "");
   assert.deepEqual(zoneNames(view.fillers), ["Sunfield", "Emberpeak", "Greywood"]);
   assert.deepEqual(view.fillers[0], { zone: SUNFIELD, classes: "route-gap-option tier-orange", text: " Fill 46–50 in Sunfield" });
   assert.equal(view.earlyText, "Start Frostcliff early at 46 (quests will be harder)");
@@ -479,4 +483,49 @@ test("the undo notice shows what was last hidden for the selected character, and
   lastHidden.value = { slug: "someone-else", kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." };
   assert.equal(undoNoticeView(), null);
   lastHidden.value = null;
+});
+
+test("with dungeons as the way to level, the path asks which dungeon and offers dungeons", function asksForDungeons() {
+  const { character, snapshot } = useTestGuide();
+  character.playstyle = "dungeons";
+  snapshot.level = 20;
+  window.FOREVER_DUNGEONS = [
+    { name: "Wailing Caverns", minLevel: 17, areas: ["Wailing Caverns"], questIds: [] },
+    { name: "Shadowfang Keep", minLevel: 18, areas: ["Shadowfang Keep"], questIds: [] },
+    { name: "Blackfathom Deeps", minLevel: 22, areas: ["Blackfathom Deeps"], questIds: [] },
+    { name: "Razorfen Kraul", minLevel: 24, areas: ["Razorfen Kraul"], questIds: [] }
+  ];
+  const view = routePanelView();
+  assert.ok(view !== null);
+  assert.equal(view.question, "Which dungeon now?");
+  const choices = zoneChoicesView(view, false);
+  assert.deepEqual(zoneNames(choices.ready), ["Shadowfang Keep", "Wailing Caverns"]);
+  assert.deepEqual(zoneNames(choices.later), ["Blackfathom Deeps"]);
+  assert.equal(choices.separatorText, "Needs something else first");
+  assert.equal(choices.toggleText, "Show all dungeons (1 more)");
+  character.route = { startLevel: 20, legs: [{ zone: "Shadowfang Keep", toLevel: 23 }] };
+  assert.equal(routePanelView()?.question, "From level 23, which dungeon next?");
+});
+
+test("a dungeon leg has no tier, warns past its range or before it opens, and lists no quests without Questie", function showsDungeonLeg() {
+  useTestGuide();
+  window.FOREVER_DUNGEONS = [{ name: "Shadowfang Keep", minLevel: 18, areas: ["Shadowfang Keep"], questIds: [1005] }];
+  window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonEndLevels: { "Shadowfang Keep": 23 } });
+  const keep: RouteLeg = { zone: "Shadowfang Keep", fromLevel: 20, toLevel: 23 };
+  const view = routeLegView(keep, 0, atLevel(20));
+  assert.equal(view.tier, "");
+  assert.deepEqual(view.warnings, []);
+  assert.equal(view.questsText, "");
+  assert.deepEqual(routeLegView({ zone: "Shadowfang Keep", fromLevel: 16, toLevel: 26 }, 0, atLevel(16)).warnings, [" past the dungeon's range, it gives little", " · it opens at level 18"]);
+});
+
+test("in Dungeons mode, empty levels and gaps are filled with dungeons", function fillsWithDungeons() {
+  useTestGuide();
+  window.FOREVER_DUNGEONS = [
+    { name: "Wailing Caverns", minLevel: 17, areas: ["Wailing Caverns"], questIds: [] },
+    { name: "Shadowfang Keep", minLevel: 18, areas: ["Shadowfang Keep"], questIds: [] }
+  ];
+  assert.deepEqual(zoneNames(emptyLevelsView(leg(null, 18, 21, ["Ashvale"]), "Blackfathom Deeps", "HORDE", true).fillers), ["Shadowfang Keep", "Wailing Caverns"]);
+  const gap: PendingGap = { zone: "Blackfathom Deeps", fromLevel: 18, startLevel: 22 };
+  assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", true).fillers), ["Shadowfang Keep", "Wailing Caverns"]);
 });

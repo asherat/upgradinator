@@ -19,6 +19,7 @@
 
 - Pick the zones you level in. The planner suggests three for your next levels; hover one for its notes, dungeons and map.
 - Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Dungeons always count from the level you can enter them, unless you skip them. Gear from raids that aren't open yet isn't suggested.
+- If you play Dungeons, the path suggests dungeons instead: the ones open at your level, newest first. Each dungeon on your path says how many of its quests to pick up before you go, and where. Its gear goes under it in your plan.
 - Zones you've finished drop off the path by themselves.
 
 ## Your gear plan

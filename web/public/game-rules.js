@@ -152,7 +152,7 @@ window.GAME_RULES = {
 
   playstyles: {
     "questing": { label: "Questing", multipliers: { EXPERTISE_RATING: 0.5 }, hitCaps: { melee: 5, spells: 4 }, pvpRulesetLabel: "Questing (PvP realm)", pvpRulesetStaminaShare: 0.6 },
-    "dungeons": { label: "Dungeons", multipliers: {}, hitCaps: { melee: 8, spells: 17 } }
+    "dungeons": { label: "Dungeons", multipliers: {}, hitCaps: { melee: 8, spells: 17 }, levelsInDungeons: true }
   },
 
   pvpRuleset: "PvP",

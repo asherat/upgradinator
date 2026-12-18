@@ -330,7 +330,7 @@ export function routeBadge(candidate: Candidate): { className: string; text: str
   if (leg === null) {
     return null;
   }
-  if (leg.dungeon) {
+  if (leg.anywhere) {
     return { className: "route-badge tier-grey", text: "Dungeon: " + leg.zone + ", from level " + leg.fromLevel };
   }
   let tierClass = "tier-grey";

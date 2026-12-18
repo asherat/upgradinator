@@ -1,11 +1,13 @@
 import "../legacy.ts";
-import { guideZone, isEmptyLeg, isGapAtPathEnd, MAX_CHARACTER_LEVEL, nextZoneSuggestions, routeEndLevel, routeLegs, shownZoneSuggestions } from "../route.ts";
+import { earliestStart, isEmptyLeg, isGapAtPathEnd, MAX_CHARACTER_LEVEL, nextZoneSuggestions, pathPlace, routeEndLevel, routeLegs, shownZoneSuggestions } from "../route.ts";
 import type { PendingGap } from "../route.ts";
 import type { Character, GuideZone, RouteLeg, Snapshot } from "../types.ts";
-import { hasMap, zoneChoiceAttributes, zoneMapAttributes } from "./map-target.ts";
+import { levelsInDungeons } from "../scoring.ts";
+import { questsBeforeDungeon } from "../dungeon-quests.ts";
+import { hasMap, placeMapAttributes, zoneChoiceAttributes } from "./map-target.ts";
 import type { MapAttributes } from "./map-target.ts";
 import { tierColor } from "./tiers.ts";
-import { routeEditor, selectedPlayer } from "../state.ts";
+import { routeEditor, selectedPlayer, state } from "../state.ts";
 
 const FILLER_ZONES_SHOWN = 3;
 
@@ -43,18 +45,21 @@ interface RoutePanelView {
   hasEmptyLevels: boolean;
   isDone: boolean;
   question: string;
+  dungeons: boolean;
   suggestions: ZoneSuggestions;
 }
 
 interface ZoneChoicesView {
   ready: ZoneChoiceRow[];
   later: ZoneChoiceRow[];
+  separatorText: string;
   toggleText: string;
   showsToggle: boolean;
 }
 
 interface RouteLegView {
   tier: string;
+  questsText: string;
   classes: string;
   mapAttributes: MapAttributes;
   zoneClasses: string;
@@ -85,6 +90,7 @@ function routeLegTier(zone: GuideZone | null): string {
   return zone.tier;
 }
 
+
 function routeLegClasses(leg: RouteLeg, tier: string, level: number): string {
   const classNames = ["route-leg", tierColor(tier)];
   if (level >= leg.fromLevel && level < leg.toLevel) {
@@ -100,7 +106,7 @@ function routeLegMapAttributes(zone: GuideZone | null): MapAttributes {
   if (zone === null) {
     return {};
   }
-  return zoneMapAttributes(zone);
+  return placeMapAttributes(zone);
 }
 
 function routeZoneLabelClasses(attributes: MapAttributes): string {
@@ -117,26 +123,60 @@ function routeZoneTabIndex(zone: GuideZone | null): number | undefined {
   return 0;
 }
 
+function pastRangeWarning(place: GuideZone): string {
+  if (place.isDungeon) {
+    return " past the dungeon's range, it gives little";
+  }
+  return " past the zone's range, quests turn green";
+}
+
+function earlyStartWarning(place: GuideZone): string {
+  if (place.isDungeon) {
+    return " · it opens at level " + place.minLevel;
+  }
+  return " · starts before the zone's level " + place.minLevel + ", quests will be harder";
+}
+
 function routeLegWarnings(leg: RouteLeg, zone: GuideZone | null): string[] {
   const found: string[] = [];
   if (zone === null) {
     return found;
   }
   if (leg.toLevel > zone.maxLevel + 1) {
-    found.push(" past the zone's range, quests turn green");
+    found.push(pastRangeWarning(zone));
   }
-  if (leg.fromLevel + 1 < zone.minLevel) {
-    found.push(" · starts before the zone's level " + zone.minLevel + ", quests will be harder");
+  if (leg.fromLevel < earliestStart(zone)) {
+    found.push(earlyStartWarning(zone));
   }
   return found;
 }
 
-export function routeLegView(leg: RouteLeg, index: number, level: number): RouteLegView {
-  const zone = guideZone(leg.zone);
+function questsWord(count: number): string {
+  if (count === 1) {
+    return "1 quest";
+  }
+  return count + " quests";
+}
+
+function legQuestsText(leg: RouteLeg, zone: GuideZone | null, snapshot: Snapshot): string {
+  if (zone === null || !zone.isDungeon) {
+    return "";
+  }
+  const first = questsBeforeDungeon(String(leg.zone), leg.toLevel, snapshot, state.questie);
+  if (first.count === 0) {
+    return "";
+  }
+  return questsWord(first.count) + " first · " + first.places.join(", ");
+}
+
+export function routeLegView(leg: RouteLeg, index: number, snapshot: Snapshot): RouteLegView {
+  const zone = pathPlace(leg.zone);
   const tier = routeLegTier(zone);
   const mapAttributes = routeLegMapAttributes(zone);
+  const level = snapshot.level;
   return {
     tier: tier,
+    questsText: legQuestsText(leg, zone, snapshot),
     classes: routeLegClasses(leg, tier, level),
     mapAttributes: mapAttributes,
     zoneClasses: routeZoneLabelClasses(mapAttributes),
@@ -166,19 +206,25 @@ function routePathStatus(endLevel: number, legs: RouteLeg[]): PathStatus {
   return "done";
 }
 
-function nextZoneQuestion(legs: RouteLeg[], endLevel: number): string {
+function nextZoneQuestion(legs: RouteLeg[], endLevel: number, dungeons: boolean): string {
+  if (dungeons && legs.length === 0) {
+    return "Which dungeon now?";
+  }
+  if (dungeons) {
+    return "From level " + endLevel + ", which dungeon next?";
+  }
   if (legs.length === 0) {
     return "Where are you leveling now?";
   }
   return "From level " + endLevel + ", where next?";
 }
 
-function routeZoneSuggestions(snapshot: Snapshot, legs: RouteLeg[], endLevel: number): ZoneSuggestions {
+function routeZoneSuggestions(snapshot: Snapshot, legs: RouteLeg[], endLevel: number, dungeons: boolean): ZoneSuggestions {
   let previousZone: string | null = null;
   if (legs.length > 0) {
     previousZone = legs[legs.length - 1].zone;
   }
-  return nextZoneSuggestions(endLevel, snapshot.factionType, previousZone);
+  return nextZoneSuggestions(endLevel, snapshot.factionType, previousZone, dungeons);
 }
 
 function asksWhereNext(pendingGap: PendingGap | null, status: PathStatus): boolean {
@@ -202,9 +248,10 @@ export function routePanelView(): RoutePanelView | null {
   const endLevel = routeEndLevel(panel.character, panel.snapshot);
   const status = routePathStatus(endLevel, legs);
   const pendingGap = currentGap(panel.character, panel.snapshot);
+  const dungeons = levelsInDungeons(panel.character);
   let suggestions: ZoneSuggestions = { ready: [], later: [] };
   if (asksWhereNext(pendingGap, status)) {
-    suggestions = routeZoneSuggestions(panel.snapshot, legs, endLevel);
+    suggestions = routeZoneSuggestions(panel.snapshot, legs, endLevel, dungeons);
   }
   return {
     snapshot: panel.snapshot,
@@ -213,7 +260,8 @@ export function routePanelView(): RoutePanelView | null {
     pendingGap: pendingGap,
     hasEmptyLevels: status === "empty-levels",
     isDone: status === "done",
-    question: nextZoneQuestion(legs, endLevel),
+    question: nextZoneQuestion(legs, endLevel, dungeons),
+    dungeons: dungeons,
     suggestions: suggestions
   };
 }
@@ -226,23 +274,37 @@ function laterChoice(zone: GuideZone): ZoneChoiceRow {
   return { zone: zone, label: "starts at " + zone.minLevel };
 }
 
-function zoneToggleText(showsAll: boolean, hiddenCount: number): string {
-  if (showsAll) {
-    return "Show fewer zones";
+function laterSeparatorText(dungeons: boolean): string {
+  if (dungeons) {
+    return "Needs something else first";
   }
-  return "Show all zones (" + hiddenCount + " more)";
+  return "Needs a filler zone first";
+}
+
+function zoneToggleText(showsAll: boolean, hiddenCount: number, dungeons: boolean): string {
+  let places = "zones";
+  if (dungeons) {
+    places = "dungeons";
+  }
+  if (showsAll) {
+    return "Show fewer " + places;
+  }
+  return "Show all " + places + " (" + hiddenCount + " more)";
 }
 
 export function zoneChoicesView(panel: RoutePanelView | null, showsAll: boolean): ZoneChoicesView {
   let suggestions: ZoneSuggestions = { ready: [], later: [] };
+  let dungeons = false;
   if (panel !== null) {
     suggestions = panel.suggestions;
+    dungeons = panel.dungeons;
   }
   const shown = shownZoneSuggestions(suggestions, showsAll);
   return {
     ready: shown.ready.map(readyChoice),
     later: shown.later.map(laterChoice),
-    toggleText: zoneToggleText(showsAll, shown.hiddenCount),
+    separatorText: laterSeparatorText(dungeons),
+    toggleText: zoneToggleText(showsAll, shown.hiddenCount, dungeons),
     showsToggle: shown.hiddenCount > 0 || showsAll
   };
 }
@@ -277,10 +339,10 @@ function emptyLevelsQuestion(leg: RouteLeg): string {
   return "Levels " + leg.fromLevel + "–" + leg.toLevel + " are empty (you removed " + removedZonesOf(leg).join(" and ") + "). Where do you want to level instead?";
 }
 
-function emptyLevelsFillers(leg: RouteLeg, nextZone: string, factionType: string): ZoneFiller[] {
+function emptyLevelsFillers(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean): ZoneFiller[] {
   const removedZones = removedZonesOf(leg);
   const fillers: ZoneFiller[] = [];
-  for (const zone of nextZoneSuggestions(leg.fromLevel, factionType, nextZone).ready) {
+  for (const zone of nextZoneSuggestions(leg.fromLevel, factionType, nextZone, dungeons).ready) {
     if (removedZones.indexOf(zone.name) === -1 && fillers.length < FILLER_ZONES_SHOWN) {
       fillers.push(zoneFiller(zone, " " + zone.name + " from " + leg.fromLevel + " to " + leg.toLevel));
     }
@@ -290,17 +352,17 @@ function emptyLevelsFillers(leg: RouteLeg, nextZone: string, factionType: string
 
 function emptyLevelsEarlyText(leg: RouteLeg, nextZone: string): string {
   let text = "Start " + nextZone + " at " + leg.fromLevel;
-  const next = guideZone(nextZone);
-  if (next !== null && next.minLevel > leg.fromLevel + 1) {
+  const next = pathPlace(nextZone);
+  if (next !== null && !next.isDungeon && next.minLevel > leg.fromLevel + 1) {
     text += " (quests will be harder)";
   }
   return text;
 }
 
-export function emptyLevelsView(leg: RouteLeg, nextZone: string, factionType: string): EmptyLevelsView {
+export function emptyLevelsView(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean): EmptyLevelsView {
   return {
     question: emptyLevelsQuestion(leg),
-    fillers: emptyLevelsFillers(leg, nextZone, factionType),
+    fillers: emptyLevelsFillers(leg, nextZone, factionType, dungeons),
     startEarlyText: emptyLevelsEarlyText(leg, nextZone)
   };
 }
@@ -312,19 +374,27 @@ function stayInZoneText(gap: PendingGap, legs: RouteLeg[]): string {
   return "Stay in " + legs[legs.length - 1].zone + " until " + gap.startLevel;
 }
 
-function gapFillerChoices(gap: PendingGap, factionType: string): ZoneFiller[] {
+function gapFillerChoices(gap: PendingGap, factionType: string, dungeons: boolean): ZoneFiller[] {
   const fillers: ZoneFiller[] = [];
-  for (const zone of nextZoneSuggestions(gap.fromLevel, factionType, gap.zone).ready.slice(0, FILLER_ZONES_SHOWN)) {
+  for (const zone of nextZoneSuggestions(gap.fromLevel, factionType, gap.zone, dungeons).ready.slice(0, FILLER_ZONES_SHOWN)) {
     fillers.push(zoneFiller(zone, " Fill " + gap.fromLevel + "–" + gap.startLevel + " in " + zone.name));
   }
   return fillers;
 }
 
-export function gapResolverView(gap: PendingGap, legs: RouteLeg[], factionType: string): GapResolverView {
+function gapEarlyText(gap: PendingGap): string {
+  const place = pathPlace(gap.zone);
+  if (place !== null && place.isDungeon) {
+    return "Start " + gap.zone + " early at " + gap.fromLevel;
+  }
+  return "Start " + gap.zone + " early at " + gap.fromLevel + " (quests will be harder)";
+}
+
+export function gapResolverView(gap: PendingGap, legs: RouteLeg[], factionType: string, dungeons: boolean): GapResolverView {
   return {
     question: gap.zone + " starts at level " + gap.startLevel + ", but your path reaches " + gap.fromLevel + ". How do you want to close the gap?",
     stayText: stayInZoneText(gap, legs),
-    fillers: gapFillerChoices(gap, factionType),
-    earlyText: "Start " + gap.zone + " early at " + gap.fromLevel + " (quests will be harder)"
+    fillers: gapFillerChoices(gap, factionType, dungeons),
+    earlyText: gapEarlyText(gap)
   };
 }

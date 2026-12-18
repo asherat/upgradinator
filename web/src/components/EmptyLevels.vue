@@ -6,10 +6,10 @@ import { emptyLevelsView } from "../ui/route-views.ts";
 import type { ZoneFiller } from "../ui/route-views.ts";
 import TierBadge from "./TierBadge.vue";
 
-const props = defineProps<{ leg: RouteLeg; index: number; nextZone: string; snapshot: Snapshot }>();
+const props = defineProps<{ leg: RouteLeg; index: number; nextZone: string; snapshot: Snapshot; dungeons: boolean }>();
 
 const view = computed(function emptyView() {
-  return emptyLevelsView(props.leg, props.nextZone, props.snapshot.factionType);
+  return emptyLevelsView(props.leg, props.nextZone, props.snapshot.factionType, props.dungeons);
 });
 
 function fillWithZone(filler: ZoneFiller): void {

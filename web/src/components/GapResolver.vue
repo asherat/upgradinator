@@ -7,10 +7,10 @@ import { gapResolverView } from "../ui/route-views.ts";
 import type { ZoneFiller } from "../ui/route-views.ts";
 import TierBadge from "./TierBadge.vue";
 
-const props = defineProps<{ gap: PendingGap; legs: RouteLeg[]; snapshot: Snapshot }>();
+const props = defineProps<{ gap: PendingGap; legs: RouteLeg[]; snapshot: Snapshot; dungeons: boolean }>();
 
 const view = computed(function gapView() {
-  return gapResolverView(props.gap, props.legs, props.snapshot.factionType);
+  return gapResolverView(props.gap, props.legs, props.snapshot.factionType, props.dungeons);
 });
 
 function fillWithZone(filler: ZoneFiller): void {

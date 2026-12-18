@@ -9,7 +9,7 @@ import TierBadge from "./TierBadge.vue";
 const props = defineProps<{ leg: RouteLeg; index: number; snapshot: Snapshot }>();
 
 const view = computed(function legView() {
-  return routeLegView(props.leg, props.index, props.snapshot.level);
+  return routeLegView(props.leg, props.index, props.snapshot);
 });
 
 function remove(): void {
@@ -33,5 +33,6 @@ function changeEnd(event: Event): void {
       <input :id="view.inputId" class="route-end" type="number" :min="view.lowestEnd" :max="MAX_CHARACTER_LEVEL" :value="leg.toLevel" :aria-label="view.endLabel" @change="changeEnd">
       <span v-for="warning in view.warnings" :key="warning" class="route-warning">{{ warning }}</span>
     </div>
+    <div v-if="view.questsText" class="route-leg-quests muted">{{ view.questsText }}</div>
   </li>
 </template>

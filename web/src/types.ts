@@ -234,6 +234,7 @@ interface Playstyle {
   pvpRulesetLabel?: string;
   pvpRulesetStaminaShare?: number;
   hitCaps: { melee: number; spells: number };
+  levelsInDungeons?: boolean;
 }
 
 export interface GameRules {
@@ -320,6 +321,7 @@ export interface GuideDungeon {
   minLevel: number;
   areas: string[];
   questIds: number[];
+  faction?: string;
 }
 
 export interface GuideZone {
@@ -330,13 +332,14 @@ export interface GuideZone {
   faction: string;
   note: string;
   dungeons?: { name: string }[];
+  isDungeon?: boolean;
 }
 
 export interface RouteLeg {
   zone: string | null;
   fromLevel: number;
   toLevel: number;
-  dungeon?: boolean;
+  anywhere?: boolean;
   removedZones?: string[];
 }
 
@@ -375,5 +378,6 @@ export interface MapZone {
 
 export interface ZoneGuide {
   tierOrder: string[];
+  dungeonEndLevels?: Record<string, number>;
   zones: GuideZone[];
 }

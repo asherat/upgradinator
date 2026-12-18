@@ -191,6 +191,21 @@ class DungeonNameTest(unittest.TestCase):
         self.assertEqual(build.instance_name("Stormwind Stockades"), "The Stockade")
         self.assertEqual(build.instance_name("Krol'dok Stronghold"), "Krol'dok Stronghold")
 
+    @mock.patch.object(build, "cached_get", return_value={"areas": []})
+    @mock.patch.object(build, "wago_table", side_effect={
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "13"}, {"ID": "2", "MinLevelSquish": "23"}, {"ID": "3", "MinLevelSquish": "18"}],
+        "LFGDungeons": [
+            {"Name_lang": "Ragefire Chasm", "TypeID": "0", "Faction": "0", "ContentTuningID": "1"},
+            {"Name_lang": "Stormwind Stockades", "TypeID": "0", "Faction": "1", "ContentTuningID": "2"},
+            {"Name_lang": "Shadowfang Keep", "TypeID": "0", "Faction": "-1", "ContentTuningID": "3"},
+        ],
+    }.get)
+    def test_keeps_the_side_a_dungeon_is_only_for(self, wago_table, cached_get):
+        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons()}
+        self.assertEqual(dungeons["Ragefire Chasm"]["faction"], "horde")
+        self.assertEqual(dungeons["The Stockade"]["faction"], "alliance")
+        self.assertNotIn("faction", dungeons["Shadowfang Keep"])
+
 
 def saved_answer(directory, text, age_seconds):
     answer = Path(directory) / "answer.json"

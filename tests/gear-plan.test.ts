@@ -116,6 +116,17 @@ test("a dungeon pick goes after its zone's leg, the zone taken from Questie's du
   assert.equal(planGroups(character, snapshot)[0].key, "dungeon:Scarlet Monastery");
 });
 
+test("a pick from a dungeon on your path is filed under that dungeon's leg, in path order", function filesUnderDungeonLeg() {
+  const trollRing = sampleItem({ id: 27, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 11, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const vaultHelm = sampleItem({ id: 28, name: "Vault Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 12, npc: "Vault Boss", zone: "Maraudon" }] });
+  const { character, snapshot } = resetPlanner([trollRing, vaultHelm], { route: { startLevel: 43, legs: [{ zone: "Zul'Farrak", toLevel: 46 }, { zone: "Maraudon", toLevel: 48 }] } });
+  togglePick("HEAD", vaultHelm);
+  togglePick("FINGER_1", trollRing);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Zul'Farrak (43–46)", "Maraudon (46–48)"]);
+  assert.equal(groups[0].key, "route:Zul'Farrak:43");
+});
+
 test("the zone guide decides a dungeon's zone where it names the dungeon, and an entrance without a zone name doesn't count", function prefersGuideDungeonZone() {
   const trollRing = sampleItem({ id: 19, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 11, npc: "Troll Boss", zone: "Zul'Farrak" }] });
   const monasteryHelm = sampleItem({ id: 26, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 10, npc: "Scarlet Boss", zone: "Scarlet Monastery" }] });
