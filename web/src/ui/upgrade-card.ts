@@ -373,6 +373,9 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
   if (problem.kind === "no-source") {
     return "No longer obtainable";
   }
+  if (problem.kind === "not-dungeon") {
+    return "Not from a dungeon";
+  }
   return "Not on your path";
 }
 

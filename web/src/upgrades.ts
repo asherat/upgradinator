@@ -9,7 +9,7 @@ type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
 const QUICKER_PASSES: QuickerPass[] = ["easy-now", "easy-soon", "own-profession", "usable-now"];
 
-export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | { kind: "no-source" } | { kind: "off-path" };
+export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
 
 export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "hidden" | "unusable" | "unsuited-armor" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
 
@@ -34,7 +34,6 @@ interface PathContext {
   character: Character;
   folder: FolderData;
   routeActive: boolean;
-  onlyPathSources: boolean;
   pathLegs: RouteLeg[];
 }
 
@@ -47,12 +46,12 @@ function compareCandidates(first: Candidate, second: Candidate): number {
   return second.gain - first.gain;
 }
 
-function countsOnlyPathSources(character: Character): boolean {
+export function countsOnlyPathSources(character: Character): boolean {
   return isRouteActive(character) || levelsInDungeons(character);
 }
 
 function pathContext(snapshot: Snapshot, character: Character, folder: FolderData): PathContext {
-  return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), onlyPathSources: countsOnlyPathSources(character), pathLegs: activeRouteLegs(character, snapshot) };
+  return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), pathLegs: activeRouteLegs(character, snapshot) };
 }
 
 function isAnywhereSource(source: ItemSource): boolean {
@@ -115,11 +114,10 @@ export function routeAvailability(item: Item, snapshot: Snapshot, character: Cha
 }
 
 export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): PathSource | null {
-  const context = pathContext(snapshot, character, folder);
-  if (!context.routeActive) {
+  if (!countsOnlyPathSources(character)) {
     return null;
   }
-  return freeSourceOnPathOf(item, context, isAnyLeg);
+  return freeSourceOnPathOf(item, pathContext(snapshot, character, folder), isAnyLeg);
 }
 
 function isFreeSource(source: ItemSource): boolean {
@@ -148,6 +146,9 @@ export function reachProblem(item: Item, snapshot: Snapshot, character: Characte
   }
   if (hasNoSourceLeft(item, snapshot, character, folder)) {
     return { kind: "no-source" };
+  }
+  if (isOffPath(item, snapshot, character, folder) && !isRouteActive(character)) {
+    return { kind: "not-dungeon" };
   }
   if (isOffPath(item, snapshot, character, folder)) {
     return { kind: "off-path" };
@@ -255,7 +256,7 @@ function worthRejection(search: SlotSearch, variant: Item, gain: number): Reject
 }
 
 function whenAvailable(search: SlotSearch, item: Item, variant: Item): Availability | null {
-  if (search.onlyPathSources) {
+  if (countsOnlyPathSources(search.character)) {
     return availabilityOnPath(variant, search);
   }
   return { level: Math.max(itemUsableLevel(item, search.snapshot, search.folder), earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };

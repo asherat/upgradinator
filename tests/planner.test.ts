@@ -287,7 +287,7 @@ test("in Dungeons mode a quest or drop counts only from a dungeon, even before a
   const listedDrop = sampleItem({ id: 60, name: "Traded Helm", stats: { AGILITY: 14 }, sources: [{ type: "drop", npcId: 8, npc: "Other Rare", zone: "Tanaris" }] });
   const { character, snapshot, state } = resetPlanner([rareDrop, worldQuest, dungeonDrop, listedDrop], { playstyle: "dungeons" });
   snapshot.level = 44;
-  state.tsm = tsmPrices({ prices: { 60: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  state.tsm = tsmPrices({ prices: { 60: tsmPrice(30000, 30000, 4) } });
   assert.deepEqual(rankedCandidatesForSlot(slotOf("HEAD"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Troll Helm", "Traded Helm"]);
   assert.equal(isOffPath(rareDrop, snapshot, character, state), true, "a world drop you already picked is marked");
   assert.equal(isOffPath(dungeonDrop, snapshot, character, state), false);
