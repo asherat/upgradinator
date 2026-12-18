@@ -65,8 +65,15 @@ async function checkCraftingPage(page: Page, origin: string): Promise<void> {
 }
 
 async function checkCraftingPageOnPhone(page: Page, origin: string): Promise<void> {
+  const size = page.viewportSize();
   await page.setViewportSize(PHONE_SIZE);
-  await checkCraftingPage(page, origin);
+  try {
+    await checkCraftingPage(page, origin);
+  } finally {
+    if (size !== null) {
+      await page.setViewportSize(size);
+    }
+  }
 }
 
 function checkVersionStamp(html: string): string[] {

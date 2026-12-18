@@ -110,6 +110,9 @@ function stepStock(pool: StockPool, step: GuideStep): StockPool {
 }
 
 function takenAsProducts(holding: Holding, products: Holding[]): Holding[] {
+  if (isMadeEarlier(holding)) {
+    return [holding];
+  }
   const taken: Holding[] = [];
   let left = holding.count;
   for (const product of products) {
@@ -127,21 +130,17 @@ function takenAsProducts(holding: Holding, products: Holding[]): Holding[] {
 }
 
 function countFinishedProducts(plans: Plan[], finished: StockPool): void {
+  if (finished.size === 0) {
+    return;
+  }
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
       const products = finished.get(node.itemId);
-      if (products === undefined) {
-        continue;
+      if (products !== undefined) {
+        node.taken = node.taken.flatMap(function asProducts(holding) {
+          return takenAsProducts(holding, products);
+        });
       }
-      const taken: Holding[] = [];
-      for (const holding of node.taken) {
-        if (isMadeEarlier(holding)) {
-          taken.push(holding);
-        } else {
-          taken.push(...takenAsProducts(holding, products));
-        }
-      }
-      node.taken = taken;
     }
   }
 }
