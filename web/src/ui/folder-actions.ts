@@ -5,6 +5,7 @@ import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
 import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
 import { redrawPage } from "./page-redraw.ts";
+import { reportFolderError } from "./folder-error.ts";
 
 export const isReading = ref(false);
 
@@ -33,12 +34,23 @@ export function useFolderPage(page: FolderPage): void {
   folderPage.showsSetup = page.showsSetup;
 }
 
+async function readFolderReportingErrors(): Promise<boolean> {
+  try {
+    await readWowFolder(true);
+    return true;
+  } catch (error) {
+    reportFolderError(error as Error);
+    return false;
+  }
+}
+
 export async function refreshFolderData(): Promise<void> {
   isReading.value = true;
   try {
     setStatus("Reading your WoW folder…", "info");
-    await readWowFolder(true);
-    folderPage.afterRefresh();
+    if (await readFolderReportingErrors()) {
+      folderPage.afterRefresh();
+    }
   } catch (error) {
     setStatus((error as Error).message, "error");
   } finally {

@@ -1,8 +1,8 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonStartLevel, guideZone } from "./route.ts";
 import type { Character, CraftSource, FolderData, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
-import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isVendorSourceFor, unitCost } from "./prices.ts";
-import { isListed, marketCost } from "./crafting-plan.ts";
+import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
+import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
@@ -93,7 +93,7 @@ export function gearQuestieItemIds(): number[] {
 }
 
 export function itemsInGame(items: Item[], scan: ItemScan | undefined, laterItemIds: number[] | undefined): Item[] {
-  const leftOut = new Set((laterItemIds || []).concat(scan?.notInGame || []));
+  const leftOut = new Set(itemIdsThatCantBeHad(scan, laterItemIds));
   return items.filter(function isInGame(item) {
     return !leftOut.has(item.id);
   });
@@ -561,10 +561,6 @@ export function onlySkippedDungeons(item: Item, snapshot: Snapshot, character: C
   return Array.from(new Set(gettableSources(item, snapshot, character, folder).map(skippedDungeonOf)));
 }
 
-function isListedOnAuctionHouse(item: Item, folder: FolderData): boolean {
-  return isListed(folder.tsm, item.id);
-}
-
 function goldLimitInCopper(character: Character): number | null {
   if (character.maxGoldPerUpgrade === undefined || character.maxGoldPerUpgrade === null) {
     return null;
@@ -587,7 +583,7 @@ function canBeOnAuctionHouse(item: Item): boolean {
 }
 
 export function isBuyableOnAuctionHouse(item: Item, character: Character, folder: FolderData): boolean {
-  return canBeOnAuctionHouse(item) && isListedOnAuctionHouse(item, folder) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
+  return canBeOnAuctionHouse(item) && isListed(folder.tsm, item.id) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
 }
 
 export function hasNoSourceLeft(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
@@ -617,7 +613,7 @@ export function sourceCost(source: ItemSource, snapshot: Snapshot, folder: Folde
 
 export function cheapestCost(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number | null {
   let cheapest: number | null = null;
-  if (!item.suffix && isListedOnAuctionHouse(item, folder)) {
+  if (!item.suffix && isListed(folder.tsm, item.id)) {
     cheapest = unitCost(folder.tsm, item.id);
   }
   for (const source of obtainableSources(item, snapshot, character, folder)) {

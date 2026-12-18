@@ -1,4 +1,5 @@
-import { SETUP_ADDONS, keptAddonCharacters, readWowFolder } from "../folder-data.ts";
+import { SETUP_ADDONS, readWowFolder } from "../folder-data.ts";
+import { keptAddonCharacters } from "../addon.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { selectedPlayer, state } from "../state.ts";
 import { FOLDER_REFUSALS, canReadFolders } from "./folder-picker.ts";

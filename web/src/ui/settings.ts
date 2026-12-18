@@ -2,8 +2,8 @@ import { reactive } from "vue";
 import "../legacy.ts";
 import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
-import { keptAddonCharacters, leaveOutRemovedCharacters } from "../folder-data.ts";
-import { applyAddonCharacters } from "../addon.ts";
+import { leaveOutRemovedCharacters } from "../folder-data.ts";
+import { keptAddonCharacters } from "../addon.ts";
 import { findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
 import type { Snapshot } from "../types.ts";
@@ -123,7 +123,6 @@ export function characterRows(): CharacterRow[] {
 
 function showCharacterChange(): void {
   saveSettings();
-  applyAddonCharacters();
   leaveOutRemovedCharacters();
   redrawPage();
 }

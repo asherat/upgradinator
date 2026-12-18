@@ -56,9 +56,10 @@ function isAnywhereSource(source: ItemSource): boolean {
 
 function availabilityOnPath(item: Item, context: PathContext): Availability | null {
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
-  const onPath = freeSourceOnPathOf(item, context, isAnyLeg);
+  const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
+  const onPath = bestSourceOnPath(sources.filter(isFreeSource), usableLevel, context.pathLegs, isAnyLeg);
   if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
-    return { level: itemUsableLevel(item, context.snapshot, context.folder), leg: legOf(onPath) };
+    return { level: usableLevel, leg: legOf(onPath) };
   }
   if (onPath === null) {
     return null;

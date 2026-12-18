@@ -1,7 +1,8 @@
 import "./legacy.ts";
 import type { QuestieDetails } from "./questie.ts";
 import type { DisenchantTable, TsmPrices } from "./tsm.ts";
-import { discountedVendorPrice, hasLimitedVendorStock, isVendorSoldFor, isVendorSoldInBulk, preferredOffer, priceFor, unitCost } from "./prices.ts";
+import type { ItemScan } from "./types.ts";
+import { discountedVendorPrice, hasLimitedVendorStock, isListed, isVendorSoldFor, isVendorSoldInBulk, preferredOffer, unitCost } from "./prices.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 
 export const MAX_RECIPE_DEPTH = 6;
@@ -187,10 +188,14 @@ function marketEntries(supply: Supply): Map<number, MarketCost> {
   return entriesFor(marketCache, [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, window.FOREVER_RECIPES, window.FOREVER_CRAFTING_ITEMS, window.FOREVER_VENDOR_LIMITS, window.FOREVER_LATER_ITEMS, window.FOREVER_ITEM_SCAN]);
 }
 
+export function itemIdsThatCantBeHad(scan: ItemScan | undefined, laterItemIds: number[] | undefined): number[] {
+  return (laterItemIds || []).concat(scan?.notInGame || []);
+}
+
 function leftOutItemIds(): Map<number, boolean> {
   const leftOut = entriesFor(leftOutItems, [window.FOREVER_LATER_ITEMS, window.FOREVER_ITEM_SCAN]);
   if (leftOut.size === 0) {
-    for (const itemId of (window.FOREVER_LATER_ITEMS || []).concat(window.FOREVER_ITEM_SCAN?.notInGame || [])) {
+    for (const itemId of itemIdsThatCantBeHad(window.FOREVER_ITEM_SCAN, window.FOREVER_LATER_ITEMS)) {
       leftOut.set(itemId, true);
     }
   }
@@ -295,11 +300,6 @@ function auctionOffer(itemId: number, supply: Supply): Offer | null {
     return { price: auctionPrice, where: "auction house" };
   }
   return null;
-}
-
-export function isListed(tsm: TsmPrices | null, itemId: number): boolean {
-  const price = priceFor(tsm, itemId);
-  return price !== null && price.listed > 0;
 }
 
 function listedAuctionOffer(itemId: number, supply: Supply): Offer | null {

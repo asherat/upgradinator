@@ -14,7 +14,6 @@ interface PlanBasis {
   pricing: Pricing;
   candidates: Candidate[];
   held: HeldStock;
-  trainedTo: number;
 }
 
 export interface GuideStep {
@@ -252,7 +251,7 @@ function planBasis(profession: string, from: number, options: GuideOptions, supp
   const held = options.held || new Map<number, number>();
   const pricing: Pricing = { profession: profession, canCraft: options.canCraft, usesCooldowns: Boolean(options.usesCooldowns), countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), held, supply), cache: new Map() };
   const candidates = candidatesFor(pricing, from, supply);
-  return { pricing: pricing, candidates: candidates, held: heldStockOf(held, candidates, supply), trainedTo: options.trainedTo || 0 };
+  return { pricing: pricing, candidates: candidates, held: heldStockOf(held, candidates, supply) };
 }
 
 function heldStockOf(held: Map<number, number>, candidates: Candidate[], supply: Supply): HeldStock {
@@ -477,7 +476,7 @@ function planSkillPoint(planning: GuidePlanning, candidate: Candidate, skill: nu
   step.to = skill + 1;
 }
 
-function finishGuide(planning: GuidePlanning, from: number, to: number): Guide {
+function finishGuide(planning: GuidePlanning, from: number, to: number, trainedTo: number): Guide {
   const guide = planning.guide;
   guide.moneyBack = moneyBackSoFar(planning);
   guide.heldUsed = Math.round(planning.progress.heldUsed);
@@ -487,7 +486,7 @@ function finishGuide(planning: GuidePlanning, from: number, to: number): Guide {
   for (const lesson of guide.lessons) {
     guide.total += lesson.cost;
   }
-  guide.total += rankFeesFor(planning.basis.pricing.profession, from, to, planning.basis.trainedTo, planning.supply);
+  guide.total += rankFeesFor(planning.basis.pricing.profession, from, to, trainedTo, planning.supply);
   guide.materials = sumMaterials(guide.steps, guidePricing(planning.basis.pricing, from, planning.supply));
   return guide;
 }
@@ -507,7 +506,7 @@ function planGuide(basis: PlanBasis, from: number, to: number, options: GuideOpt
     pushFinished(planning, planning.step);
   }
   const progress = planning.progress;
-  return { guide: finishGuide(planning, from, to), inputs: inputs, idleParts: progress.idleParts, usedFromMade: progress.usedFromMade };
+  return { guide: finishGuide(planning, from, to, options.trainedTo || 0), inputs: inputs, idleParts: progress.idleParts, usedFromMade: progress.usedFromMade };
 }
 
 export const COMPARED_SKILLS = [150, 225, 300];

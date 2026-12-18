@@ -1,6 +1,6 @@
 import type { InventoryCharacter, Supply } from "../crafting-plan.ts";
 import { factionLetterOf } from "../prices.ts";
-import { barteringRankOf, professionOf, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
+import { barteringRankOf, professionOf, selectedCharacter, selectedPlayer, selectedPlayerScope, snapshotOf, state } from "../state.ts";
 import type { Character, PriceScope, Snapshot } from "../types.ts";
 import { crafting } from "./crafting-settings.ts";
 
@@ -35,9 +35,8 @@ export function currentPriceScope(): PriceScope {
       return scope;
     }
   }
-  const player = selectedPlayer();
-  if (player !== null) {
-    return { ruleset: player.snapshot.ruleset, faction: player.snapshot.faction as string };
+  if (selectedPlayer() !== null) {
+    return selectedPlayerScope();
   }
   if (scopes.length > 0) {
     return scopes[0];
