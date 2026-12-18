@@ -181,10 +181,6 @@ export function barteringRankOf(character: Character | null): number {
   return perkRankOf(character, "Bartering");
 }
 
-export function savedBarteringRank(): number {
-  return barteringRankOf(selectedCharacter());
-}
-
 export function workingOvertimeRankOf(character: Character | null): number {
   return perkRankOf(character, "Working Overtime");
 }

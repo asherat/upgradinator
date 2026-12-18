@@ -348,10 +348,19 @@ test("the item search also finds text inside a word, after names with it at a wo
   assert.equal(gizmos[29].name, "Gizmo 129");
 });
 
-test("with no character selected nobody is the crafter, so a bind-on-pickup material in bags isn't used", function noSelectedCrafter() {
-  const coreArmor: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[CORE_LEATHER, 2]] };
-  const state = setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [coreArmor], inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [CORE_LEATHER]: 2 } })]) });
-  assert.equal(plannedList()[0].root.children[0].ownUsed, 2);
+test("on another auction house the first of your characters there crafts, with its own bind-on-pickup materials and Bartering", function crafterFromScope() {
+  const coreArmor: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[CORE_LEATHER, 2], [THREAD, 2]] };
+  const state = setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [coreArmor], inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [CORE_LEATHER]: 2 } }), inventoryCharacter("Pell", { faction: "Alliance", bags: { [CORE_LEATHER]: 2 } })]) });
+  state.settings.characters.push({ slug: "pell", displayName: "Pell" });
+  state.snapshots.pell = { level: 30, className: "Rogue", factionType: "ALLIANCE", faction: "Alliance", ruleset: "Normal", equipment: {}, professions: [], reputations: {}, perks: { Bartering: 2 } };
+  let materials = plannedList()[0].root.children;
+  assert.deepEqual(materials[0].taken, [{ character: "Test Hero", place: "bags", count: 2 }]);
+  assert.equal(materials[1].cost, 2 * 10);
+  crafting.list.scope = "Normal|Alliance";
+  materials = plannedList()[0].root.children;
+  assert.deepEqual(materials[0].taken, [{ character: "Pell", place: "bags", count: 2 }]);
+  assert.equal(materials[1].cost, 2 * 9);
   state.settings.selectedCharacterSlug = null;
-  assert.equal(plannedList()[0].root.children[0].ownUsed, 0);
+  crafting.list.scope = null;
+  assert.deepEqual(plannedList()[0].root.children[0].taken, [{ character: "Test Hero", place: "bags", count: 2 }]);
 });

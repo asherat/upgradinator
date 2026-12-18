@@ -1,7 +1,7 @@
 import "../legacy.ts";
 import { aggregatePlans, canBeHad, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
-import { inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
+import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { qualityClass } from "../prices.ts";
 import type { CraftingEntry, InventoryCharacter, Plan, PlanMode, PlanNode, PlanTotals, Recipe, ShoppingLine, TakingLine } from "../crafting-plan.ts";
 import { takingPlaces } from "./inventory-text.ts";
@@ -9,8 +9,7 @@ import type { ExportLine } from "./shopping-export.ts";
 import { knowsRecipe, professionOf, setStatus, state } from "../state.ts";
 import { recipeSource } from "./recipe-sources.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
-import { currentSupply } from "./price-scope.ts";
-import { selectedCharacterName } from "./character-choice.ts";
+import { nameOf } from "./character-choice.ts";
 import { learnCost } from "../profession-recipes.ts";
 import { ICON_PATHS } from "./icons.ts";
 type ChoosableMode = Exclude<PlanMode, "buy">;
@@ -627,7 +626,7 @@ export function addFromLocationHash(): void {
 
 
 export function plannedList(): Plan[] {
-  return planList(crafting.list, selectedCharacterName(), currentSupply());
+  return planList(crafting.list, nameOf(crafterInScope()), currentSupply());
 }
 
 interface CraftingRow {

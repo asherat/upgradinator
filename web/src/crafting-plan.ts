@@ -765,13 +765,9 @@ function plannedInOrder(list: CraftingList, order: number[], crafterName: string
     keepSpareParts(pool, [plan], String(step));
     byPosition.set(position, plan);
   });
-  return list.entries.map(function planOf(entry, position) {
+  return Array.from(list.entries.keys(), function planOf(position) {
     return byPosition.get(position) as Plan;
   });
-}
-
-function positionOf(entry: CraftingEntry, position: number): number {
-  return position;
 }
 
 function readyMadeFirst(plans: Plan[]): number[] {
@@ -794,7 +790,7 @@ function isListOrder(order: number[]): boolean {
 }
 
 export function planList(list: CraftingList, crafterName: string, supply: Supply): Plan[] {
-  const plans = plannedInOrder(list, list.entries.map(positionOf), crafterName, supply);
+  const plans = plannedInOrder(list, Array.from(list.entries.keys()), crafterName, supply);
   const shownOrder = readyMadeFirst(plans);
   if (!list.sharesMaterials || isListOrder(shownOrder)) {
     return plans;

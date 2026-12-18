@@ -1,4 +1,4 @@
-import { listedCharacters, selectedCharacter } from "../state.ts";
+import { listedCharacters } from "../state.ts";
 import type { Character } from "../types.ts";
 
 export interface CharacterOption {
@@ -17,8 +17,4 @@ export function nameOf(character: Character | null): string {
     return "";
   }
   return character.displayName;
-}
-
-export function selectedCharacterName(): string {
-  return nameOf(selectedCharacter());
 }
