@@ -280,6 +280,22 @@ test("without a leveling path, a dungeon's items count from the level the group 
   assert.deepEqual(rankedCandidatesForSlot(slotOf("FINGER_1"), snapshot, character, LOOKAHEAD_LEVELS, state), []);
 });
 
+test("in Dungeons mode a quest or drop counts only from a dungeon, even before a path is picked", function dungeonsModeCountsOnlyDungeons() {
+  const rareDrop = sampleItem({ id: 57, name: "Rare Spawn Helm", stats: { AGILITY: 20 }, sources: [{ type: "drop", npcId: 7, npc: "Rare Spawn", zone: "Tanaris" }] });
+  const worldQuest = sampleItem({ id: 58, name: "Desert Helm", stats: { AGILITY: 18 }, sources: [questSource(706, "Desert Errand", "Tanaris")] });
+  const dungeonDrop = sampleItem({ id: 59, name: "Troll Helm", stats: { AGILITY: 16 }, sources: [{ type: "drop", npcId: 9, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const listedDrop = sampleItem({ id: 60, name: "Traded Helm", stats: { AGILITY: 14 }, sources: [{ type: "drop", npcId: 8, npc: "Other Rare", zone: "Tanaris" }] });
+  const { character, snapshot, state } = resetPlanner([rareDrop, worldQuest, dungeonDrop, listedDrop], { playstyle: "dungeons" });
+  snapshot.level = 44;
+  state.tsm = tsmPrices({ prices: { 60: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("HEAD"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Troll Helm", "Traded Helm"]);
+  assert.equal(isOffPath(rareDrop, snapshot, character, state), true, "a world drop you already picked is marked");
+  assert.equal(isOffPath(dungeonDrop, snapshot, character, state), false);
+  character.playstyle = "questing";
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("HEAD"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Rare Spawn Helm", "Desert Helm", "Troll Helm", "Traded Helm"]);
+  assert.equal(isOffPath(rareDrop, snapshot, character, state), false);
+});
+
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
   const item = sampleItem({ id: 41, usableLevel: 50, sources: [questSource(501, "Return", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([item]);
