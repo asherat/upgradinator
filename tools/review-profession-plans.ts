@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import type { Character, SavedGuide } from "../web/src/types.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, SkipNote } from "../web/src/ui/profession-checklist.ts";
-import type { MaterialTreeRow, SourceOption, StepRow } from "../web/src/ui/profession-step-rows.ts";
+import type { MaterialTreeRow, StepRow } from "../web/src/ui/profession-step-rows.ts";
+import type { MaterialChoice } from "../web/src/ui/material-choice.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
 import type { RecipeSourceView } from "../web/src/ui/recipe-sources.ts";
 
@@ -140,9 +141,9 @@ function lineText(line: ChecklistLine): string {
   return text;
 }
 
-function optionText(option: SourceOption): string {
-  let text = option.label + " " + money(option.cost);
-  if (option.classes.indexOf("chosen") !== -1) {
+function optionText(option: MaterialChoice): string {
+  let text = option.label + money(option.copper);
+  if (option.pressed) {
     text += "*";
   }
   return text;

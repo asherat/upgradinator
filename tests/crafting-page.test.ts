@@ -79,13 +79,32 @@ test("each material offers the ways you can get it, with the one the plan uses p
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [ARMOR]: listed(1000) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
   const root = plannedList()[0].root;
   assert.deepEqual(modeChoices(root), [
-    { mode: "ah", label: "AH ", iconPath: ICON_PATHS.auction, pressed: false, showsMoney: true, copper: 1000, text: "" },
-    { mode: "craft", label: "Craft ", iconPath: ICON_PATHS.craft, pressed: true, showsMoney: true, copper: 220, text: "" }
+    { mode: "ah", label: "AH ", iconPath: ICON_PATHS.auction, pressed: false, classes: "mode-button", showsMoney: true, copper: 1000, text: "" },
+    { mode: "craft", label: "Craft ", iconPath: ICON_PATHS.craft, pressed: true, classes: "mode-button mode-button-recommended", showsMoney: true, copper: 220, text: "" }
   ]);
   const [leather, thread] = root.children;
   assert.deepEqual(modeChoices(leather).map(function modeOf(choice) { return [choice.mode, choice.iconPath]; }), [["own", ICON_PATHS.owned], ["ah", ICON_PATHS.auction]]);
   assert.deepEqual(choiceSummary(leather), [["Have ", true, false, 0, "3"], ["AH ", false, true, 200, ""]]);
   assert.deepEqual(choiceSummary(thread), [["Vendor ", true, true, 20, ""], ["AH ", false, true, 10, ""]]);
+});
+
+test("the planner's own pick keeps its outline after you choose another way", function plannersPickOutlined() {
+  const kitRecipe: Recipe = { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 5, reagents: [[LEATHER, 1]] };
+  const armorWithKit: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[LEATHER, 4], [THREAD, 2], [KIT, 1]] };
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [armorWithKit, kitRecipe], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [KIT]: auction(40) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
+  function outlined(node: PlanNode): string[] {
+    return modeChoices(node).filter(function isOutlined(choice) { return choice.classes.indexOf("mode-button-recommended") !== -1; }).map(function modeOf(choice) { return choice.mode; });
+  }
+  const [leather, thread, kit] = plannedList()[0].root.children;
+  assert.deepEqual(outlined(leather), ["own"]);
+  assert.deepEqual(outlined(thread), ["vendor"]);
+  assert.deepEqual([kit.mode, outlined(kit)], ["buy", ["ah"]]);
+  chooseMode(LEATHER, "ah");
+  chooseMode(KIT, "craft");
+  const [chosenLeather, , chosenKit] = plannedList()[0].root.children;
+  assert.deepEqual(choiceSummary(chosenLeather).map(function pressedOf(choice) { return choice[1]; }), [false, true]);
+  assert.deepEqual(outlined(chosenLeather), ["own"]);
+  assert.deepEqual([chosenKit.mode, outlined(chosenKit)], ["craft", ["ah"]]);
 });
 
 test("a material bought on the auction house has AH pressed, and a craft without prices shows a question mark", function auctionPressedAndUnknownCraft() {

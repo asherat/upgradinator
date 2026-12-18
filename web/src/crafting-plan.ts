@@ -94,7 +94,9 @@ export interface CraftingItem {
   vendorPrice: number;
 }
 
-export type PlanMode = "own" | "vendor" | "ah" | "craft" | "buy";
+export type MaterialSource = "ah" | "vendor" | "craft";
+export type ChoosableMode = "own" | MaterialSource;
+export type PlanMode = ChoosableMode | "buy";
 
 export interface PlanNode {
   itemId: number;
@@ -550,6 +552,14 @@ function remainderMode(cost: MarketCost, recipe: Recipe | null): PlanMode {
   return "buy";
 }
 
+function plannersRest(known: NodeRecipe, quantity: number, available: number, market: ItemMarket): PlanMode {
+  const rest = quantity - Math.min(available, quantity);
+  if (known.recommended === "craft" && isWholeBatchDearerThanBuying(rest, known.cheapest, usualOffer(market))) {
+    return "buy";
+  }
+  return known.recommended;
+}
+
 function defaultMode(available: number, known: NodeRecipe): PlanMode {
   if (available > 0) {
     return "own";
@@ -662,16 +672,6 @@ function restMode(node: PlanNode, isChosen: boolean, options: PlanOptions): Plan
   return howToGetRest;
 }
 
-function buysInsteadOfWholeBatch(node: PlanNode, remaining: number, leftToPlanner: boolean, cheapest: CheapestRecipe | null, offer: Offer | null): boolean {
-  if (!leftToPlanner || !isWholeBatchDearerThanBuying(remaining, cheapest, offer)) {
-    return false;
-  }
-  if (node.mode === "craft") {
-    node.mode = "buy";
-  }
-  return true;
-}
-
 function buyRemainder(node: PlanNode, remaining: number, howToGetRest: PlanMode, market: ItemMarket): void {
   node.buyQuantity = remaining;
   node.buyOffer = offerForMode(howToGetRest, market);
@@ -685,17 +685,15 @@ function buyRemainder(node: PlanNode, remaining: number, howToGetRest: PlanMode,
 function planNode(itemId: number, quantity: number, market: ItemMarket, depth: number, path: number[], owner: string | null, planning: Planning): PlanNode {
   const available = stockAvailable(planning.pool, itemId);
   const known = nodeRecipe(itemId, market, depth, path, planning.supply);
+  known.recommended = plannersRest(known, quantity, available, market);
   const node = emptyNode(itemId, quantity, available, startMode(itemId, available, planning.overrides, known), known);
   node.stockOwner = owner;
   const isChosen = followsChoice(itemId, planning.overrides, planning.options, known);
   addOfferTotals(node, known.cheapest, market);
   const remaining = takeOwnStock(node, planning.pool, owner);
-  let howToGetRest = restMode(node, isChosen, planning.options);
+  const howToGetRest = restMode(node, isChosen, planning.options);
   if (remaining === 0) {
     return node;
-  }
-  if (howToGetRest === "craft" && buysInsteadOfWholeBatch(node, remaining, planning.overrides[itemId] === undefined && !isChosen, known.cheapest, usualOffer(market))) {
-    howToGetRest = "buy";
   }
   if (howToGetRest === "craft") {
     craftRemainder(node, remaining, known.recipe as Recipe, depth, path, planning);
@@ -745,6 +743,16 @@ export function madeEarlierUsed(node: PlanNode): number {
     }
   }
   return count;
+}
+
+export function recommendedSource(node: PlanNode): MaterialSource {
+  if (node.recommended === "craft") {
+    return "craft";
+  }
+  if (node.vendorTotal !== null) {
+    return "vendor";
+  }
+  return "ah";
 }
 
 export function isReadyMade(plan: Plan): boolean {
