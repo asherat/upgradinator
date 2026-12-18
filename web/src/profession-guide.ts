@@ -14,6 +14,7 @@ interface PlanBasis {
   pricing: Pricing;
   candidates: Candidate[];
   held: HeldStock;
+  trainedTo: number;
 }
 
 export interface GuideStep {
@@ -31,6 +32,7 @@ export interface GuideStep {
   makes?: number;
   colorTo?: RecipeColor;
   craftedForPoints?: number[];
+  keptToSell?: number[];
   extraCrafts?: [number, number][];
   backSoFar?: number;
 }
@@ -45,6 +47,7 @@ export interface GuideOptions {
   skippedRecipeIds?: number[];
   leftOutRecipeIds?: number[];
   held?: Map<number, number>;
+  trainedTo?: number;
 }
 
 export interface GuideLesson {
@@ -249,7 +252,7 @@ function planBasis(profession: string, from: number, options: GuideOptions, supp
   const held = options.held || new Map<number, number>();
   const pricing: Pricing = { profession: profession, canCraft: options.canCraft, usesCooldowns: Boolean(options.usesCooldowns), countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), held, supply), cache: new Map() };
   const candidates = candidatesFor(pricing, from, supply);
-  return { pricing: pricing, candidates: candidates, held: heldStockOf(held, candidates, supply) };
+  return { pricing: pricing, candidates: candidates, held: heldStockOf(held, candidates, supply), trainedTo: options.trainedTo || 0 };
 }
 
 function heldStockOf(held: Map<number, number>, candidates: Candidate[], supply: Supply): HeldStock {
@@ -372,9 +375,19 @@ function finishedWholeCrafts(planning: GuidePlanning, finished: GuideStep): Guid
   return finishStep(finished, whole, planning.expectedCost * whole / planning.expectedCrafts);
 }
 
+function noteKeptToSell(step: GuideStep, bundle: Bundle): void {
+  for (const itemId of bundle.keptToSell) {
+    const kept = step.keptToSell || [];
+    if (kept.indexOf(itemId) === -1) {
+      step.keptToSell = kept.concat([itemId]);
+    }
+  }
+}
+
 function withLoneCraftFolded(folded: GuideStep, lone: LoneCraft, leftover: number): GuideStep {
   folded.extraCrafts = [[lone.candidate.info.recipe.itemId as number, leftover]];
   folded.cost += lone.bundle.cost * leftover;
+  noteKeptToSell(folded, lone.bundle);
   return folded;
 }
 
@@ -387,6 +400,7 @@ function withLoneCraftSplitOff(planning: GuidePlanning, finished: GuideStep, lon
   finished.to = end - leftover;
   const pairs = finishedWholeCrafts(planning, finished);
   const single = loneCraftStep(lone.candidate.info, finished.to, end);
+  noteKeptToSell(single, lone.bundle);
   return [pairs, finishStep(single, leftover, lone.bundle.cost * leftover)];
 }
 
@@ -451,6 +465,7 @@ function planSkillPoint(planning: GuidePlanning, candidate: Candidate, skill: nu
   const recipe = candidate.info.recipe;
   const newTools = missingTools(recipe, planning.progress.obtained);
   const step = stepFor(planning, candidate, bundle, skill, newTools.length > 0);
+  noteKeptToSell(step, bundle);
   if (newTools.length > 0) {
     obtainTools(planning, step, recipe, newTools, skill);
   }
@@ -472,7 +487,7 @@ function finishGuide(planning: GuidePlanning, from: number, to: number): Guide {
   for (const lesson of guide.lessons) {
     guide.total += lesson.cost;
   }
-  guide.total += rankFeesFor(planning.basis.pricing.profession, from, to, planning.supply);
+  guide.total += rankFeesFor(planning.basis.pricing.profession, from, to, planning.basis.trainedTo, planning.supply);
   guide.materials = sumMaterials(guide.steps, guidePricing(planning.basis.pricing, from, planning.supply));
   return guide;
 }
@@ -498,7 +513,7 @@ function planGuide(basis: PlanBasis, from: number, to: number, options: GuideOpt
 export const COMPARED_SKILLS = [150, 225, 300];
 
 function costUpTo(guide: Guide, skill: number, supply: Supply): number {
-  let total = rankFeesFor(guide.profession, guide.from, skill, supply);
+  let total = rankFeesFor(guide.profession, guide.from, skill, 0, supply);
   let back = 0;
   for (const step of guide.steps) {
     if (step.to <= skill) {
