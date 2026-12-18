@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { dungeonForArea, pathPlace, routeLegs } from "../route.ts";
+import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
 import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, slotBaseline, slotShare, specPreset, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
 import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationRequirementText } from "../sources.ts";
@@ -344,9 +344,13 @@ export function routeBadge(candidate: Candidate, factionType: string): { classNa
   return { className: "route-badge " + tierClass, text: "On your path: " + leg.zone + " (" + leg.fromLevel + "–" + leg.toLevel + ")" };
 }
 
-function freeSourceZone(item: Item, snapshot: Snapshot, character: Character): string | null {
+function freeSourcePlace(item: Item, snapshot: Snapshot, character: Character): string | null {
   for (const source of questsThenDrops(obtainableSources(item, snapshot, character, state))) {
-    if (source.zone && dungeonForArea(source.zone) === null) {
+    const dungeon = dungeonOfSource(source);
+    if (dungeon !== null) {
+      return dungeon.name;
+    }
+    if (source.zone) {
       return source.zone;
     }
   }
@@ -380,7 +384,7 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
 }
 
 function offPathZoneText(item: Item, snapshot: Snapshot, character: Character): string | null {
-  const zone = freeSourceZone(item, snapshot, character);
+  const zone = freeSourcePlace(item, snapshot, character);
   if (zone === null) {
     return null;
   }
