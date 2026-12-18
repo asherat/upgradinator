@@ -2,12 +2,13 @@ import { reactive } from "vue";
 import "../legacy.ts";
 import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
-import { folderPriceScope, keptAddonCharacters, leaveOutRemovedCharacters } from "../folder-data.ts";
+import { keptAddonCharacters, leaveOutRemovedCharacters } from "../folder-data.ts";
 import { applyAddonCharacters } from "../addon.ts";
 import { findCharacter, listedCharacters, saveSettings, setStatus, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
+import { auctionHouseName } from "./missing-data.ts";
 
 const SETTINGS_TABS = [
   { key: "characters", label: "Characters" },
@@ -196,8 +197,7 @@ function tsmStatusText(): string {
     return "TSM prices: not found. Install the TSM desktop app for auction prices.";
   }
   if (state.tsm.scope === null) {
-    const wanted = folderPriceScope();
-    return "TSM prices: none for the " + wanted.ruleset + " " + wanted.faction + " auction house yet. Add it in the TSM desktop app and let it sync.";
+    return "TSM prices: none for " + auctionHouseName() + " yet. Add it in the TSM desktop app and let it sync.";
   }
   return "TSM prices: " + state.tsm.scope + " auction house, from " + shortDateTime(state.tsm.downloadedAt) + ".";
 }

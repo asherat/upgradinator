@@ -73,7 +73,7 @@ function noPricesNotice(): MissingDataNotice {
   };
 }
 
-function auctionHouseName(): string {
+export function auctionHouseName(): string {
   const scope = folderPriceScope();
   if (scope.ruleset === "" || scope.faction === "") {
     return "your auction house";
@@ -101,23 +101,17 @@ export function missingDataNotices(): MissingDataNotice[] {
   return notices;
 }
 
-function noticeText(notice: MissingDataNotice): string {
-  return notice.title + notice.text + notice.linkLabel + notice.after;
-}
-
 export interface DataStatusView {
   text: string;
-  title: string;
-  isProblem: boolean;
+  isChip: boolean;
 }
 
 export function dataStatusView(): DataStatusView {
   if (!state.wowFolderConnected) {
-    return { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", title: "", isProblem: true };
+    return { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false };
   }
-  const notices = missingDataNotices().map(noticeText).join(" ");
   if (state.tsm === null || state.tsm.scope === null) {
-    return { text: notices, title: "", isProblem: true };
+    return { text: "", isChip: false };
   }
-  return { text: "Prices from " + shortDateTime(state.tsm.downloadedAt), title: notices, isProblem: false };
+  return { text: "Prices from " + shortDateTime(state.tsm.downloadedAt), isChip: true };
 }

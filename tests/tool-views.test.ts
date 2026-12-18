@@ -17,6 +17,8 @@ import type { SearchSuggestion } from "../web/src/ui/crafting-page.ts";
 import { craftingItemSearchView } from "../web/src/ui/crafting-item-search.ts";
 import { craftedItemTooltip } from "../web/src/ui/item-tooltip.ts";
 import { settingsDialogView, settingsFolderView } from "../web/src/ui/settings.ts";
+import { dataStatusView, missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { useFolderScope } from "../web/src/folder-data.ts";
 import { professionGuideChecklistGroupView, professionGuideChecklistLineView } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, LessonRow, SkipNote } from "../web/src/ui/profession-checklist.ts";
 import { guideStepClasses, learnStepClasses, materialChevronClasses, materialExpandLabel, professionGuideStepView } from "../web/src/ui/profession-step-rows.ts";
@@ -204,6 +206,34 @@ test("the WoW folder settings tick each data source that was found", function so
     ["addon-status", ""], ["questie-status", "source-found"], ["tsm-status", ""], ["inventory-status", ""]
   ]);
   assert.equal(rows[1].text, "QuestieDB test: sources for 0 items.");
+});
+
+test("the tool pages' data status asks for the folder, shows the price date as a chip, and leaves what's missing to the notices", function dataStatus() {
+  resetPlanner();
+  useFolderScope({
+    currentPriceScope: function pvpHorde() {
+      return { ruleset: "PvP", faction: "Horde" };
+    },
+    questieItemIds: function noItems() {
+      return [];
+    },
+    questieQuestIds: function noQuests() {
+      return [];
+    }
+  });
+  state.wowFolderConnected = false;
+  assert.deepEqual(dataStatusView(), { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false });
+  state.wowFolderConnected = true;
+  state.questie = questieDetails({});
+  state.tsm = tsmPrices({ scope: null });
+  assert.deepEqual(dataStatusView(), { text: "", isChip: false });
+  assert.deepEqual(missingDataNotices().map(function lineOf(notice) { return notice.title + notice.text; }), ["No prices for the PvP Horde auction house yet. Add it in the TSM desktop app and let it sync, then press Refresh."]);
+  state.tsm = tsmPrices({ scope: "PvP-Horde", downloadedAt: Date.UTC(2026, 11, 18, 14, 2) });
+  const chip = dataStatusView();
+  assert.equal(chip.isChip, true);
+  assert.match(chip.text, /^Prices from /);
+  assert.deepEqual(missingDataNotices(), []);
+  state.wowFolderConnected = false;
 });
 
 function checklistLine(fields: Partial<ChecklistLine>): ChecklistLine {

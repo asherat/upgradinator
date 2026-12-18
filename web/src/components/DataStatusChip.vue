@@ -8,6 +8,6 @@ const status = computed(function statusView() {
 </script>
 
 <template>
-  <p v-if="status.isProblem" class="muted page-data-status">{{ status.text }}</p>
-  <p v-else class="page-data-status"><span class="data-chip" :title="status.title" tabindex="0">{{ status.text }}</span></p>
+  <p v-if="status.isChip" class="page-data-status"><span class="data-chip">{{ status.text }}</span></p>
+  <p v-else-if="status.text" class="muted page-data-status">{{ status.text }}</p>
 </template>
