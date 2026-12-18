@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { bestArmorType, bestSuffixVariant, canUseItem, characterWeights, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
-import { averageMaterialCost, cheapestCost, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { averageMaterialCost, cheapestCost, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
@@ -577,6 +577,36 @@ test("a free upgrade on your leveling path shows as 'On your way' when the other
   character.route = { startLevel: null, legs: [] };
   resetSourceCaches();
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
+});
+
+test("item and finished-quest lookups follow a new item list or quest list without a reset", function lookupsFollowInputs() {
+  const { snapshot } = resetPlanner([sampleItem({ id: 150, name: "First Helm" })]);
+  assert.equal(itemById(150)?.name, "First Helm");
+  window.FOREVER_ITEMS = [sampleItem({ id: 150, name: "Second Helm" })];
+  assert.equal(itemById(150)?.name, "Second Helm");
+  snapshot.completedQuestIds = [7];
+  assert.equal(completedQuests(snapshot).has(7), true);
+  snapshot.completedQuestIds = [8];
+  assert.equal(completedQuests(snapshot).has(7), false);
+  assert.equal(completedQuests(snapshot).has(8), true);
+});
+
+test("a drop in a path zone counts as free on your path only if you can use it by one level past the zone's end", function freeOnPathNeedsTheLevel() {
+  const latePendant = sampleItem({ id: 133, name: "Late Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 46, usableLevel: 46, stats: { AGILITY: 103 }, sources: [{ type: "drop", npcId: 7, npc: "Mad Marrius", zone: "Stranglethorn Vale" }] });
+  const bigPendant = sampleItem({ id: 134, name: "Big Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 40, usableLevel: 40, stats: { AGILITY: 120 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([latePendant, bigPendant]);
+  state.tsm = tsmPrices({ prices: { 133: tsmPrice(50000, 50000, 3), 134: tsmPrice(50000, 50000, 3) } });
+  snapshot.equipment.NECK = sampleItem({ id: 135, slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
+  const neck = slotOf("NECK");
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 44 }] };
+  assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant"]);
+  assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
+  assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, state), false);
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
+  resetSourceCaches();
+  assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant", "Late Pendant"]);
+  assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay?.item.name, "Late Pendant");
+  assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, state), true);
 });
 
 test("gear in the character's own bags counts as a free source; gear on your other characters doesn't", function ownBagsCountAsFreeSource() {

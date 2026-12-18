@@ -18,7 +18,7 @@ function validatedCharacter(candidate: unknown): Character | null {
   if (!isObject(candidate) || typeof candidate.slug !== "string" || typeof candidate.displayName !== "string") {
     return null;
   }
-  const character = candidate as Character;
+  const character = candidate as unknown as Character;
   if (!Array.isArray(character.hiddenItemIds)) {
     character.hiddenItemIds = [];
   }

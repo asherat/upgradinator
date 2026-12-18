@@ -81,11 +81,11 @@ function gameFolder(name: string): FakeFolder {
   });
 }
 
-test("finds AddOns in the World of Warcraft folder, the _forever_ folder or AddOns itself", async function findsAddonsInTheWorld() {
+test("finds AddOns in the World of Warcraft folder or the _forever_ folder, never an AddOns folder picked as the game", async function findsAddonsInTheWorld() {
   const forever = gameFolder("_forever_");
   assert.equal((await addonsDirectory(asHandle(folder("World of Warcraft", { _forever_: forever }))))?.name, "AddOns");
   assert.equal((await addonsDirectory(asHandle(forever)))?.name, "AddOns");
-  assert.equal((await addonsDirectory(asHandle(folder("AddOns", {}))))?.name, "AddOns");
+  assert.equal(await addonsDirectory(asHandle(folder("AddOns", {}))), null);
   assert.equal(await addonsDirectory(asHandle(folder("Desktop", {}))), null);
 });
 

@@ -23,13 +23,14 @@ import type { MoneyBack } from "../web/src/money-back.ts";
 import { startGuidePage } from "../web/src/ui/profession-page.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
+import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { groupSummary } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
-import { currentPriceScope, currentSupply } from "../web/src/ui/price-scope.ts";
+import { currentPriceScope, currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
 import { state } from "../web/src/state.ts";
 import type { TsmPrices } from "../web/src/tsm.ts";
 import type { Character, PlanPath, SavedGuide } from "../web/src/types.ts";
@@ -56,7 +57,7 @@ interface TreeSummary {
   count: string;
   status: string;
   fixed: string;
-  options: (string | number)[][];
+  options: (string | number | boolean)[][];
   children: TreeSummary[];
 }
 
@@ -272,6 +273,24 @@ test("a pattern your crafter holds costs the plan what it would sell for, and is
     [2, "Test Hero · bank and mailbox", "", [["Take and learn", "in bank", []]], []]
   ]);
   assert.equal(stage.stillToBuy, 10 * 10);
+  assert.equal(stage.cost, 10 * 10 + heldValueOf(PATTERN, currentSupply()));
+});
+
+test("a material the plan keeps to sell and buys instead isn't taken from the bags in the stage either", function keepsMaterialWorthSelling() {
+  const character = setUp({
+    recipes: [{ id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }],
+    levels: { 2: [1, 40, 45, 50] },
+    prices: {},
+    inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 10 } })])
+  });
+  window.FOREVER_CRAFTING_ITEMS[WOOL].vendorPrice = 300;
+  state.questie = questieDetails({ items: { [WOOL]: questieItem([{ type: "vendor", friendlyTo: "AH" }]) } });
+  state.tsm = auctionHouse({ [WOOL]: auction(3000) }, { saleRates: { [WOOL]: 1 }, soldPerDay: { [WOOL]: 100 } });
+  const guide = buildGuide("Tailoring", 1, 6, { knownRecipeIds: [2], canCraft: ANYONE, ownedTools: [], held: new Map([[WOOL, 10]]) }, currentSupply());
+  assert.deepEqual([guide.total, guide.heldUsed], [5 * 300, 0]);
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(describeGroups(stage.groups), [[1, "Test Hero · vendor", "", [["Buy", "from a vendor", [["5×", WOOL]]]], []]]);
+  assert.equal(stage.cost, 5 * 300);
 });
 
 test("a pattern in your crafter's bags is just learned, says nowhere to buy it, and a bind-on-pickup one on an alt is bought", function learnsPatternInBags() {
@@ -683,6 +702,87 @@ test("a new plan is only suggested when it saves on what you still have to buy, 
   assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 2g 55s less with today's prices, counting the money back.");
   state.inventory = inventoryOf([inventoryCharacter("Test Hero")]);
   assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 2g 70s less with today's prices, counting the money back.");
+});
+
+test("the tab counts what you hold at what it would sell for, as the new-plan hint does, so a remade plan's tab drops by what the hint said", function tabsCountHeldAtSaleValue() {
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [LINEN]: auction(3000), [WOOL]: auction(1500) } }));
+  startTailoringAt70(character);
+  makeGuide("easy");
+  const old = tailoringGuide(character, "easy");
+  assert.deepEqual(stepSpans(old.guide), [[2, 70, 75], [2, 75, 80]]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 10 } })]);
+  const before = planTotals(old, 70, character);
+  assert.equal(before.total - before.moneyBack, 10 * 1500);
+  assert.equal(newPlanHint(old, character, 70)?.text, "A new plan from 70 would cost about 1g 50s less with today's prices, counting the money back.");
+  remakeFromSkill(old, 70);
+  const after = planTotals(tailoringGuide(character, "easy"), 70, character);
+  assert.equal(after.total - after.moneyBack, 10 * 1500 - 15000);
+});
+
+test("a finished step costs what it bought at today's prices and leaves what you hold to the steps still to do, which take its parts first", function pricesFinishedStepsAtMarket() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 1], [LINEN, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    prices: {},
+    inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [BOLT]: 5, [LINEN]: 5 } })])
+  });
+  state.tsm = auctionHouse({ [LINEN]: auction(10), [BOLT]: auction(100) }, { saleRates: { [BOLT]: 1 }, soldPerDay: { [BOLT]: 100 } });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 75, recipeIds: [1, 2] }];
+  const saved = savedPlan(guideOf({ from: 70, to: 80, steps: [
+    guideStep({ recipeId: 1, itemId: BOLT, from: 70, to: 75, crafts: 5, cost: 100, makes: 1, reagents: [[LINEN, 2]] }),
+    guideStep({ recipeId: 2, itemId: 101, from: 75, to: 80, crafts: 5, cost: 550, makes: 1, reagents: [[BOLT, 1], [LINEN, 1]] })
+  ] }));
+  assert.deepEqual(stageRows(saved, 75, character).map(function costOf(stage) { return stage.cost; }), [5 * 2 * 10, 0]);
+  assert.deepEqual(planTotals(saved, 75, character), { total: 5 * 2 * 10, moneyBack: 0, salesBack: 0 });
+});
+
+test("no new plan is suggested when it saves more than 1g but less than a tenth of what is left", function hintNeedsATenth() {
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [LINEN]: auction(29000), [WOOL]: auction(30000) } }));
+  startTailoringAt70(character);
+  makeGuide("easy");
+  const saved = tailoringGuide(character, "easy");
+  assert.deepEqual(usedRecipeIds(saved.guide), [1]);
+  state.tsm = auctionHouse({ [LINEN]: auction(30000), [WOOL]: auction(28000) });
+  assert.equal(newPlanHint(saved, character, 70), null);
+  state.tsm = auctionHouse({ [LINEN]: auction(30000), [WOOL]: auction(26000) });
+  assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 4g less with today's prices, counting the money back.");
+});
+
+test("a new plan from your skill plans with the Working Overtime rank the addon read last, not the old plan's", function remakesWithCurrentRank() {
+  const character = setUp(LINEN_OR_WOOL);
+  startTailoringAt70(character);
+  state.snapshots[character.slug].perks = { "Working Overtime": 2 };
+  makeGuide("easy");
+  const old = tailoringGuide(character, "easy");
+  assert.equal(old.guide.workingOvertimeRank, 2);
+  state.snapshots[character.slug].perks = { "Working Overtime": 3 };
+  remakeFromSkill(old, 70);
+  assert.equal(tailoringGuide(character, "easy").guide.workingOvertimeRank, 3);
+  skipRecipe(tailoringGuide(character, "easy"), 2);
+  assert.equal(tailoringGuide(character, "easy").guide.workingOvertimeRank, 3);
+});
+
+test("a rank your character has already trained costs nothing and gets no training line", function skipsTrainedRank() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { levels: { 1: [1, 300, 310, 320] }, trainingCosts: { recipes: {}, ranks: { Tailoring: { Artisan: 5000 } } } }));
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 210, maxSkillPoints: 300, recipeIds: [1] }];
+  guideForm.profession = "Tailoring";
+  guideForm.from = 210;
+  guideForm.to = 230;
+  makeGuide("easy");
+  const saved = tailoringGuide(character, "easy");
+  assert.equal(saved.guide.total, 20 * 10);
+  function stagesOf(): unknown[][] {
+    return stageRows(saved, 210, character).map(function rowOf(stage) {
+      return [stage.title, stage.training, stage.cost, stage.requirements.length];
+    });
+  }
+  assert.deepEqual(stagesOf(), [["Expert 210 → 225", "", 150, 0], ["Artisan 225 → 230", "", 50, 0]]);
+  assert.equal(planTotals(saved, 210, character).total, 20 * 10);
+  state.snapshots[character.slug].professions[0].maxSkillPoints = 225;
+  assert.deepEqual(stagesOf(), [["Expert 210 → 225", "", 150, 0], ["Artisan 225 → 230", "First train Artisan (from skill 200, level 35)", 5050, 1]]);
 });
 
 test("a partly done step counts what you hold against the crafts still to do", function countsHeldForPartlyDoneStep() {
@@ -1261,6 +1361,25 @@ function addMiner(faction: string, recipeIds: number[] = [5]): void {
   state.snapshots["alt-smith"] = { level: 30, className: "Paladin", factionType: "HORDE", faction: faction, ruleset: "Normal", equipment: {}, professions: [{ name: "Mining", skillPoints: 100, recipeIds: recipeIds }], reputations: {} };
 }
 
+test("the new-plan hint follows another character learning a recipe the plan could use", function hintFollowsOtherCrafters() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] },
+      { id: 5, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(100), [BOLT]: auction(5000), [WOOL]: auction(3000) }
+  });
+  startTailoringAt70(character);
+  makeGuide("easy");
+  const saved = tailoringGuide(character, "easy");
+  assert.deepEqual(usedRecipeIds(saved.guide), [2]);
+  assert.equal(newPlanHint(saved, character, 70), null);
+  addMiner("Horde");
+  assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 2g 80s less with today's prices, counting the money back.");
+});
+
 test("the professions page prices at the selected character's auction house, not a ruleset and faction picked earlier", function pricesAtCharactersAuctionHouse() {
   setUp(SHIRTS_FROM_BOLTS);
   addMiner("Alliance");
@@ -1400,7 +1519,7 @@ function describeTree(rows: MaterialTreeRow[]): TreeSummary[] {
       count: row.count,
       status: row.status,
       fixed: row.fixedSource,
-      options: row.options.map(function optionOf(option) { return [option.label, option.cost, option.classes]; }),
+      options: row.options.map(function optionOf(option) { return [option.label, option.copper, option.pressed, option.classes]; }),
       children: describeTree(row.children)
     };
   });
@@ -1414,14 +1533,14 @@ test("each step shows where its materials come from, and a chosen source is used
   const saved = savedPlan(guide);
   assert.deepEqual(describeTree(stageRows(saved, null, character)[0].steps[0].materialTree), [{
     item: BOLT, count: "1 / 4 ×", status: "material-row material-partial", fixed: "",
-    options: [["AH", 300, "material-source"], ["Craft · Alt Smith", 60, "material-source material-source-chosen material-source-recommended"]],
-    children: [{ item: LINEN, count: "0 / 6 ×", status: "material-row material-none", fixed: "", options: [["AH", 60, "material-source material-source-chosen material-source-recommended"]], children: [] }]
+    options: [["AH ", 300, false, "mode-button"], ["Craft · Alt Smith ", 60, true, "mode-button mode-button-recommended"]],
+    children: [{ item: LINEN, count: "0 / 6 ×", status: "material-row material-none", fixed: "", options: [["AH ", 60, true, "mode-button mode-button-recommended"]], children: [] }]
   }]);
   saved.materialChoices = { [BOLT]: "ah" };
   const stages = stageRows(saved, null, character);
   assert.deepEqual(describeTree(stages[0].steps[0].materialTree), [{
     item: BOLT, count: "1 / 4 ×", status: "material-row material-partial", fixed: "",
-    options: [["AH", 300, "material-source material-source-chosen"], ["Craft · Alt Smith", 60, "material-source material-source-recommended"]],
+    options: [["AH ", 300, true, "mode-button"], ["Craft · Alt Smith ", 60, false, "mode-button mode-button-recommended"]],
     children: []
   }]);
   assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[BOLT, "3×"]]);
@@ -1562,6 +1681,26 @@ test("compares every primary crafting profession for any character, with the one
   assert.deepEqual(rows.filter(function isChoosable(row) { return row.choosable; }).map(function nameOf(row) { return row.name; }), ["Leatherworking"]);
   state.tsm = auctionHouse(LINEN_FROM_70_TO_80.prices, { scope: "Normal Alliance" });
   assert.deepEqual(comparisonRows(character), []);
+});
+
+test("Compare professions counts no Bartering and no disenchanting, so its numbers are the same for any player", function comparesWithoutPerks() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { levels: { 1: [1, 200, 250, 300] } }));
+  window.FOREVER_CRAFTING_ITEMS[LINEN].vendorPrice = 100;
+  state.questie = questieDetails({ items: { [LINEN]: questieItem([{ type: "vendor", friendlyTo: "AH" }]) } });
+  function tailoringCells(): ComparisonRow["cells"] {
+    compareProfessions();
+    const row = comparisonRows(character).find(function isTailoring(entry) { return entry.name === "Tailoring"; });
+    assert.ok(row);
+    return row.cells;
+  }
+  const plain = tailoringCells();
+  assert.equal(plain[0].copper, 149 * 100);
+  state.snapshots[character.slug].perks = { Bartering: 2 };
+  state.settings.characters.push({ slug: "alt-enchanter", displayName: "Alt Enchanter", hiddenItemIds: [] });
+  state.snapshots["alt-enchanter"] = { level: 30, className: "Mage", factionType: "HORDE", faction: "Horde", ruleset: "Normal", equipment: {}, professions: [{ name: "Enchanting", skillPoints: 100 }], reputations: {} };
+  assert.equal(planSupply().barteringRank, 2);
+  assert.equal(planSupply().hasEnchanter, true);
+  assert.deepEqual(tailoringCells(), plain);
 });
 
 const SHIRTS_FROM_OWN_BOLTS: ProfessionData = {
@@ -1970,7 +2109,7 @@ function nobodyElse(): string | null {
 }
 
 function heroContext(): CrafterContext {
-  return { name: "Test Hero", skill: null, knownRecipeIds: [], canCraft: ANYONE, crafterElsewhere: nobodyElse, ignoredCharacters: [] };
+  return { name: "Test Hero", skill: null, trainedTo: 0, knownRecipeIds: [], canCraft: ANYONE, crafterElsewhere: nobodyElse, ignoredCharacters: [] };
 }
 
 function prepOf(part: PrepPart): (number | boolean)[] {

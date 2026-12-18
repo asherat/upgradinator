@@ -10,7 +10,7 @@ import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
 import { formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { QUESTIE } from "../questie.ts";
-import { state } from "../state.ts";
+import { snapshotOf, state } from "../state.ts";
 
 const CREATURE_RANKS: Record<string, string> = { 1: "elite", 2: "rare elite", 3: "boss", 4: "rare" };
 
@@ -265,7 +265,7 @@ export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snap
     let damageText = newDamage.toFixed(1) + " damage per second" + differenceText(damageDifference);
     if (weaponDamageWeight(upgradeItem, characterWeights(character, snapshot), slotDefinition.key) <= 0) {
       damageClass = "tooltip-irrelevant";
-      damageText += ", not used by your specs";
+      damageText += ", not used by your spec";
     }
     lines.push({ className: damageClass, text: damageText });
   }
@@ -302,13 +302,13 @@ export interface GainView {
 }
 
 function gainShare(candidate: Candidate, character: Character, slotDefinition: SlotDefinition): number {
-  const snapshot = state.snapshots[character.slug];
+  const snapshot = snapshotOf(character) as Snapshot;
   const baseline = slotBaseline(slotDefinition, snapshot, isTwoHanded(candidate.item), characterWeights(character, snapshot));
   return slotShare(candidate.gain, baseline) * 100;
 }
 
 export function gainView(candidate: Candidate, character: Character, slotDefinition: SlotDefinition): GainView {
-  const unit = specPreset(activeSpec(character, state.snapshots[character.slug])).unit;
+  const unit = specPreset(activeSpec(character, snapshotOf(character) as Snapshot)).unit;
   if (candidate.gain > 0) {
     return { share: "+" + Math.round(gainShare(candidate, character, slotDefinition)) + "%", amount: "+" + candidate.gain + " " + unit, className: "upgrade-gain gain-positive" };
   }

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { defaultCraftingList, planList } from "../web/src/crafting-plan.ts";
-import type { CraftingEntry, PlanMode, ShoppingLine, TakingLine } from "../web/src/crafting-plan.ts";
+import type { CraftingEntry, OfferPlace, PlanMode, ShoppingLine, TakingLine } from "../web/src/crafting-plan.ts";
 import { buildGuide } from "../web/src/profession-guide.ts";
 import type { Guide, GuideStep } from "../web/src/profession-guide.ts";
 import type { RecipeLevels } from "../web/src/profession-recipes.ts";
@@ -16,7 +16,9 @@ import { craftingEntryView, craftingSummaryView } from "../web/src/ui/crafting-p
 import type { SearchSuggestion } from "../web/src/ui/crafting-page.ts";
 import { craftingItemSearchView } from "../web/src/ui/crafting-item-search.ts";
 import { craftedItemTooltip } from "../web/src/ui/item-tooltip.ts";
-import { hiddenSettingsPanels, settingsTabRows, sourceStatusRows } from "../web/src/ui/settings.ts";
+import { settingsDialogView, settingsFolderView } from "../web/src/ui/settings.ts";
+import { dataStatusView, missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { useFolderScope } from "../web/src/folder-data.ts";
 import { professionGuideChecklistGroupView, professionGuideChecklistLineView } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, LessonRow, SkipNote } from "../web/src/ui/profession-checklist.ts";
 import { guideStepClasses, learnStepClasses, materialChevronClasses, materialExpandLabel, professionGuideStepView } from "../web/src/ui/profession-step-rows.ts";
@@ -58,9 +60,10 @@ function armorEntry(options: CraftingSetUp, moveUp: number | null, moveDown: num
 }
 
 test("a craft's verdict says what crafting saves, what buying saves, or that it isn't for sale ready-made", function craftVerdicts() {
-  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50), [ARMOR]: auction(1000) } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: true, saving: 780, hasLoss: false, loss: 0 });
-  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(500), [ARMOR]: auction(1000) }, overrides: { [ARMOR]: "craft" } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: false, saving: 0, hasLoss: true, loss: 1020 });
+  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50), [ARMOR]: listed(1000) } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: true, saving: 780, hasLoss: false, loss: 0 });
+  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(500), [ARMOR]: listed(1000) }, overrides: { [ARMOR]: "craft" } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: false, saving: 0, hasLoss: true, loss: 1020 });
   assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50) } }, null, null).verdict, { isForSale: false, readyMade: 0, hasSaving: false, saving: 0, hasLoss: false, loss: 0 });
+  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50), [ARMOR]: auction(1000) } }, null, null).verdict, { isForSale: false, readyMade: 0, hasSaving: false, saving: 0, hasLoss: false, loss: 0 });
 });
 
 test("a craft's move buttons show only when it can move, and each is off where it can't go", function moveButtons() {
@@ -76,7 +79,7 @@ test("a craft's quantity field has its own id and shows how many to make", funct
   assert.equal(entry.isCrafted, true);
 });
 
-function shoppingLine(itemId: number, quantity: number, cost: number, where: string | null): ShoppingLine {
+function shoppingLine(itemId: number, quantity: number, cost: number, where: OfferPlace | null): ShoppingLine {
   let offer = null;
   if (where !== null) {
     offer = { price: cost / quantity, where: where };
@@ -188,22 +191,50 @@ test("the item search marks the highlighted option and points the field at it wh
 });
 
 test("the settings tabs select the open tab, let only it take focus, and hide the other panels", function settingsTabs() {
-  assert.deepEqual(settingsTabRows("folder"), [
+  assert.deepEqual(settingsDialogView("folder").tabs, [
     { key: "characters", label: "Characters", id: "settings-tab-characters", panel: "settings-panel-characters", selected: false, tabIndex: -1 },
     { key: "folder", label: "WoW folder", id: "settings-tab-folder", panel: "settings-panel-folder", selected: true, tabIndex: 0 },
     { key: "backup", label: "Backup", id: "settings-tab-backup", panel: "settings-panel-backup", selected: false, tabIndex: -1 }
   ]);
-  assert.deepEqual(hiddenSettingsPanels("backup"), { characters: true, folder: true, backup: false });
+  assert.deepEqual(settingsDialogView("backup").hidden, { characters: true, folder: true, backup: false });
 });
 
 test("the WoW folder settings tick each data source that was found", function sourceChecklist() {
   resetPlanner();
   state.questie = questieDetails({});
-  const rows = sourceStatusRows();
+  const rows = settingsFolderView().sources;
   assert.deepEqual(rows.map(function classOf(row) { return [row.key, row.className]; }), [
     ["addon-status", ""], ["questie-status", "source-found"], ["tsm-status", ""], ["inventory-status", ""]
   ]);
-  assert.equal(rows[1].text, "Questie test: sources for 0 items.");
+  assert.equal(rows[1].text, "QuestieDB test: sources for 0 items.");
+});
+
+test("the tool pages' data status asks for the folder, shows the price date as a chip, and leaves what's missing to the notices", function dataStatus() {
+  resetPlanner();
+  useFolderScope({
+    currentPriceScope: function pvpHorde() {
+      return { ruleset: "PvP", faction: "Horde" };
+    },
+    questieItemIds: function noItems() {
+      return [];
+    },
+    questieQuestIds: function noQuests() {
+      return [];
+    }
+  });
+  state.wowFolderConnected = false;
+  assert.deepEqual(dataStatusView(), { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false });
+  state.wowFolderConnected = true;
+  state.questie = questieDetails({});
+  state.tsm = tsmPrices({ scope: null });
+  assert.deepEqual(dataStatusView(), { text: "", isChip: false });
+  assert.deepEqual(missingDataNotices().map(function lineOf(notice) { return notice.title + notice.text; }), ["No prices for the PvP Horde auction house yet. Add it in the TSM desktop app and let it sync, then press Refresh."]);
+  state.tsm = tsmPrices({ scope: "PvP-Horde", downloadedAt: Date.UTC(2026, 11, 18, 14, 2) });
+  const chip = dataStatusView();
+  assert.equal(chip.isChip, true);
+  assert.match(chip.text, /^Prices from /);
+  assert.deepEqual(missingDataNotices(), []);
+  state.wowFolderConnected = false;
 });
 
 function checklistLine(fields: Partial<ChecklistLine>): ChecklistLine {

@@ -60,3 +60,13 @@ test("after a removal an Undo line names the character", async function undo() {
   await view.find(".character-removed button").trigger("click");
   expect(calls.undone).toBe(1);
 });
+
+test("the removal note replaces the line about removed characters coming back", async function noteOnce() {
+  const view = characters();
+  expect(view.text()).toContain("A removed character comes back the next time the addon saves it.");
+  removal.slug = "doran-kettleby";
+  removal.name = "Doran Kettleby";
+  await view.vm.$nextTick();
+  expect(view.text()).not.toContain("A removed character comes back the next time the addon saves it.");
+  expect(view.text()).toContain("Characters appear here once you've played them with the Upgradinator addon.");
+});

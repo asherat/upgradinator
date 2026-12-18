@@ -1,13 +1,13 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonStartLevel, guideZone } from "./route.ts";
 import type { Character, CraftSource, FolderData, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
-import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isVendorSourceFor, priceFor, unitCost } from "./prices.ts";
-import { marketCost } from "./crafting-plan.ts";
+import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
+import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
 
-export const CLASS_BITS: Record<string, number> = { Warrior: 1, Paladin: 2, Hunter: 4, Rogue: 8, Priest: 16, Shaman: 64, Mage: 128, Warlock: 256, Druid: 1024 };
+const CLASS_BITS: Record<string, number> = { Warrior: 1, Paladin: 2, Hunter: 4, Rogue: 8, Priest: 16, Shaman: 64, Mage: 128, Warlock: 256, Druid: 1024 };
 const REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
 const NEUTRAL_REPUTATION_TIER = 3;
 const REPUTATION_TIERS_WITHIN_REACH = 1;
@@ -20,13 +20,13 @@ interface CharacterSources {
   obtainable: ItemSource[];
 }
 
-const completedQuestCache: { snapshot: Snapshot | null; questIds: Set<number> } = { snapshot: null, questIds: new Set() };
+const completedQuestIndex = keyedCache<Set<number>, Snapshot>();
 const sourceCache = keyedCache<CharacterSources>();
 const itemIndex = keyedCache<Item>();
 const eliteQuestIndex = keyedCache<boolean>();
 
 export function resetSourceCaches(): void {
-  completedQuestCache.snapshot = null;
+  forgetEntries(completedQuestIndex);
   forgetEntries(sourceCache);
   forgetEntries(itemIndex);
   forgetEntries(eliteQuestIndex);
@@ -51,11 +51,13 @@ export function itemName(itemId: number): string {
 }
 
 export function completedQuests(snapshot: Snapshot): Set<number> {
-  if (completedQuestCache.snapshot !== snapshot) {
-    completedQuestCache.snapshot = snapshot;
-    completedQuestCache.questIds = new Set(snapshot.completedQuestIds || []);
+  const entries = entriesFor(completedQuestIndex, [snapshot.completedQuestIds]);
+  let questIds = entries.get(snapshot);
+  if (questIds === undefined) {
+    questIds = new Set(snapshot.completedQuestIds || []);
+    entries.set(snapshot, questIds);
   }
-  return completedQuestCache.questIds;
+  return questIds;
 }
 
 function reputationTier(snapshot: Snapshot, factionId: number): number {
@@ -91,7 +93,7 @@ export function gearQuestieItemIds(): number[] {
 }
 
 export function itemsInGame(items: Item[], scan: ItemScan | undefined, laterItemIds: number[] | undefined): Item[] {
-  const leftOut = new Set((laterItemIds || []).concat(scan?.notInGame || []));
+  const leftOut = new Set(itemIdsThatCantBeHad(scan, laterItemIds));
   return items.filter(function isInGame(item) {
     return !leftOut.has(item.id);
   });
@@ -161,14 +163,14 @@ function isForClass(classes: number, snapshot: Snapshot): boolean {
   return !classes || !classBit || Boolean(classes & classBit);
 }
 
+export function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): boolean {
+  return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot);
+}
+
 function questieQuestsForCharacter(detail: QuestieItemDetail, snapshot: Snapshot): QuestieQuest[] {
   const quests: QuestieQuest[] = [];
   for (const quest of detail.quests) {
-    if (completedQuests(snapshot).has(quest.id)) {
-      continue;
-    }
-    const factionMatches = quest.faction === null || quest.faction === snapshot.factionType;
-    if (factionMatches && isForClass(quest.classes, snapshot)) {
+    if (!completedQuests(snapshot).has(quest.id) && questSuitsCharacter(quest, snapshot)) {
       quests.push(quest);
     }
   }
@@ -275,13 +277,7 @@ function isQuestForCharacter(questId: number | undefined, snapshot: Snapshot, fo
     return false;
   }
   const quest = questieQuest(questId, folder);
-  if (quest === null) {
-    return true;
-  }
-  if (quest.faction !== null && quest.faction !== snapshot.factionType) {
-    return false;
-  }
-  return isForClass(quest.classes, snapshot);
+  return quest === null || questSuitsCharacter(quest, snapshot);
 }
 
 function sourceInputs(snapshot: Snapshot, character: Character, folder: FolderData): unknown[] {
@@ -565,11 +561,6 @@ export function onlySkippedDungeons(item: Item, snapshot: Snapshot, character: C
   return Array.from(new Set(gettableSources(item, snapshot, character, folder).map(skippedDungeonOf)));
 }
 
-function isListedOnAuctionHouse(item: Item, folder: FolderData): boolean {
-  const price = priceFor(folder.tsm, item.id);
-  return price !== null && price.listed > 0;
-}
-
 function goldLimitInCopper(character: Character): number | null {
   if (character.maxGoldPerUpgrade === undefined || character.maxGoldPerUpgrade === null) {
     return null;
@@ -592,7 +583,7 @@ function canBeOnAuctionHouse(item: Item): boolean {
 }
 
 export function isBuyableOnAuctionHouse(item: Item, character: Character, folder: FolderData): boolean {
-  return canBeOnAuctionHouse(item) && isListedOnAuctionHouse(item, folder) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
+  return canBeOnAuctionHouse(item) && isListed(folder.tsm, item.id) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
 }
 
 export function hasNoSourceLeft(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
@@ -622,7 +613,7 @@ export function sourceCost(source: ItemSource, snapshot: Snapshot, folder: Folde
 
 export function cheapestCost(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number | null {
   let cheapest: number | null = null;
-  if (!item.suffix && isListedOnAuctionHouse(item, folder)) {
+  if (!item.suffix && isListed(folder.tsm, item.id)) {
     cheapest = unitCost(folder.tsm, item.id);
   }
   for (const source of obtainableSources(item, snapshot, character, folder)) {

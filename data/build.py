@@ -525,6 +525,8 @@ def build_crafting_sources(left_out_by_recipe):
     recipes = fetch_many("recipe", "/data/wow/recipe/{}", recipe_profession.keys(), "recipes")
     sources = {}
     for recipe_id, recipe in recipes.items():
+        if UNFINISHED_RECIPE_MARK in recipe.get("name", ""):
+            continue
         reagents = []
         for item_id, quantity in recipe_reagents(recipe, left_out_by_recipe):
             reagents.append({"id": item_id, "quantity": quantity})

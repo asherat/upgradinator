@@ -1,6 +1,5 @@
-import { buyOffer, cheapestRecipeFor, collectNodes } from "./crafting-plan.ts";
-import type { Plan, PlanNode, Supply } from "./crafting-plan.ts";
-import type { MaterialSource } from "./types.ts";
+import { cheapestRecipeFor, collectNodes, recommendedSource } from "./crafting-plan.ts";
+import type { MaterialSource, Plan, PlanNode, Supply } from "./crafting-plan.ts";
 import { tickedPrepCount } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
 
@@ -161,17 +160,6 @@ function chosenSource(node: PlanNode): MaterialSource | null {
   return null;
 }
 
-function recommendedSource(node: PlanNode, supply: Supply): MaterialSource {
-  if (node.recommended === "craft") {
-    return "craft";
-  }
-  const offer = buyOffer(node.itemId, supply);
-  if (offer !== null && offer.where === "vendor") {
-    return "vendor";
-  }
-  return "ah";
-}
-
 interface SourceCandidate {
   source: MaterialSource;
   crafter: string | null;
@@ -208,7 +196,7 @@ export function materialOptions(node: PlanNode, context: CrafterContext, profess
   if (remaining <= 0 || candidates.length === 0 || isCraftedInThisPlan(node, profession)) {
     return [];
   }
-  let recommended = recommendedSource(node, supply);
+  let recommended = recommendedSource(node);
   if (!candidates.some(function offersRecommended(candidate) { return candidate.source === recommended; })) {
     recommended = cheapestCandidate(candidates);
   }

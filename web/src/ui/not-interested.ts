@@ -4,7 +4,7 @@ import { itemById, itemName } from "../sources.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
 import { dungeonsWithUpgrades, isUpgradeForAnySpec } from "../upgrades.ts";
 import { findCharacter, saveSettings, selectedCharacter, state } from "../state.ts";
-import { render } from "../gear.ts";
+import { redrawPage } from "./page-redraw.ts";
 
 export interface UndoAction {
   slug: string;
@@ -16,9 +16,11 @@ export interface UndoAction {
 
 export const lastHidden = ref<UndoAction | null>(null);
 
-export function undoNoticeText(undo: UndoAction | null): string {
-  if (undo === null) {
-    return "";
+export function undoNoticeView(): string | null {
+  const character = selectedCharacter();
+  const undo = lastHidden.value;
+  if (undo === null || character === null || character.slug !== undo.slug) {
+    return null;
   }
   return undo.text;
 }
@@ -40,7 +42,7 @@ export function hideItem(itemId: number): void {
     saveSettings();
   }
   rememberUndo({ slug: character.slug, kind: "item", itemId: itemId, dungeonName: "", text: "Hid " + itemName(itemId) + "." });
-  render();
+  redrawPage();
 }
 
 export function skipDungeon(dungeonName: string): void {
@@ -56,7 +58,7 @@ export function skipDungeon(dungeonName: string): void {
     saveSettings();
   }
   rememberUndo({ slug: character.slug, kind: "dungeon", itemId: 0, dungeonName: dungeonName, text: "Skipped " + dungeonName + ": its drops and quests no longer count." });
-  render();
+  redrawPage();
 }
 
 function isOtherValue<Value>(this: Value, value: Value): boolean {
@@ -69,7 +71,7 @@ function restoreItemFor(character: Character | null, itemId: number): void {
   }
   character.hiddenItemIds = (character.hiddenItemIds || []).filter(isOtherValue, itemId);
   saveSettings();
-  render();
+  redrawPage();
 }
 
 function restoreDungeonFor(character: Character | null, dungeonName: string): void {
@@ -78,7 +80,7 @@ function restoreDungeonFor(character: Character | null, dungeonName: string): vo
   }
   character.skippedDungeons = (character.skippedDungeons || []).filter(isOtherValue, dungeonName);
   saveSettings();
-  render();
+  redrawPage();
 }
 
 export function restoreItem(itemId: number): void {
@@ -90,8 +92,7 @@ export function restoreDungeon(dungeonName: string): void {
 }
 
 export function canUndoHide(): boolean {
-  const character = selectedCharacter();
-  return lastHidden.value !== null && character !== null && character.slug === lastHidden.value.slug;
+  return undoNoticeView() !== null;
 }
 
 export function undoLastHide(): void {
@@ -115,15 +116,21 @@ function skippedDungeonsWithUpgrades(character: Character, snapshot: Snapshot): 
   return dungeonsWithUpgrades(skipped, character, snapshot, state);
 }
 
-export function pruneNotInterested(character: Character, snapshot: Snapshot): string[] {
-  const removedNames: string[] = [];
+export interface PrunedNames {
+  items: string[];
+  dungeons: string[];
+}
+
+export function pruneNotInterested(character: Character, snapshot: Snapshot): PrunedNames {
+  const removedItems: string[] = [];
+  const removedDungeons: string[] = [];
   const keptItems: number[] = [];
   for (const itemId of character.hiddenItemIds || []) {
     const item = itemById(itemId);
     if (item !== null && isUpgradeForAnySpec(item, character, snapshot, state)) {
       keptItems.push(itemId);
     } else {
-      removedNames.push(itemName(itemId));
+      removedItems.push(itemName(itemId));
     }
   }
   const keptDungeons: string[] = [];
@@ -132,13 +139,13 @@ export function pruneNotInterested(character: Character, snapshot: Snapshot): st
     if (stillWorthSkipping.has(dungeonName)) {
       keptDungeons.push(dungeonName);
     } else {
-      removedNames.push(dungeonName);
+      removedDungeons.push(dungeonName);
     }
   }
   character.hiddenItemIds = keptItems;
   character.skippedDungeons = keptDungeons;
   saveSettings();
-  return removedNames;
+  return { items: removedItems, dungeons: removedDungeons };
 }
 
 interface HiddenEntry {
@@ -170,10 +177,19 @@ function itemEntry(itemId: number): HiddenEntry {
   };
 }
 
-export function notInterestedEntries(): HiddenEntry[] {
-  const character = selectedCharacter();
+interface NotInterestedView {
+  entries: HiddenEntry[];
+  hasEntries: boolean;
+}
+
+function hiddenEntries(character: Character | null): HiddenEntry[] {
   if (character === null) {
     return [];
   }
   return (character.skippedDungeons || []).map(dungeonEntry).concat((character.hiddenItemIds || []).map(itemEntry));
+}
+
+export function notInterestedView(): NotInterestedView {
+  const entries = hiddenEntries(selectedCharacter());
+  return { entries: entries, hasEntries: entries.length > 0 };
 }

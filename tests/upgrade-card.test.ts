@@ -130,7 +130,7 @@ test("weapon damage a spec doesn't use is greyed out and says so", function unus
   snapshot.talentSpecs = ["druid-balance"];
   snapshot.equipment.MAIN_HAND = oldMace();
   const line = comparisonTooltip(slotOf("MAIN_HAND"), snapshot, character, candidateOf(greatStaff())).lines[0];
-  assert.deepEqual(line, { className: "tooltip-irrelevant", text: "42.5 damage per second (+12.5), not used by your specs" });
+  assert.deepEqual(line, { className: "tooltip-irrelevant", text: "42.5 damage per second (+12.5), not used by your spec" });
 });
 
 test("the comparison tooltip names the level an upgrade above yours needs, and says when that level is a guess", function comparisonLevel() {

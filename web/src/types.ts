@@ -1,4 +1,4 @@
-import type { Inventory } from "./crafting-plan.ts";
+import type { Inventory, MaterialSource } from "./crafting-plan.ts";
 import type { Guide } from "./profession-guide.ts";
 import type { QuestieDetails } from "./questie.ts";
 import type { TsmPrices } from "./tsm.ts";
@@ -125,7 +125,7 @@ export interface Snapshot {
   talentSpecs?: string[];
   talentHit?: (TalentHit | null)[];
   completedQuestIds?: number[];
-  professions: { name: string; skillPoints?: number; recipeIds?: number[] }[];
+  professions: { name: string; skillPoints?: number; maxSkillPoints?: number; recipeIds?: number[] }[];
   reputations: Record<string, number>;
   raceName?: string;
   faction?: string;
@@ -133,8 +133,11 @@ export interface Snapshot {
   render?: string | null;
   money?: number | null;
   perks?: Record<string, number>;
-  [field: string]: unknown;
 }
+
+export type GearFor = "main" | "off";
+
+export type FeralForm = "cat" | "bear";
 
 export interface Character {
   slug: string;
@@ -142,18 +145,22 @@ export interface Character {
   hiddenItemIds?: number[];
   skippedDungeons?: string[];
   playstyle?: string;
-  gearFor?: string;
-  feralForm?: string;
+  gearFor?: GearFor;
+  feralForm?: FeralForm;
   maxGoldPerUpgrade?: number | null;
   route?: SavedRoute;
   professionGuides?: Record<string, SavedGuide>;
   profitGuides?: Record<string, SavedGuide>;
-  [field: string]: unknown;
+  plans?: Record<string, Record<string, PlanPick[]>>;
 }
 
-export type MaterialSource = "ah" | "vendor" | "craft";
 
 export type PlanPath = "easy" | "profit";
+
+export interface PlanPick {
+  itemId: number;
+  suffixName?: string;
+}
 
 export interface PrepTick {
   step: number;
@@ -181,7 +188,6 @@ export interface Settings {
   lookaheadLevels: number;
   professionPlanPath?: PlanPath;
   removedCharacters?: Record<string, number>;
-  [field: string]: unknown;
 }
 
 export interface SavedLeg {

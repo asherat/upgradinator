@@ -85,6 +85,7 @@ jobs:
         if: steps.addon.outputs.updated == 'true'
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          ADDON_TAG: addon-v${{ steps.addon.outputs.version }}
         run: |
           VERSION=$(sed -n 's/^## Version: *//p' addons/Upgradinator/Upgradinator.toc | tr -d '\r')
           (cd addons && zip -r "../Upgradinator-$VERSION.zip" Upgradinator)
@@ -92,16 +93,21 @@ jobs:
       - name: Pick the version
         if: steps.addon.outputs.updated == 'true'
         id: version
+        env:
+          ADDON_VERSION: ${{ steps.addon.outputs.version }}
+          GAME: ${{ steps.addon.outputs.game }}
         run: |
           LAST=$(git describe --tags --match "v*" --abbrev=0 origin/main)
-          echo "next=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')" >> "$GITHUB_OUTPUT"
+          NEXT=$(echo "${LAST#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
+          python -I tools/add-data-refresh-changelog.py "$NEXT" --addon "$ADDON_VERSION" "$GAME"
+          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
       - name: Release
         if: steps.addon.outputs.updated == 'true'
         uses: ./.github/actions/hotfix-release
         with:
           version: ${{ steps.version.outputs.next }}
           message: updates the addon for forever ${{ steps.addon.outputs.game }}
-          paths: addons/Upgradinator web/src/addon.ts
+          paths: addons/Upgradinator web/src/addon.ts CHANGELOG.md
           extra-tags: addon-v${{ steps.addon.outputs.version }}
       - name: Publish
         if: steps.addon.outputs.updated == 'true'
@@ -199,7 +205,7 @@ jobs:
 
   release:
     needs: [rebuild, addon-update]
-    if: always() && needs.rebuild.outputs.changed == 'true'
+    if: ${{ !cancelled() && needs.rebuild.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

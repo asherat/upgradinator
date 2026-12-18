@@ -2,13 +2,15 @@ import { reactive } from "vue";
 import "../legacy.ts";
 import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
-import { addonStatusText, forgetAddonCharacters, inventoryStatusText, leaveOutRemovedCharacters, questieStatusText, readWowFolder, tsmStatusText } from "../folder-data.ts";
-import { applyAddonCharacters } from "../addon.ts";
-import { findCharacter, listedCharacters, saveSettings, setStatus, state } from "../state.ts";
+import { leaveOutRemovedCharacters } from "../folder-data.ts";
+import { keptAddonCharacters } from "../addon.ts";
+import { findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
+import type { FolderSource } from "../state.ts";
+import type { Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
-import { WOW_FOLDER } from "../wow-folder.ts";
 import { redrawPage } from "./page-redraw.ts";
-import { pickWowFolder } from "./folder-picker.ts";
+import { auctionHouseName } from "./missing-data.ts";
+import { FOLDER_REFUSALS } from "./folder-picker.ts";
 
 const SETTINGS_TABS = [
   { key: "characters", label: "Characters" },
@@ -32,7 +34,7 @@ export function showSettingsTab(tabKey: string): void {
   settingsForm.tab = tabKey;
 }
 
-export interface SettingsTabRow {
+interface SettingsTabRow {
   key: string;
   label: string;
   id: string;
@@ -41,7 +43,7 @@ export interface SettingsTabRow {
   tabIndex: number;
 }
 
-export function settingsTabRows(openTab: string): SettingsTabRow[] {
+function settingsTabRows(openTab: string): SettingsTabRow[] {
   return SETTINGS_TABS.map(function tabOf(tab) {
     const selected = tab.key === openTab;
     let tabIndex = -1;
@@ -52,17 +54,25 @@ export function settingsTabRows(openTab: string): SettingsTabRow[] {
   });
 }
 
-export interface HiddenSettingsPanels {
+interface HiddenSettingsPanels {
   characters: boolean;
   folder: boolean;
   backup: boolean;
 }
 
-export function hiddenSettingsPanels(openTab: string): HiddenSettingsPanels {
+interface SettingsDialogView {
+  tabs: SettingsTabRow[];
+  hidden: HiddenSettingsPanels;
+}
+
+export function settingsDialogView(openTab: string): SettingsDialogView {
   return {
-    characters: openTab !== "characters",
-    folder: openTab !== "folder",
-    backup: openTab !== "backup"
+    tabs: settingsTabRows(openTab),
+    hidden: {
+      characters: openTab !== "characters",
+      folder: openTab !== "folder",
+      backup: openTab !== "backup"
+    }
   };
 }
 
@@ -97,7 +107,7 @@ function savedAtOf(slug: string): number {
 export function characterRows(): CharacterRow[] {
   const now = Date.now();
   return listedCharacters().map(function rowOf(character) {
-    const snapshot = state.snapshots[character.slug];
+    const snapshot = snapshotOf(character) as Snapshot;
     const specNames = characterSpecs(character, snapshot).map(specLabel);
     const savedAt = savedAtOf(character.slug);
     return {
@@ -113,7 +123,6 @@ export function characterRows(): CharacterRow[] {
 
 function showCharacterChange(): void {
   saveSettings();
-  applyAddonCharacters();
   leaveOutRemovedCharacters();
   redrawPage();
 }
@@ -142,74 +151,107 @@ export function undoRemoval(): void {
   showCharacterChange();
 }
 
-export function folderStatusText(): string {
-  if (state.wowFolderConnected) {
-    return "Connected.";
+function readErrorOf(source: FolderSource): string {
+  return state.folderErrors[source] || "";
+}
+
+function characterCountText(count: number): string {
+  if (count === 1) {
+    return "1 character";
   }
-  if (state.tsm !== null) {
-    return "Not connected. TSM prices still come from the AppData.lua file you picked earlier.";
+  return count + " characters";
+}
+
+function addonStatusText(): string {
+  const characters = keptAddonCharacters();
+  if (characters.length === 0 && state.unreadableSave) {
+    return "Upgradinator addon: a save couldn't be read.";
   }
-  return "Not connected.";
+  if (characters.length === 0 && readErrorOf("addon") !== "") {
+    return "Upgradinator addon: couldn't read its saves (" + readErrorOf("addon") + ").";
+  }
+  if (characters.length === 0) {
+    return "Upgradinator addon: no saves yet. Install it and play a character.";
+  }
+  let newest = 0;
+  for (const character of characters) {
+    newest = Math.max(newest, character.savedAt);
+  }
+  return "Upgradinator addon: " + characterCountText(characters.length) + ", saved " + shortDateTime(newest) + ".";
 }
 
-interface SourceStatus {
-  key: string;
-  text: string;
-  found: boolean;
+function questieStatusText(): string {
+  if (state.questie !== null) {
+    return "QuestieDB " + state.questie.version + ": sources for " + Object.keys(state.questie.items).length + " items.";
+  }
+  if (readErrorOf("questie") !== "") {
+    return "QuestieDB: couldn't read it (" + readErrorOf("questie") + ").";
+  }
+  return "QuestieDB: not found. Install it for item sources.";
 }
 
-function sourceStatuses(): SourceStatus[] {
-  return [
-    { key: "addon-status", text: addonStatusText(), found: state.addonCharacters !== null },
-    { key: "questie-status", text: questieStatusText(), found: state.questie !== null },
-    { key: "tsm-status", text: tsmStatusText(), found: state.tsm !== null && state.tsm.scope !== null },
-    { key: "inventory-status", text: inventoryStatusText(), found: state.inventory !== null }
-  ];
+function tsmStatusText(): string {
+  if (state.tsm === null && readErrorOf("tsm") !== "") {
+    return "TSM prices: couldn't read them (" + readErrorOf("tsm") + ").";
+  }
+  if (state.tsm === null) {
+    return "TSM prices: not found. Install the TSM desktop app for auction prices.";
+  }
+  if (state.tsm.scope === null) {
+    return "TSM prices: none for " + auctionHouseName() + " yet. Add it in the TSM desktop app and let it sync.";
+  }
+  return "TSM prices: " + state.tsm.scope + " auction house, from " + shortDateTime(state.tsm.downloadedAt) + ".";
 }
 
-export interface SourceStatusRow {
+function inventoryStatusText(): string {
+  if (state.inventory !== null) {
+    return "Inventory: " + characterCountText(Object.keys(state.inventory.characters).length) + ", saved " + shortDateTime(state.inventory.modifiedAt) + ".";
+  }
+  if (readErrorOf("addon") !== "") {
+    return "Inventory: couldn't read the addon's saves.";
+  }
+  return "Inventory: not saved yet. The Upgradinator addon saves bags, bank and mail as you play.";
+}
+
+interface SourceStatusRow {
   key: string;
   text: string;
   className: string;
 }
 
-export function sourceStatusRows(): SourceStatusRow[] {
-  return sourceStatuses().map(function withClass(status) {
-    let className = "";
-    if (status.found) {
-      className = "source-found";
-    }
-    return { key: status.key, text: status.text, className: className };
-  });
-}
-
-export async function connectWowFolder(): Promise<void> {
-  try {
-    if (!(await pickWowFolder())) {
-      return;
-    }
-    setStatus("Reading your WoW folder…", "info");
-    await readWowFolder(true);
-    setStatus("WoW folder connected.", "success");
-    redrawPage();
-  } catch (error) {
-    if ((error as Error).name !== "AbortError") {
-      setStatus((error as Error).message, "error");
-    }
+function sourceStatusRow(key: string, text: string, found: boolean): SourceStatusRow {
+  let className = "";
+  if (found) {
+    className = "source-found";
   }
+  return { key: key, text: text, className: className };
 }
 
-export async function disconnectWowFolder(): Promise<void> {
-  await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
-  state.tsm = null;
-  state.questie = null;
-  state.inventory = null;
-  state.wowFolderConnected = false;
-  state.folderNeedsPermission = false;
-  state.folderCheck = null;
-  forgetAddonCharacters();
-  setStatus("WoW folder disconnected.", "info");
-  redrawPage();
+interface SettingsFolderView {
+  status: string;
+  sources: SourceStatusRow[];
+}
+
+function folderStatusText(): string {
+  if (state.folderCheck !== null && !state.folderCheck.isGameFolder) {
+    return FOLDER_REFUSALS["wrong-folder"];
+  }
+  if (state.wowFolderConnected) {
+    return "Connected.";
+  }
+  return "Not connected.";
+}
+
+export function settingsFolderView(): SettingsFolderView {
+  return {
+    status: folderStatusText(),
+    sources: [
+      sourceStatusRow("addon-status", addonStatusText(), keptAddonCharacters().length > 0),
+      sourceStatusRow("questie-status", questieStatusText(), state.questie !== null),
+      sourceStatusRow("tsm-status", tsmStatusText(), state.tsm !== null && state.tsm.scope !== null),
+      sourceStatusRow("inventory-status", inventoryStatusText(), state.inventory !== null)
+    ]
+  };
 }
 
 export function exportSettings(): void {

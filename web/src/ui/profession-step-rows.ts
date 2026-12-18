@@ -10,7 +10,9 @@ import { craftedHere, isCraftedInThisPlan, madeAboveCount, materialOptions, prep
 import type { MaterialNode, MaterialOption } from "../profession-material-tree.ts";
 import type { Cooldowns, CraftCount, CraftRun, CrafterContext, KeptFor, PlannedStep, PrepPart, StepMoneyBack, StepPart } from "../profession-plan.ts";
 import { placesText } from "./inventory-text.ts";
-import type { MaterialSource, PrepTick, SavedGuide } from "../types.ts";
+import type { PrepTick, SavedGuide } from "../types.ts";
+import { pricedChoice } from "./material-choice.ts";
+import type { MaterialChoice } from "./material-choice.ts";
 import { recipeTrainerSource, visitableTrainerIds } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
 import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
@@ -190,44 +192,20 @@ export interface FirstCraftRow {
   materialTree: MaterialTreeRow[];
 }
 
-export interface SourceOption {
-  key: string;
-  source: MaterialSource;
-  label: string;
-  cost: number;
-  classes: string;
-}
-
 export interface MaterialTreeRow {
   key: string;
   itemId: number;
   count: string;
   status: string;
   fixedSource: string;
-  options: SourceOption[];
+  options: MaterialChoice[];
   owners: Tooltip;
   children: MaterialTreeRow[];
   hasChildren: boolean;
 }
 
-const SOURCE_LABELS: Record<MaterialSource, string> = { vendor: "Vendor", ah: "AH", craft: "Craft" };
-
-function optionLabel(option: MaterialOption): string {
-  if (option.crafter === null) {
-    return SOURCE_LABELS[option.source];
-  }
-  return "Craft · " + option.crafter;
-}
-
-function sourceOption(option: MaterialOption): SourceOption {
-  let classes = "material-source";
-  if (option.chosen) {
-    classes += " material-source-chosen";
-  }
-  if (option.recommended) {
-    classes += " material-source-recommended";
-  }
-  return { key: option.source, source: option.source, label: optionLabel(option), cost: option.cost, classes: classes };
+function sourceChoice(option: MaterialOption): MaterialChoice {
+  return pricedChoice({ mode: option.source, pressed: option.chosen, recommended: option.recommended, crafter: option.crafter }, option.cost);
 }
 
 function ownersTooltip(itemId: number, context: CrafterContext): Tooltip {
@@ -263,7 +241,7 @@ function materialStatus(owned: number, needed: number): string {
   return "material-row material-none";
 }
 
-function fixedSourceText(node: PlanNode, options: SourceOption[], profession: string): string {
+function fixedSourceText(node: PlanNode, options: MaterialChoice[], profession: string): string {
   if (node.quantity - node.ownUsed <= 0) {
     return "Owned";
   }
@@ -301,7 +279,7 @@ function materialTreeRow(material: MaterialNode, context: CrafterContext, profes
   if (material.madeAbove) {
     return madeAboveRow(node, key, context);
   }
-  const options = materialOptions(node, context, profession, supply).map(sourceOption);
+  const options = materialOptions(node, context, profession, supply).map(sourceChoice);
   const children = material.children.map(function childRow(child, index) {
     return materialTreeRow(child, context, profession, key + "." + index, supply);
   });
@@ -772,6 +750,15 @@ export function professionGuideStepView(step: GuideStep, from: number, done: boo
     hasMaterialTree: materialTree.length > 0,
     reagents: stepReagentsText(step)
   };
+}
+
+interface PrepStepView {
+  rowClasses: string;
+  hasMaterialTree: boolean;
+}
+
+export function prepStepView(prep: PrepRow): PrepStepView {
+  return { rowClasses: guideStepClasses(prep.done), hasMaterialTree: prep.materialTree.length > 0 };
 }
 
 interface StepSkipView {

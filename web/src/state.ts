@@ -2,6 +2,7 @@ import { reactive, shallowRef } from "vue";
 import type { AddonCharacter } from "./addon.ts";
 import type { Inventory } from "./crafting-plan.ts";
 import type { QuestieDetails } from "./questie.ts";
+import type { PendingGap } from "./route.ts";
 import type { DisenchantTable, TsmPrices } from "./tsm.ts";
 import type { Character, FolderCheck, PairedUpgradeOptions, PriceScope, Settings, Snapshot, UpgradeOptions } from "./types.ts";
 
@@ -10,6 +11,8 @@ export const STORAGE_KEYS = {
   addonCharacters: "upgradinator.addonCharacters",
   crafting: "upgradinator.crafting"
 };
+
+export type FolderSource = "folder" | "addon" | "questie" | "tsm" | "disenchant";
 
 export const DEFAULT_LOOKAHEAD_LEVELS = 3;
 export const MAX_LOOKAHEAD_LEVELS = 10;
@@ -26,7 +29,8 @@ export interface PlannerState {
   wowFolderConnected: boolean;
   folderNeedsPermission: boolean;
   folderCheck: FolderCheck | null;
-  folderErrors: Record<string, string>;
+  folderErrors: Partial<Record<FolderSource, string>>;
+  unreadableSave: boolean;
   upgradeOptions: (UpgradeOptions | PairedUpgradeOptions)[];
   upgradesBySlot: Record<string, UpgradeOptions>;
 }
@@ -52,14 +56,22 @@ export const state: PlannerState = reactive({
   folderNeedsPermission: false,
   folderCheck: null,
   folderErrors: {},
+  unreadableSave: false,
   upgradeOptions: shallowRef([]),
   upgradesBySlot: shallowRef({})
 }) as unknown as PlannerState;
 
-export function setStatus(message: string, kind: string): void {
+export const routeEditor: { pendingGap: PendingGap | null; showAllZones: boolean } = reactive({
+  pendingGap: null,
+  showAllZones: false
+});
+
+export type StatusKind = "info" | "success" | "error";
+
+export function setStatus(message: string, kind: StatusKind): void {
   const statusLine = document.getElementById("status-line") as HTMLElement;
   statusLine.textContent = message;
-  statusLine.dataset.kind = kind || "info";
+  statusLine.dataset.kind = kind;
 }
 
 export function readStorage<Value>(key: string, fallback: Value): Value {
@@ -169,10 +181,6 @@ function perkRankOf(character: Character | null, perkName: string): number {
 
 export function barteringRankOf(character: Character | null): number {
   return perkRankOf(character, "Bartering");
-}
-
-export function savedBarteringRank(): number {
-  return barteringRankOf(selectedCharacter());
 }
 
 export function workingOvertimeRankOf(character: Character | null): number {

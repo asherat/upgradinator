@@ -8,7 +8,7 @@ import { STORAGE_KEYS, barteringRankOf, listedCharacters, workingOvertimeRankOf 
 import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
 import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
-import { addonNotice } from "../web/src/ui/addon-notice.ts";
+import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
 import { missingDataNotices } from "../web/src/ui/missing-data.ts";
 import { readFileSync } from "node:fs";
 
@@ -57,7 +57,7 @@ function heroRecord(name: string, pvp: string): string[] {
     "},",
     "},",
     "[\"professions\"] = {",
-    "{", "[\"name\"] = \"Leatherworking\",", "[\"skillPoints\"] = 165,", "[\"recipeIds\"] = {", "2149,", "2152,", "},", "},",
+    "{", "[\"name\"] = \"Leatherworking\",", "[\"skillPoints\"] = 165,", "[\"maxSkillPoints\"] = 225,", "[\"recipeIds\"] = {", "2149,", "2152,", "},", "},",
     "},",
     "[\"reputations\"] = {",
     "[76] = {", "[\"reaction\"] = 6,", "[\"standing\"] = 11645,", "},",
@@ -100,7 +100,6 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   resetPlanner(CATALOG);
   const character = parseAddonSave(savedFile([heroRecord("Test", "true")]))[0];
   const snapshot = addonSnapshot(character);
-  assert.equal(snapshot.source, "addon");
   assert.equal(snapshot.level, 44);
   assert.equal(snapshot.className, "Druid");
   assert.equal(snapshot.faction, "Horde");
@@ -117,10 +116,9 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   assert.deepEqual(worn(snapshot, "SHIRT").stats, {});
   assert.deepEqual(snapshot.talentSpecs, ["druid-feral-cat", "druid-restoration"]);
   assert.deepEqual(snapshot.talentHit, [{ melee: 3, spell: 1 }, null]);
-  assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, recipeIds: [2149, 2152] }]);
+  assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, maxSkillPoints: 225, recipeIds: [2149, 2152] }]);
   assert.deepEqual(snapshot.reputations, { 76: 5 });
   assert.deepEqual(snapshot.completedQuestIds, [2, 25]);
-  assert.deepEqual(snapshot.questLog, [{ questId: 624, complete: true }, { questId: 609, complete: false }]);
   assert.equal(CATALOG[0].name, "Buccaneer's Boots");
 });
 
@@ -197,7 +195,7 @@ test("characters come only from the addon saves, are added by themselves, and ar
   state.settings.characters.push({ slug: "old-hero", displayName: "Old Hero", hiddenItemIds: [] });
   state.settings.selectedCharacterSlug = "old-hero";
   rememberAddonCharacters(parseAddonSave(savedFile([heroRecord("Test", "true"), heroRecord("Other", "false")])));
-  assert.equal(state.snapshots["test-hero"].source, "addon");
+  assert.equal(state.snapshots["test-hero"].level, 44);
   assert.equal(state.snapshots["other-hero"].ruleset, "Normal");
   assert.equal(state.snapshots["old-hero"], undefined);
   assert.deepEqual(namesOf(state.settings.characters), ["Test Hero", "Old Hero", "Other Hero"]);
@@ -241,7 +239,7 @@ test("what the addon saved in bags, bank and mailbox is the characters' inventor
   const hero = inventory.characters["Test Hero"];
   assert.deepEqual([hero.faction, hero.ruleset, hero.classKey, hero.money], ["Horde", "PvP", "DRUID", 5000]);
   assert.deepEqual([hero.bags, hero.bank, hero.mail], [{ 2589: 25 }, { 2592: 10 }, {}]);
-  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 0 }]);
+  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 225 }]);
 });
 
 test("mail a character sent counts in the receiver's mailbox until the receiver next opens it", function mailOnItsWay() {
@@ -289,6 +287,20 @@ test("a removed character is left out, its inventory too, until the addon saves 
   assert.deepEqual(namesOf(listedCharacters()), ["Test Hero", "Other Hero"]);
   assert.equal(state.settings.removedCharacters["other-hero"], undefined);
   assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero", "Other Hero"]);
+});
+
+test("a removed character's later save doesn't move the inventory's time", function aRemovedSaveKeepsTheTime() {
+  const { state } = resetPlanner(CATALOG);
+  const savedSeconds = 1795956253;
+  function withBags(record: string[]): string[] {
+    const holding = record.slice();
+    holding.splice(holding.length - 1, 0, "[\"bags\"] = {", "[2589] = 5,", "},");
+    return holding;
+  }
+  const later = withBags(heroRecord("Other", "true")).map(function savedLater(line) { return line.replace(String(savedSeconds), String(savedSeconds + 30)); });
+  rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), later])));
+  state.settings.removedCharacters = { "other-hero": (savedSeconds + 60) * 1000 };
+  assert.equal(addonInventory(state.addonCharacters)?.modifiedAt, savedSeconds * 1000);
 });
 
 test("removing a character in the settings leaves its bags out at once, and Undo brings them back", function removingLeavesBagsOut() {
@@ -379,7 +391,12 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
   state.wowFolderConnected = true;
   assert.deepEqual(keys(), ["questie", "prices"]);
   assert.equal(missingDataNotices()[0].linkUrl, "https://www.curseforge.com/wow/addons/questiedb");
-  assert.equal(missingDataNotices()[0].text, ", so drops, vendors and some quest rewards can't be suggested. ");
+  assert.equal(missingDataNotices()[0].title, "QuestieDB isn't installed");
+  assert.equal(missingDataNotices()[0].text, ", so drops, vendors and some quest rewards are missing. ");
+  state.folderErrors = { questie: "bad record" };
+  assert.equal(missingDataNotices()[0].title, "QuestieDB couldn't be read");
+  assert.equal(missingDataNotices()[0].linkLabel, "Update QuestieDB");
+  state.folderErrors = {};
   state.tsm = tsmPrices({ scope: null });
   assert.deepEqual(keys(), ["questie", "price-scope"]);
   state.questie = questieDetails({ items: {} });
@@ -391,13 +408,13 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
 test("an out of date addon gets a notice with both versions, an up to date one or no folder none", function anOutOfDateAddon() {
   const { state } = resetPlanner();
   state.addonVersion = "0.2.0";
-  assert.equal(addonNotice()?.versions, "(0.2.0; the newest is " + NEWEST_ADDON_VERSION + ")");
+  assert.equal(addonNoticeView().update?.versions, "(0.2.0; the newest is " + NEWEST_ADDON_VERSION + ")");
   state.addonVersion = "";
-  assert.equal(addonNotice()?.versions, "(the newest is " + NEWEST_ADDON_VERSION + ")");
+  assert.equal(addonNoticeView().update?.versions, "(the newest is " + NEWEST_ADDON_VERSION + ")");
   state.addonVersion = NEWEST_ADDON_VERSION;
-  assert.equal(addonNotice(), null);
+  assert.equal(addonNoticeView().update, null);
   state.addonVersion = null;
-  assert.equal(addonNotice(), null);
+  assert.equal(addonNoticeView().update, null);
 });
 
 test("the Bartering and Working Overtime ranks are the ones the addon read", function readsTheLegacyPerksThe() {

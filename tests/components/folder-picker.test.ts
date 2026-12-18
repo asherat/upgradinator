@@ -20,9 +20,8 @@ function folderWithout(name: string): FileSystemDirectoryHandle {
 test("a browser that can't read folders is told to use Chrome or Edge", async function noFolderAccess() {
   const line = statusLine();
   window.showDirectoryPicker = undefined;
-  expect(await pickWowFolder()).toBe(false);
-  expect(line.textContent).toBe("This browser can't read local folders. Use Chrome or Edge.");
-  expect(line.dataset.kind).toBe("error");
+  expect(await pickWowFolder()).toBe("no-picker");
+  expect(line.textContent).toBe("");
 });
 
 test("a folder that isn't the game's asks for the WoW folder and is remembered as wrong", async function notTheWowFolder() {
@@ -30,8 +29,8 @@ test("a folder that isn't the game's asks for the WoW folder and is remembered a
   window.showDirectoryPicker = function pick(): Promise<FileSystemDirectoryHandle> {
     return Promise.resolve(folderWithout("Downloads"));
   };
-  expect(await pickWowFolder()).toBe(false);
-  expect(line.textContent).toBe("That isn't the World of Warcraft folder. Pick the one that holds _forever_.");
+  expect(await pickWowFolder()).toBe("wrong-folder");
+  expect(line.textContent).toBe("");
   expect(state.folderCheck).toEqual({ isGameFolder: false, addons: [] });
   window.showDirectoryPicker = undefined;
 });

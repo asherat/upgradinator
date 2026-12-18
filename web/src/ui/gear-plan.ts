@@ -4,15 +4,11 @@ import { activeRouteLegs, dungeonForArea, isRouteActive, routeLegs } from "../ro
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, unitCost } from "../prices.ts";
-import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
-import type { Character, Item, ItemSource, PairedUpgradeOptions, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { reachProblem, routeAvailability } from "../upgrades.ts";
+import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
+import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
+import { freeSourceOnPath, reachProblem } from "../upgrades.ts";
+import { dungeonZone } from "./map-popover.ts";
 import { reachNote } from "./upgrade-card.ts";
-
-export interface PlanPick {
-  itemId: number;
-  suffixName?: string;
-}
 
 export type PlanKind = "owned" | "quest" | "drop" | "vendor" | "craft" | "auction" | "unknown";
 
@@ -90,15 +86,15 @@ type StoredPlan = Record<string, PlanPick[] | PlanPick>;
 type SpecPlans = Record<string, Record<string, PlanPick[]>>;
 
 function planSpec(character: Character): string | null {
-  const snapshot = state.snapshots[character.slug];
-  if (!snapshot) {
+  const snapshot = snapshotOf(character);
+  if (snapshot === null) {
     return null;
   }
   return activeSpec(character, snapshot);
 }
 
 function specPlans(character: Character): SpecPlans {
-  return (character.plans || {}) as SpecPlans;
+  return character.plans || {};
 }
 
 export function characterPlan(character: Character): Record<string, PlanPick[]> {
@@ -117,7 +113,7 @@ function editableSpecPlan(character: Character, specKey: string): Record<string,
   if (!character.plans) {
     character.plans = {};
   }
-  const plans = character.plans as SpecPlans;
+  const plans = character.plans;
   if (!plans[specKey]) {
     plans[specKey] = {};
   }
@@ -310,15 +306,6 @@ function routeLegIndex(character: Character, snapshot: Snapshot, leg: RouteLeg):
   return 0;
 }
 
-function sourceInZone(sources: ItemSource[], zone: string): ItemSource | null {
-  for (const source of questsThenDrops(sources)) {
-    if (source.zone === zone) {
-      return source;
-    }
-  }
-  return null;
-}
-
 function firstOfType(sources: ItemSource[], type: string): ItemSource | null {
   for (const source of sources) {
     if (source.type === type) {
@@ -328,20 +315,15 @@ function firstOfType(sources: ItemSource[], type: string): ItemSource | null {
   return null;
 }
 
-function routePlacement(item: Item, snapshot: Snapshot, character: Character, sources: ItemSource[]): Placement | null {
-  if (!isRouteActive(character)) {
+function pathPlacement(item: Item, snapshot: Snapshot, character: Character): Placement | null {
+  const onPath = freeSourceOnPath(item, snapshot, character, state);
+  if (onPath === null) {
     return null;
   }
-  const availability = routeAvailability(item, snapshot, character, state);
-  if (availability === null || availability.leg === null || availability.leg.dungeon) {
-    return null;
+  if (onPath.leg.dungeon) {
+    return dungeonPlacement(String(onPath.leg.zone), onPath.source, snapshot, character);
   }
-  const leg = availability.leg;
-  const source = sourceInZone(sources, leg.zone as string);
-  if (source === null) {
-    return null;
-  }
-  return legPlacement(leg, character, snapshot, source);
+  return legPlacement(onPath.leg, character, snapshot, onPath.source);
 }
 
 function legPlacement(leg: RouteLeg, character: Character, snapshot: Snapshot, source: ItemSource): Placement {
@@ -370,17 +352,6 @@ function vendorPlacement(vendor: ItemSource, snapshot: Snapshot, character: Char
   return zonePlacement(vendor.zone, vendor, snapshot, character);
 }
 
-function zoneOfDungeon(dungeonName: string): string | null {
-  for (const zone of window.ZONE_GUIDE.zones) {
-    for (const dungeon of zone.dungeons || []) {
-      if (dungeon.name === dungeonName) {
-        return zone.name;
-      }
-    }
-  }
-  return null;
-}
-
 function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string): RouteLeg | null {
   for (const leg of activeRouteLegs(character, snapshot)) {
     if (leg.zone === zoneName) {
@@ -391,7 +362,7 @@ function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: stri
 }
 
 function dungeonPlacement(dungeonName: string, source: ItemSource, snapshot: Snapshot, character: Character): Placement {
-  const zoneName = zoneOfDungeon(dungeonName);
+  const zoneName = dungeonZone(dungeonName);
   const key = "dungeon:" + dungeonName;
   if (zoneName === null) {
     return { key: key, title: dungeonName + " (dungeon)", order: ELSEWHERE_ORDER, sortName: dungeonName, kind: source.type as PlanKind, source: source };
@@ -442,14 +413,13 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
-  const onRoute = routePlacement(item, snapshot, character, sources);
-  if (onRoute !== null) {
-    return onRoute;
+  if (isRouteActive(character)) {
+    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
   }
-  const free = freePlacement(sources, snapshot, character);
-  if (free !== null) {
-    return free;
-  }
+  return freePlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || otherPlacement();
+}
+
+function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
   const vendor = firstOfType(sources, "vendor");
   if (vendor !== null) {
     return vendorOrAuctionPlacement(item, vendor, snapshot, character);
@@ -461,6 +431,10 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (isBuyableOnAuctionHouse(item, character, state)) {
     return auctionPlacement();
   }
+  return null;
+}
+
+function otherPlacement(): Placement {
   return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: "unknown", source: null };
 }
 

@@ -1,37 +1,18 @@
 import "../legacy.ts";
-import { aggregatePlans, collectNodes, craftingItem, isBindOnPickup, madeEarlierUsed, planList, recipesByItem, spareCount } from "../crafting-plan.ts";
+import { aggregatePlans, canBeHad, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
-import { inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
+import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { qualityClass } from "../prices.ts";
-import type { CraftingEntry, InventoryCharacter, Plan, PlanMode, PlanNode, PlanTotals, Recipe, ShoppingLine, TakingLine } from "../crafting-plan.ts";
+import type { ChoosableMode, CraftingEntry, InventoryCharacter, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, TakingLine } from "../crafting-plan.ts";
 import { takingPlaces } from "./inventory-text.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { knowsRecipe, professionOf, setStatus, state } from "../state.ts";
 import { recipeSource } from "./recipe-sources.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
-import { currentSupply } from "./price-scope.ts";
-import { selectedCharacterName } from "./character-choice.ts";
+import { nameOf } from "./character-choice.ts";
 import { learnCost } from "../profession-recipes.ts";
-import { ICON_PATHS } from "./icons.ts";
-type ChoosableMode = Exclude<PlanMode, "buy">;
-
-const CRAFTING_MODES: Record<ChoosableMode, string> = { own: "Have", vendor: "Vendor", ah: "AH", craft: "Craft" };
-const MODE_ICON_PATHS: Record<ChoosableMode, string> = {
-  own: ICON_PATHS.owned,
-  vendor: ICON_PATHS.vendor,
-  ah: ICON_PATHS.auction,
-  craft: ICON_PATHS.craft
-};
-
-export interface ModeChoice {
-  mode: ChoosableMode;
-  label: string;
-  iconPath: string;
-  pressed: boolean;
-  showsMoney: boolean;
-  copper: number;
-  text: string;
-}
+import { countedChoice, pricedChoice } from "./material-choice.ts";
+import type { MaterialChoice } from "./material-choice.ts";
 
 function pressedMode(node: PlanNode): ChoosableMode {
   if (node.mode === "own" || node.mode === "craft") {
@@ -53,23 +34,22 @@ function modeTotal(node: PlanNode, mode: ChoosableMode): number | null {
   return node.craftTotal;
 }
 
-function modeChoice(node: PlanNode, mode: ChoosableMode): ModeChoice {
-  const choice: ModeChoice = { mode: mode, label: CRAFTING_MODES[mode] + " ", iconPath: MODE_ICON_PATHS[mode], pressed: pressedMode(node) === mode, showsMoney: false, copper: 0, text: "" };
-  if (mode === "own") {
-    choice.text = String(node.available);
-    return choice;
+function plannersPick(node: PlanNode): ChoosableMode {
+  if (node.available > 0) {
+    return "own";
   }
-  const total = modeTotal(node, mode);
-  if (total === null) {
-    choice.text = "?";
-  } else {
-    choice.showsMoney = true;
-    choice.copper = total;
-  }
-  return choice;
+  return recommendedSource(node);
 }
 
-export function modeChoices(node: PlanNode): ModeChoice[] {
+function modeChoice(node: PlanNode, mode: ChoosableMode): MaterialChoice {
+  const facts = { mode: mode, pressed: pressedMode(node) === mode, recommended: plannersPick(node) === mode, crafter: null };
+  if (mode === "own") {
+    return countedChoice(facts, node.available);
+  }
+  return pricedChoice(facts, modeTotal(node, mode));
+}
+
+export function modeChoices(node: PlanNode): MaterialChoice[] {
   const modes: ChoosableMode[] = [];
   if (node.available > 0) {
     modes.push("own");
@@ -616,7 +596,7 @@ export function addFromLocationHash(): void {
   for (const part of match[1].split(",")) {
     const pieces = part.split(":");
     const itemId = Number(pieces[0]);
-    if (itemId > 0) {
+    if (itemId > 0 && canBeHad(itemId)) {
       entries.push({ itemId: itemId, quantity: Math.max(1, Number(pieces[1]) || 1) });
     }
   }
@@ -627,7 +607,7 @@ export function addFromLocationHash(): void {
 
 
 export function plannedList(): Plan[] {
-  return planList(crafting.list, selectedCharacterName(), currentSupply());
+  return planList(crafting.list, nameOf(crafterInScope()), currentSupply());
 }
 
 interface CraftingRow {
@@ -643,12 +623,12 @@ export interface CraftingGroups {
   toCraft: CraftingRow[];
 }
 
-function isReadyMade(row: CraftingRow): boolean {
-  return row.plan.root.recipe === null;
+function isReadyMadeRow(row: CraftingRow): boolean {
+  return isReadyMade(row.plan);
 }
 
 function needsCrafting(row: CraftingRow): boolean {
-  return !isReadyMade(row);
+  return !isReadyMade(row.plan);
 }
 
 function craftingRowOf(plan: Plan, index: number): CraftingRow {
@@ -671,7 +651,7 @@ function withMoves(crafted: CraftingRow[]): CraftingRow[] {
 
 export function craftingGroups(plans: Plan[]): CraftingGroups {
   const rows = plans.map(craftingRowOf);
-  return { readyMade: rows.filter(isReadyMade), toCraft: withMoves(rows.filter(needsCrafting)) };
+  return { readyMade: rows.filter(isReadyMadeRow), toCraft: withMoves(rows.filter(needsCrafting)) };
 }
 
 interface CraftingPageView {
@@ -729,7 +709,7 @@ interface PlanTreeChild {
 
 interface PlanTreeNodeView {
   quantity: string;
-  choices: ModeChoice[];
+  choices: MaterialChoice[];
   explanation: string;
   hasChildren: boolean;
   children: PlanTreeChild[];

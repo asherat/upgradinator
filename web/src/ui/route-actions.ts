@@ -1,45 +1,49 @@
 import "../legacy.ts";
-import { chooseZone, fillEmptyLevels, removeLeg, resolveGap, routeEditor, startNextZoneEarlier, updateLegEnd } from "../route.ts";
+import { chooseZone, fillEmptyLevels, removeLeg, resolveGap, startNextZoneEarlier, updateLegEnd } from "../route.ts";
+import type { GapResolution } from "../route.ts";
 import type { Character, Snapshot } from "../types.ts";
-import { saveSettings, selectedCharacter, state } from "../state.ts";
-import { render } from "../gear.ts";
+import { routeEditor, saveSettings, selectedPlayer } from "../state.ts";
+import { redrawPage } from "./page-redraw.ts";
 
 function withCharacter(change: (character: Character, snapshot: Snapshot) => void): void {
-  const character = selectedCharacter();
-  if (character === null) {
+  const player = selectedPlayer();
+  if (player === null) {
     return;
   }
-  change(character, state.snapshots[character.slug]);
+  change(player.character, player.snapshot);
   saveSettings();
-  render();
+  redrawPage();
 }
 
 export function pickZone(zoneName: string): void {
   withCharacter(function addZone(character, snapshot) {
-    chooseZone(character, snapshot, zoneName);
+    routeEditor.pendingGap = chooseZone(character, snapshot, zoneName);
     routeEditor.showAllZones = false;
   });
 }
 
-export function closeGap(resolution: string, fillerZone: string | undefined): void {
+export function closeGap(resolution: GapResolution, fillerZone: string | undefined): void {
   withCharacter(function closeTheGap(character, snapshot) {
-    resolveGap(character, snapshot, resolution, fillerZone);
+    const gap = routeEditor.pendingGap;
+    routeEditor.pendingGap = null;
+    if (gap !== null) {
+      resolveGap(character, snapshot, gap, resolution, fillerZone);
+    }
   });
 }
 
 export function cancelGap(): void {
   routeEditor.pendingGap = null;
-  render();
 }
 
 export function toggleAllZones(): void {
   routeEditor.showAllZones = !routeEditor.showAllZones;
-  render();
 }
 
 export function removeZone(index: number): void {
   withCharacter(function removeTheZone(character) {
     removeLeg(character, index);
+    routeEditor.pendingGap = null;
   });
 }
 

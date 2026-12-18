@@ -1,6 +1,6 @@
 import type { InventoryCharacter, Supply } from "../crafting-plan.ts";
 import { factionLetterOf } from "../prices.ts";
-import { professionOf, savedBarteringRank, selectedCharacter, state } from "../state.ts";
+import { barteringRankOf, professionOf, selectedCharacter, selectedPlayer, selectedPlayerScope, snapshotOf, state } from "../state.ts";
 import type { Character, PriceScope, Snapshot } from "../types.ts";
 import { crafting } from "./crafting-settings.ts";
 
@@ -20,7 +20,7 @@ export function availableScopes(): PriceScope[] {
     }
   }
   for (const character of state.settings.characters) {
-    const snapshot = state.snapshots[character.slug];
+    const snapshot = snapshotOf(character);
     if (snapshot && snapshot.ruleset && snapshot.faction) {
       scopes.set(scopeKey(snapshot.ruleset, snapshot.faction), { ruleset: snapshot.ruleset, faction: snapshot.faction });
     }
@@ -35,10 +35,8 @@ export function currentPriceScope(): PriceScope {
       return scope;
     }
   }
-  const character = selectedCharacter();
-  if (character !== null && state.snapshots[character.slug]) {
-    const snapshot = state.snapshots[character.slug];
-    return { ruleset: snapshot.ruleset, faction: snapshot.faction as string };
+  if (selectedPlayer() !== null) {
+    return selectedPlayerScope();
   }
   if (scopes.length > 0) {
     return scopes[0];
@@ -67,12 +65,26 @@ export function snapshotsInScope(): CharacterInScope[] {
   const scope = currentPriceScope();
   const found: CharacterInScope[] = [];
   for (const character of state.settings.characters) {
-    const snapshot = state.snapshots[character.slug];
+    const snapshot = snapshotOf(character);
     if (snapshot && isSnapshotInScope(snapshot, scope)) {
       found.push({ character: character, snapshot: snapshot });
     }
   }
   return found;
+}
+
+export function crafterInScope(): Character | null {
+  const found = snapshotsInScope();
+  const selected = selectedCharacter();
+  for (const entry of found) {
+    if (selected !== null && entry.character.slug === selected.slug) {
+      return entry.character;
+    }
+  }
+  if (found.length > 0) {
+    return found[0].character;
+  }
+  return null;
 }
 
 export function inventoryCharactersInScope(): InventoryCharacter[] {
@@ -114,7 +126,7 @@ function hasEnchantingInBags(character: InventoryCharacter): boolean {
 
 function supplyWith(stock: InventoryCharacter[]): Supply {
   const hasEnchanter = snapshotsInScope().some(isEnchanter) || stock.some(hasEnchantingInBags);
-  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: savedBarteringRank(), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter };
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: barteringRankOf(crafterInScope()), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter };
 }
 
 export function currentSupply(): Supply {
@@ -123,4 +135,8 @@ export function currentSupply(): Supply {
 
 export function planSupply(): Supply {
   return supplyWith(inventoryCharactersInScope());
+}
+
+export function anyPlayerSupply(): Supply {
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: 0, stock: [], disenchant: state.disenchant, hasEnchanter: false };
 }

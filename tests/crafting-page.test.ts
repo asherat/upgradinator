@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import type { HTMLElement as PageElement } from "happy-dom";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { aggregatePlans, defaultCraftingList } from "../web/src/crafting-plan.ts";
-import type { CraftingEntry, Inventory, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
+import type { CraftingEntry, Inventory, Plan, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
 import { STORAGE_KEYS } from "../web/src/state.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
 import { ICON_PATHS } from "../web/src/ui/icons.ts";
-import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, includeCharacter, inventoryRows, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
+import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, includeCharacter, inventoryRows, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
 
 const LEATHER = 2318;
 const THREAD = 2320;
@@ -76,11 +76,11 @@ function withStatusLine(run: (statusLine: PageElement, page: Window) => void, ur
 }
 
 test("each material offers the ways you can get it, with the one the plan uses pressed and what each costs", function modeChoiceButtons() {
-  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [ARMOR]: auction(1000) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [ARMOR]: listed(1000) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
   const root = plannedList()[0].root;
   assert.deepEqual(modeChoices(root), [
-    { mode: "ah", label: "AH ", iconPath: ICON_PATHS.auction, pressed: false, showsMoney: true, copper: 1000, text: "" },
-    { mode: "craft", label: "Craft ", iconPath: ICON_PATHS.craft, pressed: true, showsMoney: true, copper: 220, text: "" }
+    { mode: "ah", label: "AH ", iconPath: ICON_PATHS.auction, pressed: false, classes: "mode-button", showsMoney: true, copper: 1000, text: "" },
+    { mode: "craft", label: "Craft ", iconPath: ICON_PATHS.craft, pressed: true, classes: "mode-button mode-button-recommended", showsMoney: true, copper: 220, text: "" }
   ]);
   const [leather, thread] = root.children;
   assert.deepEqual(modeChoices(leather).map(function modeOf(choice) { return [choice.mode, choice.iconPath]; }), [["own", ICON_PATHS.owned], ["ah", ICON_PATHS.auction]]);
@@ -88,8 +88,27 @@ test("each material offers the ways you can get it, with the one the plan uses p
   assert.deepEqual(choiceSummary(thread), [["Vendor ", true, true, 20, ""], ["AH ", false, true, 10, ""]]);
 });
 
+test("the planner's own pick keeps its outline after you choose another way", function plannersPickOutlined() {
+  const kitRecipe: Recipe = { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 5, reagents: [[LEATHER, 1]] };
+  const armorWithKit: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[LEATHER, 4], [THREAD, 2], [KIT, 1]] };
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [armorWithKit, kitRecipe], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [KIT]: auction(40) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
+  function outlined(node: PlanNode): string[] {
+    return modeChoices(node).filter(function isOutlined(choice) { return choice.classes.indexOf("mode-button-recommended") !== -1; }).map(function modeOf(choice) { return choice.mode; });
+  }
+  const [leather, thread, kit] = plannedList()[0].root.children;
+  assert.deepEqual(outlined(leather), ["own"]);
+  assert.deepEqual(outlined(thread), ["vendor"]);
+  assert.deepEqual([kit.mode, outlined(kit)], ["buy", ["ah"]]);
+  chooseMode(LEATHER, "ah");
+  chooseMode(KIT, "craft");
+  const [chosenLeather, , chosenKit] = plannedList()[0].root.children;
+  assert.deepEqual(choiceSummary(chosenLeather).map(function pressedOf(choice) { return choice[1]; }), [false, true]);
+  assert.deepEqual(outlined(chosenLeather), ["own"]);
+  assert.deepEqual([chosenKit.mode, outlined(chosenKit)], ["craft", ["ah"]]);
+});
+
 test("a material bought on the auction house has AH pressed, and a craft without prices shows a question mark", function auctionPressedAndUnknownCraft() {
-  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [ARMOR]: auction(1000) } });
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [ARMOR]: listed(1000) } });
   let root = plannedList()[0].root;
   assert.deepEqual(choiceSummary(root), [["AH ", true, true, 1000, ""], ["Craft ", false, false, 0, "?"]]);
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50) } });
@@ -124,6 +143,20 @@ test("what a batch makes beyond its own craft goes to the crafts below it, witho
   assert.equal(nodeExplanation(plans[1].root.children[2]), "craft 1× (makes 5 each) · 3 left over");
 });
 
+test("an entry covered by what a craft above makes over stays with the crafts, after the craft that makes it", function leftoversStayWithCrafts() {
+  const kitRecipe: Recipe = { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 5, reagents: [[LEATHER, 1]] };
+  setUp({ entries: [{ itemId: KIT, quantity: 3 }, { itemId: KIT, quantity: 2 }], recipes: [kitRecipe], prices: { [LEATHER]: auction(50), [KIT]: auction(900) } });
+  const plans = plannedList();
+  assert.deepEqual(plans.map(rootExplanation), ["craft 1× (makes 5 each) · 2 left over", "use 2 left over from above"]);
+  const groups = craftingGroups(plans);
+  assert.deepEqual(groups.readyMade, []);
+  assert.deepEqual(groups.toCraft.map(function indexOf(row) { return row.index; }), [0, 1]);
+});
+
+function rootExplanation(plan: Plan): string {
+  return nodeExplanation(plan.root);
+}
+
 test("a material you have but don't use says how many you have, and one without a price says so", function explanationHaveAndNoPrice() {
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
   chooseMode(LEATHER, "ah");
@@ -133,7 +166,7 @@ test("a material you have but don't use says how many you have, and one without 
 });
 
 test("choosing how to get a material changes the plan, but the choice isn't saved for the next visit", function chooseModeNotSaved() {
-  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [ARMOR]: auction(5000) } });
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [ARMOR]: listed(5000) } });
   assert.equal(plannedList()[0].root.mode, "craft");
   chooseMode(ARMOR, "ah");
   assert.equal(plannedList()[0].root.mode, "ah");
@@ -296,6 +329,17 @@ test("Craft all replaces the list with the items in the link, skipping broken on
   }, "https://planner.test/crafting.html#items=5000:2,2318,0:4,5001:0");
 });
 
+test("Craft all leaves out items that can't be had yet", function craftAllLeavesOutLaterItems() {
+  setUp({ entries: [] });
+  window.FOREVER_LATER_ITEMS = [ARMOR];
+  withStatusLine(function loadLink(statusLine) {
+    addFromLocationHash();
+    assert.deepEqual(crafting.list.entries, [{ itemId: KIT, quantity: 2 }]);
+    assert.equal(statusLine.textContent, "Loaded 1 item from your gear plan.");
+    assert.equal(addByName("Leather Armor", "1"), false);
+  }, "https://planner.test/crafting.html#items=5000:1,5001:2");
+});
+
 test("a link that isn't a Craft all list leaves the crafting list alone", function otherLinkIgnored() {
   setUp({ entries: [{ itemId: LEATHER, quantity: 9 }] });
   Object.defineProperty(window, "location", { value: { hash: "#items=5000;2", pathname: "/crafting.html" }, configurable: true });
@@ -337,10 +381,19 @@ test("the item search also finds text inside a word, after names with it at a wo
   assert.equal(gizmos[29].name, "Gizmo 129");
 });
 
-test("with no character selected nobody is the crafter, so a bind-on-pickup material in bags isn't used", function noSelectedCrafter() {
-  const coreArmor: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[CORE_LEATHER, 2]] };
-  const state = setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [coreArmor], inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [CORE_LEATHER]: 2 } })]) });
-  assert.equal(plannedList()[0].root.children[0].ownUsed, 2);
+test("on another auction house the first of your characters there crafts, with its own bind-on-pickup materials and Bartering", function crafterFromScope() {
+  const coreArmor: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[CORE_LEATHER, 2], [THREAD, 2]] };
+  const state = setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [coreArmor], inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [CORE_LEATHER]: 2 } }), inventoryCharacter("Pell", { faction: "Alliance", bags: { [CORE_LEATHER]: 2 } })]) });
+  state.settings.characters.push({ slug: "pell", displayName: "Pell" });
+  state.snapshots.pell = { level: 30, className: "Rogue", factionType: "ALLIANCE", faction: "Alliance", ruleset: "Normal", equipment: {}, professions: [], reputations: {}, perks: { Bartering: 2 } };
+  let materials = plannedList()[0].root.children;
+  assert.deepEqual(materials[0].taken, [{ character: "Test Hero", place: "bags", count: 2 }]);
+  assert.equal(materials[1].cost, 2 * 10);
+  crafting.list.scope = "Normal|Alliance";
+  materials = plannedList()[0].root.children;
+  assert.deepEqual(materials[0].taken, [{ character: "Pell", place: "bags", count: 2 }]);
+  assert.equal(materials[1].cost, 2 * 9);
   state.settings.selectedCharacterSlug = null;
-  assert.equal(plannedList()[0].root.children[0].ownUsed, 0);
+  crafting.list.scope = null;
+  assert.deepEqual(plannedList()[0].root.children[0].taken, [{ character: "Test Hero", place: "bags", count: 2 }]);
 });

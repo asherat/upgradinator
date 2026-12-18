@@ -184,7 +184,7 @@ export function dungeonEntrance(dungeonName: string | undefined): { zone: string
   return null;
 }
 
-function dungeonParentZone(dungeonName: string): string | null {
+function guideZoneOfDungeon(dungeonName: string): string | null {
   if (!window.ZONE_GUIDE) {
     return null;
   }
@@ -198,12 +198,24 @@ function dungeonParentZone(dungeonName: string): string | null {
   return null;
 }
 
+export function dungeonZone(dungeonName: string): string | null {
+  const guideZone = guideZoneOfDungeon(dungeonName);
+  if (guideZone !== null) {
+    return guideZone;
+  }
+  const entrance = dungeonEntrance(dungeonName);
+  if (entrance === null || !entrance.zone) {
+    return null;
+  }
+  return entrance.zone;
+}
+
 export function placeForSource(source: PlaceSource): Place {
   const entrance = dungeonEntrance(source.zone);
   if (entrance !== null) {
     return { zone: entrance.zone, x: entrance.x, y: entrance.y, caption: source.zone + " entrance, " + entrance.zone + " (" + entrance.x.toFixed(1) + ", " + entrance.y.toFixed(1) + ")" };
   }
-  const parentZone = dungeonParentZone(source.zone);
+  const parentZone = guideZoneOfDungeon(source.zone);
   if (parentZone !== null) {
     return { zone: parentZone, x: null, y: null, caption: source.zone + " is in " + parentZone + " (entrance not mapped yet)" };
   }

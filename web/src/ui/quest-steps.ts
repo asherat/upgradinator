@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { CLASS_BITS, completedQuests } from "../sources.ts";
+import { completedQuests, questSuitsCharacter } from "../sources.ts";
 import type { Snapshot } from "../types.ts";
 import { QUESTIE } from "../questie.ts";
 import type { ChainStep, Place, QuestieDetails } from "../questie.ts";
@@ -40,14 +40,6 @@ interface QuestStepsView {
   progress: string;
   otherSteps: ChainStepView[];
   moreText: string;
-}
-
-function isChainStepForCharacter(step: ChainStep, snapshot: Snapshot): boolean {
-  if (step.faction !== null && step.faction !== snapshot.factionType) {
-    return false;
-  }
-  const classBit = CLASS_BITS[snapshot.className];
-  return !step.classes || !classBit || Boolean(step.classes & classBit);
 }
 
 function completedStepCount(steps: ChainStep[], completed: Set<number>): number {
@@ -143,7 +135,7 @@ function chainStepsFor(questie: QuestieDetails | null, questId: number, snapshot
     return [];
   }
   return QUESTIE.questChain(questie, questId).filter(function isForCharacter(step) {
-    return isChainStepForCharacter(step, snapshot);
+    return questSuitsCharacter(step, snapshot);
   });
 }
 

@@ -282,6 +282,20 @@ class ReagentTest(unittest.TestCase):
         self.assertEqual(sources[261000][0]["reagents"], [{"id": 4305, "quantity": 6}])
         self.assertNotIn(261001, sources)
 
+    @mock.patch.object(build, "cached_get", side_effect=[
+        {"professions": [{"id": 197, "name": "Tailoring"}]},
+        {"skill_tiers": [{"id": 1}]},
+        {"categories": [{"recipes": [{"id": 55461}, {"id": 55463}]}]},
+    ])
+    @mock.patch.object(build, "fetch_many", return_value={
+        55461: {**battle_net_recipe(55461, [(4305, 6)]), "name": "Pristine Gown", "crafted_item": {"id": 261000}},
+        55463: {**battle_net_recipe(55463, [(4305, 2)]), "name": "Test Gown [DNT]", "crafted_item": {"id": 261002}},
+    })
+    def test_gives_the_gear_page_no_craft_of_a_recipe_not_meant_for_players(self, fetch_many, cached_get):
+        sources = build.build_crafting_sources({})
+        self.assertIn(261000, sources)
+        self.assertNotIn(261002, sources)
+
 
 def not_found(request, timeout):
     raise build.urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)

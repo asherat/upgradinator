@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { buyOneOffer } from "./crafting-plan.ts";
+import { buyOneOffer, canBeCrafted } from "./crafting-plan.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
 
@@ -76,7 +76,7 @@ export function givesAPointEveryCraft(levels: RecipeLevels, from: number, to: nu
 
 export function professionRecipes(profession: string): Recipe[] {
   return window.FOREVER_RECIPES.filter(function isOfProfession(recipe) {
-    return recipe.profession === profession && recipeLevels(recipe.id) !== null;
+    return recipe.profession === profession && recipeLevels(recipe.id) !== null && canBeCrafted(recipe);
   });
 }
 
@@ -180,22 +180,22 @@ function rankBookPrice(profession: string, rankName: string, supply: Supply): nu
   return teachingItemPrice(book, supply) || 0;
 }
 
-export function needsRankTraining(rank: SkillRank, planFrom: number): boolean {
-  return rank !== SKILL_RANKS[0] && planFrom <= rank.from;
+export function needsRankTraining(rank: SkillRank, planFrom: number, trainedTo: number): boolean {
+  return rank !== SKILL_RANKS[0] && planFrom <= rank.from && trainedTo < rank.to;
 }
 
-export function rankCost(profession: string, rank: SkillRank, planFrom: number, supply: Supply): number {
-  if (!needsRankTraining(rank, planFrom)) {
+export function rankCost(profession: string, rank: SkillRank, planFrom: number, trainedTo: number, supply: Supply): number {
+  if (!needsRankTraining(rank, planFrom, trainedTo)) {
     return 0;
   }
   return rankFee(profession, rank.name) + rankBookPrice(profession, rank.name, supply);
 }
 
-export function rankFeesFor(profession: string, from: number, to: number, supply: Supply): number {
+export function rankFeesFor(profession: string, from: number, to: number, trainedTo: number, supply: Supply): number {
   let total = 0;
   for (const rank of SKILL_RANKS) {
     if (rank.from < to) {
-      total += rankCost(profession, rank, from, supply);
+      total += rankCost(profession, rank, from, trainedTo, supply);
     }
   }
   return total;

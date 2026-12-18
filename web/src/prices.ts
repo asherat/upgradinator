@@ -75,6 +75,11 @@ export function wowheadUrl(item: Pick<Item, "id" | "suffix">): string {
   return WOWHEAD_URL + "item=" + item.id;
 }
 
+export function isListed(tsm: TsmPrices | null, itemId: number): boolean {
+  const price = priceFor(tsm, itemId);
+  return price !== null && price.listed > 0;
+}
+
 export function priceFor(tsm: TsmPrices | null, itemId: number): PriceInfo | null {
   if (tsm === null) {
     return null;

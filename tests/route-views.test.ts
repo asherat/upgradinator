@@ -2,18 +2,19 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { encodeBase64 } from "./helpers/cbor.ts";
-import { questieDetails, sampleItem, slotOf } from "./helpers/fixtures.ts";
+import { candidateOf, questieDetails, sampleItem, slotOf } from "./helpers/fixtures.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import type { Place, QuestieDetails } from "../web/src/questie.ts";
-import { chooseZone, routeEditor } from "../web/src/route.ts";
+import { chooseZone } from "../web/src/route.ts";
 import type { PendingGap } from "../web/src/route.ts";
 import type { Character, GuideZone, ItemSource, RouteLeg, SavedLeg, Snapshot } from "../web/src/types.ts";
+import { routeEditor } from "../web/src/state.ts";
 import type { PairedUpgradeRow, SlotUpgradeRow } from "../web/src/ui/upgrade-rows.ts";
 import { sourceLineView } from "../web/src/ui/source-line.ts";
 import { questPlaceView, questStepsView } from "../web/src/ui/quest-steps.ts";
-import { emptyLevelsView, gapResolverView, routeLegView, routePanelView, zoneChoiceClasses, zoneChoicesView } from "../web/src/ui/route-views.ts";
-import { priorityGroupView, prioritySingleView } from "../web/src/ui/priority-entry.ts";
-import { undoNoticeText } from "../web/src/ui/not-interested.ts";
+import { emptyLevelsView, gapResolverView, routeLegView, routePanelView, zoneChoicesView, zoneChoiceView } from "../web/src/ui/route-views.ts";
+import { priorityEntryView } from "../web/src/ui/priority-entry.ts";
+import { lastHidden, undoNoticeView } from "../web/src/ui/not-interested.ts";
 
 const WOWHEAD = "https://www.wowhead.com/forever/";
 const REAL_GUIDE = window.ZONE_GUIDE;
@@ -35,7 +36,6 @@ const HIGHPEAK = guideZone("Highpeak", "S", 55, 60, "both");
 
 function useTestGuide(): ReturnType<typeof resetPlanner> {
   const setUp = resetPlanner();
-  routeEditor.pendingGap = null;
   window.ZONE_GUIDE = { tierOrder: ["S", "A", "B", "C", "D"], zones: [SUNFIELD, ASHVALE, EMBERPEAK, GREYWOOD, DUNMOOR, MIRELANDS, FROSTCLIFF, HIGHPEAK] };
   window.FOREVER_MAPS = {
     continents: { Kalimdor: { uiMapId: 1414 } },
@@ -49,7 +49,6 @@ function useTestGuide(): ReturnType<typeof resetPlanner> {
 
 afterEach(function restoreGuide() {
   window.ZONE_GUIDE = REAL_GUIDE;
-  routeEditor.pendingGap = null;
 });
 
 function leg(zone: string | null, fromLevel: number, toLevel: number, removedZones?: string[]): RouteLeg {
@@ -189,6 +188,19 @@ test("a quest chain is read only with Questie connected, without the other facti
   assert.equal(unread.needsQuestie, true);
   assert.equal(unread.nextStep, null);
   assert.equal(unread.progress, "");
+});
+
+test("a quest chain leaves out the steps for another class", function leavesOutOtherClassSteps() {
+  const { snapshot } = resetPlanner();
+  const details = questDatabase([
+    questLine(1, { 1: "Mage Errand", 5: 40, 7: 128, 17: 17 }),
+    questLine(2, { 1: "Druid Errand", 5: 40, 7: 1024, 17: 17 }),
+    questLine(3, { 1: "Final Step", 5: 42, 17: 17 }),
+    prerequisitesLine(3, [1, 2])
+  ]);
+  const view = questStepsView(details, 3, "Final Step", snapshot);
+  assert.equal(view.progress, "0 of 2 quests in this chain done");
+  assert.equal(view.title.name, "Druid Errand");
 });
 
 test("a chain shows its progress, its first open step as the title, one more open step and how many others", function showsChainSteps() {
@@ -343,6 +355,11 @@ test("the panel suggests zones only while it asks where next, not with a gap to 
   assert.ok(closingGap !== null);
   assert.deepEqual(closingGap.pendingGap, gap);
   assert.deepEqual(closingGap.suggestions, { ready: [], later: [] });
+  character.route.legs[0].toLevel = 47;
+  const movedEnd = routePanelView();
+  assert.ok(movedEnd !== null);
+  assert.equal(movedEnd.pendingGap, null);
+  assert.equal(movedEnd.suggestions.ready.length > 0, true);
   routeEditor.pendingGap = null;
   const done = panelWithRoute(42, [savedLeg("Sunfield", 55), savedLeg("Highpeak", 60)]);
   assert.equal(done.pendingGap, null);
@@ -371,8 +388,11 @@ test("the zone toggle counts the hidden zones, offers fewer once all show, and h
 });
 
 test("a zone choice carries its tier colour and is marked when it has a map", function colorsZoneChoices() {
-  assert.equal(zoneChoiceClasses(SUNFIELD, {}), "zone-choice tier-orange");
-  assert.equal(zoneChoiceClasses(GREYWOOD, { "data-map-zone": "Greywood" }), "zone-choice tier-grey has-map");
+  useTestGuide();
+  const sunfield = zoneChoiceView(SUNFIELD);
+  assert.equal(sunfield.classes, "zone-choice tier-orange has-map");
+  assert.equal(sunfield.mapAttributes["data-map-zone"], "Sunfield");
+  assert.deepEqual(zoneChoiceView(GREYWOOD), { mapAttributes: { title: "Greywood" }, classes: "zone-choice tier-grey" });
 });
 
 test("empty levels name the removed zones and offer up to three other zones that fit them", function fillsEmptyLevels() {
@@ -410,14 +430,16 @@ test("a paired slot lists each part with what it replaces or a line to fill the 
   snapshot.equipment = { FINGER_1: ring };
   const parts = [slotRow("FINGER_1"), slotRow("FINGER_2")];
   const paired: PairedUpgradeRow = { group: true, slotDefinition: slotOf("FINGER_1"), parts: parts, priority: 1 };
-  assert.deepEqual(priorityGroupView(paired, snapshot), {
-    label: "Rings",
-    parts: [
-      { options: parts[0], anchor: "upgrade-FINGER_1", equipped: ring, emptyText: "Fill your empty ring slot" },
-      { options: parts[1], anchor: "upgrade-FINGER_2", equipped: null, emptyText: "Fill your empty ring slot" }
-    ]
+  assert.deepEqual(priorityEntryView(paired, snapshot), {
+    group: {
+      label: "Rings",
+      parts: [
+        { slotDefinition: slotOf("FINGER_1"), anchor: "upgrade-FINGER_1", equipped: ring, emptyText: "Fill your empty ring slot", options: [] },
+        { slotDefinition: slotOf("FINGER_2"), anchor: "upgrade-FINGER_2", equipped: null, emptyText: "Fill your empty ring slot", options: [] }
+      ]
+    },
+    single: null
   });
-  assert.equal(prioritySingleView(paired, snapshot), null);
 });
 
 test("a single slot shows what you wear in it and is no group", function showsSingleSlots() {
@@ -425,11 +447,36 @@ test("a single slot shows what you wear in it and is no group", function showsSi
   const helm = sampleItem({ id: 12, name: "Helm" });
   snapshot.equipment = { HEAD: helm };
   const head = slotRow("HEAD");
-  assert.deepEqual(prioritySingleView(head, snapshot), { options: head, anchor: "upgrade-HEAD", equipped: helm, emptyText: "Fill your empty head slot" });
-  assert.equal(priorityGroupView(head, snapshot), null);
+  assert.deepEqual(priorityEntryView(head, snapshot), { group: null, single: { slotDefinition: slotOf("HEAD"), anchor: "upgrade-HEAD", equipped: helm, emptyText: "Fill your empty head slot", options: [] } });
 });
 
-test("the undo notice shows what was last hidden, and nothing when there is nothing to undo", function showsUndoText() {
-  assert.equal(undoNoticeText({ slug: "test-hero", kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." }), "Hid Band.");
-  assert.equal(undoNoticeText(null), "");
+test("a slot lists its best, quicker and on-the-way picks, then the picks off your path", function listsSlotOptions() {
+  const { snapshot } = resetPlanner();
+  const best = candidateOf(sampleItem({ id: 21, name: "Best Helm" }));
+  const quicker = candidateOf(sampleItem({ id: 22, name: "Quick Helm" }));
+  const onTheWay = candidateOf(sampleItem({ id: 23, name: "Path Helm" }));
+  const offPath = [candidateOf(sampleItem({ id: 24, name: "Far Helm" })), candidateOf(sampleItem({ id: 25, name: "Lost Helm" }))];
+  const head: SlotUpgradeRow = { slotDefinition: slotOf("HEAD"), best: best, quicker: quicker, onTheWay: onTheWay, offPath: offPath, priority: 1 };
+  const single = priorityEntryView(head, snapshot).single;
+  assert.ok(single !== null);
+  assert.deepEqual(single.options.map(function brief(option) { return [option.key, option.kind, option.candidate.item.name]; }), [
+    ["best", "best", "Best Helm"],
+    ["quicker", "quicker", "Quick Helm"],
+    ["onTheWay", "onTheWay", "Path Helm"],
+    ["offPath-24", "offPath", "Far Helm"],
+    ["offPath-25", "offPath", "Lost Helm"]
+  ]);
+  const offPathOnly = priorityEntryView({ slotDefinition: slotOf("HEAD"), best: null, quicker: null, onTheWay: null, offPath: offPath.slice(0, 1), priority: 1 }, snapshot).single;
+  assert.deepEqual(offPathOnly?.options.map(function kindOf(option) { return option.kind; }), ["offPath"]);
+});
+
+test("the undo notice shows what was last hidden for the selected character, and nothing otherwise", function showsUndoText() {
+  const { character } = resetPlanner();
+  lastHidden.value = null;
+  assert.equal(undoNoticeView(), null);
+  lastHidden.value = { slug: character.slug, kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." };
+  assert.equal(undoNoticeView(), "Hid Band.");
+  lastHidden.value = { slug: "someone-else", kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." };
+  assert.equal(undoNoticeView(), null);
+  lastHidden.value = null;
 });
