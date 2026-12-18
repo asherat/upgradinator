@@ -7,6 +7,7 @@ import CraftingItemLabel from "./CraftingItemLabel.vue";
 import MoneyAmount from "./MoneyAmount.vue";
 import MoneyOrUnknown from "./MoneyOrUnknown.vue";
 import PlanTreeNode from "./PlanTreeNode.vue";
+import RecipeSourceLines from "./RecipeSourceLines.vue";
 
 const props = defineProps<{ plan: Plan; index: number; moveUp: number | null; moveDown: number | null }>();
 
@@ -42,7 +43,7 @@ function quantityChanged(event: Event): void {
     </div>
     <p v-if="view.isCrafted" class="crafting-verdict">{{ "Your plan costs " }}<MoneyOrUnknown :copper="plan.root.cost" :missing="plan.root.missingPrice" /><template v-if="view.verdict.isForSale">{{ " · ready-made " }}<MoneyAmount :copper="view.verdict.readyMade" /></template><template v-else>{{ ". Not for sale ready-made right now." }}</template><template v-if="view.verdict.hasSaving">{{ " · " }}<strong class="verdict-good">{{ "Crafting saves " }}<MoneyAmount :copper="view.verdict.saving" /></strong></template><template v-if="view.verdict.hasLoss">{{ " · " }}<strong class="verdict-bad">{{ "Buying it is cheaper by " }}<MoneyAmount :copper="view.verdict.loss" /></strong></template></p>
     <ul class="requirements">
-      <li v-for="requirement in view.requirements.recipes" :key="requirement.key" class="requirement">{{ requirement.profession }}<CraftingItemLabel :item-id="requirement.itemId" /><span v-if="requirement.knownBy" class="requirement-met">{{ " (" + requirement.knownBy + ")" }}</span><template v-else><span v-if="requirement.learnCost" class="requirement-missing">{{ " · " }}<MoneyAmount :copper="requirement.learnCost" />{{ " to learn" }}</span><div v-if="requirement.source" class="recipe-source"><template v-if="requirement.source.text">{{ requirement.source.text }}</template><div v-for="line in requirement.source.lines" :key="line.key" :class="line.classes" tabindex="0" v-bind="line.mapAttributes">{{ line.prefix }}<a v-if="line.npcUrl" class="wowhead-link" :href="line.npcUrl" target="_blank" rel="noopener">{{ line.npcName }}</a>{{ line.suffix }}{{ line.coordinates }}</div></div></template></li>
+      <li v-for="requirement in view.requirements.recipes" :key="requirement.key" class="requirement">{{ requirement.profession }}<CraftingItemLabel :item-id="requirement.itemId" /><span v-if="requirement.knownBy" class="requirement-met">{{ " (" + requirement.knownBy + ")" }}</span><template v-else><span v-if="requirement.learnCost" class="requirement-missing">{{ " · " }}<MoneyAmount :copper="requirement.learnCost" />{{ " to learn" }}</span><div v-if="requirement.source" class="recipe-source"><RecipeSourceLines :source="requirement.source" /></div></template></li>
       <li v-for="requirement in view.requirements.bindOnPickup" :key="requirement.key" class="requirement"><CraftingItemLabel :item-id="requirement.itemId" /><span class="requirement-missing">{{ requirement.text }}</span></li>
       <li v-if="view.requirements.craftedIsBindOnPickup" class="requirement muted">Bind on pickup: the character who crafts it keeps it.</li>
     </ul>

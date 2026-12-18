@@ -11,7 +11,7 @@ import { state } from "../state.ts";
 import { trainersById } from "../questie.ts";
 import type { Trainer } from "../questie.ts";
 import type { ItemSource } from "../types.ts";
-import { mapTargetAttributes } from "./map-target.ts";
+import { hasMap, mapTargetAttributes } from "./map-target.ts";
 import type { MapAttributes } from "./map-target.ts";
 
 const RECIPE_SOURCES_SHOWN = 2;
@@ -35,6 +35,16 @@ interface RecipeSourceLine {
   coordinates: string;
   mapAttributes: MapAttributes;
   classes: string;
+  tabIndex: number | undefined;
+}
+
+function placedOnMap(line: RecipeSourceLine, attributes: MapAttributes): RecipeSourceLine {
+  line.mapAttributes = attributes;
+  if (hasMap(attributes)) {
+    line.classes = "recipe-source-line has-map";
+    line.tabIndex = 0;
+  }
+  return line;
 }
 
 function capitalized(text: string): string {
@@ -60,7 +70,7 @@ function hasKnownPlace(source: ItemSource): boolean {
 }
 
 function sourceLine(teachingName: string, source: ItemSource, index: number): RecipeSourceLine {
-  const line: RecipeSourceLine = { key: index, prefix: "", npcUrl: "", npcName: "", suffix: "", coordinates: "", mapAttributes: {}, classes: "recipe-source-line" };
+  const line: RecipeSourceLine = { key: index, prefix: "", npcUrl: "", npcName: "", suffix: "", coordinates: "", mapAttributes: {}, classes: "recipe-source-line", tabIndex: undefined };
   if (source.type === "vendor" || source.type === "drop") {
     let verb = "drops from ";
     if (source.type === "vendor") {
@@ -77,11 +87,7 @@ function sourceLine(teachingName: string, source: ItemSource, index: number): Re
   if (place.x !== null && place.y !== null) {
     line.coordinates = " (" + place.x.toFixed(1) + ", " + place.y.toFixed(1) + ")";
   }
-  line.mapAttributes = mapTargetAttributes(place.zone, place.x, place.y, place.caption);
-  if (line.mapAttributes["data-map-zone"] !== undefined) {
-    line.classes = "recipe-source-line has-map";
-  }
-  return line;
+  return placedOnMap(line, mapTargetAttributes(place.zone, place.x, place.y, place.caption));
 }
 
 export interface RecipeSourceView {
@@ -163,15 +169,11 @@ function inZone(zone: string): string {
 }
 
 function trainerLine(trainer: Trainer, index: number): RecipeSourceLine {
-  const line: RecipeSourceLine = { key: index, prefix: titlePrefix(trainer.title), npcUrl: WOWHEAD_URL + "npc=" + trainer.npcId, npcName: trainer.name, suffix: inZone(trainer.zone), coordinates: "", mapAttributes: {}, classes: "recipe-source-line" };
+  const line: RecipeSourceLine = { key: index, prefix: titlePrefix(trainer.title), npcUrl: WOWHEAD_URL + "npc=" + trainer.npcId, npcName: trainer.name, suffix: inZone(trainer.zone), coordinates: "", mapAttributes: {}, classes: "recipe-source-line", tabIndex: undefined };
   if (trainer.x !== null && trainer.y !== null) {
     line.coordinates = " (" + trainer.x.toFixed(1) + ", " + trainer.y.toFixed(1) + ")";
   }
-  line.mapAttributes = mapTargetAttributes(trainer.zone, trainer.x, trainer.y, trainer.name);
-  if (line.mapAttributes["data-map-zone"] !== undefined) {
-    line.classes = "recipe-source-line has-map";
-  }
-  return line;
+  return placedOnMap(line, mapTargetAttributes(trainer.zone, trainer.x, trainer.y, trainer.name));
 }
 
 function trainerLinesOr(trainers: Trainer[], fallback: string): RecipeSourceView {
