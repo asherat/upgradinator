@@ -28,7 +28,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Quest rewards, elite quests | Battle.net (`items.js` sources, `quests.js`) | Refresh |
 | Quests, drops, spawns | The player's Questie | Nothing: players update QuestieDB |
 | Reputation requirements, factions | Battle.net and the scanner (`reputations.js`, `vendor-reputations.js`) | Refresh; the scan for hidden items |
-| Dungeons, raids and their minimum levels | Dungeon finder table (`dungeons.js`) | Refresh |
+| Dungeons, raids and their minimum levels | Dungeon finder table, levels from the group finder (`dungeons.js`); a new part the builder refuses goes into `DUNGEON_PARTS` by hand | Refresh |
 | A raid or other content opening | wowsims' phases (`later-items.js`) | First compare `CURRENT_PHASE` in wowsims' `ui/sim/constants/other.ts` with `SIMULATOR_CURRENT_PHASE` in `data/build.py`, and raise ours when theirs is higher. Then Refresh, and check that an item from it is no longer in the list; if it is, wowsims hasn't opened it yet: mark it "waiting" |
 | Zone level ranges, tiers, notes | `web/public/zone-guide.js` | Edit by hand |
 | Map art | `web/public/maps/` | By hand: `node tools/build-maps.ts` |

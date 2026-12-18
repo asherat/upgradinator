@@ -43,3 +43,11 @@ export function encodeBase64(value: CborValue): string {
   encodeValue(value, bytes);
   return Buffer.from(bytes).toString("base64");
 }
+
+export function tocLine(key: string, value: string): string {
+  return "## X-" + key + ": " + value;
+}
+
+export function buildToc(lines: string[]): string {
+  return ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
+}

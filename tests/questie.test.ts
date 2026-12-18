@@ -3,19 +3,11 @@ import assert from "node:assert/strict";
 import type { ChainStep } from "../web/src/questie.ts";
 import { QUESTIE as questie } from "../web/src/questie.ts";
 
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 const zones = { 17: "The Barrens", 1176: "Zul'Farrak", 440: "Tanaris" };
 const ALLIANCE_RACES = 77;
 const HORDE_RACES = 178;
 const SHAMAN = 64;
-
-function tocLine(key: string, value: string): string {
-  return "## X-" + key + ": " + value;
-}
-
-function buildToc(lines: string[]): string {
-  return ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
-}
 
 test("decodes CBOR maps, arrays, strings and integers", function decodesCborMapsArraysStrings() {
   const bytes = Uint8Array.from(Buffer.from(encodeBase64({ 1: "Legionnaire's Band", 9: 53, 2: [14754, 300] }), "base64"));
@@ -301,4 +293,28 @@ test("treats an either-or prerequisite outside the chain as met", function treat
     return step.id === 3;
   });
   assert.equal(questie.availableSteps(chain, new Set())[0].name, "Shared Next");
+});
+
+test("a quest's spawns are its objectives' creatures and objects, an item objective's droppers, and its givers", function readsQuestSpawns() {
+  const toc = buildToc([
+    tocLine("Quest-1053-S", encodeBase64({ 1: "Cleansing Light", 4: 34, 5: 40 })),
+    tocLine("Quest-1053-10", encodeBase64([[[3976], [3977]], [[19283]], [[5535]]])),
+    tocLine("Quest-1053-2", encodeBase64([[2425]])),
+    tocLine("Quest-1053-3", encodeBase64([[2425]])),
+    tocLine("Item-5535-2", encodeBase64([4542])),
+    tocLine("Item-5535-3", encodeBase64([650929])),
+    tocLine("Quest-7462-S", encodeBase64({ 1: "Hidden Treasure", 4: 56, 5: 60 })),
+    tocLine("Quest-7462-2", encodeBase64([[14358]])),
+    tocLine("Quest-7462-3", encodeBase64({ 2: [179517] }))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, [1053, 7462]);
+  assert.deepEqual(questie.questSpawnSets(details, 1053), {
+    objectives: [{ creatureIds: [3976], objectIds: [] }, { creatureIds: [3977], objectIds: [] }, { creatureIds: [], objectIds: [19283] }, { creatureIds: [4542], objectIds: [650929] }],
+    givers: [{ creatureIds: [2425], objectIds: [] }, { creatureIds: [2425], objectIds: [] }]
+  });
+  assert.deepEqual(questie.questSpawnSets(details, 7462), {
+    objectives: [],
+    givers: [{ creatureIds: [14358], objectIds: [] }, { creatureIds: [], objectIds: [179517] }]
+  });
+  assert.deepEqual(questie.questSpawnSets(details, 99), { objectives: [], givers: [{ creatureIds: [], objectIds: [] }, { creatureIds: [], objectIds: [] }] });
 });

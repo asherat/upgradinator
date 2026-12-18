@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { questieDetails, questieItem } from "./helpers/fixtures.ts";
 import { defaultCraftingList } from "../web/src/crafting-plan.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
@@ -18,10 +18,6 @@ const BELT = 5000;
 const ZONES = { 17: "The Barrens", 440: "Tanaris", 1537: "Ironforge" };
 
 const PATTERN_RECIPE: Recipe = { id: 10, profession: "Leatherworking", itemId: BELT, quantity: 1, reagents: [[2318, 4]], teachingItemId: PATTERN };
-
-function tocLine(key: string, value: string): string {
-  return "## X-" + key + ": " + value;
-}
 
 function setUp(): PlannerState {
   const { snapshot, state } = resetPlanner();
@@ -59,7 +55,7 @@ function prefixes(view: RecipeSourceView): string[] {
 }
 
 function questieFromToc(lines: string[], itemIds: number[]): QuestieDetails {
-  const toc = ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
+  const toc = buildToc(lines);
   return QUESTIE.buildDetails(toc, itemIds, ZONES, []);
 }
 

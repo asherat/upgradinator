@@ -1,7 +1,7 @@
 import "./legacy.ts";
 import { QUESTIE } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
-import { dungeonByName } from "./route.ts";
+import { dungeonByName, dungeonPartsForArea, questParts } from "./route.ts";
 import { characterChainSteps, completedQuests, completedStepCount, questPickUpLevel, questSuitsCharacter } from "./sources.ts";
 import type { GuideDungeon, Snapshot } from "./types.ts";
 
@@ -12,7 +12,12 @@ export interface QuestsFirst {
   places: string[];
 }
 
-function firstStepPlace(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon): string | null {
+interface StepOutside {
+  stepId: number;
+  zone: string;
+}
+
+function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon): StepOutside | null {
   const completed = completedQuests(snapshot);
   const steps = characterChainSteps(questie, questId, snapshot);
   if (steps.length - completedStepCount(steps, completed) > MOST_STEPS_LEFT) {
@@ -22,7 +27,14 @@ function firstStepPlace(questie: QuestieDetails, questId: number, snapshot: Snap
   if (next === undefined || next.starter === null || !next.starter.zone || dungeon.areas.indexOf(next.starter.zone) !== -1) {
     return null;
   }
-  return next.starter.zone;
+  return { stepId: next.id, zone: next.starter.zone };
+}
+
+function isPickedUpBeforePart(questie: QuestieDetails, questId: number, dungeon: GuideDungeon, parts: GuideDungeon[]): boolean {
+  if (parts.length < 2) {
+    return true;
+  }
+  return questParts(parts, QUESTIE.questSpawnSets(questie, questId)).pickUpBefore.name === dungeon.name;
 }
 
 function placesByCount(counts: Map<string, number>): string[] {
@@ -37,18 +49,19 @@ export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapsh
     return { count: 0, places: [] };
   }
   const completed = completedQuests(snapshot);
+  const parts = dungeonPartsForArea(dungeon.instance);
   const counts = new Map<string, number>();
-  let count = 0;
+  const countedSteps = new Set<number>();
   for (const questId of dungeon.questIds) {
     const quest = questie.quests[questId];
-    if (quest === undefined || completed.has(questId) || !questSuitsCharacter(quest, snapshot) || questPickUpLevel(quest) > toLevel) {
+    if (quest === undefined || completed.has(questId) || !questSuitsCharacter(quest, snapshot) || questPickUpLevel(quest) > toLevel || !isPickedUpBeforePart(questie, questId, dungeon, parts)) {
       continue;
     }
-    const place = firstStepPlace(questie, questId, snapshot, dungeon);
-    if (place !== null) {
-      count += 1;
-      counts.set(place, (counts.get(place) || 0) + 1);
+    const next = nextStepOutside(questie, questId, snapshot, dungeon);
+    if (next !== null && !countedSteps.has(next.stepId)) {
+      countedSteps.add(next.stepId);
+      counts.set(next.zone, (counts.get(next.zone) || 0) + 1);
     }
   }
-  return { count: count, places: placesByCount(counts) };
+  return { count: countedSteps.size, places: placesByCount(counts) };
 }

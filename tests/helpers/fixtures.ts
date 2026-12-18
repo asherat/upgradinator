@@ -2,7 +2,7 @@ import type { Inventory, InventoryCharacter } from "../../web/src/crafting-plan.
 import type { QuestieDetails } from "../../web/src/questie.ts";
 import { slotDefinitionByKey } from "../../web/src/scoring.ts";
 import type { TsmPrices } from "../../web/src/tsm.ts";
-import type { Candidate, Item, ItemSource, QuestieItemDetail, SlotDefinition } from "../../web/src/types.ts";
+import type { Candidate, GuideDungeon, Item, ItemSource, QuestieItemDetail, SlotDefinition } from "../../web/src/types.ts";
 
 export function tsmPrices(fields: Partial<TsmPrices>): TsmPrices {
   return Object.assign({ prices: {}, scope: null, downloadedAt: 0 }, fields);
@@ -53,4 +53,12 @@ export function inventoryOf(characters: InventoryCharacter[]): Inventory {
     byName[character.name] = character;
   }
   return { characters: byName, modifiedAt: 0 };
+}
+
+export function abbeyParts(questIds: number[]): GuideDungeon[] {
+  return [
+    { name: "Abbey Crypt", minLevel: 30, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [101, 102] },
+    { name: "Abbey Library", minLevel: 33, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [201], objectIds: [250] },
+    { name: "Abbey Chapel", minLevel: 38, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [301] }
+  ];
 }

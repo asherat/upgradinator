@@ -1,6 +1,6 @@
 import "./legacy.ts";
-import { dungeonForArea, dungeonStartLevel, guideZone } from "./route.ts";
-import type { Character, CraftSource, FolderData, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
+import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
+import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
@@ -259,7 +259,7 @@ export function itemUsableLevel(item: Item, snapshot: Snapshot, folder: FolderDa
   return level;
 }
 
-export function questPickUpLevel(quest: QuestieQuest): number {
+export function questPickUpLevel(quest: { questLevel: number; requiredLevel: number }): number {
   if (quest.requiredLevel > 0) {
     return quest.requiredLevel;
   }
@@ -391,9 +391,12 @@ function isEliteQuest(questId: number): boolean {
   return eliteQuestIds.has(questId);
 }
 
-function questLevelFields(questId: number, quest: { questLevel: number; requiredLevel: number }): Partial<ItemSource> {
+function questLevelFields(questId: number, quest: { questLevel: number; requiredLevel: number }, zone: string | undefined): Partial<ItemSource> {
   if (isEliteQuest(questId) && quest.requiredLevel > 0) {
     return { level: quest.requiredLevel, questLevel: quest.questLevel, elite: true };
+  }
+  if (dungeonForArea(zone) !== null) {
+    return { level: questPickUpLevel(quest), questLevel: quest.questLevel };
   }
   return { level: quest.questLevel };
 }
@@ -401,11 +404,11 @@ function questLevelFields(questId: number, quest: { questLevel: number; required
 function withQuestLevel(source: ItemSource, questId: number, context: QuestContext, folder: FolderData): ItemSource {
   const characterQuest = context.questieQuests.get(questId);
   if (characterQuest !== undefined) {
-    return Object.assign({}, source, questLevelFields(questId, characterQuest));
+    return Object.assign({}, source, questLevelFields(questId, characterQuest, source.zone));
   }
   const knownQuest = questieQuest(questId, folder);
   if (!source.level && knownQuest !== null) {
-    return Object.assign({}, source, questLevelFields(questId, knownQuest));
+    return Object.assign({}, source, questLevelFields(questId, knownQuest, source.zone));
   }
   if (isEliteQuest(questId)) {
     return Object.assign({}, source, { elite: true });
@@ -436,7 +439,7 @@ function unlistedQuestieQuests(context: QuestContext, listedQuestIds: Set<number
   const sources: ItemSource[] = [];
   for (const quest of context.questieQuests.values()) {
     if (!listedQuestIds.has(quest.id)) {
-      sources.push(Object.assign({ type: "quest", questId: quest.id, quest: quest.name, zone: quest.zone }, questLevelFields(quest.id, quest)));
+      sources.push(Object.assign({ type: "quest", questId: quest.id, quest: quest.name, zone: quest.zone }, questLevelFields(quest.id, quest, quest.zone)));
     }
   }
   return sources;
@@ -473,15 +476,42 @@ function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Sn
   return sources;
 }
 
+function sourcePartName(source: ItemSource, parts: GuideDungeon[], folder: FolderData): string {
+  if (source.type === "drop" && typeof source.npcId === "number") {
+    return partOfCreature(parts, source.npcId).name;
+  }
+  if (source.type === "quest" && source.questId !== undefined && folder.questie !== null) {
+    return questParts(parts, QUESTIE.questSpawnSets(folder.questie, source.questId)).doneIn.name;
+  }
+  return parts[0].name;
+}
+
+function withDungeonPart(source: ItemSource, folder: FolderData): ItemSource {
+  if (source.type !== "drop" && source.type !== "quest") {
+    return source;
+  }
+  const parts = dungeonPartsForArea(source.zone);
+  if (parts.length < 2) {
+    return source;
+  }
+  return Object.assign({}, source, { dungeon: sourcePartName(source, parts, folder) });
+}
+
+function withDungeonParts(sources: ItemSource[], folder: FolderData): ItemSource[] {
+  return sources.map(function partOfSource(source) {
+    return withDungeonPart(source, folder);
+  });
+}
+
 function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
   const detail = questieDetail(item, folder);
   const context = questContext(detail, snapshot);
   const listedQuestIds = new Set<number>();
-  const sources = ownedSources(item, snapshot, character, folder).concat(itemDataSources(item, snapshot, context, listedQuestIds, folder));
-  if (detail === null) {
-    return sources;
+  let sources = ownedSources(item, snapshot, character, folder).concat(itemDataSources(item, snapshot, context, listedQuestIds, folder));
+  if (detail !== null) {
+    sources = sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
   }
-  return sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
+  return withDungeonParts(sources, folder);
 }
 
 export function isDropOfOwnSide(source: ItemSource, ownLetter: string): boolean {
@@ -519,7 +549,7 @@ export function itemDungeons(item: Item, snapshot: Snapshot, character: Characte
     if (source.type !== "drop" && source.type !== "quest") {
       continue;
     }
-    const dungeon = dungeonForArea(source.zone);
+    const dungeon = dungeonOfSource(source);
     if (dungeon !== null) {
       names.add(dungeon.name);
     }
@@ -532,7 +562,7 @@ export function skippedDungeons(character: Character): string[] {
 }
 
 function isFromSkippedDungeon(source: ItemSource, character: Character): boolean {
-  const dungeon = dungeonForArea(source.zone);
+  const dungeon = dungeonOfSource(source);
   return dungeon !== null && skippedDungeons(character).indexOf(dungeon.name) !== -1;
 }
 
@@ -577,7 +607,7 @@ export function questsThenDrops(sources: ItemSource[]): ItemSource[] {
 }
 
 function skippedDungeonOf(source: ItemSource): string {
-  const dungeon = dungeonForArea(source.zone);
+  const dungeon = dungeonOfSource(source);
   if (dungeon === null) {
     return "";
   }
@@ -687,7 +717,7 @@ export function hasEasySource(item: Item, snapshot: Snapshot, character: Charact
 }
 
 function dungeonEntryLevel(source: ItemSource): number {
-  const dungeon = dungeonForArea(source.zone);
+  const dungeon = dungeonOfSource(source);
   if (dungeon === null) {
     return 0;
   }

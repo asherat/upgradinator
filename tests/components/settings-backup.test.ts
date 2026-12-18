@@ -56,6 +56,7 @@ function savedSettings(): unknown {
 }
 
 beforeEach(function startWithBackedUpSettings() {
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 44, areas: ["Zul'Farrak"], questIds: [] }];
   localStorage.clear();
   state.addonCharacters = null;
   state.snapshots = {};

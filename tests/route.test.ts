@@ -1,8 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { chooseZone, dropFinishedZones, dungeonForArea, fillEmptyLevels, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, removeLeg, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
-import type { Character, GuideZone, Snapshot } from "../web/src/types.ts";
+import { abbeyParts } from "./helpers/fixtures.ts";
+import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
+import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, QuestSpawns, Snapshot } from "../web/src/types.ts";
+
+const REAL_GUIDE = window.ZONE_GUIDE;
+const REAL_DUNGEONS = window.FOREVER_DUNGEONS;
+
+function useDungeonGuide(dungeonGuide: Record<string, DungeonGuideEntry>): void {
+  window.ZONE_GUIDE = Object.assign({}, REAL_GUIDE, { dungeonGuide: dungeonGuide });
+}
 
 interface RouteSetUp {
   character: Character;
@@ -97,11 +105,11 @@ test("closing a gap with a filler zone inserts it before the chosen zone", funct
   assert.equal(legs[1].toLevel, 50);
 });
 
-test("a dungeon on or off the path counts from its game level", function countsDungeonLevel() {
+test("a dungeon on or off the path counts from the level the group finder opens it at", function countsDungeonLevel() {
   const { character, snapshot } = freshRoute();
   chooseZone(character, snapshot, "Riverglades");
-  assert.equal(legForSource(character, snapshot, { type: "drop", zone: "Zul'Farrak" })?.fromLevel, 42);
-  assert.equal(legForSource(character, snapshot, { type: "quest", zone: "Zul'Farrak" })?.fromLevel, 42);
+  assert.equal(legForSource(character, snapshot, { type: "drop", zone: "Zul'Farrak" })?.fromLevel, 44);
+  assert.equal(legForSource(character, snapshot, { type: "quest", zone: "Zul'Farrak" })?.fromLevel, 44);
   assert.equal(legForSource(character, snapshot, { type: "drop", zone: "Feralas" }), null);
 });
 
@@ -115,19 +123,28 @@ const LEVELING_DUNGEONS = [
   { name: "Molten Core", minLevel: 60, areas: ["Molten Core"], questIds: [] }
 ];
 
-test("with dungeons as the way to level, the path suggests the dungeons open for the level and side, newest first", function suggestsDungeons() {
+test("with dungeons as the way to level, the path suggests the dungeons open for the level and side, best tier for your side first, then newest", function suggestsDungeons() {
   const { snapshot } = freshRoute();
   window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
-  window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonEndLevels: { "Ragefire Chasm": 18, "Shadowfang Keep": 23, "Blackfathom Deeps": 27 } });
+  useDungeonGuide({
+    "Ragefire Chasm": { endLevel: 18, tier: "A" },
+    "The Deadmines": { endLevel: 24, tier: "A" },
+    "Shadowfang Keep": { endLevel: 23, tier: "S", allianceTier: "D", note: "Close to the Sepulcher." },
+    "Blackfathom Deeps": { endLevel: 27, tier: "A" }
+  });
   snapshot.level = 20;
   const suggestions = nextZoneSuggestions(20, "HORDE", null, true);
-  assert.deepEqual(zoneNames(suggestions.ready), ["Shadowfang Keep", "Wailing Caverns"]);
+  assert.deepEqual(zoneNames(suggestions.ready), ["Shadowfang Keep", "The Deadmines", "Wailing Caverns"], "a dungeon without a tier comes last");
   assert.deepEqual(zoneNames(suggestions.later), ["Blackfathom Deeps"]);
   assert.equal(suggestions.ready[0].maxLevel, 23);
-  assert.equal(suggestions.ready[1].maxLevel, 21, "a dungeon without a hand-set end level is suggested for four levels");
-  assert.equal(suggestions.ready[0].tier, "");
-  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "ALLIANCE", null, true).ready), ["Blackfathom Deeps", "Shadowfang Keep"]);
-  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "ALLIANCE", null, true).later), ["The Stockade"], "a dungeon is ready only from the level it opens");
+  assert.equal(suggestions.ready[0].tier, "S");
+  assert.equal(suggestions.ready[0].note, "Close to the Sepulcher.");
+  assert.equal(suggestions.ready[2].maxLevel, 21, "a dungeon without a hand-set end level is suggested for four levels");
+  assert.equal(suggestions.ready[2].tier, "");
+  const alliance = nextZoneSuggestions(22, "ALLIANCE", null, true);
+  assert.deepEqual(zoneNames(alliance.ready), ["Blackfathom Deeps", "The Deadmines", "Shadowfang Keep"], "within a tier the newest comes first, and a side's own tier counts");
+  assert.equal(alliance.ready[2].tier, "D");
+  assert.deepEqual(zoneNames(alliance.later), ["The Stockade"], "a dungeon is ready only from the level it opens");
   assert.deepEqual(zoneNames(nextZoneSuggestions(21, "HORDE", null, true).later), ["Blackfathom Deeps"]);
   assert.deepEqual(zoneNames(nextZoneSuggestions(22, "HORDE", null, true).later), [], "a dungeon only one side can reach is left out for the other");
   assert.ok(!zoneNames(nextZoneSuggestions(59, "HORDE", null, true).ready).includes("Molten Core"), "content that opens at the top level isn't part of leveling");
@@ -136,7 +153,7 @@ test("with dungeons as the way to level, the path suggests the dungeons open for
 test("a chosen dungeon becomes a dungeon leg up to its end level, and its drops and quests count on that leg", function choosesDungeon() {
   const { character, snapshot } = freshRoute();
   window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
-  window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonEndLevels: { "Shadowfang Keep": 23, "Blackfathom Deeps": 27 } });
+  useDungeonGuide({ "Shadowfang Keep": { endLevel: 23 }, "Blackfathom Deeps": { endLevel: 27 } });
   snapshot.level = 20;
   chooseZone(character, snapshot, "Shadowfang Keep");
   chooseZone(character, snapshot, "Blackfathom Deeps");
@@ -271,4 +288,123 @@ test("choosing a dungeon that opens one level after the path's end asks how to c
   snapshot.level = 21;
   const gap = chooseZone(character, snapshot, "Blackfathom Deeps");
   assert.deepEqual(gap, { zone: "Blackfathom Deeps", fromLevel: 21, startLevel: 22 });
+});
+
+const ABBEY_PARTS = abbeyParts([7]);
+const QUIET_KEEP: GuideDungeon = { name: "Quiet Keep", minLevel: 20, areas: ["Quiet Keep"], questIds: [] };
+
+function useAbbey(): void {
+  window.FOREVER_DUNGEONS = ABBEY_PARTS.concat([QUIET_KEEP]);
+}
+
+function partNames(parts: GuideDungeon[]): string[] {
+  return parts.map(function nameOf(part) {
+    return part.name;
+  });
+}
+
+function spawns(creatureIds: number[], objectIds: number[]): QuestSpawns {
+  return { creatureIds: creatureIds, objectIds: objectIds };
+}
+
+test("the area of a split instance gives its parts in level order, and a source's own part comes before the area's first", function dungeonParts() {
+  freshRoute();
+  useAbbey();
+  assert.deepEqual(partNames(dungeonPartsForArea("Old Abbey")), ["Abbey Crypt", "Abbey Library", "Abbey Chapel"]);
+  assert.deepEqual(partNames(dungeonPartsForArea("Quiet Keep")), ["Quiet Keep"]);
+  assert.deepEqual(dungeonPartsForArea("Elwynn Forest"), []);
+  assert.deepEqual(dungeonPartsForArea(undefined), []);
+  assert.equal(dungeonForArea("Old Abbey")?.name, "Abbey Crypt");
+  assert.equal(dungeonOfSource({ type: "drop", zone: "Old Abbey", dungeon: "Abbey Chapel" })?.name, "Abbey Chapel");
+  assert.equal(dungeonOfSource({ type: "drop", zone: "Old Abbey" })?.name, "Abbey Crypt");
+  assert.equal(dungeonOfSource({ type: "drop", zone: "Elwynn Forest" }), null);
+  assert.equal(instanceNameOf("Abbey Library"), "Old Abbey");
+  assert.equal(instanceNameOf("Quiet Keep"), "Quiet Keep");
+  assert.equal(instanceNameOf("Nowhere"), "Nowhere");
+});
+
+test("the parts of an area follow a new dungeon list", function dungeonPartsFollowList() {
+  freshRoute();
+  useAbbey();
+  assert.equal(dungeonPartsForArea("Old Abbey").length, 3);
+  window.FOREVER_DUNGEONS = [ABBEY_PARTS[0], ABBEY_PARTS[2]];
+  assert.deepEqual(partNames(dungeonPartsForArea("Old Abbey")), ["Abbey Crypt", "Abbey Chapel"]);
+});
+
+test("a quest is picked up before the first part its objectives need and done in the latest; without objectives inside, its givers decide; else the first part", function questPartsOfObjectives() {
+  freshRoute();
+  const parts = ABBEY_PARTS;
+  const noGivers = [spawns([], []), spawns([], [])];
+  const throughAll = questParts(parts, { objectives: [spawns([301], []), spawns([], [250]), spawns([999], [])], givers: noGivers });
+  assert.deepEqual([throughAll.pickUpBefore.name, throughAll.doneIn.name], ["Abbey Library", "Abbey Chapel"], "an objective outside the instance doesn't count");
+  const sharedDrop = questParts(parts, { objectives: [spawns([102, 201], [])], givers: noGivers });
+  assert.deepEqual([sharedDrop.pickUpBefore.name, sharedDrop.doneIn.name], ["Abbey Crypt", "Abbey Crypt"], "an item that drops in several parts is done in the first");
+  const byGiver = questParts(parts, { objectives: [spawns([999], [])], givers: [spawns([5000], []), spawns([201], [])] });
+  assert.deepEqual([byGiver.pickUpBefore.name, byGiver.doneIn.name], ["Abbey Library", "Abbey Library"]);
+  const nothing = questParts(parts, { objectives: [], givers: noGivers });
+  assert.deepEqual([nothing.pickUpBefore.name, nothing.doneIn.name], ["Abbey Crypt", "Abbey Crypt"]);
+  assert.equal(partOfCreature(parts, 301).name, "Abbey Chapel");
+  assert.equal(partOfCreature(parts, 999).name, "Abbey Crypt", "a creature no part lists counts for the first part");
+});
+
+test("a dungeon takes its side's tier where the guide sets one, else its own, and its note", function dungeonTiersPerSide() {
+  freshRoute();
+  useAbbey();
+  useDungeonGuide({ "Abbey Library": { endLevel: 36, tier: "S", allianceTier: "B", note: "Its quests start in the city." }, "Abbey Chapel": { tier: "A", hordeTier: "C" } });
+  assert.deepEqual([pathPlace("Abbey Library", "HORDE")?.tier, pathPlace("Abbey Library", "ALLIANCE")?.tier], ["S", "B"]);
+  assert.deepEqual([pathPlace("Abbey Chapel", "HORDE")?.tier, pathPlace("Abbey Chapel", "ALLIANCE")?.tier], ["C", "A"]);
+  assert.equal(pathPlace("Abbey Library", "HORDE")?.note, "Its quests start in the city.");
+  assert.equal(pathPlace("Abbey Library", "HORDE")?.maxLevel, 36);
+  assert.equal(pathPlace("Abbey Crypt", "HORDE")?.tier, "");
+  assert.equal(pathPlace("Abbey Crypt", "HORDE")?.note, "");
+  assert.equal(pathPlace("Abbey Crypt", "HORDE")?.isDungeon, true);
+  assert.equal(pathPlace("Old Abbey", "HORDE"), null, "an instance split into parts is no place of its own");
+});
+
+test("a part leg counts only its own part's drops and quests; the other parts count anywhere from their own level", function partLegs() {
+  const { character, snapshot } = freshRoute();
+  useAbbey();
+  useDungeonGuide({ "Abbey Library": { endLevel: 36 } });
+  snapshot.level = 33;
+  chooseZone(character, snapshot, "Abbey Library");
+  const library = legForSource(character, snapshot, { type: "drop", zone: "Old Abbey", dungeon: "Abbey Library" });
+  assert.deepEqual([library?.zone, library?.fromLevel, library?.toLevel, library?.anywhere], ["Abbey Library", 33, 36, undefined]);
+  const chapel = legForSource(character, snapshot, { type: "quest", zone: "Old Abbey", dungeon: "Abbey Chapel" });
+  assert.deepEqual([chapel?.zone, chapel?.fromLevel, chapel?.anywhere], ["Abbey Chapel", 38, true]);
+});
+
+test("saved skips and legs that name a split instance take its parts' names", function renamesSplitInstances() {
+  freshRoute();
+  useAbbey();
+  const character: Character = {
+    slug: "old-save", displayName: "Old Save", skippedDungeons: ["Old Abbey", "Quiet Keep", "Abbey Chapel"],
+    route: { startLevel: 30, legs: [{ zone: "Old Abbey", toLevel: 40 }, { zone: null, toLevel: 42, removedZones: ["Old Abbey", "Tanaris"] }, { zone: "Quiet Keep", toLevel: 44 }] }
+  };
+  renameSplitDungeons(character);
+  assert.deepEqual(character.skippedDungeons, ["Abbey Crypt", "Abbey Library", "Abbey Chapel", "Quiet Keep"]);
+  assert.deepEqual(character.route?.legs, [
+    { zone: "Abbey Crypt", toLevel: 40 },
+    { zone: null, toLevel: 42, removedZones: ["Abbey Crypt", "Abbey Library", "Abbey Chapel", "Tanaris"] },
+    { zone: "Quiet Keep", toLevel: 44 }
+  ]);
+  const renamed = JSON.stringify(character);
+  renameSplitDungeons(character);
+  assert.equal(JSON.stringify(character), renamed, "renaming twice changes nothing");
+  const plain: Character = { slug: "new-save", displayName: "New Save" };
+  renameSplitDungeons(plain);
+  assert.deepEqual(plain, { slug: "new-save", displayName: "New Save" });
+});
+
+test("every dungeon guide entry names a dungeon and has a known tier", function guideNamesDungeons() {
+  freshRoute();
+  const tiers = REAL_GUIDE.tierOrder;
+  const guide = REAL_GUIDE.dungeonGuide || {};
+  for (const name of Object.keys(guide)) {
+    const entry = guide[name];
+    assert.ok(REAL_DUNGEONS.some(function isNamed(dungeon) { return dungeon.name === name; }), name);
+    for (const tier of [entry.tier, entry.hordeTier, entry.allianceTier]) {
+      assert.ok(tier === undefined || tiers.includes(tier), name + " " + tier);
+    }
+    assert.ok(entry.tier !== undefined, name);
+  }
 });

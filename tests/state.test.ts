@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { computed, isReactive } from "vue";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
-import { knowsRecipe, professionOf, snapshotOf, state } from "../web/src/state.ts";
+import { STORAGE_KEYS, knowsRecipe, loadState, professionOf, snapshotOf, state } from "../web/src/state.ts";
 import type { Candidate, UpgradeOptions } from "../web/src/types.ts";
 
 function sampleOptions(): UpgradeOptions {
@@ -58,4 +58,16 @@ test("answers profession questions about a character's snapshot", function answe
   assert.equal(knowsRecipe(snapshot, "Tailoring", 2359), true);
   assert.equal(knowsRecipe(snapshot, "Tailoring", 1), false);
   assert.equal(knowsRecipe(snapshot, "Alchemy", 2359), false);
+});
+
+test("stored settings that skip or route through a split instance load with its parts' names", function renamesStoredInstances() {
+  resetPlanner();
+  const saved = { characters: [{ slug: "old-hero", displayName: "Old Hero", skippedDungeons: ["Blackrock Spire"], route: { startLevel: 50, legs: [{ zone: null, toLevel: 55, removedZones: ["Dire Maul"] }, { zone: "Dire Maul", toLevel: 58 }] } }], selectedCharacterSlug: "old-hero", lookaheadLevels: 3 };
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(saved));
+  loadState();
+  const character = state.settings.characters[0];
+  assert.deepEqual(character.skippedDungeons, ["Lower Blackrock Spire", "Upper Blackrock Spire"]);
+  assert.deepEqual(character.route?.legs.map(function zoneOf(leg) { return leg.zone; }), [null, "Dire Maul (East)"]);
+  assert.deepEqual(character.route?.legs[0].removedZones, ["Dire Maul (East)", "Dire Maul (North)", "Dire Maul (West)"]);
+  localStorage.clear();
 });

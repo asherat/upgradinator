@@ -1,17 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { abbeyParts } from "./helpers/fixtures.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import { questsBeforeDungeon } from "../web/src/dungeon-quests.ts";
 
 const ZONES = { 17: "The Barrens", 1176: "Zul'Farrak" };
 const ALLIANCE_RACES = 77;
-
-function tocLine(key: string, value: string): string {
-  return "## X-" + key + ": " + value;
-}
 
 function quest(questId: number, fields: { [key: string]: string | number }, giver: number): string[] {
   return [tocLine("Quest-" + questId + "-S", encodeBase64(fields)), tocLine("Quest-" + questId + "-2", encodeBase64([[giver]]))];
@@ -40,7 +37,7 @@ function questDatabase(): QuestieDetails {
     ...quest(6, { 1: "Chain One", 4: 30, 5: 35, 17: 17 }, 10),
     ...quest(9, { 1: "Alliance Only", 4: 40, 5: 44, 6: ALLIANCE_RACES, 17: 1176 }, 10)
   ];
-  const toc = ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
+  const toc = buildToc(lines);
   return QUESTIE.buildDetails(toc, [], ZONES, [1, 2, 3, 4, 5, 9]);
 }
 
@@ -57,4 +54,41 @@ test("without Questie or for an unknown dungeon there are no quests to show", fu
   window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, null), { count: 0, places: [] });
   assert.deepEqual(questsBeforeDungeon("Nowhere", 46, snapshot, questDatabase()), { count: 0, places: [] });
+});
+
+const ABBEY_ZONES = { 17: "The Barrens", 796: "Old Abbey" };
+
+function abbeyQuest(questId: number, objectiveCreatures: number[], prerequisites: number[]): string[] {
+  const lines = quest(questId, { 1: "Abbey Quest " + questId, 4: 30, 5: 35, 17: 796 }, 10);
+  lines.push(tocLine("Quest-" + questId + "-10", encodeBase64([objectiveCreatures.map(function objective(creatureId) { return [creatureId]; })])));
+  if (prerequisites.length > 0) {
+    lines.push(tocLine("Quest-" + questId + "-12", encodeBase64(prerequisites)));
+  }
+  return lines;
+}
+
+function abbeyDatabase(): QuestieDetails {
+  const lines = [
+    ...giver(10, "Outside Giver", 17),
+    ...abbeyQuest(21, [201], []),
+    ...abbeyQuest(22, [301, 201], []),
+    ...abbeyQuest(23, [301], []),
+    ...abbeyQuest(24, [201], []),
+    ...abbeyQuest(25, [201], [24])
+  ];
+  const toc = buildToc(lines);
+  return QUESTIE.buildDetails(toc, [], ABBEY_ZONES, [21, 22, 23, 24, 25]);
+}
+
+function useAbbey(): void {
+  window.FOREVER_DUNGEONS = abbeyParts([21, 22, 23, 24, 25]);
+}
+
+test("in a split instance a quest is listed before the first part its objectives need, and a step several quests lead to counts once", function countsQuestsBeforePart() {
+  const { snapshot } = resetPlanner();
+  useAbbey();
+  const questie = abbeyDatabase();
+  assert.deepEqual(questsBeforeDungeon("Abbey Library", 40, snapshot, questie), { count: 3, places: ["The Barrens"] });
+  assert.deepEqual(questsBeforeDungeon("Abbey Chapel", 40, snapshot, questie), { count: 1, places: ["The Barrens"] });
+  assert.deepEqual(questsBeforeDungeon("Abbey Crypt", 40, snapshot, questie), { count: 0, places: [] });
 });

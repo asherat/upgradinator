@@ -46,6 +46,7 @@ test("an elite quest asks you to bring a group, with its level when known", func
   assert.equal(questLevelText({ type: "quest", elite: true, questLevel: 52, level: 50 }), "level 52, bring a group");
   assert.equal(questLevelText({ type: "quest", elite: true }), "bring a group");
   assert.equal(questLevelText({ type: "quest", level: 30 }), "level 30");
+  assert.equal(questLevelText({ type: "quest", level: 28, questLevel: 38 }), "level 38", "a dungeon quest shows its own level, though it counts from its required level");
   assert.equal(questLevelText({ type: "quest" }), "");
 });
 
@@ -219,15 +220,19 @@ test("a slot's badge shows at least 1% for any gain", function badgeAtLeastOnePe
   assert.equal(slotGainBadge(candidateOf(sampleItem({ id: 10 }), { gain: 0.5 }), character, slotOf("HEAD")), "+1%");
 });
 
-test("the route badge names a dungeon that counts anywhere, or the path zone or dungeon, coloured by the zone's tier", function routeBadges() {
+test("the route badge names a dungeon that counts anywhere in grey, or the path zone or dungeon in its tier's colour for your side", function routeBadges() {
   resetPlanner();
   const helm = sampleItem({ id: 15 });
-  assert.equal(routeBadge(candidateOf(helm)), null);
-  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 60, anywhere: true } })), { className: "route-badge tier-grey", text: "Dungeon: Zul'Farrak, from level 44" });
-  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 46 } })), { className: "route-badge tier-grey", text: "On your path: Zul'Farrak (44–46)" });
-  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Tanaris", fromLevel: 44, toLevel: 48 } })), { className: "route-badge tier-orange", text: "On your path: Tanaris (44–48)" });
-  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Feralas", fromLevel: 48, toLevel: 50 } })), { className: "route-badge tier-green", text: "On your path: Feralas (48–50)" });
-  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Made-up Isle", fromLevel: 50, toLevel: 52 } })), { className: "route-badge tier-grey", text: "On your path: Made-up Isle (50–52)" });
+  assert.equal(routeBadge(candidateOf(helm), "HORDE"), null);
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 60, anywhere: true } }), "HORDE"), { className: "route-badge tier-grey", text: "Dungeon: Zul'Farrak, from level 44" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 46 } }), "HORDE"), { className: "route-badge tier-orange", text: "On your path: Zul'Farrak (44–46)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 46 } }), "ALLIANCE"), { className: "route-badge tier-yellow", text: "On your path: Zul'Farrak (44–46)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Scarlet Library", fromLevel: 33, toLevel: 36 } }), "HORDE"), { className: "route-badge tier-orange", text: "On your path: Scarlet Library (33–36)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Scarlet Library", fromLevel: 33, toLevel: 36 } }), "ALLIANCE"), { className: "route-badge tier-green", text: "On your path: Scarlet Library (33–36)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Shadowfang Keep", fromLevel: 20, toLevel: 23 } }), "ALLIANCE"), { className: "route-badge tier-grey", text: "On your path: Shadowfang Keep (20–23)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Tanaris", fromLevel: 44, toLevel: 48 } }), "HORDE"), { className: "route-badge tier-orange", text: "On your path: Tanaris (44–48)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Feralas", fromLevel: 48, toLevel: 50 } }), "HORDE"), { className: "route-badge tier-green", text: "On your path: Feralas (48–50)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Made-up Isle", fromLevel: 50, toLevel: 52 } }), "HORDE"), { className: "route-badge tier-grey", text: "On your path: Made-up Isle (50–52)" });
 });
 
 test("a pick in a path zone you leave too early says so", function leavesZoneTooEarly() {

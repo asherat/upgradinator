@@ -2,6 +2,7 @@ import { reactive, shallowRef } from "vue";
 import type { AddonCharacter } from "./addon.ts";
 import type { Inventory } from "./crafting-plan.ts";
 import type { QuestieDetails } from "./questie.ts";
+import { renameSplitDungeons } from "./route.ts";
 import type { PendingGap } from "./route.ts";
 import type { DisenchantTable, TsmPrices } from "./tsm.ts";
 import type { Character, FolderCheck, PairedUpgradeOptions, PriceScope, Settings, Snapshot, UpgradeOptions } from "./types.ts";
@@ -110,14 +111,19 @@ function storedSettings(): Settings {
   return Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
 }
 
+export function adoptSettings(settings: Settings): void {
+  settings.characters.forEach(renameSplitDungeons);
+  state.settings = settings;
+}
+
 export function loadState(): void {
-  state.settings = storedSettings();
+  adoptSettings(storedSettings());
   state.snapshots = {};
 }
 
 export function reloadSettings(): void {
   const selected = state.settings.selectedCharacterSlug;
-  state.settings = storedSettings();
+  adoptSettings(storedSettings());
   state.settings.selectedCharacterSlug = selected;
 }
 
