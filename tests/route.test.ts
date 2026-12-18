@@ -126,8 +126,10 @@ test("with dungeons as the way to level, the path suggests the dungeons open for
   assert.equal(suggestions.ready[0].maxLevel, 23);
   assert.equal(suggestions.ready[1].maxLevel, 21, "a dungeon without a hand-set end level is suggested for four levels");
   assert.equal(suggestions.ready[0].tier, "");
-  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "ALLIANCE", null, true).ready), ["The Stockade", "Blackfathom Deeps", "Shadowfang Keep"]);
-  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "HORDE", null, true).ready), ["Blackfathom Deeps", "Shadowfang Keep"], "a dungeon only one side can reach is left out for the other");
+  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "ALLIANCE", null, true).ready), ["Blackfathom Deeps", "Shadowfang Keep"]);
+  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "ALLIANCE", null, true).later), ["The Stockade"], "a dungeon is ready only from the level it opens");
+  assert.deepEqual(zoneNames(nextZoneSuggestions(21, "HORDE", null, true).later), ["Blackfathom Deeps"]);
+  assert.deepEqual(zoneNames(nextZoneSuggestions(22, "HORDE", null, true).later), [], "a dungeon only one side can reach is left out for the other");
   assert.ok(!zoneNames(nextZoneSuggestions(59, "HORDE", null, true).ready).includes("Molten Core"), "content that opens at the top level isn't part of leveling");
 });
 
@@ -262,4 +264,12 @@ test("reading the path of a character without one leaves the character as it was
   const { character, snapshot } = resetPlanner();
   assert.deepEqual(routeLegs(character, snapshot), []);
   assert.equal(character.route, undefined);
+});
+
+test("choosing a dungeon that opens one level after the path's end asks how to close the gap", function dungeonGapAtOneLevel() {
+  const { character, snapshot } = freshRoute();
+  window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
+  snapshot.level = 21;
+  const gap = chooseZone(character, snapshot, "Blackfathom Deeps");
+  assert.deepEqual(gap, { zone: "Blackfathom Deeps", fromLevel: 21, startLevel: 22 });
 });

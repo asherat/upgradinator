@@ -177,18 +177,20 @@ export function nextZoneSuggestions(level: number, factionType: string, previous
   let places = window.ZONE_GUIDE.zones;
   let compareReady = compareZoneSuggestions;
   let compareLater = compareZoneSuggestions;
+  let earlyLevels = 1;
   if (dungeons) {
     places = levelingDungeons();
     compareReady = newestFirst;
     compareLater = soonestFirst;
+    earlyLevels = 0;
   }
   for (const zone of places) {
     if (!zoneAllowedForFaction(zone, factionType) || zone.name === previousZone) {
       continue;
     }
-    if (zone.minLevel <= level + 1 && level < zone.maxLevel) {
+    if (zone.minLevel <= level + earlyLevels && level < zone.maxLevel) {
       ready.push(zone);
-    } else if (zone.minLevel > level + 1 && zone.minLevel <= level + LATER_ZONE_WINDOW) {
+    } else if (zone.minLevel > level + earlyLevels && zone.minLevel <= level + LATER_ZONE_WINDOW) {
       later.push(zone);
     }
   }
@@ -268,7 +270,7 @@ export function chooseZone(character: Character, snapshot: Snapshot, zoneName: s
     return null;
   }
   const end = routeEndLevel(character, snapshot);
-  if (zone.minLevel > end + 1) {
+  if (zone.minLevel > end + 1 || (zone.isDungeon === true && zone.minLevel > end)) {
     return { zone: zoneName, fromLevel: end, startLevel: zone.minLevel };
   }
   addLeg(character, snapshot, zone, defaultLegEnd(zone, end));
