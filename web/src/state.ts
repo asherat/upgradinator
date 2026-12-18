@@ -12,6 +12,8 @@ export const STORAGE_KEYS = {
   crafting: "upgradinator.crafting"
 };
 
+export type FolderSource = "folder" | "addon" | "questie" | "tsm" | "disenchant";
+
 export const DEFAULT_LOOKAHEAD_LEVELS = 3;
 export const MAX_LOOKAHEAD_LEVELS = 10;
 
@@ -27,7 +29,8 @@ export interface PlannerState {
   wowFolderConnected: boolean;
   folderNeedsPermission: boolean;
   folderCheck: FolderCheck | null;
-  folderErrors: Record<string, string>;
+  folderErrors: Partial<Record<FolderSource, string>>;
+  unreadableSave: boolean;
   upgradeOptions: (UpgradeOptions | PairedUpgradeOptions)[];
   upgradesBySlot: Record<string, UpgradeOptions>;
 }
@@ -53,6 +56,7 @@ export const state: PlannerState = reactive({
   folderNeedsPermission: false,
   folderCheck: null,
   folderErrors: {},
+  unreadableSave: false,
   upgradeOptions: shallowRef([]),
   upgradesBySlot: shallowRef({})
 }) as unknown as PlannerState;

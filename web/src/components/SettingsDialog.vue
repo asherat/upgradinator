@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { closeSettings, exportSettings, hiddenSettingsPanels, importSettings, settingsForm, settingsTabRows, showSettingsTab } from "../ui/settings.ts";
+import { closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, showSettingsTab } from "../ui/settings.ts";
 import SettingsCharacters from "./SettingsCharacters.vue";
 import SettingsFolder from "./SettingsFolder.vue";
 
-const tabs = computed(function tabsView() {
-  return settingsTabRows(settingsForm.tab);
-});
-
-const hidden = computed(function hiddenPanels() {
-  return hiddenSettingsPanels(settingsForm.tab);
+const view = computed(function dialogView() {
+  return settingsDialogView(settingsForm.tab);
 });
 
 function enterPressed(event: KeyboardEvent): void {
@@ -36,19 +32,19 @@ function fileChosen(event: Event): void {
         <button id="settings-save-button" type="submit" class="settings-close" aria-label="Close settings">×</button>
       </div>
       <div class="settings-tabs" role="tablist" aria-label="Settings sections">
-        <button v-for="tab in tabs" :id="tab.id" :key="tab.key" type="button" role="tab" :aria-controls="tab.panel" :aria-selected="tab.selected" :tabindex="tab.tabIndex" :data-settings-tab="tab.key" @click="showSettingsTab(tab.key)">{{ tab.label }}</button>
+        <button v-for="tab in view.tabs" :id="tab.id" :key="tab.key" type="button" role="tab" :aria-controls="tab.panel" :aria-selected="tab.selected" :tabindex="tab.tabIndex" :data-settings-tab="tab.key" @click="showSettingsTab(tab.key)">{{ tab.label }}</button>
       </div>
 
       <div class="settings-panels">
-        <section id="settings-panel-characters" role="tabpanel" aria-labelledby="settings-tab-characters" class="settings-panel" :hidden="hidden.characters">
+        <section id="settings-panel-characters" role="tabpanel" aria-labelledby="settings-tab-characters" class="settings-panel" :hidden="view.hidden.characters">
           <SettingsCharacters />
         </section>
 
-        <section id="settings-panel-folder" role="tabpanel" aria-labelledby="settings-tab-folder" class="settings-panel" :hidden="hidden.folder">
+        <section id="settings-panel-folder" role="tabpanel" aria-labelledby="settings-tab-folder" class="settings-panel" :hidden="view.hidden.folder">
           <SettingsFolder />
         </section>
 
-        <section id="settings-panel-backup" role="tabpanel" aria-labelledby="settings-tab-backup" class="settings-panel" :hidden="hidden.backup">
+        <section id="settings-panel-backup" role="tabpanel" aria-labelledby="settings-tab-backup" class="settings-panel" :hidden="view.hidden.backup">
           <p class="muted">Saves your characters' leveling paths, gear plans and hidden items to a file.</p>
           <div class="inline-fields">
             <button id="export-button" type="button" @click="exportSettings">Save settings file</button>

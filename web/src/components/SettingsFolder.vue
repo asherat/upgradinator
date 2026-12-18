@@ -2,26 +2,23 @@
 import { computed } from "vue";
 import "../legacy.ts";
 import ProgramFilesHint from "./ProgramFilesHint.vue";
-import { connectWowFolder, disconnectWowFolder, folderStatusText, sourceStatusRows } from "../ui/settings.ts";
+import { settingsFolderView } from "../ui/settings.ts";
+import { disconnectFolder, pickFolderAndRead } from "../ui/folder-actions.ts";
 
-const folderStatus = computed(function folderStatusView() {
-  return folderStatusText();
-});
-
-const statuses = computed(function statusRows() {
-  return sourceStatusRows();
+const view = computed(function folderView() {
+  return settingsFolderView();
 });
 </script>
 
 <template>
   <p class="muted">Pick your <code>World of Warcraft</code> or <code>_forever_</code> folder. The planner only reads it, on every Refresh; nothing leaves your PC.</p>
-  <p id="wow-folder-status" class="folder-status">{{ folderStatus }}</p>
+  <p id="wow-folder-status" class="folder-status">{{ view.status }}</p>
   <ul class="source-checklist">
-    <li v-for="status in statuses" :id="status.key" :key="status.key" :class="status.className">{{ status.text }}</li>
+    <li v-for="status in view.sources" :id="status.key" :key="status.key" :class="status.className">{{ status.text }}</li>
   </ul>
   <div class="inline-fields">
-    <button id="wow-folder-connect-button" type="button" @click="connectWowFolder">Connect WoW folder</button>
-    <button id="wow-folder-disconnect-button" type="button" class="link" @click="disconnectWowFolder">Disconnect</button>
+    <button id="wow-folder-connect-button" type="button" @click="pickFolderAndRead">Connect WoW folder</button>
+    <button id="wow-folder-disconnect-button" type="button" class="link" @click="disconnectFolder">Disconnect</button>
   </div>
   <ProgramFilesHint />
 </template>

@@ -104,9 +104,6 @@ export async function addonsDirectory(rootHandle: FileSystemDirectoryHandle): Pr
       return addons;
     }
   }
-  if (rootHandle.name === "AddOns") {
-    return rootHandle;
-  }
   return null;
 }
 

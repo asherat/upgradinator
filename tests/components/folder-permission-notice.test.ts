@@ -13,7 +13,7 @@ vi.mock("../../web/src/ui/missing-data.ts", function missingDataMock() {
   };
 });
 
-vi.mock("../../web/src/ui/folder-controls.ts", function folderControlsMock() {
+vi.mock("../../web/src/ui/folder-actions.ts", function folderActionsMock() {
   return {
     refreshFolderData: function refresh() {
       clicks.push("allow");

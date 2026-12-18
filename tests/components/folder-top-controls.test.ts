@@ -5,17 +5,22 @@ const shown = { options: [{ key: "Normal|Horde", label: "Normal · Horde" }, { k
 const clicks: string[] = [];
 const scopeChoices: boolean[] = [];
 
-vi.mock("../../web/src/ui/folder-controls.ts", async function folderControlsMock() {
-  const { ref } = await import("vue");
+vi.mock("../../web/src/ui/folder-controls.ts", function folderControlsMock() {
   return {
     folderTopControlsView: function view(choosesScope: boolean) {
       scopeChoices.push(choosesScope);
       return shown;
     },
-    isReading: ref(false),
     chooseScope: function choose() {
       clicks.push("scope");
-    },
+    }
+  };
+});
+
+vi.mock("../../web/src/ui/folder-actions.ts", async function folderActionsMock() {
+  const { ref } = await import("vue");
+  return {
+    isReading: ref(false),
     connectFolder: function connect() {
       clicks.push("connect");
     },

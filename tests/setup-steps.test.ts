@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { connectSetupFolder, recheckSetupOnReturn, setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
-import { connectFolder } from "../web/src/ui/folder-controls.ts";
-import { disconnectWowFolder } from "../web/src/ui/settings.ts";
+import { connectFolder, disconnectFolder } from "../web/src/ui/folder-actions.ts";
+import { useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import type { AddonCharacter } from "../web/src/addon.ts";
 
 function stepSummary(): string[][] {
@@ -219,7 +219,28 @@ test("a tool page's Connect asks Chrome again for the folder it knows, instead o
   WOW_FOLDER.forgetHandle = async function forgotten() {
     return;
   };
-  await disconnectWowFolder();
+  await disconnectFolder();
   assert.equal(state.folderNeedsPermission, false);
+  Reflect.deleteProperty(globalThis, "document");
+});
+
+test("a refused folder is said once: in the status bar on a page without setup, by the setup step on the gear page", async function refusalSaidOnce() {
+  const state = setUp();
+  state.snapshots = {};
+  window.showDirectoryPicker = async function wrongFolder(): Promise<FileSystemDirectoryHandle> {
+    return fakeFolder("Documents", []) as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.loadHandle = async function noFolder() {
+    return null;
+  };
+  const statusLine = { textContent: "", dataset: {} };
+  globalThis.document = { getElementById: function findStatusLine() { return statusLine; } } as unknown as Document;
+  await connectFolder();
+  assert.equal(statusLine.textContent, "That isn't the World of Warcraft folder. Pick the one that holds _forever_.");
+  statusLine.textContent = "";
+  useGearFolderPage();
+  await connectSetupFolder();
+  assert.equal(setupStepsView().steps[0].note, "That isn't the World of Warcraft folder. Pick the one that holds _forever_.");
+  assert.equal(statusLine.textContent, "");
   Reflect.deleteProperty(globalThis, "document");
 });

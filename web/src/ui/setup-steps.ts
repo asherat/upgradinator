@@ -1,9 +1,9 @@
-import { SETUP_ADDONS, readWowFolder } from "../folder-data.ts";
+import { SETUP_ADDONS, keptAddonCharacters, readWowFolder } from "../folder-data.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { selectedPlayer, state } from "../state.ts";
-import { canReadFolders } from "./folder-picker.ts";
+import { FOLDER_REFUSALS, canReadFolders } from "./folder-picker.ts";
 import { reportFolderError } from "./folder-error.ts";
-import { connectWowFolder } from "./settings.ts";
+import { pickFolderAndRead } from "./folder-actions.ts";
 
 type SetupStepState = "done" | "now" | "later";
 type SetupStepKey = "folder" | "addon" | "save";
@@ -42,7 +42,7 @@ function missingSetupAddons(): string[] {
 }
 
 function savedCharacterCount(): number {
-  return (state.addonCharacters || []).length;
+  return keptAddonCharacters().length;
 }
 
 function isStepDone(key: SetupStepKey): boolean {
@@ -60,7 +60,7 @@ function folderNote(stepState: SetupStepState): string {
     return "Connected";
   }
   if (state.folderCheck !== null && !state.folderCheck.isGameFolder) {
-    return "That isn't the World of Warcraft folder. Pick the one that holds _forever_.";
+    return FOLDER_REFUSALS["wrong-folder"];
   }
   return "Pick the World of Warcraft folder.";
 }
@@ -134,15 +134,19 @@ export async function connectSetupFolder(): Promise<void> {
     redrawPage();
     return;
   }
-  await connectWowFolder();
+  await pickFolderAndRead();
 }
 
 export function checkSetupAgain(): Promise<void> {
   return readWowFolder(true).then(redrawPage).catch(reportFolderError);
 }
 
+export function isSetupShown(): boolean {
+  return selectedPlayer() === null;
+}
+
 function isSetupOpen(): boolean {
-  return state.wowFolderConnected && selectedPlayer() === null;
+  return state.wowFolderConnected && isSetupShown();
 }
 
 const returnCheck = { isRunning: false };

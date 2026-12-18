@@ -23,6 +23,7 @@ import * as upgrades from "./upgrades.ts";
 import { recheckSetupOnReturn } from "./ui/setup-steps.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
 import { followOtherTabs } from "./ui/other-tabs.ts";
+import { useGearFolderPage } from "./ui/top-bar.ts";
 
 exposeForDebugging({ TSM: TSM, QUESTIE: QUESTIE });
 exposeForDebugging(plannerState);
@@ -40,6 +41,7 @@ exposeForDebugging(settings);
 exposeForDebugging({ TIER_COLORS: TIER_COLORS });
 exposeForDebugging(gear);
 usePageRedraw(gear.render);
+useGearFolderPage();
 gear.startGearPage();
 recheckSetupOnReturn();
 followOtherTabs();
