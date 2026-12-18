@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { defaultCraftingList, planList } from "../web/src/crafting-plan.ts";
 import type { CraftingEntry, OfferPlace, PlanMode, ShoppingLine, TakingLine } from "../web/src/crafting-plan.ts";
 import { buildGuide } from "../web/src/profession-guide.ts";
@@ -58,9 +58,10 @@ function armorEntry(options: CraftingSetUp, moveUp: number | null, moveDown: num
 }
 
 test("a craft's verdict says what crafting saves, what buying saves, or that it isn't for sale ready-made", function craftVerdicts() {
-  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50), [ARMOR]: auction(1000) } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: true, saving: 780, hasLoss: false, loss: 0 });
-  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(500), [ARMOR]: auction(1000) }, overrides: { [ARMOR]: "craft" } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: false, saving: 0, hasLoss: true, loss: 1020 });
+  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50), [ARMOR]: listed(1000) } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: true, saving: 780, hasLoss: false, loss: 0 });
+  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(500), [ARMOR]: listed(1000) }, overrides: { [ARMOR]: "craft" } }, null, null).verdict, { isForSale: true, readyMade: 1000, hasSaving: false, saving: 0, hasLoss: true, loss: 1020 });
   assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50) } }, null, null).verdict, { isForSale: false, readyMade: 0, hasSaving: false, saving: 0, hasLoss: false, loss: 0 });
+  assert.deepEqual(armorEntry({ prices: { [LEATHER]: auction(50), [ARMOR]: auction(1000) } }, null, null).verdict, { isForSale: false, readyMade: 0, hasSaving: false, saving: 0, hasLoss: false, loss: 0 });
 });
 
 test("a craft's move buttons show only when it can move, and each is off where it can't go", function moveButtons() {

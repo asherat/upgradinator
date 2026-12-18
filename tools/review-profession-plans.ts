@@ -12,7 +12,7 @@ interface ReviewContext {
   stage: string;
 }
 
-const DATA_SCRIPTS = ["zones.js", "npc-zones.js", "recipes.js", "crafting-items.js", "stack-sizes.js", "training-costs.js", "vendor-stock.js", "recipe-levels.js", "tools.js", "craft-products.js"];
+const DATA_SCRIPTS = ["zones.js", "npc-zones.js", "recipes.js", "crafting-items.js", "item-scan.js", "later-items.js", "stack-sizes.js", "training-costs.js", "vendor-stock.js", "recipe-levels.js", "tools.js", "craft-products.js"];
 const CRAFTING = ["Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring", "Cooking", "First Aid"];
 const LAST_SKILL = 300;
 const PLAN_PATHS = ["easy", "profit"] as const;

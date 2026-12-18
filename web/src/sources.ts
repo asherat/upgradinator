@@ -1,8 +1,8 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonStartLevel, guideZone } from "./route.ts";
 import type { Character, CraftSource, FolderData, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
-import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isVendorSourceFor, priceFor, unitCost } from "./prices.ts";
-import { marketCost } from "./crafting-plan.ts";
+import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isVendorSourceFor, unitCost } from "./prices.ts";
+import { isListed, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
@@ -562,8 +562,7 @@ export function onlySkippedDungeons(item: Item, snapshot: Snapshot, character: C
 }
 
 function isListedOnAuctionHouse(item: Item, folder: FolderData): boolean {
-  const price = priceFor(folder.tsm, item.id);
-  return price !== null && price.listed > 0;
+  return isListed(folder.tsm, item.id);
 }
 
 function goldLimitInCopper(character: Character): number | null {

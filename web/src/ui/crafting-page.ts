@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { aggregatePlans, collectNodes, craftingItem, isBindOnPickup, madeEarlierUsed, planList, recipesByItem, spareCount } from "../crafting-plan.ts";
+import { aggregatePlans, canBeHad, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
 import { inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { qualityClass } from "../prices.ts";
@@ -616,7 +616,7 @@ export function addFromLocationHash(): void {
   for (const part of match[1].split(",")) {
     const pieces = part.split(":");
     const itemId = Number(pieces[0]);
-    if (itemId > 0) {
+    if (itemId > 0 && canBeHad(itemId)) {
       entries.push({ itemId: itemId, quantity: Math.max(1, Number(pieces[1]) || 1) });
     }
   }
@@ -643,12 +643,12 @@ export interface CraftingGroups {
   toCraft: CraftingRow[];
 }
 
-function isReadyMade(row: CraftingRow): boolean {
-  return row.plan.root.recipe === null;
+function isReadyMadeRow(row: CraftingRow): boolean {
+  return isReadyMade(row.plan);
 }
 
 function needsCrafting(row: CraftingRow): boolean {
-  return !isReadyMade(row);
+  return !isReadyMade(row.plan);
 }
 
 function craftingRowOf(plan: Plan, index: number): CraftingRow {
@@ -671,7 +671,7 @@ function withMoves(crafted: CraftingRow[]): CraftingRow[] {
 
 export function craftingGroups(plans: Plan[]): CraftingGroups {
   const rows = plans.map(craftingRowOf);
-  return { readyMade: rows.filter(isReadyMade), toCraft: withMoves(rows.filter(needsCrafting)) };
+  return { readyMade: rows.filter(isReadyMadeRow), toCraft: withMoves(rows.filter(needsCrafting)) };
 }
 
 interface CraftingPageView {

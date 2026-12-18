@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import type { HTMLElement as PageElement } from "happy-dom";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { aggregatePlans, defaultCraftingList } from "../web/src/crafting-plan.ts";
 import type { CraftingEntry, Inventory, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
 import { STORAGE_KEYS } from "../web/src/state.ts";
@@ -76,7 +76,7 @@ function withStatusLine(run: (statusLine: PageElement, page: Window) => void, ur
 }
 
 test("each material offers the ways you can get it, with the one the plan uses pressed and what each costs", function modeChoiceButtons() {
-  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [ARMOR]: auction(1000) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [ARMOR]: listed(1000) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
   const root = plannedList()[0].root;
   assert.deepEqual(modeChoices(root), [
     { mode: "ah", label: "AH ", iconPath: ICON_PATHS.auction, pressed: false, showsMoney: true, copper: 1000, text: "" },
@@ -89,7 +89,7 @@ test("each material offers the ways you can get it, with the one the plan uses p
 });
 
 test("a material bought on the auction house has AH pressed, and a craft without prices shows a question mark", function auctionPressedAndUnknownCraft() {
-  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [ARMOR]: auction(1000) } });
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [ARMOR]: listed(1000) } });
   let root = plannedList()[0].root;
   assert.deepEqual(choiceSummary(root), [["AH ", true, true, 1000, ""], ["Craft ", false, false, 0, "?"]]);
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50) } });
@@ -133,7 +133,7 @@ test("a material you have but don't use says how many you have, and one without 
 });
 
 test("choosing how to get a material changes the plan, but the choice isn't saved for the next visit", function chooseModeNotSaved() {
-  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [ARMOR]: auction(5000) } });
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [ARMOR]: listed(5000) } });
   assert.equal(plannedList()[0].root.mode, "craft");
   chooseMode(ARMOR, "ah");
   assert.equal(plannedList()[0].root.mode, "ah");
@@ -294,6 +294,17 @@ test("Craft all replaces the list with the items in the link, skipping broken on
     assert.equal(statusLine.textContent, "Loaded 3 items from your gear plan.");
     assert.equal(page.location.href, "https://planner.test/crafting.html");
   }, "https://planner.test/crafting.html#items=5000:2,2318,0:4,5001:0");
+});
+
+test("Craft all leaves out items that can't be had yet", function craftAllLeavesOutLaterItems() {
+  setUp({ entries: [] });
+  window.FOREVER_LATER_ITEMS = [ARMOR];
+  withStatusLine(function loadLink(statusLine) {
+    addFromLocationHash();
+    assert.deepEqual(crafting.list.entries, [{ itemId: KIT, quantity: 2 }]);
+    assert.equal(statusLine.textContent, "Loaded 1 item from your gear plan.");
+    assert.equal(addByName("Leather Armor", "1"), false);
+  }, "https://planner.test/crafting.html#items=5000:1,5001:2");
 });
 
 test("a link that isn't a Craft all list leaves the crafting list alone", function otherLinkIgnored() {

@@ -14,6 +14,8 @@ export function resetPlanner(items?: Item[] | null, characterOverrides?: Partial
   window.FOREVER_ITEMS = items || [];
   window.FOREVER_VENDOR_LIMITS = {};
   window.FOREVER_ELITE_QUEST_IDS = [];
+  window.FOREVER_LATER_ITEMS = undefined;
+  window.FOREVER_ITEM_SCAN = undefined;
   resetSourceCaches();
   state.settings = defaultSettings();
   state.snapshots = {};
