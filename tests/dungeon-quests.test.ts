@@ -1,17 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { abbeyParts } from "./helpers/fixtures.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import { questsBeforeDungeon } from "../web/src/dungeon-quests.ts";
 
 const ZONES = { 17: "The Barrens", 1176: "Zul'Farrak" };
 const ALLIANCE_RACES = 77;
-
-function tocLine(key: string, value: string): string {
-  return "## X-" + key + ": " + value;
-}
 
 function quest(questId: number, fields: { [key: string]: string | number }, giver: number): string[] {
   return [tocLine("Quest-" + questId + "-S", encodeBase64(fields)), tocLine("Quest-" + questId + "-2", encodeBase64([[giver]]))];
@@ -40,7 +37,7 @@ function questDatabase(): QuestieDetails {
     ...quest(6, { 1: "Chain One", 4: 30, 5: 35, 17: 17 }, 10),
     ...quest(9, { 1: "Alliance Only", 4: 40, 5: 44, 6: ALLIANCE_RACES, 17: 1176 }, 10)
   ];
-  const toc = ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
+  const toc = buildToc(lines);
   return QUESTIE.buildDetails(toc, [], ZONES, [1, 2, 3, 4, 5, 9]);
 }
 
@@ -79,17 +76,12 @@ function abbeyDatabase(): QuestieDetails {
     ...abbeyQuest(24, [201], []),
     ...abbeyQuest(25, [201], [24])
   ];
-  const toc = ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
+  const toc = buildToc(lines);
   return QUESTIE.buildDetails(toc, [], ABBEY_ZONES, [21, 22, 23, 24, 25]);
 }
 
 function useAbbey(): void {
-  const questIds = [21, 22, 23, 24, 25];
-  window.FOREVER_DUNGEONS = [
-    { name: "Abbey Crypt", minLevel: 30, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [101] },
-    { name: "Abbey Library", minLevel: 33, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [201] },
-    { name: "Abbey Chapel", minLevel: 38, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [301] }
-  ];
+  window.FOREVER_DUNGEONS = abbeyParts([21, 22, 23, 24, 25]);
 }
 
 test("in a split instance a quest is listed before the first part its objectives need, and a step several quests lead to counts once", function countsQuestsBeforePart() {

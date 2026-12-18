@@ -52,7 +52,7 @@ function savedRouteOf(character: Character): SavedRoute {
 }
 
 export function dungeonByName(dungeonName: string): GuideDungeon | null {
-  for (const dungeon of window.FOREVER_DUNGEONS || []) {
+  for (const dungeon of window.FOREVER_DUNGEONS) {
     if (dungeon.name === dungeonName) {
       return dungeon;
     }
@@ -60,21 +60,14 @@ export function dungeonByName(dungeonName: string): GuideDungeon | null {
   return null;
 }
 
-function isPartOfSameInstance(first: GuideDungeon, dungeon: GuideDungeon): boolean {
-  return first.instance !== undefined && first.instance === dungeon.instance;
-}
-
 function dungeonsByArea(): Map<string, GuideDungeon[]> {
   const dungeons = entriesFor(dungeonAreaIndex, [window.FOREVER_DUNGEONS]);
   if (dungeons.size === 0) {
     for (const dungeon of window.FOREVER_DUNGEONS) {
       for (const areaName of dungeon.areas) {
-        const parts = dungeons.get(areaName);
-        if (parts === undefined) {
-          dungeons.set(areaName, [dungeon]);
-        } else if (isPartOfSameInstance(parts[0], dungeon)) {
-          parts.push(dungeon);
-        }
+        const parts = dungeons.get(areaName) || [];
+        parts.push(dungeon);
+        dungeons.set(areaName, parts);
       }
     }
   }
@@ -94,18 +87,9 @@ export function dungeonForArea(areaName: string | undefined): GuideDungeon | nul
 
 export function dungeonOfSource(source: ItemSource): GuideDungeon | null {
   if (source.dungeon) {
-    const part = dungeonByName(source.dungeon);
-    if (part !== null) {
-      return part;
-    }
+    return dungeonByName(source.dungeon);
   }
   return dungeonForArea(source.zone);
-}
-
-export function instancePartsNamed(instanceName: string): GuideDungeon[] {
-  return window.FOREVER_DUNGEONS.filter(function isPart(dungeon) {
-    return dungeon.instance === instanceName;
-  });
 }
 
 export function instanceNameOf(dungeonName: string): string {
@@ -121,7 +105,7 @@ function dungeonName(dungeon: GuideDungeon): string {
 }
 
 function namesForPlace(placeName: string): string[] {
-  const parts = instancePartsNamed(placeName);
+  const parts = dungeonPartsForArea(placeName);
   if (parts.length === 0) {
     return [placeName];
   }
@@ -150,9 +134,6 @@ function renameSplitLeg(leg: SavedLeg): void {
 }
 
 export function renameSplitDungeons(character: Character): void {
-  if (!window.FOREVER_DUNGEONS) {
-    return;
-  }
   if (Array.isArray(character.skippedDungeons)) {
     character.skippedDungeons = namesForPlaces(character.skippedDungeons);
   }
@@ -209,15 +190,7 @@ function partsHolding(parts: GuideDungeon[], spawnList: QuestSpawns[]): QuestPar
 }
 
 export function questParts(parts: GuideDungeon[], spawnSets: QuestSpawnSets): QuestParts {
-  const byObjectives = partsHolding(parts, spawnSets.objectives);
-  if (byObjectives !== null) {
-    return byObjectives;
-  }
-  const byGivers = partsHolding(parts, spawnSets.givers);
-  if (byGivers !== null) {
-    return byGivers;
-  }
-  return { pickUpBefore: parts[0], doneIn: parts[0] };
+  return partsHolding(parts, spawnSets.objectives) || partsHolding(parts, spawnSets.givers) || { pickUpBefore: parts[0], doneIn: parts[0] };
 }
 
 export function partOfCreature(parts: GuideDungeon[], creatureId: number): GuideDungeon {
@@ -301,18 +274,16 @@ export function routeEndLevel(character: Character, snapshot: Snapshot): number 
   return legs[legs.length - 1].toLevel;
 }
 
+function tierDifference(first: GuideZone, second: GuideZone): number {
+  return tierRank(first.tier) - tierRank(second.tier);
+}
+
 function compareZoneSuggestions(first: GuideZone, second: GuideZone): number {
-  if (tierRank(first.tier) !== tierRank(second.tier)) {
-    return tierRank(first.tier) - tierRank(second.tier);
-  }
-  return first.minLevel - second.minLevel;
+  return tierDifference(first, second) || first.minLevel - second.minLevel;
 }
 
 function tierThenNewest(first: GuideZone, second: GuideZone): number {
-  if (tierRank(first.tier) !== tierRank(second.tier)) {
-    return tierRank(first.tier) - tierRank(second.tier);
-  }
-  return second.minLevel - first.minLevel;
+  return tierDifference(first, second) || second.minLevel - first.minLevel;
 }
 
 export function earliestStart(place: GuideZone): number {

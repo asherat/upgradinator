@@ -259,7 +259,7 @@ export function itemUsableLevel(item: Item, snapshot: Snapshot, folder: FolderDa
   return level;
 }
 
-export function questPickUpLevel(quest: QuestieQuest): number {
+export function questPickUpLevel(quest: { questLevel: number; requiredLevel: number }): number {
   if (quest.requiredLevel > 0) {
     return quest.requiredLevel;
   }
@@ -395,8 +395,8 @@ function questLevelFields(questId: number, quest: { questLevel: number; required
   if (isEliteQuest(questId) && quest.requiredLevel > 0) {
     return { level: quest.requiredLevel, questLevel: quest.questLevel, elite: true };
   }
-  if (dungeonForArea(zone) !== null && quest.requiredLevel > 0) {
-    return { level: quest.requiredLevel, questLevel: quest.questLevel };
+  if (dungeonForArea(zone) !== null) {
+    return { level: questPickUpLevel(quest), questLevel: quest.questLevel };
   }
   return { level: quest.questLevel };
 }
@@ -487,8 +487,11 @@ function sourcePartName(source: ItemSource, parts: GuideDungeon[], folder: Folde
 }
 
 function withDungeonPart(source: ItemSource, folder: FolderData): ItemSource {
+  if (source.type !== "drop" && source.type !== "quest") {
+    return source;
+  }
   const parts = dungeonPartsForArea(source.zone);
-  if (parts.length < 2 || (source.type !== "drop" && source.type !== "quest")) {
+  if (parts.length < 2) {
     return source;
   }
   return Object.assign({}, source, { dungeon: sourcePartName(source, parts, folder) });
@@ -504,11 +507,11 @@ function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: C
   const detail = questieDetail(item, folder);
   const context = questContext(detail, snapshot);
   const listedQuestIds = new Set<number>();
-  const sources = ownedSources(item, snapshot, character, folder).concat(itemDataSources(item, snapshot, context, listedQuestIds, folder));
-  if (detail === null) {
-    return withDungeonParts(sources, folder);
+  let sources = ownedSources(item, snapshot, character, folder).concat(itemDataSources(item, snapshot, context, listedQuestIds, folder));
+  if (detail !== null) {
+    sources = sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
   }
-  return withDungeonParts(sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot)), folder);
+  return withDungeonParts(sources, folder);
 }
 
 export function isDropOfOwnSide(source: ItemSource, ownLetter: string): boolean {

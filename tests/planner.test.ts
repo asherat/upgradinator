@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { bestArmorType, bestSuffixVariant, canUseItem, characterWeights, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
@@ -9,7 +9,7 @@ import { averageMaterialCost, cheapestCost, completedQuests, earliestSourceLevel
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
-import { STORAGE_KEYS, selectedCharacter } from "../web/src/state.ts";
+import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel } from "../web/src/ui/upgrade-card.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, SlotDefinition, Swing } from "../web/src/types.ts";
@@ -348,27 +348,26 @@ test("imported settings get a sane lookahead and gold limit", function validates
 });
 
 test("imported settings that skip or route through a split instance name its parts", function renamesImportedInstances() {
-  resetPlanner();
+  const { state } = resetPlanner();
   const settings = validatedSettings({
     characters: [{ slug: "a", displayName: "A", skippedDungeons: ["Dire Maul"], route: { startLevel: 54, legs: [{ zone: "Blackrock Spire", toLevel: 58 }] } }]
   });
   assert.ok(settings);
-  assert.deepEqual(settings.characters[0].skippedDungeons, ["Dire Maul (East)", "Dire Maul (North)", "Dire Maul (West)"]);
-  assert.deepEqual(settings.characters[0].route?.legs, [{ zone: "Lower Blackrock Spire", toLevel: 58 }]);
+  adoptSettings(settings);
+  assert.deepEqual(state.settings.characters[0].skippedDungeons, ["Dire Maul (East)", "Dire Maul (North)", "Dire Maul (West)"]);
+  assert.deepEqual(state.settings.characters[0].route?.legs, [{ zone: "Lower Blackrock Spire", toLevel: 58 }]);
 });
 
 function scarletQuestie(): ReturnType<typeof QUESTIE.buildDetails> {
-  const toc = [
-    "## Interface: 16001",
-    "## Version: 9.9.9",
-    "## X-Quest-1053-S: " + encodeBase64({ 1: "In the Name of the Light", 4: 34, 5: 40, 17: 796 }),
-    "## X-Quest-1053-10: " + encodeBase64([[[3974], [3975]]]),
-    "## X-Quest-1049-S: " + encodeBase64({ 1: "Compendium of the Fallen", 4: 28, 5: 38, 17: 796 }),
-    "## X-Quest-1049-10: " + encodeBase64({ 2: [[19283]] }),
-    "## X-Quest-7462-S: " + encodeBase64({ 1: "The Treasure of the Shen'dralar", 4: 56, 5: 60, 17: 2557 }),
-    "## X-Quest-7462-2: " + encodeBase64([[14358]]),
-    "## X-Quest-7462-3: " + encodeBase64({ 2: [179517] })
-  ].join("\r\n");
+  const toc = buildToc([
+    tocLine("Quest-1053-S", encodeBase64({ 1: "In the Name of the Light", 4: 34, 5: 40, 17: 796 })),
+    tocLine("Quest-1053-10", encodeBase64([[[3974], [3975]]])),
+    tocLine("Quest-1049-S", encodeBase64({ 1: "Compendium of the Fallen", 4: 28, 5: 38, 17: 796 })),
+    tocLine("Quest-1049-10", encodeBase64({ 2: [[19283]] })),
+    tocLine("Quest-7462-S", encodeBase64({ 1: "The Treasure of the Shen'dralar", 4: 56, 5: 60, 17: 2557 })),
+    tocLine("Quest-7462-2", encodeBase64([[14358]])),
+    tocLine("Quest-7462-3", encodeBase64({ 2: [179517] }))
+  ]);
   return QUESTIE.buildDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1049, 1053, 7462]);
 }
 

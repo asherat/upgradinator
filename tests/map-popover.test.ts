@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { resetPlanner } from "./helpers/realm.ts";
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import { dungeonEntrance, dungeonZone, enableMapPopovers, mapZone, placeForSource } from "../web/src/ui/map-popover.ts";
@@ -18,10 +18,6 @@ const VENDOR_ITEM = 300;
 const BOSS_ITEM = 400;
 const ZUL_FARRAK_ENTRANCE = { zone: "Tanaris", x: 39.2, y: 21.3 };
 
-function tocLine(key: string, value: string): string {
-  return "## X-" + key + ": " + value;
-}
-
 function setMaps(): void {
   window.FOREVER_MAPS = {
     continents: { Kalimdor: { uiMapId: 1414 } },
@@ -33,9 +29,7 @@ function setMaps(): void {
 }
 
 function questieWithSources(): QuestieDetails {
-  const toc = [
-    "## Interface: 16001",
-    "## Version: 9.9.9",
+  const toc = buildToc([
     tocLine("Quest-1-S", encodeBase64({ 1: "Bandit Trouble", 5: 20, 17: 17 })),
     tocLine("Quest-1-2", encodeBase64([[10]])),
     tocLine("Npc-10-S", encodeBase64({ 1: "Mira Dunwell", 9: 17 })),
@@ -49,7 +43,7 @@ function questieWithSources(): QuestieDetails {
     tocLine("Item-400-2", encodeBase64([2])),
     tocLine("Npc-2-S", encodeBase64({ 1: "Chief Ukorz", 4: 48, 5: 48, 6: 3, 9: 1176 })),
     tocLine("Npc-2-7", encodeBase64({ 1176: [[30, 40]] }))
-  ].join("\r\n");
+  ]);
   const details = QUESTIE.buildDetails(toc, [DROP_ITEM, VENDOR_ITEM, BOSS_ITEM], ZONES, []);
   details.dungeonEntrances = { "Zul'Farrak": ZUL_FARRAK_ENTRANCE };
   return details;
@@ -112,16 +106,6 @@ test("a dungeon listed by wing finds the entrance of its first wing, and nothing
   assert.equal(dungeonEntrance(undefined), null);
   state.questie = null;
   assert.equal(dungeonEntrance("Scarlet Monastery"), null);
-});
-
-test("on a page without the dungeon list, places and entrances are still found", function placesWithoutDungeonList() {
-  const { state } = resetPlanner();
-  state.questie = questieWithSources();
-  const dungeons = window.FOREVER_DUNGEONS;
-  Object.assign(window, { FOREVER_DUNGEONS: undefined });
-  assert.deepEqual(placeForSource({ zone: "The Barrens", x: 45, y: 58, npc: "Torvan Ashgrip" }).caption, "Torvan Ashgrip, The Barrens (45.0, 58.0)");
-  assert.deepEqual(dungeonEntrance("Zul'Farrak"), ZUL_FARRAK_ENTRANCE);
-  window.FOREVER_DUNGEONS = dungeons;
 });
 
 test("a dungeon part has its instance's entrance and zone", function partOfInstance() {

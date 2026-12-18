@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, instancePartsNamed, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
-import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, Snapshot } from "../web/src/types.ts";
+import { abbeyParts } from "./helpers/fixtures.ts";
+import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
+import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, QuestSpawns, Snapshot } from "../web/src/types.ts";
 
 const REAL_GUIDE = window.ZONE_GUIDE;
 const REAL_DUNGEONS = window.FOREVER_DUNGEONS;
@@ -289,11 +290,7 @@ test("choosing a dungeon that opens one level after the path's end asks how to c
   assert.deepEqual(gap, { zone: "Blackfathom Deeps", fromLevel: 21, startLevel: 22 });
 });
 
-const ABBEY_PARTS: GuideDungeon[] = [
-  { name: "Abbey Crypt", minLevel: 30, areas: ["Old Abbey"], questIds: [7], instance: "Old Abbey", creatureIds: [101, 102] },
-  { name: "Abbey Library", minLevel: 33, areas: ["Old Abbey"], questIds: [7], instance: "Old Abbey", creatureIds: [201], objectIds: [250] },
-  { name: "Abbey Chapel", minLevel: 38, areas: ["Old Abbey"], questIds: [7], instance: "Old Abbey", creatureIds: [301] }
-];
+const ABBEY_PARTS = abbeyParts([7]);
 const QUIET_KEEP: GuideDungeon = { name: "Quiet Keep", minLevel: 20, areas: ["Quiet Keep"], questIds: [] };
 
 function useAbbey(): void {
@@ -306,7 +303,7 @@ function partNames(parts: GuideDungeon[]): string[] {
   });
 }
 
-function spawns(creatureIds: number[], objectIds: number[]): { creatureIds: number[]; objectIds: number[] } {
+function spawns(creatureIds: number[], objectIds: number[]): QuestSpawns {
   return { creatureIds: creatureIds, objectIds: objectIds };
 }
 
@@ -320,10 +317,7 @@ test("the area of a split instance gives its parts in level order, and a source'
   assert.equal(dungeonForArea("Old Abbey")?.name, "Abbey Crypt");
   assert.equal(dungeonOfSource({ type: "drop", zone: "Old Abbey", dungeon: "Abbey Chapel" })?.name, "Abbey Chapel");
   assert.equal(dungeonOfSource({ type: "drop", zone: "Old Abbey" })?.name, "Abbey Crypt");
-  assert.equal(dungeonOfSource({ type: "drop", zone: "Old Abbey", dungeon: "Torn Page" })?.name, "Abbey Crypt", "an unknown part falls back to the area's dungeon");
   assert.equal(dungeonOfSource({ type: "drop", zone: "Elwynn Forest" }), null);
-  assert.deepEqual(partNames(instancePartsNamed("Old Abbey")), ["Abbey Crypt", "Abbey Library", "Abbey Chapel"]);
-  assert.deepEqual(instancePartsNamed("Quiet Keep"), []);
   assert.equal(instanceNameOf("Abbey Library"), "Old Abbey");
   assert.equal(instanceNameOf("Quiet Keep"), "Quiet Keep");
   assert.equal(instanceNameOf("Nowhere"), "Nowhere");
@@ -399,17 +393,6 @@ test("saved skips and legs that name a split instance take its parts' names", fu
   const plain: Character = { slug: "new-save", displayName: "New Save" };
   renameSplitDungeons(plain);
   assert.deepEqual(plain, { slug: "new-save", displayName: "New Save" });
-});
-
-test("a page without the dungeon list keeps the saved names", function keepsNamesWithoutDungeonList() {
-  freshRoute();
-  Object.assign(window, { FOREVER_DUNGEONS: undefined });
-  const character: Character = { slug: "tool-page", displayName: "Tool Page", skippedDungeons: ["Scarlet Monastery"] };
-  renameSplitDungeons(character);
-  assert.deepEqual(character.skippedDungeons, ["Scarlet Monastery"]);
-  window.FOREVER_DUNGEONS = REAL_DUNGEONS;
-  renameSplitDungeons(character);
-  assert.deepEqual(character.skippedDungeons, ["Scarlet Graveyard", "Scarlet Library", "Scarlet Armory", "Scarlet Cathedral"]);
 });
 
 test("every dungeon guide entry names a dungeon and has a known tier", function guideNamesDungeons() {

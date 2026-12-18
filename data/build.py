@@ -1178,10 +1178,7 @@ def dungeon_parts(instance, part_levels):
 def instance_dungeons(instance, tuning_level, part_levels):
     if len(set(part_levels.values())) > 1:
         return dungeon_parts(instance, part_levels)
-    level = tuning_level
-    if part_levels:
-        level = min(part_levels.values())
-    return [{"name": instance, "minLevel": level}]
+    return [{"name": instance, "minLevel": min(part_levels.values(), default=tuning_level)}]
 
 
 def build_dungeons():
