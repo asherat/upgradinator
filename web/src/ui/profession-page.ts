@@ -12,7 +12,7 @@ import type { CrafterLookup, MaterialSource, Recipe, StockPool, Supply } from ".
 import { skippedRecipesOf, toggledPrepTicks } from "../profession-plan.ts";
 import { remainingNetCost } from "../profession-stages.ts";
 import type { CrafterContext } from "../profession-plan.ts";
-import { readWowFolder } from "../folder-data.ts";
+import { readWowFolder, sourceStatus } from "../folder-data.ts";
 import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
@@ -642,7 +642,7 @@ interface ProfessionFormView {
 export function professionFormView(): ProfessionFormView {
   const character = selectedCharacter();
   const path = openPlanPath();
-  const hasNoPrices = state.tsm === null || state.tsm.scope === null;
+  const hasNoPrices = sourceStatus("tsm") !== "found";
   return {
     characters: characterOptions(),
     selectedSlug: state.settings.selectedCharacterSlug || "",

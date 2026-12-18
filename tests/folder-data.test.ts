@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { readWowFolder, useFolderScope } from "../web/src/folder-data.ts";
+import { readWowFolder, sourceStatus, useFolderScope } from "../web/src/folder-data.ts";
+import type { DataSource, SourceStatus } from "../web/src/folder-data.ts";
 import { folderPermissionNotice } from "../web/src/ui/missing-data.ts";
 import { removeCharacter, settingsFolderView, undoRemoval } from "../web/src/ui/settings.ts";
 import { disconnectFolder, refreshFolderData } from "../web/src/ui/folder-actions.ts";
@@ -256,7 +257,54 @@ test("a save that can't be read is flagged by itself, never as the addon's read 
   await readWowFolder(false);
   assert.equal(state.unreadableSave, true);
   assert.equal(state.folderErrors.addon, undefined);
-  assert.doesNotMatch(settingsFolderView().sources[0].text, /could not read it/);
+  assert.equal(settingsFolderView().sources[0].text, "Upgradinator addon: a save couldn't be read.");
+  assert.equal(settingsFolderView().sources[3].text, "Inventory: couldn't read the addon's saves.");
+  localStorage.clear();
+});
+
+function statusesOf(sources: DataSource[]): Record<string, SourceStatus> {
+  const statuses: Record<string, SourceStatus> = {};
+  for (const source of sources) {
+    statuses[source] = sourceStatus(source);
+  }
+  return statuses;
+}
+
+test("QuestieDB, prices and the disenchant table are missing, couldn't be read or found, and prices without this auction house are told apart", function fileSourceStatuses() {
+  const { state } = resetPlanner();
+  const sources: DataSource[] = ["questie", "tsm", "disenchant"];
+  state.folderErrors = {};
+  assert.deepEqual(statusesOf(sources), { questie: "missing", tsm: "missing", disenchant: "missing" });
+  state.folderErrors = { questie: "bad record", tsm: "bad file", disenchant: "bad table" };
+  assert.deepEqual(statusesOf(sources), { questie: "unreadable", tsm: "unreadable", disenchant: "unreadable" });
+  state.folderErrors = {};
+  state.questie = questieDetails({});
+  state.tsm = tsmPrices({ scope: null });
+  state.disenchant = { materials: [], excluded: [] };
+  assert.deepEqual(statusesOf(sources), { questie: "found", tsm: "no-scope", disenchant: "found" });
+  state.tsm = tsmPrices({ scope: "Normal-Horde" });
+  assert.equal(sourceStatus("tsm"), "found");
+});
+
+test("the addon and its inventory are missing without saves, found with one, and couldn't be read when a save or the saves fail", async function addonSourceStatuses() {
+  const sources: DataSource[] = ["addon", "inventory"];
+  resetPlanner();
+  useFolder(gameWithSaves({}, {}));
+  await readWowFolder(false);
+  assert.deepEqual(statusesOf(sources), { addon: "missing", inventory: "missing" });
+  useFolder(gameWithSaves({ Main: save("New", NEW_SAVED_AT, "0.6.0") }, {}));
+  await readWowFolder(false);
+  assert.deepEqual(statusesOf(sources), { addon: "found", inventory: "found" });
+  localStorage.clear();
+  resetPlanner();
+  useFolder(gameWithSaves({ Main: file("") }, {}));
+  await readWowFolder(false);
+  assert.deepEqual(statusesOf(sources), { addon: "unreadable", inventory: "unreadable" });
+  localStorage.clear();
+  resetPlanner();
+  useFolder(folder("_forever_", { Interface: folder("Interface", { AddOns: folder("AddOns", {}) }), WTF: folder("WTF", { Account: brokenAccounts() }) }));
+  await readWowFolder(false);
+  assert.deepEqual(statusesOf(sources), { addon: "unreadable", inventory: "unreadable" });
   localStorage.clear();
 });
 

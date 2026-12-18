@@ -148,6 +148,51 @@ async function readFolderSource(source: FolderSource, reader: FolderReader, plac
   }
 }
 
+export type DataSource = Exclude<FolderSource, "folder"> | "inventory";
+
+export type SourceStatus = "found" | "missing" | "unreadable" | "no-scope";
+
+function hasData(source: DataSource): boolean {
+  if (source === "addon") {
+    return keptAddonCharacters().length > 0;
+  }
+  if (source === "inventory") {
+    return state.inventory !== null;
+  }
+  if (source === "questie") {
+    return state.questie !== null;
+  }
+  if (source === "tsm") {
+    return state.tsm !== null;
+  }
+  return state.disenchant !== null;
+}
+
+function folderSourceOf(source: DataSource): FolderSource {
+  if (source === "inventory") {
+    return "addon";
+  }
+  return source;
+}
+
+function failedToRead(source: DataSource): boolean {
+  const read = folderSourceOf(source);
+  return state.folderErrors[read] !== undefined || (read === "addon" && state.unreadableSave);
+}
+
+export function sourceStatus(source: DataSource): SourceStatus {
+  if (hasData(source)) {
+    if (source === "tsm" && state.tsm !== null && state.tsm.scope === null) {
+      return "no-scope";
+    }
+    return "found";
+  }
+  if (failedToRead(source)) {
+    return "unreadable";
+  }
+  return "missing";
+}
+
 export const SETUP_ADDONS = [ADDON_FOLDER, QUESTIE.addonName];
 
 async function checkFolder(places: FolderPlaces): Promise<void> {
