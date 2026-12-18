@@ -256,6 +256,20 @@ class DungeonNameTest(unittest.TestCase):
     def test_keeps_the_dungeon_finder_level_when_the_group_finder_lacks_it(self, wago_table, cached_get):
         self.assertEqual(build.build_dungeons()[0]["minLevel"], 13)
 
+    @mock.patch.object(build, "cached_get", return_value={"areas": []})
+    @mock.patch.object(build, "wago_table", side_effect={
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "50"}],
+        "LFGDungeons": [{"Name_lang": "Molten Core", "TypeID": "0", "Faction": "-1", "ContentTuningID": "1"}],
+        "GroupFinderActivity": [group_finder_row("Molten Core", "Molten Core", 60, "114")],
+    }.get)
+    def test_takes_a_raid_level_from_its_raid_row(self, wago_table, cached_get):
+        self.assertEqual(build.build_dungeons()[0]["minLevel"], 60)
+
+    def test_puts_each_creature_and_object_in_one_part_only(self):
+        for field in ["creatureIds", "objectIds"]:
+            listed = [spawn_id for part in build.DUNGEON_PARTS.values() for spawn_id in part.get(field, [])]
+            self.assertEqual(len(listed), len(set(listed)), field)
+
     def test_fixes_the_game_data_spellings(self):
         self.assertEqual(build.instance_name("Zul'Farak"), "Zul'Farrak")
         self.assertEqual(build.instance_name("Stormwind Stockades"), "The Stockade")

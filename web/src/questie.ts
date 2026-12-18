@@ -1,4 +1,4 @@
-import type { BossDrops, ItemSource, QuestieData, QuestieItemDetail, QuestieQuest, QuestSpawns } from "./types.ts";
+import type { BossDrops, ItemSource, QuestieData, QuestieItemDetail, QuestieQuest, QuestSpawnSets, QuestSpawns } from "./types.ts";
 
 type CborValue = number | string | boolean | null | CborValue[] | CborMap;
 interface CborMap {
@@ -69,7 +69,7 @@ const ENTITY_PREFIXES = ["Item-", "Npc-", "Object-", "Quest-"];
 const ITEM_FIELDS = { npcDrops: 2, objectDrops: 3, questRewards: 6, vendors: 14 };
 const NPC_FIELDS = { name: 1, minLevel: 4, maxLevel: 5, rank: 6, spawns: 7, zone: 9, factionTemplate: 12, friendlyTo: 13, title: 14 };
 const OBJECT_FIELDS = { name: 1, spawns: 4, zone: 5 };
-const QUEST_FIELDS = { name: 1, startedBy: 2, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, zone: 17 };
+const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, zone: 17 };
 const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
 const HORDE_RACE_MASK = 2 + 16 + 32 + 128;
@@ -580,6 +580,18 @@ function questObjectiveSpawns(details: QuestieDetails, questId: number): QuestSp
   return spawns;
 }
 
+function giverSpawns(details: QuestieDetails, questId: number, fieldIndex: number): QuestSpawns {
+  const givers = asKeyedTable(decodedTocValue(details.reader, "Quest-" + questId + "-" + fieldIndex)) || {};
+  return { creatureIds: asNumbers(givers[1]), objectIds: asNumbers(givers[2]) };
+}
+
+function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSets {
+  return {
+    objectives: questObjectiveSpawns(details, questId),
+    givers: [giverSpawns(details, questId, QUEST_FIELDS.startedBy), giverSpawns(details, questId, QUEST_FIELDS.finishedBy)]
+  };
+}
+
 function questPrerequisites(reader: QuestieReader, questId: number): number[] {
   const prerequisites = asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestGroup));
   return prerequisites.concat(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestSingle)));
@@ -719,7 +731,7 @@ export const QUESTIE = {
   dungeonFile: "support/Forever/Zones/dungeons.lua",
   buildDetails: buildQuestieDetails,
   questChain: questChain,
-  questObjectiveSpawns: questObjectiveSpawns,
+  questSpawnSets: questSpawnSets,
   availableSteps: availableSteps,
   questStarterFor: questStarterFor,
   trainersById: trainersById,

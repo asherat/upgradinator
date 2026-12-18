@@ -122,6 +122,8 @@ test("a quest, vendor or drop source links its name to Wowhead with its details 
   assert.deepEqual(drop.linked, { prefix: "Drops from ", url: WOWHEAD + "npc=77", name: "Sandscale Raider", suffix: " (level 44-45, elite, Tanaris)" });
   assert.equal(drop.icon, "drop");
   assert.equal(drop.plainText, "");
+  assert.equal(sourceLineView({ type: "drop", npcId: 3975, npc: "Herod", rank: 3, zone: "Scarlet Monastery", dungeon: "Scarlet Armory" }).linked?.suffix, " (boss, Scarlet Armory)", "a drop in a split instance names its part");
+  assert.equal(sourceLineView({ type: "quest", questId: 1053, quest: "In the Name of the Light", level: 40, zone: "Scarlet Monastery", dungeon: "Scarlet Cathedral" }).linked?.suffix, " (level 40, Scarlet Cathedral)");
   const craft = sourceLineView({ type: "craft", profession: "Tailoring" });
   assert.equal(craft.linked, null);
   assert.equal(craft.icon, "craft");
@@ -507,13 +509,15 @@ test("with dungeons as the way to level, the path asks which dungeon and offers 
   assert.equal(routePanelView()?.question, "From level 23, which dungeon next?");
 });
 
-test("a dungeon leg has no tier, warns past its range or before it opens, and lists no quests without Questie", function showsDungeonLeg() {
+test("a dungeon leg shows its side's tier, warns past its range or before it opens, and lists no quests without Questie", function showsDungeonLeg() {
   useTestGuide();
   window.FOREVER_DUNGEONS = [{ name: "Shadowfang Keep", minLevel: 18, areas: ["Shadowfang Keep"], questIds: [1005] }];
-  window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonEndLevels: { "Shadowfang Keep": 23 } });
+  window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonGuide: { "Shadowfang Keep": { endLevel: 23, tier: "S", allianceTier: "D" } } });
   const keep: RouteLeg = { zone: "Shadowfang Keep", fromLevel: 20, toLevel: 23 };
   const view = routeLegView(keep, 0, atLevel(20));
-  assert.equal(view.tier, "");
+  assert.equal(view.tier, "S");
+  assert.equal(view.classes, "route-leg tier-orange route-leg-current");
+  assert.equal(routeLegView(keep, 0, Object.assign(atLevel(20), { factionType: "ALLIANCE" })).tier, "D");
   assert.deepEqual(view.warnings, []);
   assert.equal(view.questsText, "");
   assert.deepEqual(routeLegView({ zone: "Shadowfang Keep", fromLevel: 16, toLevel: 26 }, 0, atLevel(16)).warnings, [" past the dungeon's range, it gives little", " · it opens at level 18"]);

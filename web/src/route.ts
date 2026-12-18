@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, ItemSource, QuestSpawns, RouteLeg, SavedLeg, SavedRoute, Snapshot } from "./types.ts";
+import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, ItemSource, QuestSpawnSets, QuestSpawns, RouteLeg, SavedLeg, SavedRoute, Snapshot } from "./types.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 
 export const MAX_CHARACTER_LEVEL = 60;
@@ -116,6 +116,51 @@ export function instanceNameOf(dungeonName: string): string {
   return dungeon.instance;
 }
 
+function dungeonName(dungeon: GuideDungeon): string {
+  return dungeon.name;
+}
+
+function namesForPlace(placeName: string): string[] {
+  const parts = instancePartsNamed(placeName);
+  if (parts.length === 0) {
+    return [placeName];
+  }
+  return parts.map(dungeonName);
+}
+
+function namesForPlaces(placeNames: string[]): string[] {
+  const names: string[] = [];
+  for (const placeName of placeNames) {
+    for (const name of namesForPlace(placeName)) {
+      if (names.indexOf(name) === -1) {
+        names.push(name);
+      }
+    }
+  }
+  return names;
+}
+
+function renameSplitLeg(leg: SavedLeg): void {
+  if (leg.zone !== null) {
+    leg.zone = namesForPlace(leg.zone)[0];
+  }
+  if (Array.isArray(leg.removedZones)) {
+    leg.removedZones = namesForPlaces(leg.removedZones);
+  }
+}
+
+export function renameSplitDungeons(character: Character): void {
+  if (!window.FOREVER_DUNGEONS) {
+    return;
+  }
+  if (Array.isArray(character.skippedDungeons)) {
+    character.skippedDungeons = namesForPlaces(character.skippedDungeons);
+  }
+  if (character.route && Array.isArray(character.route.legs)) {
+    character.route.legs.forEach(renameSplitLeg);
+  }
+}
+
 function holdsSpawn(part: GuideDungeon, spawns: QuestSpawns): boolean {
   for (const creatureId of spawns.creatureIds) {
     if ((part.creatureIds || []).indexOf(creatureId) !== -1) {
@@ -144,10 +189,10 @@ export interface QuestParts {
   doneIn: GuideDungeon;
 }
 
-export function questParts(parts: GuideDungeon[], objectives: QuestSpawns[]): QuestParts {
+function partsHolding(parts: GuideDungeon[], spawnList: QuestSpawns[]): QuestParts | null {
   let first = -1;
-  let last = 0;
-  for (const spawns of objectives) {
+  let last = -1;
+  for (const spawns of spawnList) {
     const index = firstPartHolding(parts, spawns);
     if (index === -1) {
       continue;
@@ -157,7 +202,22 @@ export function questParts(parts: GuideDungeon[], objectives: QuestSpawns[]): Qu
     }
     last = Math.max(last, index);
   }
-  return { pickUpBefore: parts[Math.max(first, 0)], doneIn: parts[last] };
+  if (first === -1) {
+    return null;
+  }
+  return { pickUpBefore: parts[first], doneIn: parts[last] };
+}
+
+export function questParts(parts: GuideDungeon[], spawnSets: QuestSpawnSets): QuestParts {
+  const byObjectives = partsHolding(parts, spawnSets.objectives);
+  if (byObjectives !== null) {
+    return byObjectives;
+  }
+  const byGivers = partsHolding(parts, spawnSets.givers);
+  if (byGivers !== null) {
+    return byGivers;
+  }
+  return { pickUpBefore: parts[0], doneIn: parts[0] };
 }
 
 export function partOfCreature(parts: GuideDungeon[], creatureId: number): GuideDungeon {

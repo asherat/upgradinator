@@ -333,6 +333,11 @@ export interface QuestSpawns {
   objectIds: number[];
 }
 
+export interface QuestSpawnSets {
+  objectives: QuestSpawns[];
+  givers: QuestSpawns[];
+}
+
 export interface DungeonGuideEntry {
   endLevel?: number;
   tier?: string;

@@ -72,3 +72,16 @@ test("a character another tab removed leaves this tab's pages and stock at once"
   assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero"]);
   localStorage.clear();
 });
+
+test("another tab's save that names a split instance is taken over with its parts' names", function renamesOtherTabInstances() {
+  resetPlanner();
+  usePageRedraw(function noRedraw() {
+    return;
+  });
+  const character = Object.assign({}, state.settings.characters[0], { skippedDungeons: ["Scarlet Monastery"], route: { startLevel: 30, legs: [{ zone: "Scarlet Monastery", toLevel: 40 }] } });
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(Object.assign({}, state.settings, { characters: [character] })));
+  takeChangeFromOtherTab(STORAGE_KEYS.settings);
+  assert.deepEqual(state.settings.characters[0].skippedDungeons, ["Scarlet Graveyard", "Scarlet Library", "Scarlet Armory", "Scarlet Cathedral"]);
+  assert.equal(state.settings.characters[0].route?.legs[0].zone, "Scarlet Graveyard");
+  localStorage.clear();
+});

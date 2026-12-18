@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
+import { encodeBase64 } from "./helpers/cbor.ts";
+import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { bestArmorType, bestSuffixVariant, canUseItem, characterWeights, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, cheapestCost, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
@@ -268,13 +270,13 @@ test("a quest reward with no level requirement is usable from the level the ques
   assert.equal(earliestSourceLevel(chest, snapshot, character, state), 50);
 });
 
-test("without a leveling path, a dungeon's items count from the dungeon's minimum level", function dungeonLevelWithoutPath() {
+test("without a leveling path, a dungeon's items count from the level the group finder opens it at", function dungeonLevelWithoutPath() {
   const ring = sampleItem({ id: 44, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", usableLevel: 38, sources: [{ type: "drop", npcId: 9, npc: "Troll Boss", zone: "Zul'Farrak" }] });
   const amulet = sampleItem({ id: 45, name: "Troll Amulet", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 38, sources: [questSource(795, "Troll Quest", "Zul'Farrak")] });
   const { character, snapshot, state } = resetPlanner([ring, amulet]);
   snapshot.level = 38;
-  assert.equal(earliestSourceLevel(ring, snapshot, character, state), 42);
-  assert.equal(earliestSourceLevel(amulet, snapshot, character, state), 42);
+  assert.equal(earliestSourceLevel(ring, snapshot, character, state), 44);
+  assert.equal(earliestSourceLevel(amulet, snapshot, character, state), 44);
   assert.deepEqual(rankedCandidatesForSlot(slotOf("FINGER_1"), snapshot, character, LOOKAHEAD_LEVELS, state), []);
 });
 
@@ -343,6 +345,58 @@ test("imported settings get a sane lookahead and gold limit", function validates
   assert.equal(settings.characters[0].maxGoldPerUpgrade, null);
   assert.deepEqual(Array.from(settings.characters[0].skippedDungeons ?? []), []);
   assert.equal(clampedLookahead("-3"), 3);
+});
+
+test("imported settings that skip or route through a split instance name its parts", function renamesImportedInstances() {
+  resetPlanner();
+  const settings = validatedSettings({
+    characters: [{ slug: "a", displayName: "A", skippedDungeons: ["Dire Maul"], route: { startLevel: 54, legs: [{ zone: "Blackrock Spire", toLevel: 58 }] } }]
+  });
+  assert.ok(settings);
+  assert.deepEqual(settings.characters[0].skippedDungeons, ["Dire Maul (East)", "Dire Maul (North)", "Dire Maul (West)"]);
+  assert.deepEqual(settings.characters[0].route?.legs, [{ zone: "Lower Blackrock Spire", toLevel: 58 }]);
+});
+
+function scarletQuestie(): ReturnType<typeof QUESTIE.buildDetails> {
+  const toc = [
+    "## Interface: 16001",
+    "## Version: 9.9.9",
+    "## X-Quest-1053-S: " + encodeBase64({ 1: "In the Name of the Light", 4: 34, 5: 40, 17: 796 }),
+    "## X-Quest-1053-10: " + encodeBase64([[[3974], [3975]]]),
+    "## X-Quest-7462-S: " + encodeBase64({ 1: "The Treasure of the Shen'dralar", 4: 56, 5: 60, 17: 2557 }),
+    "## X-Quest-7462-2: " + encodeBase64([[14358]]),
+    "## X-Quest-7462-3: " + encodeBase64({ 2: [179517] })
+  ].join("\r\n");
+  return QUESTIE.buildDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1053, 7462]);
+}
+
+test("in a split instance a drop counts from its boss's part, and a quest from the latest part its objectives need, else its givers' part", function countsSplitInstanceParts() {
+  const armoryDrop = sampleItem({ id: 46, name: "Champion's Helm", usableLevel: 30, sources: [{ type: "drop", npcId: 3975, npc: "Herod", zone: "Scarlet Monastery" }] });
+  const graveyardDrop = sampleItem({ id: 47, name: "Haunted Helm", usableLevel: 25, sources: [{ type: "drop", npcId: 3983, npc: "Interrogator Vishas", zone: "Scarlet Monastery" }] });
+  const unlistedDrop = sampleItem({ id: 48, name: "Monk Helm", usableLevel: 25, sources: [{ type: "drop", npcId: 4540, npc: "Scarlet Monk", zone: "Scarlet Monastery" }] });
+  const questReward = sampleItem({ id: 49, name: "Light Helm", usableLevel: 30, sources: [questSource(1053, "In the Name of the Light", "Scarlet Monastery")] });
+  const treasure = sampleItem({ id: 51, name: "Treasure Helm", usableLevel: 50, sources: [questSource(7462, "The Treasure of the Shen'dralar", "Dire Maul")] });
+  const { character, snapshot, state } = resetPlanner([armoryDrop, graveyardDrop, unlistedDrop, questReward, treasure]);
+  state.questie = scarletQuestie();
+  resetSourceCaches();
+  assert.equal(obtainableSources(armoryDrop, snapshot, character, state)[0].dungeon, "Scarlet Armory");
+  assert.equal(earliestSourceLevel(armoryDrop, snapshot, character, state), 36);
+  assert.equal(earliestSourceLevel(graveyardDrop, snapshot, character, state), 30);
+  assert.equal(obtainableSources(unlistedDrop, snapshot, character, state)[0].dungeon, "Scarlet Graveyard", "a creature no part lists counts for the first part");
+  assert.equal(obtainableSources(questReward, snapshot, character, state)[0].dungeon, "Scarlet Armory");
+  assert.equal(obtainableSources(treasure, snapshot, character, state)[0].dungeon, "Dire Maul (West)");
+  assert.deepEqual(skippableDungeons(armoryDrop, snapshot, character, state), ["Scarlet Armory"]);
+  character.skippedDungeons = ["Scarlet Graveyard"];
+  resetSourceCaches();
+  assert.equal(obtainableSources(armoryDrop, snapshot, character, state).length, 1, "skipping one part leaves the others");
+  assert.deepEqual(obtainableSources(graveyardDrop, snapshot, character, state), []);
+});
+
+test("without Questie a quest in a split instance counts for its first part", function questPartWithoutQuestie() {
+  const questReward = sampleItem({ id: 52, name: "Light Helm", usableLevel: 30, sources: [questSource(1053, "In the Name of the Light", "Scarlet Monastery")] });
+  const { character, snapshot, state } = resetPlanner([questReward]);
+  assert.equal(obtainableSources(questReward, snapshot, character, state)[0].dungeon, "Scarlet Graveyard");
+  assert.equal(obtainableSources(sampleItem({ id: 53, sources: [questSource(5, "Desert Quest", "Tanaris")] }), snapshot, character, state)[0].dungeon, undefined, "sources outside a split instance get no part");
 });
 
 test("the quicker option prefers an easy source you can use now", function prefersEasySource() {

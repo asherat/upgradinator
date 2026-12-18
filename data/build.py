@@ -51,11 +51,11 @@ DUNGEON_PARTS = {
     "Scarlet Library": {"creatureIds": [3974, 6487], "objectIds": [19283, 19284, 20726, 650929]},
     "Scarlet Armory": {"creatureIds": [3975]},
     "Scarlet Cathedral": {"creatureIds": [3976, 3977, 4542]},
-    "Dire Maul (East)": {"creatureIds": [11490, 11492, 13280, 14327, 14354, 16097]},
-    "Dire Maul (West)": {"creatureIds": [11467, 11486, 11487, 11488, 11489, 11496, 14506, 14690]},
-    "Dire Maul (North)": {"creatureIds": [11501, 14321, 14322, 14323, 14324, 14325, 14326]},
-    "Lower Blackrock Spire": {"creatureIds": [9196, 9217, 9218, 9219, 9236, 9237, 9568, 9596, 9718, 9736, 10220, 10263, 10268, 10376, 10584, 10596, 16080]},
-    "Upper Blackrock Spire": {"creatureIds": [9816, 10264, 10339, 10363, 10429, 10430, 10509, 10899, 16042]},
+    "Dire Maul (East)": {"creatureIds": [11458, 11490, 11492, 13196, 13280, 14303, 14327, 14349, 14354, 16097]},
+    "Dire Maul (West)": {"creatureIds": [11459, 11467, 11486, 11487, 11488, 11489, 11496, 14358, 14368, 14381, 14382, 14383, 14506, 14690], "objectIds": [179517, 179544, 179545]},
+    "Dire Maul (North)": {"creatureIds": [11501, 13036, 14321, 14322, 14323, 14324, 14325, 14326], "objectIds": [179499, 179501]},
+    "Lower Blackrock Spire": {"creatureIds": [9196, 9217, 9218, 9219, 9236, 9237, 9568, 9596, 9718, 9736, 10220, 10263, 10268, 10376, 10584, 10596, 16080], "objectIds": [175334, 175588, 175606, 175785, 175949, 175950]},
+    "Upper Blackrock Spire": {"creatureIds": [9816, 10264, 10339, 10363, 10429, 10430, 10509, 10899, 16042], "objectIds": [175124, 175970]},
 }
 DUNGEON_FINDER_NAME_FIXES = {
     "Zul'Farak": "Zul'Farrak",

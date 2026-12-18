@@ -478,7 +478,7 @@ function sourcePartName(source: ItemSource, parts: GuideDungeon[], folder: Folde
     return partOfCreature(parts, source.npcId).name;
   }
   if (source.type === "quest" && source.questId !== undefined && folder.questie !== null) {
-    return questParts(parts, QUESTIE.questObjectiveSpawns(folder.questie, source.questId)).doneIn.name;
+    return questParts(parts, QUESTIE.questSpawnSets(folder.questie, source.questId)).doneIn.name;
   }
   return parts[0].name;
 }
