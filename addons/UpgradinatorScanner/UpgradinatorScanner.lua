@@ -195,7 +195,7 @@ end
 
 local function startScan()
   if type(UpgradinatorScanList) ~= "table" or type(UpgradinatorScanList.items) ~= "table" or #UpgradinatorScanList.items == 0 then
-    say("the item list is empty. Run tools/build-scan-list.js and restart the game.")
+    say("the item list is empty. Run node tools/build-scan-list.ts and restart the game.")
     return
   end
   if not canScan() then

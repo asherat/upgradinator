@@ -27,6 +27,12 @@ def game_version_name(interface):
     return str(number // 10000) + "." + str(number // 100 % 100) + "." + str(number % 100)
 
 
+def tag_problem(ref_name, version):
+    if ref_name.startswith("addon-v") and ref_name != "addon-v" + version:
+        return "The tag " + ref_name + " doesn't match the addon's version " + version + "."
+    return None
+
+
 def pick_game_version(versions, version_types, name):
     matches = [version for version in versions if version["name"] == name]
     if len(matches) > 1:
@@ -71,8 +77,9 @@ def main():
     token = os.environ["CF_API_KEY"]
     toc_text = open("addons/Upgradinator/Upgradinator.toc", encoding="utf-8").read()
     version = toc_field(toc_text, "Version")
-    if os.environ.get("GITHUB_REF_NAME", "addon-v" + version) != "addon-v" + version:
-        raise SystemExit("The tag " + os.environ["GITHUB_REF_NAME"] + " doesn't match the addon's version " + version + ".")
+    problem = tag_problem(os.environ.get("GITHUB_REF_NAME", ""), version)
+    if problem is not None:
+        raise SystemExit(problem)
     project_id = toc_field(toc_text, "X-Curse-Project-ID")
     name = game_version_name(toc_field(toc_text, "Interface"))
     game_version_id = pick_game_version(get_json("/game/versions", token), get_json("/game/version-types", token), name)
