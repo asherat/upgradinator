@@ -18,8 +18,8 @@
 ## Leveling path
 
 - Pick the zones you level in. The planner suggests three for your next levels; hover one for its notes, dungeons and map.
-- Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Dungeons always count from the level the group finder lists them at, unless you skip them, or you play Dungeons and they aren't on your path. Scarlet Monastery, Dire Maul and Blackrock Spire count wing by wing, each from its own level. A dungeon quest counts from the level you can pick it up, but not before its dungeon or wing opens. Gear from raids that aren't open yet isn't suggested.
-- If you play Dungeons, the path suggests dungeons instead: the ones open at your level, best tier for your side first, then newest. Quest rewards and drops then count only from dungeons: every dungeon until you pick one, then only those on your path. Hover one for its notes and map. Each dungeon on your path says how many of its quests to pick up before you go, and where. Its gear goes under it in your plan, and its badge takes the dungeon's tier colour.
+- Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Dungeons always count from the level the group finder lists them at, unless you skip them, or you play Dungeons, your path has a dungeon and they aren't on it. Scarlet Monastery, Dire Maul and Blackrock Spire count wing by wing, each from its own level. A dungeon quest counts from the level you can pick it up, but not before its dungeon or wing opens. Gear from raids that aren't open yet isn't suggested.
+- If you play Dungeons, the path suggests dungeons instead: the ones open at your level, best tier for your side first, then newest. Quest rewards and drops then count only from dungeons: every dungeon until your path has one, then only those on your path. Hover one for its notes and map. Each dungeon on your path says how many of its quests to pick up before you go, and where. Its gear goes under it in your plan, and its badge takes the dungeon's tier colour.
 - Zones you've finished drop off the path by themselves.
 
 ## Your gear plan

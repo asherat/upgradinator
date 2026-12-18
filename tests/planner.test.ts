@@ -304,6 +304,9 @@ test("in Dungeons mode with a path, only the dungeons on it count", function dun
   assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Cavern Eye"]);
   assert.equal(isOffPath(keepCollar, snapshot, character, state), true);
   assert.equal(offPathText(keepCollar, snapshot, character), "Shadowfang Keep isn't on your path");
+  character.route = { startLevel: 22, legs: [{ zone: "Silverpine Forest", toLevel: 24 }] };
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Keep Collar", "Cavern Eye"], "a path without a dungeon still counts every dungeon");
+  character.route = { startLevel: 22, legs: [{ zone: "Wailing Caverns", toLevel: 24 }] };
   character.playstyle = "questing";
   assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Keep Collar", "Cavern Eye"], "while questing, every dungeon still counts");
   assert.equal(isOffPath(keepCollar, snapshot, character, state), false);
