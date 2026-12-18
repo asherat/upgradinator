@@ -14,9 +14,11 @@ test("settings another tab saved are taken over and the page redraws, keeping th
     redraws += 1;
   }
   usePageRedraw(countRedraw);
+  const snapshots = state.snapshots;
   const saved = Object.assign({}, state.settings, { lookaheadLevels: 7, selectedCharacterSlug: "other-hero" });
   localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(saved));
   takeChangeFromOtherTab(STORAGE_KEYS.settings);
+  assert.equal(state.snapshots, snapshots);
   assert.equal(state.settings.lookaheadLevels, 7);
   assert.equal(state.settings.selectedCharacterSlug, "test-hero");
   assert.equal(redraws, 1);

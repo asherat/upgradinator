@@ -1,6 +1,5 @@
 import "./legacy.ts";
-import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, isRemovedSave, oldestAddonVersion, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
-import type { AddonCharacter } from "./addon.ts";
+import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, keptAddonCharacters, oldestAddonVersion, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
 import { QUESTIE } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { state } from "./state.ts";
@@ -93,14 +92,6 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
   state.disenchant = TSM.readDisenchanting(disenchantFile.text, excludedText);
 }
 
-function isKeptSave(character: AddonCharacter): boolean {
-  return !isRemovedSave(character);
-}
-
-export function keptAddonCharacters(): AddonCharacter[] {
-  return (state.addonCharacters || []).filter(isKeptSave);
-}
-
 function noteAddonVersion(): void {
   state.addonVersion = oldestAddonVersion(keptAddonCharacters());
 }
@@ -127,6 +118,7 @@ function hasReadAddonSaves(): boolean {
 }
 
 export function leaveOutRemovedCharacters(): void {
+  applyAddonCharacters();
   if (hasReadAddonSaves()) {
     noteAddonVersion();
   }

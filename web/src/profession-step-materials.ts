@@ -106,7 +106,10 @@ function stepStock(pool: StockPool, step: GuideStep, isDone: boolean): StockPool
   if (isDone) {
     return withoutHeld(pool, Array.from(pool.keys()));
   }
-  return withoutHeld(pool, step.keptToSell || []);
+  if (!step.keptToSell || step.keptToSell.length === 0) {
+    return pool;
+  }
+  return withoutHeld(pool, step.keptToSell);
 }
 
 function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, made: MadeForStep[], done: boolean[], supply: Supply): Plan[][] {

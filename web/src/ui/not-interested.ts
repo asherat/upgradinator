@@ -16,9 +16,11 @@ export interface UndoAction {
 
 export const lastHidden = ref<UndoAction | null>(null);
 
-export function undoNoticeText(undo: UndoAction | null): string {
-  if (undo === null) {
-    return "";
+export function undoNoticeView(): string | null {
+  const character = selectedCharacter();
+  const undo = lastHidden.value;
+  if (undo === null || character === null || character.slug !== undo.slug) {
+    return null;
   }
   return undo.text;
 }
@@ -90,8 +92,7 @@ export function restoreDungeon(dungeonName: string): void {
 }
 
 export function canUndoHide(): boolean {
-  const character = selectedCharacter();
-  return lastHidden.value !== null && character !== null && character.slug === lastHidden.value.slug;
+  return undoNoticeView() !== null;
 }
 
 export function undoLastHide(): void {
@@ -115,15 +116,21 @@ function skippedDungeonsWithUpgrades(character: Character, snapshot: Snapshot): 
   return dungeonsWithUpgrades(skipped, character, snapshot, state);
 }
 
-export function pruneNotInterested(character: Character, snapshot: Snapshot): string[] {
-  const removedNames: string[] = [];
+export interface PrunedNames {
+  items: string[];
+  dungeons: string[];
+}
+
+export function pruneNotInterested(character: Character, snapshot: Snapshot): PrunedNames {
+  const removedItems: string[] = [];
+  const removedDungeons: string[] = [];
   const keptItems: number[] = [];
   for (const itemId of character.hiddenItemIds || []) {
     const item = itemById(itemId);
     if (item !== null && isUpgradeForAnySpec(item, character, snapshot, state)) {
       keptItems.push(itemId);
     } else {
-      removedNames.push(itemName(itemId));
+      removedItems.push(itemName(itemId));
     }
   }
   const keptDungeons: string[] = [];
@@ -132,13 +139,13 @@ export function pruneNotInterested(character: Character, snapshot: Snapshot): st
     if (stillWorthSkipping.has(dungeonName)) {
       keptDungeons.push(dungeonName);
     } else {
-      removedNames.push(dungeonName);
+      removedDungeons.push(dungeonName);
     }
   }
   character.hiddenItemIds = keptItems;
   character.skippedDungeons = keptDungeons;
   saveSettings();
-  return removedNames;
+  return { items: removedItems, dungeons: removedDungeons };
 }
 
 interface HiddenEntry {

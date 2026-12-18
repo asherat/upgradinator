@@ -14,7 +14,7 @@ import { sourceLineView } from "../web/src/ui/source-line.ts";
 import { questPlaceView, questStepsView } from "../web/src/ui/quest-steps.ts";
 import { emptyLevelsView, gapResolverView, routeLegView, routePanelView, zoneChoicesView, zoneChoiceView } from "../web/src/ui/route-views.ts";
 import { priorityEntryView } from "../web/src/ui/priority-entry.ts";
-import { undoNoticeText } from "../web/src/ui/not-interested.ts";
+import { lastHidden, undoNoticeView } from "../web/src/ui/not-interested.ts";
 
 const WOWHEAD = "https://www.wowhead.com/forever/";
 const REAL_GUIDE = window.ZONE_GUIDE;
@@ -470,7 +470,13 @@ test("a slot lists its best, quicker and on-the-way picks, then the picks off yo
   assert.deepEqual(offPathOnly?.options.map(function kindOf(option) { return option.kind; }), ["offPath"]);
 });
 
-test("the undo notice shows what was last hidden, and nothing when there is nothing to undo", function showsUndoText() {
-  assert.equal(undoNoticeText({ slug: "test-hero", kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." }), "Hid Band.");
-  assert.equal(undoNoticeText(null), "");
+test("the undo notice shows what was last hidden for the selected character, and nothing otherwise", function showsUndoText() {
+  const { character } = resetPlanner();
+  lastHidden.value = null;
+  assert.equal(undoNoticeView(), null);
+  lastHidden.value = { slug: character.slug, kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." };
+  assert.equal(undoNoticeView(), "Hid Band.");
+  lastHidden.value = { slug: "someone-else", kind: "item", itemId: 11, dungeonName: "", text: "Hid Band." };
+  assert.equal(undoNoticeView(), null);
+  lastHidden.value = null;
 });

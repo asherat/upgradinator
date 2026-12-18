@@ -126,7 +126,7 @@ test("Refresh drops hidden items that are no longer upgrades or no longer exist,
   snapshot.equipment.FEET = sampleItem({ id: 102, name: "Better Boots", slot: "FEET", stats: { AGILITY: 20 } });
   resetSourceCaches();
   const removed = pruneNotInterested(character, snapshot);
-  assert.deepEqual(removed, ["Swift Boots", "item 999"]);
+  assert.deepEqual(removed, { items: ["Swift Boots", "item 999"], dungeons: [] });
   assert.deepEqual(character.hiddenItemIds, [100]);
   assert.deepEqual(savedCharacterField("hiddenItemIds"), [100]);
 });
@@ -141,13 +141,13 @@ test("Refresh drops a skipped dungeon that no longer has upgrades, and keeps one
     111: questieItem([bossDrop("The Deadmines")])
   } });
   const removed = pruneNotInterested(character, snapshot);
-  assert.deepEqual(removed, ["The Deadmines", "Razorfen Downs"]);
+  assert.deepEqual(removed, { items: [], dungeons: ["The Deadmines", "Razorfen Downs"] });
   assert.deepEqual(character.skippedDungeons, ["Zul'Farrak"]);
   assert.deepEqual(savedCharacterField("skippedDungeons"), ["Zul'Farrak"]);
 });
 
 test("without Questie, Refresh keeps every skipped dungeon, since it can't tell what drops there", function keepsSkipsWithoutQuestie() {
   const { character, snapshot } = resetPlanner([], { skippedDungeons: ["The Deadmines"] });
-  assert.deepEqual(pruneNotInterested(character, snapshot), []);
+  assert.deepEqual(pruneNotInterested(character, snapshot), { items: [], dungeons: [] });
   assert.deepEqual(character.skippedDungeons, ["The Deadmines"]);
 });

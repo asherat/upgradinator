@@ -620,7 +620,15 @@ function selectListedCharacter(snapshots: Record<string, Snapshot>): void {
   }
 }
 
-export function isRemovedSave(character: AddonCharacter): boolean {
+function isKeptSave(character: AddonCharacter): boolean {
+  return !isRemovedSave(character);
+}
+
+export function keptAddonCharacters(): AddonCharacter[] {
+  return (state.addonCharacters || []).filter(isKeptSave);
+}
+
+function isRemovedSave(character: AddonCharacter): boolean {
   const removed = state.settings.removedCharacters;
   return removed !== undefined && removed[character.slug] !== undefined && character.savedAt <= removed[character.slug];
 }

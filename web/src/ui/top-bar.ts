@@ -53,7 +53,6 @@ function skippedDungeonsText(dungeons: string[]): string {
 }
 
 function pruneMessages(character: Character, snapshot: Snapshot): string[] {
-  const skippedBefore = (character.skippedDungeons || []).slice();
   const messages: string[] = [];
   const finishedZones = dropFinishedZones(character, snapshot);
   if (finishedZones.length > 0) {
@@ -64,17 +63,11 @@ function pruneMessages(character: Character, snapshot: Snapshot): string[] {
     messages.push("Removed from your lists because you equipped or outgrew them: " + listText(removedNames) + ".");
   }
   const noLongerHidden = pruneNotInterested(character, snapshot);
-  const dungeons = noLongerHidden.filter(function wasSkipped(name) {
-    return skippedBefore.indexOf(name) !== -1;
-  });
-  const items = noLongerHidden.filter(function wasHidden(name) {
-    return skippedBefore.indexOf(name) === -1;
-  });
-  if (items.length > 0) {
-    messages.push("No longer upgrades, so dropped from your not-interested list: " + listText(items) + ".");
+  if (noLongerHidden.items.length > 0) {
+    messages.push("No longer upgrades, so dropped from your not-interested list: " + listText(noLongerHidden.items) + ".");
   }
-  if (dungeons.length > 0) {
-    messages.push(skippedDungeonsText(dungeons));
+  if (noLongerHidden.dungeons.length > 0) {
+    messages.push(skippedDungeonsText(noLongerHidden.dungeons));
   }
   return messages;
 }

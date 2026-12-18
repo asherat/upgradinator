@@ -326,21 +326,6 @@ function pathPlacement(item: Item, snapshot: Snapshot, character: Character): Pl
   return legPlacement(onPath.leg, character, snapshot, onPath.source);
 }
 
-function hasOtherWay(item: Item, sources: ItemSource[], character: Character): boolean {
-  return firstOfType(sources, "vendor") !== null || firstCraftSource(sources) !== null || isBuyableOnAuctionHouse(item, character, state);
-}
-
-function questOrDropPlacement(item: Item, snapshot: Snapshot, character: Character, sources: ItemSource[]): Placement | null {
-  if (!isRouteActive(character)) {
-    return freePlacement(sources, snapshot, character);
-  }
-  const onPath = pathPlacement(item, snapshot, character);
-  if (onPath !== null || hasOtherWay(item, sources, character)) {
-    return onPath;
-  }
-  return freePlacement(sources, snapshot, character);
-}
-
 function legPlacement(leg: RouteLeg, character: Character, snapshot: Snapshot, source: ItemSource): Placement {
   return {
     key: "route:" + leg.zone + ":" + leg.fromLevel,
@@ -428,10 +413,13 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
-  const free = questOrDropPlacement(item, snapshot, character, sources);
-  if (free !== null) {
-    return free;
+  if (isRouteActive(character)) {
+    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
   }
+  return freePlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || otherPlacement();
+}
+
+function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
   const vendor = firstOfType(sources, "vendor");
   if (vendor !== null) {
     return vendorOrAuctionPlacement(item, vendor, snapshot, character);
@@ -443,6 +431,10 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (isBuyableOnAuctionHouse(item, character, state)) {
     return auctionPlacement();
   }
+  return null;
+}
+
+function otherPlacement(): Placement {
   return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: "unknown", source: null };
 }
 

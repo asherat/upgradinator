@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { undoLastHide } from "../ui/not-interested.ts";
-import { undoNoticeView } from "../ui/undo-notice.ts";
+import { undoLastHide, undoNoticeView } from "../ui/not-interested.ts";
 
 const notice = computed(function undoView() {
   return undoNoticeView();
