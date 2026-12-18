@@ -100,7 +100,6 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   resetPlanner(CATALOG);
   const character = parseAddonSave(savedFile([heroRecord("Test", "true")]))[0];
   const snapshot = addonSnapshot(character);
-  assert.equal(snapshot.source, "addon");
   assert.equal(snapshot.level, 44);
   assert.equal(snapshot.className, "Druid");
   assert.equal(snapshot.faction, "Horde");
@@ -120,7 +119,6 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, maxSkillPoints: 225, recipeIds: [2149, 2152] }]);
   assert.deepEqual(snapshot.reputations, { 76: 5 });
   assert.deepEqual(snapshot.completedQuestIds, [2, 25]);
-  assert.deepEqual(snapshot.questLog, [{ questId: 624, complete: true }, { questId: 609, complete: false }]);
   assert.equal(CATALOG[0].name, "Buccaneer's Boots");
 });
 
@@ -197,7 +195,7 @@ test("characters come only from the addon saves, are added by themselves, and ar
   state.settings.characters.push({ slug: "old-hero", displayName: "Old Hero", hiddenItemIds: [] });
   state.settings.selectedCharacterSlug = "old-hero";
   rememberAddonCharacters(parseAddonSave(savedFile([heroRecord("Test", "true"), heroRecord("Other", "false")])));
-  assert.equal(state.snapshots["test-hero"].source, "addon");
+  assert.equal(state.snapshots["test-hero"].level, 44);
   assert.equal(state.snapshots["other-hero"].ruleset, "Normal");
   assert.equal(state.snapshots["old-hero"], undefined);
   assert.deepEqual(namesOf(state.settings.characters), ["Test Hero", "Old Hero", "Other Hero"]);
@@ -289,6 +287,20 @@ test("a removed character is left out, its inventory too, until the addon saves 
   assert.deepEqual(namesOf(listedCharacters()), ["Test Hero", "Other Hero"]);
   assert.equal(state.settings.removedCharacters["other-hero"], undefined);
   assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero", "Other Hero"]);
+});
+
+test("a removed character's later save doesn't move the inventory's time", function aRemovedSaveKeepsTheTime() {
+  const { state } = resetPlanner(CATALOG);
+  const savedSeconds = 1795956253;
+  function withBags(record: string[]): string[] {
+    const holding = record.slice();
+    holding.splice(holding.length - 1, 0, "[\"bags\"] = {", "[2589] = 5,", "},");
+    return holding;
+  }
+  const later = withBags(heroRecord("Other", "true")).map(function savedLater(line) { return line.replace(String(savedSeconds), String(savedSeconds + 30)); });
+  rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), later])));
+  state.settings.removedCharacters = { "other-hero": (savedSeconds + 60) * 1000 };
+  assert.equal(addonInventory(state.addonCharacters)?.modifiedAt, savedSeconds * 1000);
 });
 
 test("removing a character in the settings leaves its bags out at once, and Undo brings them back", function removingLeavesBagsOut() {

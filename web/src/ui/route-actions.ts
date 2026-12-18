@@ -2,15 +2,15 @@ import "../legacy.ts";
 import { chooseZone, fillEmptyLevels, removeLeg, resolveGap, startNextZoneEarlier, updateLegEnd } from "../route.ts";
 import type { GapResolution } from "../route.ts";
 import type { Character, Snapshot } from "../types.ts";
-import { routeEditor, saveSettings, selectedCharacter, state } from "../state.ts";
+import { routeEditor, saveSettings, selectedPlayer } from "../state.ts";
 import { redrawPage } from "./page-redraw.ts";
 
 function withCharacter(change: (character: Character, snapshot: Snapshot) => void): void {
-  const character = selectedCharacter();
-  if (character === null) {
+  const player = selectedPlayer();
+  if (player === null) {
     return;
   }
-  change(character, state.snapshots[character.slug]);
+  change(player.character, player.snapshot);
   saveSettings();
   redrawPage();
 }

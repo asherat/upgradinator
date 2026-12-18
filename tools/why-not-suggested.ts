@@ -7,7 +7,7 @@ import type { SlotGain } from "../web/src/scoring.ts";
 import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
 import { listedCharacters, loadState, selectedPlayerScope, state } from "../web/src/state.ts";
 import { candidateVerdict, rankEverySlot, rankedCandidatesForSlot, routeAvailability } from "../web/src/upgrades.ts";
-import type { Candidate, Character, FolderData, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
+import type { Candidate, Character, FolderData, GearFor, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
 import { readFromLocalFolder, runDataScripts } from "./local-wow-folder.ts";
 
 interface Player {
@@ -201,7 +201,7 @@ function specLines(item: Item, player: Player, specKey: string): string[] {
   return lines;
 }
 
-function gearForSpec(index: number): string {
+function gearForSpec(index: number): GearFor {
   if (index === 0) {
     return "main";
   }

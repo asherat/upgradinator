@@ -409,15 +409,6 @@ function reputationTiers(value: LuaValue | undefined): Record<string, number> {
   return tiers;
 }
 
-function questLogOf(value: LuaValue | undefined): { questId: number; complete: boolean }[] {
-  const quests: { questId: number; complete: boolean }[] = [];
-  for (const entry of listOf(value)) {
-    const quest = tableOf(entry);
-    quests.push({ questId: numberOf(quest.questId), complete: quest.complete === true });
-  }
-  return quests;
-}
-
 function rulesetName(gameRules: LuaTable): string {
   if (gameRules.pvp === true) {
     return window.GAME_RULES.pvpRuleset;
@@ -455,8 +446,6 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
   const className = classNameOf(identity);
   const specializations = talentSpecializations(className, tableOf(record.talents));
   return {
-    source: "addon",
-    fetchedAt: new Date(character.savedAt).toISOString(),
     lastLogout: character.savedAt,
     level: numberOf(record.level),
     className: className,
@@ -471,7 +460,6 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     talentHit: detectTalentHit(className, specializations),
     reputations: reputationTiers(record.reputations),
     completedQuestIds: numbersOf(record.completedQuestIds),
-    questLog: questLogOf(record.questLog),
     money: moneyOf(record.money),
     perks: character.perks || {}
   };
@@ -574,8 +562,8 @@ export function addonInventory(characters: AddonCharacter[] | null): Inventory |
   for (const character of holders) {
     if (!isRemovedSave(character)) {
       byName[character.displayName] = inventoryCharacterOf(character);
+      newest = Math.max(newest, character.savedAt);
     }
-    newest = Math.max(newest, character.savedAt);
   }
   addMailOnItsWay(byName, characters || []);
   return { characters: byName, modifiedAt: newest };

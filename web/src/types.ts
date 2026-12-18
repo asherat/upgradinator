@@ -133,8 +133,11 @@ export interface Snapshot {
   render?: string | null;
   money?: number | null;
   perks?: Record<string, number>;
-  [field: string]: unknown;
 }
+
+export type GearFor = "main" | "off";
+
+export type FeralForm = "cat" | "bear";
 
 export interface Character {
   slug: string;
@@ -142,17 +145,22 @@ export interface Character {
   hiddenItemIds?: number[];
   skippedDungeons?: string[];
   playstyle?: string;
-  gearFor?: string;
-  feralForm?: string;
+  gearFor?: GearFor;
+  feralForm?: FeralForm;
   maxGoldPerUpgrade?: number | null;
   route?: SavedRoute;
   professionGuides?: Record<string, SavedGuide>;
   profitGuides?: Record<string, SavedGuide>;
-  [field: string]: unknown;
+  plans?: Record<string, Record<string, PlanPick[]>>;
 }
 
 
 export type PlanPath = "easy" | "profit";
+
+export interface PlanPick {
+  itemId: number;
+  suffixName?: string;
+}
 
 export interface PrepTick {
   step: number;
@@ -180,7 +188,6 @@ export interface Settings {
   lookaheadLevels: number;
   professionPlanPath?: PlanPath;
   removedCharacters?: Record<string, number>;
-  [field: string]: unknown;
 }
 
 export interface SavedLeg {

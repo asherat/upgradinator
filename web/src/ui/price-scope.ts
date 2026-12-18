@@ -1,6 +1,6 @@
 import type { InventoryCharacter, Supply } from "../crafting-plan.ts";
 import { factionLetterOf } from "../prices.ts";
-import { barteringRankOf, professionOf, selectedCharacter, state } from "../state.ts";
+import { barteringRankOf, professionOf, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, PriceScope, Snapshot } from "../types.ts";
 import { crafting } from "./crafting-settings.ts";
 
@@ -20,7 +20,7 @@ export function availableScopes(): PriceScope[] {
     }
   }
   for (const character of state.settings.characters) {
-    const snapshot = state.snapshots[character.slug];
+    const snapshot = snapshotOf(character);
     if (snapshot && snapshot.ruleset && snapshot.faction) {
       scopes.set(scopeKey(snapshot.ruleset, snapshot.faction), { ruleset: snapshot.ruleset, faction: snapshot.faction });
     }
@@ -35,10 +35,9 @@ export function currentPriceScope(): PriceScope {
       return scope;
     }
   }
-  const character = selectedCharacter();
-  if (character !== null && state.snapshots[character.slug]) {
-    const snapshot = state.snapshots[character.slug];
-    return { ruleset: snapshot.ruleset, faction: snapshot.faction as string };
+  const player = selectedPlayer();
+  if (player !== null) {
+    return { ruleset: player.snapshot.ruleset, faction: player.snapshot.faction as string };
   }
   if (scopes.length > 0) {
     return scopes[0];
@@ -67,7 +66,7 @@ export function snapshotsInScope(): CharacterInScope[] {
   const scope = currentPriceScope();
   const found: CharacterInScope[] = [];
   for (const character of state.settings.characters) {
-    const snapshot = state.snapshots[character.slug];
+    const snapshot = snapshotOf(character);
     if (snapshot && isSnapshotInScope(snapshot, scope)) {
       found.push({ character: character, snapshot: snapshot });
     }
