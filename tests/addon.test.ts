@@ -57,7 +57,7 @@ function heroRecord(name: string, pvp: string): string[] {
     "},",
     "},",
     "[\"professions\"] = {",
-    "{", "[\"name\"] = \"Leatherworking\",", "[\"skillPoints\"] = 165,", "[\"recipeIds\"] = {", "2149,", "2152,", "},", "},",
+    "{", "[\"name\"] = \"Leatherworking\",", "[\"skillPoints\"] = 165,", "[\"maxSkillPoints\"] = 225,", "[\"recipeIds\"] = {", "2149,", "2152,", "},", "},",
     "},",
     "[\"reputations\"] = {",
     "[76] = {", "[\"reaction\"] = 6,", "[\"standing\"] = 11645,", "},",
@@ -117,7 +117,7 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   assert.deepEqual(worn(snapshot, "SHIRT").stats, {});
   assert.deepEqual(snapshot.talentSpecs, ["druid-feral-cat", "druid-restoration"]);
   assert.deepEqual(snapshot.talentHit, [{ melee: 3, spell: 1 }, null]);
-  assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, recipeIds: [2149, 2152] }]);
+  assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, maxSkillPoints: 225, recipeIds: [2149, 2152] }]);
   assert.deepEqual(snapshot.reputations, { 76: 5 });
   assert.deepEqual(snapshot.completedQuestIds, [2, 25]);
   assert.deepEqual(snapshot.questLog, [{ questId: 624, complete: true }, { questId: 609, complete: false }]);
@@ -241,7 +241,7 @@ test("what the addon saved in bags, bank and mailbox is the characters' inventor
   const hero = inventory.characters["Test Hero"];
   assert.deepEqual([hero.faction, hero.ruleset, hero.classKey, hero.money], ["Horde", "PvP", "DRUID", 5000]);
   assert.deepEqual([hero.bags, hero.bank, hero.mail], [{ 2589: 25 }, { 2592: 10 }, {}]);
-  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 0 }]);
+  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 225 }]);
 });
 
 test("mail a character sent counts in the receiver's mailbox until the receiver next opens it", function mailOnItsWay() {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { auction, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { defaultCraftingList, planList } from "../web/src/crafting-plan.ts";
-import type { CraftingEntry, PlanMode, ShoppingLine, TakingLine } from "../web/src/crafting-plan.ts";
+import type { CraftingEntry, OfferPlace, PlanMode, ShoppingLine, TakingLine } from "../web/src/crafting-plan.ts";
 import { buildGuide } from "../web/src/profession-guide.ts";
 import type { Guide, GuideStep } from "../web/src/profession-guide.ts";
 import type { RecipeLevels } from "../web/src/profession-recipes.ts";
@@ -76,7 +76,7 @@ test("a craft's quantity field has its own id and shows how many to make", funct
   assert.equal(entry.isCrafted, true);
 });
 
-function shoppingLine(itemId: number, quantity: number, cost: number, where: string | null): ShoppingLine {
+function shoppingLine(itemId: number, quantity: number, cost: number, where: OfferPlace | null): ShoppingLine {
   let offer = null;
   if (where !== null) {
     offer = { price: cost / quantity, where: where };

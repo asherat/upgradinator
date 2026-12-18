@@ -33,9 +33,11 @@ export interface CraftingList {
   sharesMaterials: boolean;
 }
 
+export type OfferPlace = "vendor" | "auction house";
+
 export interface Offer {
   price: number;
-  where: string;
+  where: OfferPlace;
 }
 
 interface InventoryProfession {

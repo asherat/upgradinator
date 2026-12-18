@@ -124,3 +124,7 @@ export function currentSupply(): Supply {
 export function planSupply(): Supply {
   return supplyWith(inventoryCharactersInScope());
 }
+
+export function anyPlayerSupply(): Supply {
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: 0, stock: [], disenchant: state.disenchant, hasEnchanter: false };
+}

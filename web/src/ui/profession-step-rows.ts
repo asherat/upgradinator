@@ -774,6 +774,15 @@ export function professionGuideStepView(step: GuideStep, from: number, done: boo
   };
 }
 
+interface PrepStepView {
+  rowClasses: string;
+  hasMaterialTree: boolean;
+}
+
+export function prepStepView(prep: PrepRow): PrepStepView {
+  return { rowClasses: guideStepClasses(prep.done), hasMaterialTree: prep.materialTree.length > 0 };
+}
+
 interface StepSkipView {
   label: string;
   busy: boolean;
