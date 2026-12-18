@@ -270,18 +270,17 @@ function statusesOf(sources: DataSource[]): Record<string, SourceStatus> {
   return statuses;
 }
 
-test("QuestieDB, prices and the disenchant table are missing, couldn't be read or found, and prices without this auction house are told apart", function fileSourceStatuses() {
+test("QuestieDB and prices are missing, couldn't be read or found, and prices without this auction house are told apart", function fileSourceStatuses() {
   const { state } = resetPlanner();
-  const sources: DataSource[] = ["questie", "tsm", "disenchant"];
+  const sources: DataSource[] = ["questie", "tsm"];
   state.folderErrors = {};
-  assert.deepEqual(statusesOf(sources), { questie: "missing", tsm: "missing", disenchant: "missing" });
-  state.folderErrors = { questie: "bad record", tsm: "bad file", disenchant: "bad table" };
-  assert.deepEqual(statusesOf(sources), { questie: "unreadable", tsm: "unreadable", disenchant: "unreadable" });
+  assert.deepEqual(statusesOf(sources), { questie: "missing", tsm: "missing" });
+  state.folderErrors = { questie: "bad record", tsm: "bad file" };
+  assert.deepEqual(statusesOf(sources), { questie: "unreadable", tsm: "unreadable" });
   state.folderErrors = {};
   state.questie = questieDetails({});
   state.tsm = tsmPrices({ scope: null });
-  state.disenchant = { materials: [], excluded: [] };
-  assert.deepEqual(statusesOf(sources), { questie: "found", tsm: "no-scope", disenchant: "found" });
+  assert.deepEqual(statusesOf(sources), { questie: "found", tsm: "no-scope" });
   state.tsm = tsmPrices({ scope: "Normal-Horde" });
   assert.equal(sourceStatus("tsm"), "found");
 });

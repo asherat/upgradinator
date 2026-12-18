@@ -343,7 +343,7 @@ function crafterInputs(): unknown[] {
 }
 
 export function newPlanHint(saved: SavedGuide | null, character: Character | null, skill: number | null): NewPlanHint | null {
-  if (saved === null || character === null || skill === null || state.tsm === null || state.tsm.scope === null) {
+  if (saved === null || character === null || skill === null || sourceStatus("tsm") !== "found") {
     return null;
   }
   const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];

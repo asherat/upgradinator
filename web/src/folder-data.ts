@@ -148,7 +148,7 @@ async function readFolderSource(source: FolderSource, reader: FolderReader, plac
   }
 }
 
-export type DataSource = Exclude<FolderSource, "folder"> | "inventory";
+export type DataSource = "addon" | "inventory" | "questie" | "tsm";
 
 export type SourceStatus = "found" | "missing" | "unreadable" | "no-scope";
 
@@ -162,22 +162,14 @@ function hasData(source: DataSource): boolean {
   if (source === "questie") {
     return state.questie !== null;
   }
-  if (source === "tsm") {
-    return state.tsm !== null;
-  }
-  return state.disenchant !== null;
-}
-
-function folderSourceOf(source: DataSource): FolderSource {
-  if (source === "inventory") {
-    return "addon";
-  }
-  return source;
+  return state.tsm !== null;
 }
 
 function failedToRead(source: DataSource): boolean {
-  const read = folderSourceOf(source);
-  return state.folderErrors[read] !== undefined || (read === "addon" && state.unreadableSave);
+  if (source === "addon" || source === "inventory") {
+    return state.folderErrors.addon !== undefined || state.unreadableSave;
+  }
+  return state.folderErrors[source] !== undefined;
 }
 
 export function sourceStatus(source: DataSource): SourceStatus {

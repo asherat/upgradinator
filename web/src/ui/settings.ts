@@ -226,13 +226,13 @@ interface SourceStatusRow {
 
 type SourceStatusWording = (status: SourceStatus) => string;
 
-function sourceStatusRow(key: string, source: DataSource, wording: SourceStatusWording): SourceStatusRow {
+function sourceStatusRow(source: DataSource, wording: SourceStatusWording): SourceStatusRow {
   const status = sourceStatus(source);
   let className = "";
   if (status === "found") {
     className = "source-found";
   }
-  return { key: key, text: wording(status), className: className };
+  return { key: source + "-status", text: wording(status), className: className };
 }
 
 interface SettingsFolderView {
@@ -254,10 +254,10 @@ export function settingsFolderView(): SettingsFolderView {
   return {
     status: folderStatusText(),
     sources: [
-      sourceStatusRow("addon-status", "addon", addonStatusText),
-      sourceStatusRow("questie-status", "questie", questieStatusText),
-      sourceStatusRow("tsm-status", "tsm", tsmStatusText),
-      sourceStatusRow("inventory-status", "inventory", inventoryStatusText)
+      sourceStatusRow("addon", addonStatusText),
+      sourceStatusRow("questie", questieStatusText),
+      sourceStatusRow("tsm", tsmStatusText),
+      sourceStatusRow("inventory", inventoryStatusText)
     ]
   };
 }

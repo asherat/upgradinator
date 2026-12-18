@@ -1,4 +1,4 @@
-import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, createStockPool, limitedVendorOffer, madeEarlierUsed } from "./crafting-plan.ts";
+import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, createStockPool, limitedVendorOffer } from "./crafting-plan.ts";
 import type { Holding, Offer, Plan, PlanNode, ShoppingLine, StockPool, Supply, TakingLine } from "./crafting-plan.ts";
 import { preferredOffer } from "./prices.ts";
 import type { SavedGuide } from "./types.ts";
@@ -102,10 +102,10 @@ function stepMoneyBacks(steps: GuideStep[], plans: Plan[][], supply: Supply, sel
   });
 }
 
-function finishedProductsUsed(node: PlanNode): number {
+function heldStockUsed(node: PlanNode): number {
   let count = 0;
   for (const taken of node.taken) {
-    if (taken.madeInStep !== undefined) {
+    if (taken.character !== MADE_EARLIER && taken.madeInStep === undefined) {
       count += taken.count;
     }
   }
@@ -116,7 +116,7 @@ function heldValueTaken(plans: Plan[], supply: Supply): number {
   let value = 0;
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
-      const fromHeld = node.ownUsed - madeEarlierUsed(node) - finishedProductsUsed(node);
+      const fromHeld = heldStockUsed(node);
       if (fromHeld > 0 && !isToolItem(node.itemId)) {
         value += heldValueOf(node.itemId, supply) * fromHeld;
       }
