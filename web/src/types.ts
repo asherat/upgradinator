@@ -261,9 +261,14 @@ export interface TalentHit {
   spell: number;
 }
 
+export interface TalentTreePoints {
+  specialization_name: string;
+  spent_points: number;
+}
+
 export interface TalentGroup {
   is_active?: boolean;
-  specializations?: { specialization_name: string; spent_points: number }[];
+  specializations?: TalentTreePoints[];
   hit?: TalentHit;
 }
 

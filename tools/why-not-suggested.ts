@@ -2,7 +2,7 @@ import "../tests/helpers/globals.ts";
 import { readWowFolder, useFolderScope } from "../web/src/folder-data.ts";
 import { formatMoney } from "../web/src/prices.ts";
 import { isRouteActive } from "../web/src/route.ts";
-import { canUseItem, characterSpecs, gainsInEverySlot, isWorthwhileGain, isWorthwhileOnPath, itemScore, slotShare, specLabel, suitsSpec, talentSpecsOf, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, canUseItem, gainsInEverySlot, isWorthwhileGain, isWorthwhileOnPath, itemScore, slotShare, specLabel, suitsSpec, talentSpecsOf, weightsForSpec } from "../web/src/scoring.ts";
 import type { SlotGain } from "../web/src/scoring.ts";
 import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
 import { listedCharacters, loadState, selectedPlayerScope, state } from "../web/src/state.ts";
@@ -201,26 +201,16 @@ function specLines(item: Item, player: Player, specKey: string): string[] {
   return lines;
 }
 
-function restoreSpec(character: Character, spec: string | undefined): void {
-  if (spec === undefined) {
-    delete character.spec;
-  } else {
-    character.spec = spec;
-  }
-}
-
 function everySpecLines(item: Item, player: Player): string[] {
   const savedSpec = player.character.spec;
   const lines: string[] = [];
-  const talentSpecs = talentSpecsOf(player.snapshot);
-  const specs = characterSpecs(player.character, player.snapshot);
   try {
-    for (let index = 0; index < specs.length; index++) {
-      player.character.spec = talentSpecs[index];
-      lines.push(...specLines(item, player, specs[index]));
+    for (const talentSpec of talentSpecsOf(player.snapshot)) {
+      player.character.spec = talentSpec;
+      lines.push(...specLines(item, player, activeSpec(player.character, player.snapshot)));
     }
   } finally {
-    restoreSpec(player.character, savedSpec);
+    player.character.spec = savedSpec;
   }
   return lines;
 }

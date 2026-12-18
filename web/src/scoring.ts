@@ -1,17 +1,11 @@
 import "./legacy.ts";
 import { armorTrainingLevel, armorTypeOf, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, Weights } from "./types.ts";
+import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, Weights } from "./types.ts";
 
 interface SpecGroup {
   specKey: string;
   group: TalentGroup;
   groupIndex: number;
-  rank: number;
-}
-
-interface TreePoints {
-  specialization_name: string;
-  spent_points: number;
 }
 
 const CLOSE_TREE_SHARE = 0.5;
@@ -31,7 +25,7 @@ function specForTalentTree(className: string, treeName: string | null): string |
   return null;
 }
 
-function compareMostPointsFirst(first: TreePoints, second: TreePoints): number {
+function compareMostPointsFirst(first: TalentTreePoints, second: TalentTreePoints): number {
   return second.spent_points - first.spent_points;
 }
 
@@ -50,11 +44,8 @@ function compareActiveGroupFirst(first: TalentGroup, second: TalentGroup): numbe
   return Number(Boolean(second.is_active)) - Number(Boolean(first.is_active));
 }
 
-function compareGroupThenRank(first: SpecGroup, second: SpecGroup): number {
-  if (first.groupIndex !== second.groupIndex) {
-    return first.groupIndex - second.groupIndex;
-  }
-  return first.rank - second.rank;
+function compareGroupFirst(first: SpecGroup, second: SpecGroup): number {
+  return first.groupIndex - second.groupIndex;
 }
 
 function mostTrees(treesByGroup: string[][]): number {
@@ -74,16 +65,17 @@ function groupsBySpec(className: string, specializations: TalentSpecializations 
   const groups = (specializations.specialization_groups || []).slice();
   groups.sort(compareActiveGroupFirst);
   const treesByGroup = groups.map(treesOfGroup);
-  for (let rank = 0; rank < mostTrees(treesByGroup); rank += 1) {
+  const rankCount = mostTrees(treesByGroup);
+  for (let rank = 0; rank < rankCount; rank += 1) {
     for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
       const specKey = specForTalentTree(className, treesByGroup[groupIndex][rank] || null);
       if (specKey !== null && !seen.has(specKey)) {
         seen.add(specKey);
-        detected.push({ specKey: specKey, group: groups[groupIndex], groupIndex: groupIndex, rank: rank });
+        detected.push({ specKey: specKey, group: groups[groupIndex], groupIndex: groupIndex });
       }
     }
   }
-  return detected.sort(compareGroupThenRank);
+  return detected.sort(compareGroupFirst);
 }
 
 function specKeyOf(entry: SpecGroup): string {
@@ -117,7 +109,7 @@ export function talentSpecsOf(snapshot: Snapshot): string[] {
   return [classSpecKeys[0]];
 }
 
-function inFeralForm(character: Character, specKey: string): string {
+export function inFeralForm(character: Character, specKey: string): string {
   if (specKey === rules().feralSpecs.cat && character.feralForm === "bear") {
     return rules().feralSpecs.bear;
   }
