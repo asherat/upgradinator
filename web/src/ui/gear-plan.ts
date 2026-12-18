@@ -6,7 +6,8 @@ import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, o
 import { isAuctionPreferred, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { reachProblem, routeAvailability } from "../upgrades.ts";
+import { freeSourceOnPath, reachProblem } from "../upgrades.ts";
+import { dungeonZone } from "./map-popover.ts";
 import { reachNote } from "./upgrade-card.ts";
 
 export interface PlanPick {
@@ -310,15 +311,6 @@ function routeLegIndex(character: Character, snapshot: Snapshot, leg: RouteLeg):
   return 0;
 }
 
-function sourceInZone(sources: ItemSource[], zone: string): ItemSource | null {
-  for (const source of questsThenDrops(sources)) {
-    if (source.zone === zone) {
-      return source;
-    }
-  }
-  return null;
-}
-
 function firstOfType(sources: ItemSource[], type: string): ItemSource | null {
   for (const source of sources) {
     if (source.type === type) {
@@ -328,20 +320,30 @@ function firstOfType(sources: ItemSource[], type: string): ItemSource | null {
   return null;
 }
 
-function routePlacement(item: Item, snapshot: Snapshot, character: Character, sources: ItemSource[]): Placement | null {
+function pathPlacement(item: Item, snapshot: Snapshot, character: Character): Placement | null {
+  const onPath = freeSourceOnPath(item, snapshot, character, state);
+  if (onPath === null) {
+    return null;
+  }
+  if (onPath.leg.dungeon) {
+    return dungeonPlacement(String(onPath.leg.zone), onPath.source, snapshot, character);
+  }
+  return legPlacement(onPath.leg, character, snapshot, onPath.source);
+}
+
+function hasOtherWay(item: Item, sources: ItemSource[], character: Character): boolean {
+  return firstOfType(sources, "vendor") !== null || firstCraftSource(sources) !== null || isBuyableOnAuctionHouse(item, character, state);
+}
+
+function questOrDropPlacement(item: Item, snapshot: Snapshot, character: Character, sources: ItemSource[]): Placement | null {
   if (!isRouteActive(character)) {
-    return null;
+    return freePlacement(sources, snapshot, character);
   }
-  const availability = routeAvailability(item, snapshot, character, state);
-  if (availability === null || availability.leg === null || availability.leg.dungeon) {
-    return null;
+  const onPath = pathPlacement(item, snapshot, character);
+  if (onPath !== null || hasOtherWay(item, sources, character)) {
+    return onPath;
   }
-  const leg = availability.leg;
-  const source = sourceInZone(sources, leg.zone as string);
-  if (source === null) {
-    return null;
-  }
-  return legPlacement(leg, character, snapshot, source);
+  return freePlacement(sources, snapshot, character);
 }
 
 function legPlacement(leg: RouteLeg, character: Character, snapshot: Snapshot, source: ItemSource): Placement {
@@ -370,17 +372,6 @@ function vendorPlacement(vendor: ItemSource, snapshot: Snapshot, character: Char
   return zonePlacement(vendor.zone, vendor, snapshot, character);
 }
 
-function zoneOfDungeon(dungeonName: string): string | null {
-  for (const zone of window.ZONE_GUIDE.zones) {
-    for (const dungeon of zone.dungeons || []) {
-      if (dungeon.name === dungeonName) {
-        return zone.name;
-      }
-    }
-  }
-  return null;
-}
-
 function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string): RouteLeg | null {
   for (const leg of activeRouteLegs(character, snapshot)) {
     if (leg.zone === zoneName) {
@@ -391,7 +382,7 @@ function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: stri
 }
 
 function dungeonPlacement(dungeonName: string, source: ItemSource, snapshot: Snapshot, character: Character): Placement {
-  const zoneName = zoneOfDungeon(dungeonName);
+  const zoneName = dungeonZone(dungeonName);
   const key = "dungeon:" + dungeonName;
   if (zoneName === null) {
     return { key: key, title: dungeonName + " (dungeon)", order: ELSEWHERE_ORDER, sortName: dungeonName, kind: source.type as PlanKind, source: source };
@@ -442,11 +433,7 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
-  const onRoute = routePlacement(item, snapshot, character, sources);
-  if (onRoute !== null) {
-    return onRoute;
-  }
-  const free = freePlacement(sources, snapshot, character);
+  const free = questOrDropPlacement(item, snapshot, character, sources);
   if (free !== null) {
     return free;
   }

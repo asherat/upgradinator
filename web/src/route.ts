@@ -1,4 +1,3 @@
-import { reactive } from "vue";
 import "./legacy.ts";
 import type { Character, GuideDungeon, GuideZone, ItemSource, RouteLeg, SavedLeg, SavedRoute, Snapshot } from "./types.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
@@ -13,10 +12,7 @@ export interface PendingGap {
   startLevel: number;
 }
 
-export const routeEditor: { pendingGap: PendingGap | null; showAllZones: boolean } = reactive({
-  pendingGap: null,
-  showAllZones: false
-});
+export type GapResolution = "stay" | "fill" | "early";
 
 export function guideZone(zoneName: string | null | undefined): GuideZone | null {
   for (const zone of window.ZONE_GUIDE.zones) {
@@ -199,25 +195,24 @@ export function isRouteActive(character: Character): boolean {
   return Boolean(character.route && character.route.legs.length > 0);
 }
 
-export function chooseZone(character: Character, snapshot: Snapshot, zoneName: string): void {
+export function chooseZone(character: Character, snapshot: Snapshot, zoneName: string): PendingGap | null {
   const zone = guideZone(zoneName);
   if (zone === null) {
-    return;
+    return null;
   }
   const end = routeEndLevel(character, snapshot);
   if (zone.minLevel > end + 1) {
-    routeEditor.pendingGap = { zone: zoneName, fromLevel: end, startLevel: zone.minLevel };
-    return;
+    return { zone: zoneName, fromLevel: end, startLevel: zone.minLevel };
   }
-  routeEditor.pendingGap = null;
   addLeg(character, snapshot, zoneName, defaultLegEnd(zone, end));
+  return null;
 }
 
-export function resolveGap(character: Character, snapshot: Snapshot, resolution: string, fillerZone: string | undefined): void {
-  const gap = routeEditor.pendingGap;
-  if (gap === null) {
-    return;
-  }
+export function isGapAtPathEnd(gap: PendingGap, character: Character, snapshot: Snapshot): boolean {
+  return gap.fromLevel === routeEndLevel(character, snapshot);
+}
+
+export function resolveGap(character: Character, snapshot: Snapshot, gap: PendingGap, resolution: GapResolution, fillerZone: string | undefined): void {
   const route = characterRoute(character);
   const zone = guideZone(gap.zone);
   if (resolution === "stay" && route.legs.length > 0) {
@@ -228,7 +223,6 @@ export function resolveGap(character: Character, snapshot: Snapshot, resolution:
   if (zone !== null) {
     addLeg(character, snapshot, gap.zone, defaultLegEnd(zone, routeEndLevel(character, snapshot)));
   }
-  routeEditor.pendingGap = null;
 }
 
 export function updateLegEnd(character: Character, snapshot: Snapshot, index: number, value: string): void {
@@ -283,7 +277,6 @@ export function removeLeg(character: Character, index: number): void {
   if (route.legs.length === 0) {
     route.startLevel = null;
   }
-  routeEditor.pendingGap = null;
 }
 
 function isFinishedLeg(leg: RouteLeg, snapshot: Snapshot): boolean {
@@ -311,7 +304,6 @@ export function dropFinishedZones(character: Character, snapshot: Snapshot): str
   route.startLevel = legs[finished - 1].toLevel;
   if (route.legs.length === 0) {
     route.startLevel = null;
-    routeEditor.pendingGap = null;
   }
   return legs.slice(0, finished).filter(function hasZone(leg) {
     return !isEmptyLeg(leg);

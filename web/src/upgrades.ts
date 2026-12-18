@@ -5,7 +5,9 @@ import type { SlotGain } from "./scoring.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "./types.ts";
 
-const QUICKER_PASSES = ["easy-now", "easy-soon", "own-profession", "usable-now"];
+type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
+
+const QUICKER_PASSES: QuickerPass[] = ["easy-now", "easy-soon", "own-profession", "usable-now"];
 
 export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | { kind: "no-source" } | { kind: "off-path" };
 
@@ -19,6 +21,12 @@ export interface SlotRanking {
 interface Availability {
   level: number;
   leg: RouteLeg | null;
+}
+
+interface PathSource {
+  level: number;
+  leg: RouteLeg;
+  source: ItemSource;
 }
 
 interface PathContext {
@@ -47,47 +55,66 @@ function isAnywhereSource(source: ItemSource): boolean {
 }
 
 function availabilityOnPath(item: Item, context: PathContext): Availability | null {
-  const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
+  const onPath = freeSourceOnPathOf(item, context, isAnyLeg);
   if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
-    return { level: usableLevel, leg: freeSourceLeg(sources, usableLevel, context.pathLegs) };
+    return { level: itemUsableLevel(item, context.snapshot, context.folder), leg: legOf(onPath) };
   }
-  return bestLegOnPath(sources, usableLevel, context.pathLegs);
-}
-
-function freeSourceLeg(sources: ItemSource[], usableLevel: number, pathLegs: RouteLeg[]): RouteLeg | null {
-  const best = bestLegOnPath(sources.filter(isFreeSource), usableLevel, pathLegs);
-  if (best === null) {
+  if (onPath === null) {
     return null;
   }
-  return best.leg;
+  return { level: onPath.level, leg: onPath.leg };
 }
 
-function bestLegOnPath(sources: ItemSource[], usableLevel: number, pathLegs: RouteLeg[]): Availability | null {
-  let best: { level: number; leg: RouteLeg } | null = null;
+function legOf(onPath: PathSource | null): RouteLeg | null {
+  if (onPath === null) {
+    return null;
+  }
+  return onPath.leg;
+}
+
+function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: RouteLeg[], countsLeg: (leg: RouteLeg) => boolean): PathSource | null {
+  let best: PathSource | null = null;
   for (const source of sources) {
     if (!source.zone) {
       continue;
     }
-    for (const leg of legsForSource(pathLegs, source)) {
+    for (const leg of legsForSource(pathLegs, source).filter(countsLeg)) {
       const level = Math.max(usableLevel, leg.fromLevel, source.level || 0);
       if (level > leg.toLevel + 1) {
         continue;
       }
       if (best === null || level < best.level) {
-        best = { level: level, leg: leg };
+        best = { level: level, leg: leg, source: source };
       }
     }
   }
   return best;
 }
 
+function freeSourceOnPathOf(item: Item, context: PathContext, countsLeg: (leg: RouteLeg) => boolean): PathSource | null {
+  const sources = obtainableSources(item, context.snapshot, context.character, context.folder).filter(isFreeSource);
+  return bestSourceOnPath(sources, itemUsableLevel(item, context.snapshot, context.folder), context.pathLegs, countsLeg);
+}
+
 export function routeAvailability(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Availability | null {
   return availabilityOnPath(item, pathContext(snapshot, character, folder));
 }
 
+export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): PathSource | null {
+  const context = pathContext(snapshot, character, folder);
+  if (!context.routeActive) {
+    return null;
+  }
+  return freeSourceOnPathOf(item, context, isAnyLeg);
+}
+
 function isFreeSource(source: ItemSource): boolean {
   return source.type === "quest" || source.type === "drop";
+}
+
+function isAnyLeg(): boolean {
+  return true;
 }
 
 function isZoneLeg(leg: RouteLeg): boolean {
@@ -131,12 +158,7 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
 }
 
 function isFreeOnPath(item: Item, context: PathContext): boolean {
-  for (const source of obtainableSources(item, context.snapshot, context.character, context.folder)) {
-    if (isFreeSource(source) && legsForSource(context.pathLegs, source).some(isZoneLeg)) {
-      return true;
-    }
-  }
-  return false;
+  return freeSourceOnPathOf(item, context, isZoneLeg) !== null;
 }
 
 function countsAsUpgrade(gain: number, baseline: number, item: Item, context: PathContext): boolean {
@@ -275,7 +297,7 @@ function isUsableNow(candidate: Candidate, snapshot: Snapshot): boolean {
   return candidate.availableLevel <= snapshot.level;
 }
 
-function quickerPassMatches(pass: string, candidate: Candidate, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+function quickerPassMatches(pass: QuickerPass, candidate: Candidate, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
   if (pass === "easy-now") {
     return isUsableNow(candidate, snapshot) && hasEasySource(candidate.item, snapshot, character, folder);
   }

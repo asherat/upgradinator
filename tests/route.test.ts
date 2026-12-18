@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { chooseZone, dropFinishedZones, dungeonForArea, fillEmptyLevels, isRouteActive, legForSource, nextZoneSuggestions, removeLeg, resolveGap, routeEditor, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
+import { chooseZone, dropFinishedZones, dungeonForArea, fillEmptyLevels, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, removeLeg, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
 import type { Character, GuideZone, Snapshot } from "../web/src/types.ts";
 
 interface RouteSetUp {
@@ -11,7 +11,6 @@ interface RouteSetUp {
 
 function freshRoute(): RouteSetUp {
   const reset = resetPlanner([]);
-  routeEditor.pendingGap = null;
   reset.snapshot.level = 42;
   return { character: { slug: "route-test", displayName: "Route Test" }, snapshot: reset.snapshot };
 }
@@ -66,20 +65,21 @@ test("a chosen zone runs from the current level to the end of its range", functi
 
 test("a zone that starts too late asks how to close the gap", function asksAboutGap() {
   const { character, snapshot } = freshRoute();
-  chooseZone(character, snapshot, "Riverglades");
-  chooseZone(character, snapshot, "Burning Steppes");
-  const gap = routeEditor.pendingGap;
-  assert.ok(gap);
-  assert.equal(gap.zone, "Burning Steppes");
-  assert.equal(gap.fromLevel, 45);
-  assert.equal(gap.startLevel, 50);
+  assert.equal(chooseZone(character, snapshot, "Riverglades"), null);
+  const gap = chooseZone(character, snapshot, "Burning Steppes");
+  assert.deepEqual(gap, { zone: "Burning Steppes", fromLevel: 45, startLevel: 50 });
+  assert.equal(routeLegs(character, snapshot).length, 1);
+  assert.equal(isGapAtPathEnd(gap, character, snapshot), true);
+  removeLeg(character, 0);
+  assert.equal(isGapAtPathEnd(gap, character, snapshot), false);
 });
 
 test("closing a gap by staying longer extends the previous zone", function staysLonger() {
   const { character, snapshot } = freshRoute();
   chooseZone(character, snapshot, "Riverglades");
-  chooseZone(character, snapshot, "Burning Steppes");
-  resolveGap(character, snapshot, "stay", undefined);
+  const gap = chooseZone(character, snapshot, "Burning Steppes");
+  assert.ok(gap);
+  resolveGap(character, snapshot, gap, "stay", undefined);
   const legs = routeLegs(character, snapshot);
   assert.equal(legs[0].toLevel, 50);
   assert.equal(legs[1].zone, "Burning Steppes");
@@ -89,8 +89,9 @@ test("closing a gap by staying longer extends the previous zone", function stays
 test("closing a gap with a filler zone inserts it before the chosen zone", function insertsFiller() {
   const { character, snapshot } = freshRoute();
   chooseZone(character, snapshot, "Riverglades");
-  chooseZone(character, snapshot, "Burning Steppes");
-  resolveGap(character, snapshot, "fill", "Tanaris");
+  const gap = chooseZone(character, snapshot, "Burning Steppes");
+  assert.ok(gap);
+  resolveGap(character, snapshot, gap, "fill", "Tanaris");
   const legs = routeLegs(character, snapshot);
   assert.deepEqual([legs[0].zone, legs[1].zone, legs[2].zone], ["Riverglades", "Tanaris", "Burning Steppes"]);
   assert.equal(legs[1].toLevel, 50);

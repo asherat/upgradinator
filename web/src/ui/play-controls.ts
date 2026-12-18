@@ -4,7 +4,7 @@ import { specIconUrl } from "../prices.ts";
 import type { Character, Snapshot } from "../types.ts";
 import { saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
 import { clampedLookahead } from "../settings.ts";
-import { render } from "../gear.ts";
+import { redrawPage } from "./page-redraw.ts";
 import { characterHeader } from "./character-header.ts";
 
 interface Choice {
@@ -113,7 +113,7 @@ function applyChoice(change: (character: Character) => void): void {
   }
   change(character);
   saveSettings();
-  render();
+  redrawPage();
 }
 
 export function choosePlaystyle(value: string): void {
@@ -137,7 +137,7 @@ export function chooseFeralForm(value: string): void {
 export function changeLookahead(value: string): void {
   state.settings.lookaheadLevels = clampedLookahead(value);
   saveSettings();
-  render();
+  redrawPage();
 }
 
 export function changeGoldLimit(value: string): void {

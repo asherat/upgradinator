@@ -1,19 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { GuideZone } from "../types.ts";
-import { zoneChoiceAttributes } from "../ui/map-target.ts";
 import { pickZone } from "../ui/route-actions.ts";
-import { zoneChoiceClasses } from "../ui/route-views.ts";
+import { zoneChoiceView } from "../ui/route-views.ts";
 import TierBadge from "./TierBadge.vue";
 
 const props = defineProps<{ zone: GuideZone; label: string }>();
 
-const mapAttributes = computed(function zoneAttributes() {
-  return zoneChoiceAttributes(props.zone);
-});
-
-const classes = computed(function choiceClasses() {
-  return zoneChoiceClasses(props.zone, mapAttributes.value);
+const view = computed(function choiceView() {
+  return zoneChoiceView(props.zone);
 });
 
 function choose(): void {
@@ -22,7 +17,7 @@ function choose(): void {
 </script>
 
 <template>
-  <button type="button" :class="classes" v-bind="mapAttributes" @click="choose">
+  <button type="button" :class="view.classes" v-bind="view.mapAttributes" @click="choose">
     <TierBadge :tier="zone.tier" />
     <span class="zone-choice-name">{{ zone.name }}</span>
     <span class="zone-range">{{ label }}</span>

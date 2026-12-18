@@ -5,7 +5,11 @@ import { questieDetails, questieItem, sampleItem } from "./helpers/fixtures.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
 import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
+import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
+import { render } from "../web/src/gear.ts";
 import type { Item, ItemSource, Settings, UpgradeOptions } from "../web/src/types.ts";
+
+usePageRedraw(render);
 
 function questSource(questId: number, zone: string): ItemSource[] {
   return [{ type: "quest", questId: questId, quest: "Quest " + questId, zone: zone }];
