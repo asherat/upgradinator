@@ -1,4 +1,5 @@
-import { folderPriceScope } from "../folder-data.ts";
+import { folderPriceScope, sourceStatus } from "../folder-data.ts";
+import type { SourceStatus } from "../folder-data.ts";
 import { shortDateTime } from "../dates.ts";
 import { state } from "../state.ts";
 import type { IconName } from "./icons.ts";
@@ -34,10 +35,13 @@ export function folderPermissionNotice(): MissingDataNotice | null {
   };
 }
 
-function questieNotice(): MissingDataNotice {
+function questieNotice(status: SourceStatus): MissingDataNotice | null {
+  if (status === "found") {
+    return null;
+  }
   let title = "QuestieDB isn't installed";
   let linkLabel = "Get QuestieDB";
-  if (state.folderErrors.questie !== undefined) {
+  if (status === "unreadable") {
     title = "QuestieDB couldn't be read";
     linkLabel = "Update QuestieDB";
   }
@@ -58,9 +62,6 @@ function priceNotice(key: string, title: string, text: string): MissingDataNotic
 }
 
 function noPricesNotice(): MissingDataNotice {
-  if (state.folderErrors.tsm !== undefined) {
-    return priceNotice("prices", "Auction house prices couldn't be read.", " Let the TSM desktop app sync again, then press Refresh.");
-  }
   return {
     key: "prices",
     className: "data-notice",
@@ -85,20 +86,28 @@ function priceScopeNotice(): MissingDataNotice {
   return priceNotice("price-scope", "No prices for " + auctionHouseName() + " yet.", " Add it in the TSM desktop app and let it sync, then press Refresh.");
 }
 
+function pricesNotice(status: SourceStatus): MissingDataNotice | null {
+  if (status === "unreadable") {
+    return priceNotice("prices", "Auction house prices couldn't be read.", " Let the TSM desktop app sync again, then press Refresh.");
+  }
+  if (status === "missing") {
+    return noPricesNotice();
+  }
+  if (status === "no-scope") {
+    return priceScopeNotice();
+  }
+  return null;
+}
+
+function isNotice(notice: MissingDataNotice | null): notice is MissingDataNotice {
+  return notice !== null;
+}
+
 export function missingDataNotices(): MissingDataNotice[] {
   if (!state.wowFolderConnected) {
     return [];
   }
-  const notices: MissingDataNotice[] = [];
-  if (state.questie === null) {
-    notices.push(questieNotice());
-  }
-  if (state.tsm === null) {
-    notices.push(noPricesNotice());
-  } else if (state.tsm.scope === null) {
-    notices.push(priceScopeNotice());
-  }
-  return notices;
+  return [questieNotice(sourceStatus("questie")), pricesNotice(sourceStatus("tsm"))].filter(isNotice);
 }
 
 export interface DataStatusView {
@@ -110,8 +119,8 @@ export function dataStatusView(): DataStatusView {
   if (!state.wowFolderConnected) {
     return { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false };
   }
-  if (state.tsm === null || state.tsm.scope === null) {
-    return { text: "", isChip: false };
+  if (sourceStatus("tsm") === "found" && state.tsm !== null) {
+    return { text: "Prices from " + shortDateTime(state.tsm.downloadedAt), isChip: true };
   }
-  return { text: "Prices from " + shortDateTime(state.tsm.downloadedAt), isChip: true };
+  return { text: "", isChip: false };
 }
