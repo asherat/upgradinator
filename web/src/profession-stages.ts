@@ -50,10 +50,6 @@ function addLessonCost(total: number, lesson: GuideLesson): number {
   return total + lesson.cost;
 }
 
-function withoutStock(supply: Supply): Supply {
-  return Object.assign({}, supply, { stock: [] });
-}
-
 interface StepToday {
   cost: number | null;
   moneyBack: StepMoneyBack | null;
@@ -102,18 +98,32 @@ function stepMoneyBacks(steps: GuideStep[], plans: Plan[][], supply: Supply, sel
   });
 }
 
-function stepMaterialPlans(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[]): Plan[][] {
+function stepMaterialPlans(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], done: boolean[]): Plan[][] {
   const guide = saved.guide;
   const craftCheck = stepCraftCheck(guide.profession, context.knownRecipeIds, context.canCraft, Boolean(guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
   const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters };
-  return planStepMaterials(steps, craftCheck, options, [], supply);
+  return planStepMaterials(steps, craftCheck, options, [], done, supply);
 }
 
-function stepsToday(plans: Plan[][], supply: Supply, steps: GuideStep[], countsAuctionSales: boolean): StepToday[] {
-  const backs = stepMoneyBacks(steps, plans, supply, countsAuctionSales);
+function heldValueTaken(plans: Plan[], supply: Supply): number {
+  let value = 0;
+  for (const plan of plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      const fromHeld = node.ownUsed - madeEarlierUsed(node);
+      if (fromHeld > 0 && !isToolItem(node.itemId)) {
+        value += heldValueOf(node.itemId, supply) * fromHeld;
+      }
+    }
+  }
+  return value;
+}
+
+function stepsToday(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], done: boolean[]): StepToday[] {
+  const plans = stepMaterialPlans(saved, context, supply, steps, done);
+  const backs = stepMoneyBacks(steps, plans, supply, Boolean(saved.guide.countsAuctionSales));
   return plans.map(function todayOf(stepPlans, index): StepToday {
     const totals = aggregatePlans(stepPlans);
-    let cost: number | null = totals.total;
+    let cost: number | null = totals.total + heldValueTaken(stepPlans, supply);
     if (totals.missing) {
       cost = null;
     }
@@ -135,6 +145,10 @@ function pricedToday(steps: PlannedStep[], todays: StepToday[]): PlannedStep[] {
   });
 }
 
+function isPlannedDone(planned: PlannedStep): boolean {
+  return planned.done;
+}
+
 function remainingShare(step: GuideStep, fromSkill: number): number {
   if (step.to <= fromSkill) {
     return 0;
@@ -153,21 +167,6 @@ function remainingPart(step: GuideStep, fromSkill: number): GuideStep {
   return Object.assign({}, step, { from: fromSkill, crafts: Math.ceil(step.crafts * share), cost: step.cost * share });
 }
 
-function heldValueTaken(plans: Plan[][], supply: Supply): number {
-  let value = 0;
-  for (const stepPlans of plans) {
-    for (const plan of stepPlans) {
-      for (const node of collectNodes(plan.root, [])) {
-        const fromHeld = node.ownUsed - madeEarlierUsed(node);
-        if (fromHeld > 0 && !isToolItem(node.itemId)) {
-          value += heldValueOf(node.itemId, supply) * fromHeld;
-        }
-      }
-    }
-  }
-  return value;
-}
-
 export function remainingNetCost(saved: SavedGuide, context: CrafterContext, supply: Supply, fromSkill: number): number {
   const guide = saved.guide;
   const remaining = guide.steps.filter(function isLeft(step) {
@@ -175,9 +174,8 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   }).map(function partLeft(step) {
     return remainingPart(step, fromSkill);
   });
-  const plans = stepMaterialPlans(saved, context, supply, remaining);
-  const todays = stepsToday(plans, supply, remaining, Boolean(guide.countsAuctionSales));
-  let total = heldValueTaken(plans, supply);
+  const todays = stepsToday(saved, context, supply, remaining, []);
+  let total = 0;
   remaining.forEach(function addRemaining(step, index) {
     const today = todays[index];
     let cost = step.cost;
@@ -196,7 +194,7 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
       total += lessonCostToday(lesson, patternHolding(lesson, pool), supply);
     }
   }
-  return total + rankFeesFor(guide.profession, fromSkill, guide.to, supply);
+  return total + rankFeesFor(guide.profession, fromSkill, guide.to, context.trainedTo, supply);
 }
 
 function addStepMoneyBack(total: number, planned: PlannedStep): number {
@@ -248,10 +246,7 @@ export function lessonCostToday(lesson: GuideLesson, heldBy: Holding | null, sup
 
 function pricedLesson(lesson: GuideLesson, heldBy: Holding | null, supply: Supply): PlannedLesson {
   const offer = lessonOfferToday(lesson, supply);
-  if (offer === null) {
-    return Object.assign({}, lesson, { fromVendor: false, heldBy: heldBy });
-  }
-  return Object.assign({}, lesson, { cost: offer.price, fromVendor: offer.where === "vendor", heldBy: heldBy });
+  return Object.assign({}, lesson, { cost: lessonCostToday(lesson, heldBy, supply), fromVendor: offer !== null && offer.where === "vendor", heldBy: heldBy });
 }
 
 interface StageMoney {
@@ -316,7 +311,7 @@ function planUnitCost(node: PlanNode): number | null {
 }
 
 function isVendorWorthIt(vendor: Offer, planned: number | null): boolean {
-  return planned === null || preferredOffer(vendor, { price: planned, where: "plan" }) === vendor;
+  return planned === null || preferredOffer<{ price: number }>(vendor, { price: planned }) === vendor;
 }
 
 function buyerOf(node: PlanNode): string {
@@ -377,9 +372,8 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
 
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {
   const guide = saved.guide;
-  const marketSupply = withoutStock(supply);
-  const marketPlans = stepMaterialPlans(saved, context, marketSupply, guide.steps);
-  const steps = pricedToday(planSteps(saved, context, supply), stepsToday(marketPlans, marketSupply, guide.steps, Boolean(guide.countsAuctionSales)));
+  const planned = planSteps(saved, context, supply);
+  const steps = pricedToday(planned, stepsToday(saved, context, supply, guide.steps, planned.map(isPlannedDone)));
   const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   const stages: PlannedStage[] = [];
   let runningTotal = 0;
@@ -389,7 +383,7 @@ export function planStages(saved: SavedGuide, context: CrafterContext, supply: S
     if (stageSteps.length === 0 && lessons.length === 0) {
       continue;
     }
-    const training = rankCost(guide.profession, rank, guide.from, supply);
+    const training = rankCost(guide.profession, rank, guide.from, context.trainedTo, supply);
     const cost = stageCost(stageSteps, lessons, training);
     const moneyBack = stageSteps.reduce(addStepMoneyBack, 0);
     runningTotal += cost - moneyBack;

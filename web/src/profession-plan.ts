@@ -12,6 +12,7 @@ import type { MadeForStep } from "./profession-step-materials.ts";
 export interface CrafterContext {
   name: string;
   skill: number | null;
+  trainedTo: number;
   knownRecipeIds: number[];
   canCraft: CraftCheck;
   crafterElsewhere: CrafterLookup;
@@ -302,7 +303,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
   const craftCheck = stepCraftCheck(profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
   const planned = planStepMaterials(stepsPlanned.map(function guideStepOf(entry) {
     return entry.step;
-  }), craftCheck, { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters }, madeForSteps(saved, stepsPlanned, context.inventoryAt || 0), supply);
+  }), craftCheck, { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters }, madeForSteps(saved, stepsPlanned, context.inventoryAt || 0), [], supply);
   const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
   stepsPlanned.forEach(function attach(entry, position) {
     if (entry.done) {

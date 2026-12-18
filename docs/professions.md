@@ -9,14 +9,14 @@
   - **Sell to vendors** keeps what you spend low. It only counts what a vendor pays for what you make.
   - **Use the auction house** also counts selling on the auction house and disenchanting. It can cost less in the end, but you have to sell. Like the vendor plan, it spends extra only when that saves you at least a third of it. The tab says how much of what it pays back depends on auction house sales, or "same plan" when the auction house wouldn't change the plan.
 - The line under the form says whether to use crafts with a cooldown, and shows the Working Overtime and Bartering ranks your character has.
-- **Compare professions** shows what each crafting profession costs a new character to reach 150, 225 and 300, trainer ranks included.
+- **Compare professions** shows what each crafting profession costs a new character to reach 150, 225 and 300, trainer ranks included, without Bartering or disenchanting, so the numbers are the same for anyone you share them with.
 
 ## Following the plan
 
 - The plan is split by trainer rank. Each rank is a numbered checklist in the order you play it: log into each alt to collect, craft and mail, shop at the auction house and vendor, empty your bank and mailbox, then craft. Tick each line as you go. A shopping or alt list folds away once it's all ticked.
-- Each rank says where to learn it: up to two trainers on your side who teach it (neutral ones only when your side has none), or for Expert Cooking and First Aid the book and who sells it. The book's price counts in the plan. A recipe to learn names up to two trainers on your side who teach it, the rank's trainers first; not every trainer of a rank teaches all its recipes.
+- Each rank says where to learn it: up to two trainers on your side who teach it (neutral ones only when your side has none), or for Expert Cooking and First Aid the book and who sells it. The book's price counts in the plan. A rank your character has already trained costs nothing and isn't listed. A recipe to learn names up to two trainers on your side who teach it, the rank's trainers first; not every trainer of a rank teaches all its recipes.
 - Each step says what to craft and about how many times, since yellow and green recipes don't always give a point. Hover its net for the cost and money back, and its colour bar for the recipe's skill ranges.
-- Materials your characters already have are used first, and the plan says who has them. Untick an alt in the side list to leave its materials out of this plan. It still crafts and disenchants for it.
+- Materials your characters already have are used first, and the plan says who has them. One worth more sold than bought is the exception: the plan buys it and leaves yours to sell. Untick an alt in the side list to leave its materials out of this plan. It still crafts and disenchants for it.
 - In a step's materials, click another way to get one (auction house, vendor or crafting it) to use it for the whole plan.
 - Some vendors sell a material only a few at a time, so the plan doesn't count on them. The shopping list says which of those to buy if a vendor has them and which to avoid. What you buy is used once the addon sees it in your bags.
 - Parts you craft for a step come before it, each with its own materials. In the step, › next to a part shows them too. A part gets its own skill range only when every craft of it gives a point; otherwise it says whether it may give one.
@@ -27,6 +27,6 @@
 
 ## Saved plans
 
-- Your plan is saved per character and profession, so you can buy first and craft later. Its costs follow today's prices after every Refresh, and if a new plan would cost clearly less, counting what you already have, the page says so. Making that plan can be undone until you change it.
+- Your plan is saved per character and profession, so you can buy first and craft later. Its costs follow today's prices after every Refresh, with what you already have counted at what it would sell for, and if a new plan would cost clearly less, the page says so. Making that plan can be undone until you change it. New plans, skips and suggested plans use the Working Overtime rank the addon read last.
 - After a Refresh, steps below your skill and patterns you know tick themselves.
 - A character with two primary professions only plans its own, plus Cooking and First Aid.

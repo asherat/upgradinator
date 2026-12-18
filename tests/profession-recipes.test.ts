@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/globals.ts";
-import { bySharedTrainer, recipeById, recipeTrainerIds } from "../web/src/profession-recipes.ts";
+import { anyRecipeById, bySharedTrainer, recipeById, recipeTrainerIds } from "../web/src/profession-recipes.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
 
 function recipe(id: number, profession: string): Recipe {
@@ -27,6 +27,16 @@ test("finding a recipe by ID follows new recipes and new levels", function follo
   assert.equal(recipeById("Alchemy", 1)?.profession, "Alchemy");
   window.FOREVER_RECIPE_LEVELS = {};
   assert.equal(recipeById("Alchemy", 1), null);
+});
+
+test("finding any recipe by its ID follows new recipes, with or without levels", function anyRecipeFollowsNewRecipes() {
+  window.FOREVER_RECIPES = [recipe(1, "Tailoring")];
+  window.FOREVER_RECIPE_LEVELS = {};
+  assert.equal(anyRecipeById(1)?.profession, "Tailoring");
+  window.FOREVER_RECIPES = [recipe(1, "Alchemy"), recipe(2, "Alchemy")];
+  assert.equal(anyRecipeById(1)?.profession, "Alchemy");
+  assert.equal(anyRecipeById(2)?.id, 2);
+  assert.equal(anyRecipeById(3), null);
 });
 
 test("recipes share a group while one trainer teaches them all; one every trainer teaches joins any group", function groupsBySharedTrainer() {

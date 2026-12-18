@@ -93,6 +93,14 @@ export function characterSkill(character: Character | null, profession: string):
   return entry.skillPoints;
 }
 
+function trainedSkillCap(character: Character | null, profession: string): number {
+  const entry = professionOf(snapshotOf(character), profession);
+  if (entry === null) {
+    return 0;
+  }
+  return entry.maxSkillPoints || 0;
+}
+
 function knownRecipeIds(character: Character | null, profession: string): number[] {
   const entry = professionOf(snapshotOf(character), profession);
   if (entry === null) {
@@ -227,7 +235,7 @@ function heldStock(pool: StockPool): Map<number, number> {
 
 function guideOptions(character: Character, request: GuideRequest, ignored: string[], supply: Supply): GuideOptions {
   const pool = createStockPool(nameOf(character), ignored, supply);
-  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(pool) };
+  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(pool), trainedTo: trainedSkillCap(character, request.profession) };
 }
 
 function plannedGuide(character: Character, request: GuideRequest, ignored: string[], supply: Supply): Guide {
@@ -283,7 +291,7 @@ function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void 
     return;
   }
   const from = planStartAt(saved, characterSkill(character, saved.guide.profession) || 0) ?? saved.guide.from;
-  saveNewGuide(character, requestFromSkill(saved, from, skippedRecipeIds));
+  saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipeIds));
 }
 
 const NEW_PLAN_MIN_SAVING = 10000;
@@ -296,9 +304,9 @@ export interface NewPlanHint {
 
 const newPlanHints = keyedCache<NewPlanHint | null>();
 
-function requestFromSkill(saved: SavedGuide, from: number, skippedRecipeIds: number[]): GuideRequest {
+function requestFromSkill(saved: SavedGuide, character: Character, from: number, skippedRecipeIds: number[]): GuideRequest {
   const guide = saved.guide;
-  return { profession: guide.profession, from: from, to: guide.to, usesCooldowns: Boolean(guide.usesCooldowns), countsAuctionSales: Boolean(guide.countsAuctionSales), workingOvertimeRank: guide.workingOvertimeRank || 0, skippedRecipeIds: skippedRecipeIds };
+  return { profession: guide.profession, from: from, to: guide.to, usesCooldowns: Boolean(guide.usesCooldowns), countsAuctionSales: Boolean(guide.countsAuctionSales), workingOvertimeRank: workingOvertimeRankOf(character), skippedRecipeIds: skippedRecipeIds };
 }
 
 function planStartAt(saved: SavedGuide, skill: number): number | null {
@@ -316,7 +324,7 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   }
   const ignored = ignoredCharactersOf(saved);
   const context = crafterContext(character, saved.guide.profession, skill, ignored);
-  const fresh = plannedGuide(character, requestFromSkill(saved, from, skippedRecipesOf(saved)), ignored, supply);
+  const fresh = plannedGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)), ignored, supply);
   const current = remainingNetCost(saved, context, supply, from);
   const renewed = remainingNetCost(Object.assign({}, saved, { guide: fresh }), context, supply, from);
   const saving = current - renewed;
@@ -326,13 +334,21 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   return { from: from, text: "A new plan from " + from + " would cost about " + formatMoney(Math.round(saving / COPPER_PER_SILVER) * COPPER_PER_SILVER) + " less with today's prices, counting the money back." };
 }
 
+function crafterInputs(): unknown[] {
+  const inputs: unknown[] = [];
+  for (const other of state.settings.characters) {
+    inputs.push(other.slug, other.displayName, snapshotOf(other));
+  }
+  return inputs;
+}
+
 export function newPlanHint(saved: SavedGuide | null, character: Character | null, skill: number | null): NewPlanHint | null {
   if (saved === null || character === null || skill === null || state.tsm === null || state.tsm.scope === null) {
     return null;
   }
   const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
   const supply = planSupply();
-  const entries = entriesFor(newPlanHints, planInputs.concat(supplyInputs(supply)));
+  const entries = entriesFor(newPlanHints, planInputs.concat(crafterInputs(), supplyInputs(supply)));
   if (!entries.has(0)) {
     entries.set(0, comparedNewPlan(saved, character, skill, supply));
   }
@@ -344,7 +360,7 @@ export function remakeFromSkill(saved: SavedGuide, from: number): void {
   if (character === null) {
     return;
   }
-  const path = saveNewGuide(character, requestFromSkill(saved, from, skippedRecipesOf(saved)));
+  const path = saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)));
   replacedPlan.value = { slug: character.slug, profession: saved.guide.profession, path: path, saved: saved };
 }
 
@@ -576,7 +592,7 @@ function crafterSaveWrittenAt(character: Character | null): number {
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
-  return { name: nameOf(character), skill: skill, knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: crafterSaveWrittenAt(character) };
+  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: crafterSaveWrittenAt(character) };
 }
 
 export function nameClassOf(classKey: string): string {

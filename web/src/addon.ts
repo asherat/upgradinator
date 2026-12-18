@@ -392,7 +392,7 @@ function professionsOf(value: LuaValue | undefined): Snapshot["professions"] {
     if (professionName(profession) === "") {
       continue;
     }
-    professions.push({ name: professionName(profession), skillPoints: numberOf(profession.skillPoints), recipeIds: numbersOf(profession.recipeIds) });
+    professions.push({ name: professionName(profession), skillPoints: numberOf(profession.skillPoints), maxSkillPoints: numberOf(profession.maxSkillPoints), recipeIds: numbersOf(profession.recipeIds) });
   }
   return professions;
 }

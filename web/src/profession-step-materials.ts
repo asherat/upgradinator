@@ -90,11 +90,30 @@ export function tickedPrepCount(node: PlanNode): number {
   return count;
 }
 
-function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, made: MadeForStep[], supply: Supply): Plan[][] {
+function isMadeEarlier(holding: Holding): boolean {
+  return holding.character === MADE_EARLIER;
+}
+
+function withoutHeld(pool: StockPool, itemIds: number[]): StockPool {
+  const view: StockPool = new Map(pool);
+  for (const itemId of itemIds) {
+    view.set(itemId, (pool.get(itemId) || []).filter(isMadeEarlier));
+  }
+  return view;
+}
+
+function stepStock(pool: StockPool, step: GuideStep, isDone: boolean): StockPool {
+  if (isDone) {
+    return withoutHeld(pool, Array.from(pool.keys()));
+  }
+  return withoutHeld(pool, step.keptToSell || []);
+}
+
+function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, made: MadeForStep[], done: boolean[], supply: Supply): Plan[][] {
   const pool = createStockPool(options.crafterName, options.ignoredCharacters, supply);
   return steps.map(function planned(step, position) {
     addMadeForStep(pool, made, position);
-    const plans = planEntries(stepEntries(step), pool, overrides[position], options, supply);
+    const plans = planEntries(stepEntries(step), stepStock(pool, step, done[position] === true), overrides[position], options, supply);
     dropMadeForStep(pool, made, position);
     keepProducts(pool, step, position);
     keepSpareParts(pool, plans, String(position));
@@ -123,7 +142,7 @@ export function itemsCraftedForSkill(step: GuideStep): number[] {
   }));
 }
 
-export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, made: MadeForStep[], supply: Supply): Plan[][] {
+export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, made: MadeForStep[], done: boolean[], supply: Supply): Plan[][] {
   const overrides = steps.map(function craftedForPoints(step, position): Record<string, PlanMode> {
     const modes: Record<string, PlanMode> = {};
     for (const itemId of itemsCraftedForSkill(step)) {
@@ -133,12 +152,12 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
     }
     return modes;
   });
-  let planned = planSteps(steps, overrides, options, made, supply);
+  let planned = planSteps(steps, overrides, options, made, done, supply);
   for (let round = 0; round < MAX_RECIPE_DEPTH; round += 1) {
     if (!buyInstead(planned, steps, canCraft, overrides, supply)) {
       break;
     }
-    planned = planSteps(steps, overrides, options, made, supply);
+    planned = planSteps(steps, overrides, options, made, done, supply);
   }
   return planned;
 }

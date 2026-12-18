@@ -21,6 +21,7 @@ export interface Bundle {
   fromStock: CandidateInput[];
   parts: Part[];
   craftedForPoints: number[];
+  keptToSell: number[];
 }
 
 export interface PlanProgress {
@@ -135,7 +136,7 @@ function bundleOf(candidate: Candidate, skill: number, progress: PlanProgress): 
   const made = progress.made;
   const style = progress.style;
   const chance = chanceOf(candidate.info, skill);
-  const bundle: Bundle = { cost: 0, stockValue: 0, moneyBack: countedMoneyBack(candidate, style, made), madeEarly: 0, points: chance, fromStock: [], parts: [], craftedForPoints: [] };
+  const bundle: Bundle = { cost: 0, stockValue: 0, moneyBack: countedMoneyBack(candidate, style, made), madeEarly: 0, points: chance, fromStock: [], parts: [], craftedForPoints: [], keptToSell: [] };
   const bought: CandidateInput[] = [];
   for (const input of candidate.inputs) {
     const needed = input.quantity / chance;
@@ -151,6 +152,9 @@ function bundleOf(candidate: Candidate, skill: number, progress: PlanProgress): 
       continue;
     }
     bought.push(input);
+    if (unitValue > input.unitCost) {
+      bundle.keptToSell.push(input.itemId);
+    }
     bundle.cost += input.unitCost * input.quantity;
     bundle.points += pointsFrom(input.parts, skill);
     bundle.parts.push(...input.parts);

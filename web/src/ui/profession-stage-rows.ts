@@ -196,8 +196,8 @@ export interface StageRow {
   hasToBuy: boolean;
 }
 
-function trainingLine(rank: SkillRank, guide: Guide): string {
-  if (!needsRankTraining(rank, guide.from)) {
+function trainingLine(rank: SkillRank, guide: Guide, trainedTo: number): string {
+  if (!needsRankTraining(rank, guide.from, trainedTo)) {
     return "";
   }
   if (rankBookOf(guide.profession, rank.name) !== null) {
@@ -206,8 +206,8 @@ function trainingLine(rank: SkillRank, guide: Guide): string {
   return "First train " + rank.name + " (from skill " + rank.trainFrom + ", level " + rank.characterLevel + ")";
 }
 
-function trainersFor(rank: SkillRank, guide: Guide): RecipeSourceView | null {
-  if (!needsRankTraining(rank, guide.from)) {
+function trainersFor(rank: SkillRank, guide: Guide, trainedTo: number): RecipeSourceView | null {
+  if (!needsRankTraining(rank, guide.from, trainedTo)) {
     return null;
   }
   return trainerSource(guide.profession, rank.name);
@@ -321,8 +321,8 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
 
 function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number): StageRow {
   const guide = saved.guide;
-  const trainers = trainersFor(planned.rank, guide);
-  const training = trainingLine(planned.rank, guide);
+  const trainers = trainersFor(planned.rank, guide, context.trainedTo);
+  const training = trainingLine(planned.rank, guide, context.trainedTo);
   const materials = stageMaterialRows(saved, planned);
   const lessons = patternLessonRows(guide, planned);
   const steps = stageStepRows(saved, planned, context);
