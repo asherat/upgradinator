@@ -58,3 +58,45 @@ test("without Questie or for an unknown dungeon there are no quests to show", fu
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, null), { count: 0, places: [] });
   assert.deepEqual(questsBeforeDungeon("Nowhere", 46, snapshot, questDatabase()), { count: 0, places: [] });
 });
+
+const ABBEY_ZONES = { 17: "The Barrens", 796: "Old Abbey" };
+
+function abbeyQuest(questId: number, objectiveCreatures: number[], prerequisites: number[]): string[] {
+  const lines = quest(questId, { 1: "Abbey Quest " + questId, 4: 30, 5: 35, 17: 796 }, 10);
+  lines.push(tocLine("Quest-" + questId + "-10", encodeBase64([objectiveCreatures.map(function objective(creatureId) { return [creatureId]; })])));
+  if (prerequisites.length > 0) {
+    lines.push(tocLine("Quest-" + questId + "-12", encodeBase64(prerequisites)));
+  }
+  return lines;
+}
+
+function abbeyDatabase(): QuestieDetails {
+  const lines = [
+    ...giver(10, "Outside Giver", 17),
+    ...abbeyQuest(21, [201], []),
+    ...abbeyQuest(22, [301, 201], []),
+    ...abbeyQuest(23, [301], []),
+    ...abbeyQuest(24, [201], []),
+    ...abbeyQuest(25, [201], [24])
+  ];
+  const toc = ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
+  return QUESTIE.buildDetails(toc, [], ABBEY_ZONES, [21, 22, 23, 24, 25]);
+}
+
+function useAbbey(): void {
+  const questIds = [21, 22, 23, 24, 25];
+  window.FOREVER_DUNGEONS = [
+    { name: "Abbey Crypt", minLevel: 30, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [101] },
+    { name: "Abbey Library", minLevel: 33, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [201] },
+    { name: "Abbey Chapel", minLevel: 38, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [301] }
+  ];
+}
+
+test("in a split instance a quest is listed before the first part its objectives need, and a step several quests lead to counts once", function countsQuestsBeforePart() {
+  const { snapshot } = resetPlanner();
+  useAbbey();
+  const questie = abbeyDatabase();
+  assert.deepEqual(questsBeforeDungeon("Abbey Library", 40, snapshot, questie), { count: 3, places: ["The Barrens"] });
+  assert.deepEqual(questsBeforeDungeon("Abbey Chapel", 40, snapshot, questie), { count: 1, places: ["The Barrens"] });
+  assert.deepEqual(questsBeforeDungeon("Abbey Crypt", 40, snapshot, questie), { count: 0, places: [] });
+});

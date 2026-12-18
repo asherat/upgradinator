@@ -156,7 +156,7 @@ function optionNotes(kind: OptionKind, candidate: Candidate, snapshot: Snapshot,
   const problem = optionReachProblem(kind, candidate.item, snapshot, character);
   const offPath = reachProblemText(problem, candidate.item, snapshot, character);
   const reputation = missingReputationText(candidate.item, snapshot, problem);
-  const badge = routeBadge(candidate);
+  const badge = routeBadge(candidate, snapshot.factionType);
   if (!offPath && !reputation && !badge) {
     return null;
   }

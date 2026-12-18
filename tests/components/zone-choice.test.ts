@@ -48,12 +48,16 @@ test("clicking a zone adds it to the path", async function zoneClick() {
   expect(picked).toEqual(["Mount Hyjal"]);
 });
 
-test("a dungeon suggestion has no tier badge and shows its entrance on the map of the zone it is in", function dungeonLine() {
+test("a dungeon suggestion shows its tier, and its entrance on the map of the zone it is in with its note", function dungeonLine() {
   window.FOREVER_DUNGEONS = [{ name: "Scholomance", minLevel: 57, areas: ["Scholomance"], questIds: [] }];
   window.ZONE_GUIDE = { tierOrder: ["S", "A", "B", "C", "D"], zones: [PLAGUELANDS] };
-  const row = mount(ZoneChoice, { props: { zone: { name: "Scholomance", tier: "", minLevel: 57, maxLevel: 60, faction: "both", note: "", isDungeon: true }, label: "57–60" } });
-  expect(row.find(".tier-badge").exists()).toBe(false);
+  const scholomance: GuideZone = { name: "Scholomance", tier: "B", minLevel: 57, maxLevel: 60, faction: "both", note: "Most of its quests need outdoor chains first.", isDungeon: true };
+  const row = mount(ZoneChoice, { props: { zone: scholomance, label: "57–60" } });
+  expect(row.find(".tier-badge").text()).toBe("B");
   expect(row.find(".zone-choice-name").text()).toBe("Scholomance");
   expect(row.attributes("data-map-zone")).toBe("Western Plaguelands");
-  expect(row.attributes("data-map-caption")).toBe("Scholomance is in Western Plaguelands (entrance not mapped yet)");
+  expect(row.attributes("data-map-caption")).toBe("Scholomance is in Western Plaguelands (entrance not mapped yet) · Most of its quests need outdoor chains first.");
+  const untiered = mount(ZoneChoice, { props: { zone: Object.assign({}, scholomance, { tier: "", note: "" }), label: "57–60" } });
+  expect(untiered.find(".tier-badge").exists()).toBe(false);
+  expect(untiered.attributes("data-map-caption")).toBe("Scholomance is in Western Plaguelands (entrance not mapped yet)");
 });

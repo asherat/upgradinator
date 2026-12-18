@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { activeRouteLegs, dungeonForArea, isRouteActive, routeLegs } from "../route.ts";
+import { activeRouteLegs, dungeonOfSource, isRouteActive, routeLegs } from "../route.ts";
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, unitCost } from "../prices.ts";
@@ -380,7 +380,7 @@ function freePlacement(sources: ItemSource[], snapshot: Snapshot, character: Cha
   if (source === undefined || !source.zone) {
     return null;
   }
-  const dungeon = dungeonForArea(source.zone);
+  const dungeon = dungeonOfSource(source);
   if (dungeon !== null) {
     return dungeonPlacement(dungeon.name, source, snapshot, character);
   }

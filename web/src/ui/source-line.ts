@@ -30,15 +30,19 @@ function vendorTitleText(source: ItemSource): string {
   return "";
 }
 
+function placeName(source: ItemSource): string | undefined {
+  return source.dungeon || source.zone;
+}
+
 function linkedSourceOf(source: ItemSource): LinkedSource | null {
   if (source.type === "quest") {
-    return { prefix: questPrefix(source), url: WOWHEAD_URL + "quest=" + source.questId, name: String(source.quest), suffix: joinDetails([questLevelText(source), source.zone]) };
+    return { prefix: questPrefix(source), url: WOWHEAD_URL + "quest=" + source.questId, name: String(source.quest), suffix: joinDetails([questLevelText(source), placeName(source)]) };
   }
   if (source.type === "vendor") {
     return { prefix: "Vendor: ", url: WOWHEAD_URL + "npc=" + source.npcId, name: String(source.npc), suffix: vendorTitleText(source) + joinDetails([source.zone]) };
   }
   if (source.type === "drop") {
-    return { prefix: "Drops from ", url: WOWHEAD_URL + "npc=" + source.npcId, name: String(source.npc), suffix: joinDetails([creatureLevelText(source), creatureRankText(source.rank), source.zone]) };
+    return { prefix: "Drops from ", url: WOWHEAD_URL + "npc=" + source.npcId, name: String(source.npc), suffix: joinDetails([creatureLevelText(source), creatureRankText(source.rank), placeName(source)]) };
   }
   return null;
 }

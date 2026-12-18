@@ -106,14 +106,25 @@ test("the plan is grouped by where: buy and craft first, then path zones in orde
 });
 
 test("a dungeon pick goes after its zone's leg, the zone taken from Questie's dungeon entrances", function filesDungeonByEntrance() {
-  const monasteryHelm = sampleItem({ id: 18, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 10, npc: "Scarlet Boss", zone: "Scarlet Monastery" }] });
+  const monasteryHelm = sampleItem({ id: 18, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 3975, npc: "Herod", zone: "Scarlet Monastery" }] });
   const { character, snapshot, state } = resetPlanner([monasteryHelm], { route: { startLevel: 43, legs: [{ zone: "Tirisfal Glades", toLevel: 45 }] } });
   togglePick("HEAD", monasteryHelm);
-  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Monastery (dungeon)"]);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Armory (dungeon)"]);
   state.questie = questieDetails({ dungeonEntrances: { "Scarlet Monastery: Library": { zone: "Tirisfal Glades", x: 82.6, y: 33.8 } } });
   resetSourceCaches();
-  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Monastery (dungeon in Tirisfal Glades)"]);
-  assert.equal(planGroups(character, snapshot)[0].key, "dungeon:Scarlet Monastery");
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Armory (dungeon in Tirisfal Glades)"]);
+  assert.equal(planGroups(character, snapshot)[0].key, "dungeon:Scarlet Armory");
+});
+
+test("picks from two parts of one instance go under each part, and a part on your path under its leg", function filesByPart() {
+  const libraryHelm = sampleItem({ id: 29, name: "Library Helm", slot: "HEAD", usableLevel: 33, sources: [{ type: "drop", npcId: 6487, npc: "Arcanist Doan", zone: "Scarlet Monastery" }] });
+  const cathedralRing = sampleItem({ id: 30, name: "Cathedral Ring", slot: "FINGER", itemSubclass: "Miscellaneous", usableLevel: 38, sources: [{ type: "drop", npcId: 3977, npc: "High Inquisitor Whitemane", zone: "Scarlet Monastery" }] });
+  const { character, snapshot } = resetPlanner([libraryHelm, cathedralRing], { route: { startLevel: 33, legs: [{ zone: "Scarlet Library", toLevel: 36 }] } });
+  snapshot.level = 33;
+  togglePick("HEAD", libraryHelm);
+  togglePick("FINGER_1", cathedralRing);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Scarlet Library (33–36)", "Scarlet Cathedral (dungeon)"]);
 });
 
 test("a pick from a dungeon on your path is filed under that dungeon's leg, in path order", function filesUnderDungeonLeg() {
@@ -129,12 +140,12 @@ test("a pick from a dungeon on your path is filed under that dungeon's leg, in p
 
 test("the zone guide decides a dungeon's zone where it names the dungeon, and an entrance without a zone name doesn't count", function prefersGuideDungeonZone() {
   const trollRing = sampleItem({ id: 19, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 11, npc: "Troll Boss", zone: "Zul'Farrak" }] });
-  const monasteryHelm = sampleItem({ id: 26, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 10, npc: "Scarlet Boss", zone: "Scarlet Monastery" }] });
+  const monasteryHelm = sampleItem({ id: 26, name: "Monastery Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 3975, npc: "Herod", zone: "Scarlet Monastery" }] });
   const { character, snapshot, state } = resetPlanner([trollRing, monasteryHelm], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   state.questie = questieDetails({ dungeonEntrances: { "Zul'Farrak": { zone: "Thousand Needles", x: 38.7, y: 20.1 }, "Scarlet Monastery": { zone: "", x: 82.6, y: 33.8 } } });
   togglePick("FINGER_1", trollRing);
   togglePick("HEAD", monasteryHelm);
-  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Zul'Farrak (dungeon in Tanaris)", "Scarlet Monastery (dungeon)"]);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Zul'Farrak (dungeon in Tanaris)", "Scarlet Armory (dungeon)"]);
 });
 
 test("an item you could also buy is filed under its path zone's leg, so a zone is listed once", function filesBuyableItemUnderLeg() {
