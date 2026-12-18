@@ -2,6 +2,7 @@ import { reactive, shallowRef } from "vue";
 import type { AddonCharacter } from "./addon.ts";
 import type { Inventory } from "./crafting-plan.ts";
 import type { QuestieDetails } from "./questie.ts";
+import type { PendingGap } from "./route.ts";
 import type { DisenchantTable, TsmPrices } from "./tsm.ts";
 import type { Character, FolderCheck, PairedUpgradeOptions, PriceScope, Settings, Snapshot, UpgradeOptions } from "./types.ts";
 
@@ -55,6 +56,11 @@ export const state: PlannerState = reactive({
   upgradeOptions: shallowRef([]),
   upgradesBySlot: shallowRef({})
 }) as unknown as PlannerState;
+
+export const routeEditor: { pendingGap: PendingGap | null; showAllZones: boolean } = reactive({
+  pendingGap: null,
+  showAllZones: false
+});
 
 export function setStatus(message: string, kind: string): void {
   const statusLine = document.getElementById("status-line") as HTMLElement;

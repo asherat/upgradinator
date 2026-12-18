@@ -12,7 +12,7 @@ import { gearPlanView, togglePick } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanKind } from "../web/src/ui/gear-plan.ts";
 import { itemIconUrl } from "../web/src/ui/item-icon.ts";
 import { moneyAmountView } from "../web/src/ui/money-amount.ts";
-import { notInterestedEntries } from "../web/src/ui/not-interested.ts";
+import { notInterestedView } from "../web/src/ui/not-interested.ts";
 import { paperDollSlotView } from "../web/src/ui/paper-doll-slot.ts";
 import { planEntryView } from "../web/src/ui/plan-entry.ts";
 import { playControlsView } from "../web/src/ui/play-controls.ts";
@@ -190,7 +190,9 @@ test("a tooltip joins its classes and gives each line its own class, icon and co
 test("not interested lists skipped dungeons, then hidden items, and each one can be brought back", function hiddenEntriesList() {
   const helm = sampleItem({ id: 100, name: "Big Helm" });
   const { character } = resetPlanner([helm], { skippedDungeons: ["Zul'Farrak"], hiddenItemIds: [100, 999] });
-  const entries = notInterestedEntries();
+  const view = notInterestedView();
+  assert.equal(view.hasEntries, true);
+  const entries = view.entries;
   assert.deepEqual(entries.map(function brief(entry) { return [entry.key, entry.label, entry.item && entry.item.name]; }), [
     ["dungeon-Zul'Farrak", "Zul'Farrak (dungeon)", null],
     ["item-100", "Item 100", "Big Helm"],
@@ -205,7 +207,7 @@ test("not interested lists skipped dungeons, then hidden items, and each one can
 test("not interested is empty without a selected character", function hiddenEntriesWithoutCharacter() {
   resetPlanner([], { hiddenItemIds: [5] });
   state.settings.selectedCharacterSlug = "nobody";
-  assert.deepEqual(notInterestedEntries(), []);
+  assert.deepEqual(notInterestedView(), { entries: [], hasEntries: false });
 });
 
 test("an item icon falls back to the question mark once its own icon failed to load", function iconFallback() {
