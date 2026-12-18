@@ -1815,6 +1815,55 @@ test("a step ticked after the last inventory read still hands its products to th
   assert.deepEqual(linenToBuy(500), [[LINEN, "10×"]]);
 });
 
+function buysOf(stage: { materials: { itemId: number; quantity: string; cost: number }[] }): (number | string)[][] {
+  return stage.materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity, entry.cost]; });
+}
+
+test("a step's price is what its material tree buys: a component ticked after the save costs nothing more", function pricesTickedComponentAsMade() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { inventory: heroHolding({}, 1000) }));
+  const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide, { donePrep: [{ step: 0, itemId: BOLT, recipeId: 5, count: 5, at: 2000 }] });
+  const stage = stageRows(saved, null, character)[0];
+  assert.deepEqual(boltRows(stage.steps[0]), [["5 / 5 ×", "Made in the step above"]]);
+  assert.deepEqual(buysOf(stage), []);
+  assert.deepEqual([stage.steps[0].step.cost, stage.cost], [0, 0]);
+});
+
+const BOLTS_THEN_SHIRTS_WITH_LINEN: ProfessionData = {
+  recipes: [
+    { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] },
+    { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 1], [LINEN, 1]] }
+  ],
+  levels: { 5: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+  prices: { [LINEN]: auction(10) }
+};
+
+const BOLTS_THEN_LINEN_SHIRTS: Guide = guideOf({ from: 1, to: 15, steps: [
+  guideStep({ recipeId: 5, itemId: BOLT, from: 1, to: 10, crafts: 9, cost: 180, makes: 1, reagents: [[LINEN, 2]] }),
+  guideStep({ recipeId: 2, itemId: 101, from: 10, to: 15, crafts: 5, cost: 50, makes: 1, reagents: [[BOLT, 1], [LINEN, 1]] })
+] });
+
+test("a step's price is what its material tree buys: a step ticked after the save has used what it took from your bags", function pricesAfterTickedStep() {
+  const character = setUp(Object.assign({}, BOLTS_THEN_SHIRTS_WITH_LINEN, { inventory: heroHolding({ [LINEN]: 18 }, 1000) }));
+  state.tsm = auctionHouse({ [LINEN]: auction(10) }, { saleRates: { [LINEN]: 1 }, soldPerDay: { [LINEN]: 100 } });
+  const saved = savedPlan(BOLTS_THEN_LINEN_SHIRTS, { doneSteps: [0], doneStepsAt: { 0: 2000 } });
+  const stage = stageRows(saved, null, character)[0];
+  assert.deepEqual(boltRows(stage.steps[1]), [["5 / 5 ×", "Owned"]]);
+  assert.deepEqual(buysOf(stage), [[LINEN, "5×", 50]]);
+  assert.equal(stage.steps[1].step.cost, 50);
+});
+
+test("a step's price is what its material tree buys: a finished step's parts count as made only while your bags still hold them", function pricesFinishedPartsByBags() {
+  function shirtStep(bolts: number): (number | string | (number | string)[][])[] {
+    const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { inventory: heroHolding({ [BOLT]: bolts }, 1000) }));
+    const saved = savedPlan(BOLTS_THEN_SHIRTS, { doneSteps: [0], doneStepsAt: { 0: 500 } });
+    const stage = stageRows(saved, null, character)[0];
+    return [stage.steps[1].step.cost, buysOf(stage)];
+  }
+  assert.deepEqual(shirtStep(0), [100, [[LINEN, "10×", 100]]]);
+  assert.deepEqual(shirtStep(5), [0, []]);
+});
+
 test("ticking a step keeps when, so it counts as made until the inventory is read again", function keepsTickTime() {
   setUp(SHIRTS_FROM_OWN_BOLTS);
   const saved = savedPlan(BOLTS_THEN_SHIRTS);
@@ -2123,7 +2172,7 @@ function materialOf(material: MaterialNode): (number | boolean)[] {
 test("plans the steps left: a component crafted for skill gets its own skill range before its step", function plansComponentRange() {
   setUp(SHIRTS_FROM_OWN_BOLTS);
   const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
-  const steps = planSteps(savedPlan(guide), heroContext(), currentSupply());
+  const steps = planSteps(savedPlan(guide), heroContext(), currentSupply()).steps;
   assert.deepEqual(steps.map(function stepOf(planned) { return [planned.index, planned.from, planned.done, planned.prep.map(prepOf)]; }), [[0, 6, false, [[BOLT, 5, 1, 6, false]]]]);
   assert.deepEqual(stepMaterials(steps[0]).map(materialOf), [[BOLT, 5, true]]);
   assert.deepEqual(prepMaterials(steps[0], BOLT).map(materialOf), [[LINEN, 10, false]]);
@@ -2133,7 +2182,7 @@ test("a ticked component is stock for its own step, so it is neither crafted nor
   setUp(SHIRTS_FROM_OWN_BOLTS);
   const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const saved = savedPlan(guide, { donePrep: [{ step: 0, itemId: BOLT, recipeId: 5, count: 5 }] });
-  const steps = planSteps(saved, heroContext(), currentSupply());
+  const steps = planSteps(saved, heroContext(), currentSupply()).steps;
   assert.deepEqual(steps[0].prep.map(prepOf), [[BOLT, 5, 1, 6, true]]);
   const bolt = stepMaterials(steps[0])[0];
   assert.deepEqual(materialOf(bolt), [BOLT, 5, true]);
@@ -2147,7 +2196,7 @@ test("steps of one recipe in a row merge into one, keeping each step's notes apa
   const guide = buildGuide("Tailoring", 70, 75, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const whole = guide.steps[0];
   guide.steps = [Object.assign({}, whole, { to: 72, crafts: 2, cost: 20 }), Object.assign({}, whole, { from: 72, crafts: 3, cost: 30 })];
-  const merged = mergeSameCraftSteps(planSteps(savedPlan(guide), heroContext(), currentSupply()));
+  const merged = mergeSameCraftSteps(planSteps(savedPlan(guide), heroContext(), currentSupply()).steps);
   assert.deepEqual(merged.map(function stepOf(planned) { return [planned.indexes, planned.step.from, planned.step.to, planned.step.crafts, planned.parts.length, planned.plans.length]; }), [[[0, 1], 70, 75, 5, 2, 2]]);
   assert.deepEqual(stepMaterials(merged[0]).map(materialOf), [[LINEN, 5, false]]);
 });

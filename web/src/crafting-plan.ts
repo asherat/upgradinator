@@ -85,6 +85,7 @@ export interface Holding {
   place: string;
   count: number;
   usedFirst?: boolean;
+  madeInStep?: number;
 }
 
 export interface CraftingItem {
