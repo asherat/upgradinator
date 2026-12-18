@@ -81,6 +81,11 @@ export interface PlannedStep {
   moneyBack: StepMoneyBack | null;
 }
 
+export interface PlannedSteps {
+  steps: PlannedStep[];
+  plans: Plan[][];
+}
+
 interface CraftedComponent {
   itemId: number;
   recipe: Recipe;
@@ -103,7 +108,7 @@ export function skippedRecipesOf(saved: SavedGuide | null): number[] {
   return saved.guide.skippedRecipeIds;
 }
 
-export function unlearnedRecipesOf(saved: SavedGuide): number[] {
+function unlearnedRecipesOf(saved: SavedGuide): number[] {
   return skippedRecipesOf(saved).concat(saved.guide.leftOutRecipeIds || []);
 }
 
@@ -166,10 +171,13 @@ function madeCount(tick: PrepTick, inventoryAt: number): number {
   return tick.count * recipe.quantity;
 }
 
-function madeForSteps(saved: SavedGuide, stepsPlanned: PlannedStep[], inventoryAt: number): MadeForStep[] {
+function madeForSteps(saved: SavedGuide, finished: boolean[], inventoryAt: number): MadeForStep[] {
   const made: MadeForStep[] = [];
-  stepsPlanned.forEach(function ticksOf(planned, position) {
-    for (const tick of prepTicksOf(saved, planned.index)) {
+  finished.forEach(function ticksOf(isFinished, position) {
+    if (isFinished) {
+      return;
+    }
+    for (const tick of prepTicksOf(saved, position)) {
       made.push({ position: position, itemId: tick.itemId, count: madeCount(tick, inventoryAt) });
     }
   });
@@ -179,6 +187,10 @@ function madeForSteps(saved: SavedGuide, stepsPlanned: PlannedStep[], inventoryA
 function isTickedSinceInventory(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): boolean {
   const reached = context.skill !== null && context.skill >= planned.step.to;
   return planned.done && !reached && saved.doneSteps.indexOf(planned.index) !== -1 && isAfterInventory((saved.doneStepsAt || {})[String(planned.index)], context.inventoryAt || 0);
+}
+
+function isShownBySave(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): boolean {
+  return planned.done && !isTickedSinceInventory(saved, planned, context);
 }
 
 function componentChance(component: CraftedComponent, skill: number, chanceBonus: number): number {
@@ -292,29 +304,32 @@ function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill:
   };
 }
 
-export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStep[] {
+export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], made: MadeForStep[], finished: boolean[]): Plan[][] {
+  const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
+  const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters };
+  return planStepMaterials(steps, craftCheck, options, made, finished, supply);
+}
+
+export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedSteps {
   const profession = saved.guide.profession;
   const steps = saved.guide.steps.map(function stepOf(step, index) {
     return unplannedStep(saved, step, index, context.skill);
   });
-  const stepsPlanned = steps.filter(function isPlanned(entry) {
-    return !entry.done || isTickedSinceInventory(saved, entry, context);
+  const finished = steps.map(function isFinished(entry) {
+    return isShownBySave(saved, entry, context);
   });
-  const craftCheck = stepCraftCheck(profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
-  const planned = planStepMaterials(stepsPlanned.map(function guideStepOf(entry) {
-    return entry.step;
-  }), craftCheck, { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters }, madeForSteps(saved, stepsPlanned, context.inventoryAt || 0), [], supply);
+  const plans = planMaterials(saved, context, supply, saved.guide.steps, madeForSteps(saved, finished, context.inventoryAt || 0), finished);
   const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
-  stepsPlanned.forEach(function attach(entry, position) {
+  steps.forEach(function attach(entry, index) {
     if (entry.done) {
       return;
     }
-    splitOffComponents(entry, tickedComponents(saved, entry.index).concat(craftedComponents(planned[position], profession)), chanceBonus, context);
-    entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, planned[position]);
-    noteKeptProducts(stepsPlanned, entry, planned[position]);
-    entry.plans = planned[position];
+    splitOffComponents(entry, tickedComponents(saved, entry.index).concat(craftedComponents(plans[index], profession)), chanceBonus, context);
+    entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, plans[index]);
+    noteKeptProducts(steps, entry, plans[index]);
+    entry.plans = plans[index];
   });
-  return steps;
+  return { steps: steps, plans: plans };
 }
 
 function keptKey(entry: KeptFor): string {
