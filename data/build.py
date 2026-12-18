@@ -1028,7 +1028,7 @@ def simulator_suffixes(item, suffixes_by_id, budget):
         if suffix is None or EXCLUDED_NAME_PATTERN.search(suffix["name"]):
             continue
         allocations = {}
-        for stat_index, allocation in enumerate(suffix["stats"]):
+        for stat_index, allocation in enumerate(suffix["unitStats"]["stats"]):
             if allocation:
                 allocations[str(stat_index)] = allocation
         suffixes.append({"bonusId": suffix_id, "name": suffix["name"], "stats": simulator_stats(allocations, budget)})
