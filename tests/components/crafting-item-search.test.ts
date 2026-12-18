@@ -100,6 +100,18 @@ test("pointing at a suggestion, or picking it with the arrow keys, shows its sta
   expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7001");
 });
 
+test("pressing Add while suggestions show closes the list and adds what was typed", async function addWhileListed() {
+  const view = search();
+  await view.find("#crafting-search-quantity").setValue("2");
+  await view.find("#crafting-search").setValue("Linen Bandage");
+  expect(view.find(".item-search-list").exists()).toBe(true);
+  await view.find("#crafting-search").trigger("blur");
+  expect(view.find(".item-search-list").exists()).toBe(false);
+  await view.find("#crafting-add-button").trigger("click");
+  expect(calls.byName).toEqual([["Linen Bandage", "2"]]);
+  expect(searchField(view).value).toBe("");
+});
+
 test("a full name typed without picking still adds by name, and Escape closes the list", async function typedName() {
   const view = search();
   await view.find("#crafting-search").setValue("Linen Bandage");
