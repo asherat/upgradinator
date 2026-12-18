@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { readWowFolder } from "../web/src/folder-data.ts";
+import { readWowFolder, useFolderScope } from "../web/src/folder-data.ts";
 import { folderPermissionNotice } from "../web/src/ui/missing-data.ts";
+import { removeCharacter, settingsFolderView, undoRemoval } from "../web/src/ui/settings.ts";
+import { disconnectFolder, refreshFolderData } from "../web/src/ui/folder-actions.ts";
+import { setupStepsView } from "../web/src/ui/setup-steps.ts";
+import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
+import { questieDetails, sampleItem, tsmPrices } from "./helpers/fixtures.ts";
+import { togglePick } from "../web/src/ui/gear-plan.ts";
+import { selectCharacter, useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
@@ -114,10 +121,10 @@ test("each source is read by itself: one that fails leaves the others, and an un
   assert.equal(state.wowFolderConnected, true);
   assert.equal(questieReads, 0);
   assert.equal(state.questie, known);
-  assert.deepEqual(Object.keys(state.folderErrors).sort(), ["addon", "tsm"]);
+  assert.deepEqual(Object.keys(state.folderErrors), ["addon"]);
   assert.equal(state.folderErrors.addon, "accounts unreadable");
   assert.equal(state.inventory, null);
-  assert.equal(state.tsm, null);
+  assert.equal(state.tsm?.scope, null);
   assert.deepEqual(state.disenchant, { materials: [], excluded: [38] });
   assert.deepEqual(state.folderCheck, { isGameFolder: true, addons: ["QuestieDB"] });
 });
@@ -162,4 +169,159 @@ test("a folder without the game's folders isn't the WoW folder, and has none of 
   };
   await readWowFolder(false);
   assert.equal(state.folderCheck, null);
+});
+
+function save(name: string, savedAt: number, addonVersion: string): FakeFile {
+  return file([
+    "UpgradinatorDB = {",
+    "[\"characters\"] = {",
+    "[\"" + name + "-Hero\"] = {",
+    "[\"savedAt\"] = " + savedAt + ",",
+    "[\"character\"] = {",
+    "[\"name\"] = \"" + name + "\",",
+    "[\"surname\"] = \"Hero\",",
+    "[\"className\"] = \"Druid\",",
+    "[\"factionGroup\"] = \"Horde\",",
+    "},",
+    "[\"bags\"] = {",
+    "[2589] = 5,",
+    "},",
+    "},",
+    "},",
+    "[\"addonVersion\"] = \"" + addonVersion + "\",",
+    "}"
+  ].join("\r\n"));
+}
+
+function gameWithSaves(saves: Record<string, FakeFile>, addons: Record<string, FakeFolder>): FakeFolder {
+  const accounts: Record<string, FakeFolder> = {};
+  for (const account of Object.keys(saves)) {
+    accounts[account] = folder(account, { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": saves[account] }) });
+  }
+  return folder("_forever_", {
+    Interface: folder("Interface", { AddOns: folder("AddOns", addons) }),
+    WTF: folder("WTF", { Account: folder("Account", accounts) })
+  });
+}
+
+function useFolder(root: FakeFolder | null): void {
+  WOW_FOLDER.loadHandle = async function fakeHandle() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+}
+
+const OLD_SAVED_AT = 1700000000;
+const NEW_SAVED_AT = 1790000000;
+
+test("characters removed in the settings don't decide the addon version or the character counts", async function removedSavesLeftOut() {
+  const { state } = resetPlanner();
+  usePageRedraw(function noRedraw() {
+    return;
+  });
+  useFolder(gameWithSaves({ Main: save("New", NEW_SAVED_AT, "0.6.0"), Old: save("Old", OLD_SAVED_AT, "0.4.0") }, {}));
+  await readWowFolder(false);
+  assert.equal(state.addonVersion, "0.4.0");
+  removeCharacter("old-hero");
+  assert.equal(state.addonVersion, "0.6.0");
+  await readWowFolder(false);
+  assert.equal(state.addonVersion, "0.6.0");
+  assert.equal(setupStepsView().steps[2].note, "Found 1 character");
+  assert.match(settingsFolderView().sources[0].text, /: 1 character, saved/);
+  undoRemoval();
+  assert.equal(state.addonVersion, "0.4.0");
+  localStorage.clear();
+});
+
+test("with no folder, everything read from it is forgotten, bags and disenchanting included", async function forgetsEverything() {
+  const { state } = resetPlanner();
+  state.inventory = { characters: {}, modifiedAt: MODIFIED_AT };
+  state.disenchant = { materials: [], excluded: [38] };
+  useFolder(null);
+  await readWowFolder(false);
+  assert.equal(state.inventory, null);
+  assert.equal(state.disenchant, null);
+  state.disenchant = { materials: [], excluded: [38] };
+  WOW_FOLDER.forgetHandle = async function forgotten() {
+    return;
+  };
+  globalThis.document = { getElementById: function statusLine() { return { textContent: "", dataset: {} }; } } as unknown as Document;
+  await disconnectFolder();
+  Reflect.deleteProperty(globalThis, "document");
+  assert.equal(state.disenchant, null);
+});
+
+test("a save that can't be read is flagged by itself, never as the addon's read error", async function unreadableSaveFlag() {
+  const { state } = resetPlanner();
+  useFolder(gameWithSaves({ Main: file("") }, {}));
+  await readWowFolder(false);
+  assert.equal(state.unreadableSave, true);
+  assert.equal(state.folderErrors.addon, undefined);
+  assert.doesNotMatch(settingsFolderView().sources[0].text, /could not read it/);
+  localStorage.clear();
+});
+
+test("an AppData.lua without prices yet says to let the TSM app sync, never to install it", async function tsmWithoutPrices() {
+  const { state } = resetPlanner();
+  useFolderScope({
+    currentPriceScope: function normalHorde() {
+      return { ruleset: "Normal", faction: "Horde" };
+    },
+    questieItemIds: function noItems() {
+      return [];
+    },
+    questieQuestIds: function noQuests() {
+      return [];
+    }
+  });
+  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": file("no prices here") }) }));
+  await readWowFolder(false);
+  assert.equal(state.folderErrors.tsm, undefined);
+  assert.equal(state.tsm?.scope, null);
+  const tsmStatus = settingsFolderView().sources[2].text;
+  assert.doesNotMatch(tsmStatus, /Install|Pick/);
+  assert.match(tsmStatus, /Normal Horde auction house/);
+  state.wowFolderConnected = false;
+  state.tsm = tsmPrices({ scope: "Normal-Horde" });
+  assert.equal(settingsFolderView().status, "Not connected.");
+});
+
+function wearing(name: string, headLink: string): FakeFile {
+  const lines = (save(name, NEW_SAVED_AT, "0.6.0") as unknown as { text(): Promise<string> });
+  const wearingFile = file("");
+  wearingFile.text = async function withHelm() {
+    return (await lines.text()).replace("[\"bags\"] = {", "[\"equipment\"] = {\r\n[\"HEAD\"] = \"" + headLink + "\",\r\n},\r\n[\"bags\"] = {");
+  };
+  return wearingFile;
+}
+
+test("the gear page's Refresh says what it dropped: equipped or outgrown picks, items that are no upgrade, dungeons with no upgrades left", async function refreshMessages() {
+  const helm = sampleItem({ id: 20, name: "Picked Helm", slot: "HEAD", stats: { AGILITY: 10 } });
+  const { state, character } = resetPlanner([helm], { hiddenItemIds: [999], skippedDungeons: ["The Deadmines"] });
+  togglePick("HEAD", helm);
+  state.questie = questieDetails({ items: {}, modifiedAt: MODIFIED_AT });
+  const questieToc = folder("QuestieDB", { "QuestieDB_Forever.toc": file("") });
+  useFolder(gameWithSaves({ Main: wearing("Test", "|cnIQ2:|Hitem:20::::::::44:1484:::::::::|h[Picked Helm]|h|r") }, { QuestieDB: questieToc }));
+  const statusLine = { textContent: "", dataset: {} };
+  globalThis.document = { getElementById: function statusElement() { return statusLine; } } as unknown as Document;
+  useGearFolderPage();
+  await refreshFolderData();
+  Reflect.deleteProperty(globalThis, "document");
+  assert.equal(statusLine.textContent, "Updated. Removed from your lists because you equipped or outgrew them: Picked Helm. No longer upgrades, so dropped from your not-interested list: item 999. No upgrades left in The Deadmines, so it's no longer skipped.");
+  assert.deepEqual(character.skippedDungeons, []);
+  localStorage.clear();
+});
+
+test("choosing a character on the gear page redraws through the page's own redraw", async function selectRedraws() {
+  resetPlanner();
+  let redraws = 0;
+  usePageRedraw(function countedRedraw() {
+    redraws += 1;
+  });
+  useFolder(null);
+  selectCharacter("test-hero");
+  await new Promise(function settled(resolve) {
+    setTimeout(resolve, 0);
+  });
+  assert.equal(redraws, 2);
+  localStorage.clear();
 });

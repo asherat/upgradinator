@@ -18,5 +18,5 @@ const rows = computed(function rowsView() {
     </div>
   </div>
   <p v-if="removal.name" class="character-removed">{{ removal.name + " removed: it's left out of every page until you log in with it again." }} <button type="button" class="link" @click="undoRemoval">Undo</button></p>
-  <p class="muted">Characters appear here once you've played them with the Upgradinator addon. A removed character comes back the next time the addon saves it.</p>
+  <p class="muted">Characters appear here once you've played them with the Upgradinator addon.<template v-if="!removal.name"> A removed character comes back the next time the addon saves it.</template></p>
 </template>

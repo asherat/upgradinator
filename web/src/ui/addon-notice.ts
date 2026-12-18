@@ -1,11 +1,15 @@
 import { NEWEST_ADDON_VERSION, isOlderVersion } from "../addon.ts";
 import { state } from "../state.ts";
-import { UNREADABLE_SAVE } from "../folder-data.ts";
 import { ADDON_DOWNLOAD_URL } from "./portrait.ts";
 
-export interface AddonNoticeView {
+interface AddonUpdate {
   versions: string;
   downloadUrl: string;
+}
+
+export interface AddonNoticeView {
+  update: AddonUpdate | null;
+  unreadableSave: boolean;
 }
 
 function versionsText(installed: string): string {
@@ -15,14 +19,14 @@ function versionsText(installed: string): string {
   return "(" + installed + "; the newest is " + NEWEST_ADDON_VERSION + ")";
 }
 
-export function hasUnreadableSave(): boolean {
-  return state.folderErrors.addon === UNREADABLE_SAVE;
-}
-
-export function addonNotice(): AddonNoticeView | null {
+function addonUpdate(): AddonUpdate | null {
   const installed = state.addonVersion;
   if (installed === null || !isOlderVersion(installed, NEWEST_ADDON_VERSION)) {
     return null;
   }
   return { versions: versionsText(installed), downloadUrl: ADDON_DOWNLOAD_URL };
+}
+
+export function addonNoticeView(): AddonNoticeView {
+  return { update: addonUpdate(), unreadableSave: state.unreadableSave };
 }

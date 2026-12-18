@@ -8,7 +8,7 @@ import { STORAGE_KEYS, barteringRankOf, listedCharacters, workingOvertimeRankOf 
 import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
 import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
-import { addonNotice } from "../web/src/ui/addon-notice.ts";
+import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
 import { missingDataNotices } from "../web/src/ui/missing-data.ts";
 import { readFileSync } from "node:fs";
 
@@ -379,7 +379,12 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
   state.wowFolderConnected = true;
   assert.deepEqual(keys(), ["questie", "prices"]);
   assert.equal(missingDataNotices()[0].linkUrl, "https://www.curseforge.com/wow/addons/questiedb");
-  assert.equal(missingDataNotices()[0].text, ", so drops, vendors and some quest rewards can't be suggested. ");
+  assert.equal(missingDataNotices()[0].title, "QuestieDB isn't installed");
+  assert.equal(missingDataNotices()[0].text, ", so drops, vendors and some quest rewards are missing. ");
+  state.folderErrors = { questie: "bad record" };
+  assert.equal(missingDataNotices()[0].title, "QuestieDB couldn't be read");
+  assert.equal(missingDataNotices()[0].linkLabel, "Update QuestieDB");
+  state.folderErrors = {};
   state.tsm = tsmPrices({ scope: null });
   assert.deepEqual(keys(), ["questie", "price-scope"]);
   state.questie = questieDetails({ items: {} });
@@ -391,13 +396,13 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
 test("an out of date addon gets a notice with both versions, an up to date one or no folder none", function anOutOfDateAddon() {
   const { state } = resetPlanner();
   state.addonVersion = "0.2.0";
-  assert.equal(addonNotice()?.versions, "(0.2.0; the newest is " + NEWEST_ADDON_VERSION + ")");
+  assert.equal(addonNoticeView().update?.versions, "(0.2.0; the newest is " + NEWEST_ADDON_VERSION + ")");
   state.addonVersion = "";
-  assert.equal(addonNotice()?.versions, "(the newest is " + NEWEST_ADDON_VERSION + ")");
+  assert.equal(addonNoticeView().update?.versions, "(the newest is " + NEWEST_ADDON_VERSION + ")");
   state.addonVersion = NEWEST_ADDON_VERSION;
-  assert.equal(addonNotice(), null);
+  assert.equal(addonNoticeView().update, null);
   state.addonVersion = null;
-  assert.equal(addonNotice(), null);
+  assert.equal(addonNoticeView().update, null);
 });
 
 test("the Bartering and Working Overtime ranks are the ones the addon read", function readsTheLegacyPerksThe() {

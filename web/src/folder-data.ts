@@ -1,9 +1,10 @@
 import "./legacy.ts";
-import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, oldestAddonVersion, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
-import { shortDateTime } from "./dates.ts";
+import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, isRemovedSave, oldestAddonVersion, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import type { AddonCharacter } from "./addon.ts";
 import { QUESTIE } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { state } from "./state.ts";
+import type { FolderSource } from "./state.ts";
 import { TSM } from "./tsm.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
 
@@ -13,8 +14,6 @@ interface FolderPlaces {
 }
 
 type FolderReader = (places: FolderPlaces) => Promise<void>;
-
-export const UNREADABLE_SAVE = "a save couldn't be read";
 
 export interface FolderScope {
   currentPriceScope(): { ruleset: string; faction: string };
@@ -36,6 +35,10 @@ let pageScope: FolderScope = {
 
 export function useFolderScope(scope: FolderScope): void {
   pageScope = scope;
+}
+
+export function folderPriceScope(): { ruleset: string; faction: string } {
+  return pageScope.currentPriceScope();
 }
 
 async function readQuestieFile(places: FolderPlaces): Promise<void> {
@@ -90,48 +93,66 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
   state.disenchant = TSM.readDisenchanting(disenchantFile.text, excludedText);
 }
 
+function isKeptSave(character: AddonCharacter): boolean {
+  return !isRemovedSave(character);
+}
+
+export function keptAddonCharacters(): AddonCharacter[] {
+  return (state.addonCharacters || []).filter(isKeptSave);
+}
+
+function noteAddonVersion(): void {
+  state.addonVersion = oldestAddonVersion(keptAddonCharacters());
+}
+
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   const files = await WOW_FOLDER.readSavedVariablesFiles(places.root, ADDON_SAVED_VARIABLES_FILE);
   const reading = readAddonSaves(files);
   let characters = reading.characters;
-  if (reading.unreadable > 0) {
-    state.folderErrors.addon = UNREADABLE_SAVE;
+  state.unreadableSave = reading.unreadable > 0;
+  if (state.unreadableSave) {
     characters = withEarlierCharacters(characters, state.addonCharacters || []);
   }
-  state.addonVersion = oldestAddonVersion(characters);
   if (characters.length === 0) {
     rememberAddonCharacters(null);
   } else {
     rememberAddonCharacters(characters);
   }
+  noteAddonVersion();
   state.inventory = addonInventory(state.addonCharacters);
 }
 
 function hasReadAddonSaves(): boolean {
-  const error = state.folderErrors.addon;
-  return state.wowFolderConnected && (error === undefined || error === UNREADABLE_SAVE);
+  return state.wowFolderConnected && state.folderErrors.addon === undefined;
 }
 
 export function leaveOutRemovedCharacters(): void {
+  if (hasReadAddonSaves()) {
+    noteAddonVersion();
+  }
   if (hasReadAddonSaves() || state.inventory !== null) {
     state.inventory = addonInventory(state.addonCharacters);
   }
 }
 
-async function readFolderSource(sourceKey: string, reader: FolderReader, places: FolderPlaces): Promise<void> {
+function forgetSource(source: FolderSource): void {
+  if (source === "questie") {
+    state.questie = null;
+  } else if (source === "tsm") {
+    state.tsm = null;
+  } else if (source === "disenchant") {
+    state.disenchant = null;
+  } else if (source === "addon") {
+    state.inventory = null;
+  }
+}
+
+async function readFolderSource(source: FolderSource, reader: FolderReader, places: FolderPlaces): Promise<void> {
   try {
     await reader(places);
   } catch (error) {
-    state.folderErrors[sourceKey] = (error as Error).message;
-    if (sourceKey === "questie") {
-      state.questie = null;
-    } else if (sourceKey === "tsm") {
-      state.tsm = null;
-    } else if (sourceKey === "disenchant") {
-      state.disenchant = null;
-    } else if (sourceKey === "addon") {
-      state.inventory = null;
-    }
+    state.folderErrors[source] = (error as Error).message;
+    forgetSource(source);
   }
 }
 
@@ -147,7 +168,16 @@ async function readAddonThenPrices(places: FolderPlaces): Promise<void> {
   await readFolderSource("tsm", readTsmFromFolder, places);
 }
 
-export function forgetAddonCharacters(): void {
+export function forgetFolderData(): void {
+  state.wowFolderConnected = false;
+  state.folderNeedsPermission = false;
+  state.folderCheck = null;
+  state.folderErrors = {};
+  state.unreadableSave = false;
+  state.questie = null;
+  state.tsm = null;
+  state.inventory = null;
+  state.disenchant = null;
   rememberAddonCharacters(null);
   state.addonVersion = null;
 }
@@ -155,12 +185,7 @@ export function forgetAddonCharacters(): void {
 export async function readWowFolder(askPermission: boolean): Promise<void> {
   const folder = await WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey);
   if (folder === null) {
-    state.wowFolderConnected = false;
-    state.folderNeedsPermission = false;
-    state.folderCheck = null;
-    state.questie = null;
-    forgetAddonCharacters();
-    state.tsm = null;
+    forgetFolderData();
     return;
   }
   if (!(await WOW_FOLDER.ensureReadPermission(folder, askPermission))) {
@@ -172,6 +197,7 @@ export async function readWowFolder(askPermission: boolean): Promise<void> {
   state.wowFolderConnected = true;
   state.folderNeedsPermission = false;
   state.folderErrors = {};
+  state.unreadableSave = false;
   const places: FolderPlaces = { root: directory, addons: WOW_FOLDER.addonsDirectory(directory) };
   await Promise.all([
     readFolderSource("folder", checkFolder, places),
@@ -179,51 +205,4 @@ export async function readWowFolder(askPermission: boolean): Promise<void> {
     readFolderSource("questie", readQuestieFile, places),
     readFolderSource("disenchant", readDisenchantFromFolder, places)
   ]);
-}
-
-function folderErrorText(sourceKey: string): string {
-  if (state.folderErrors && state.folderErrors[sourceKey]) {
-    return " (could not read it: " + state.folderErrors[sourceKey] + ")";
-  }
-  return "";
-}
-
-export function questieStatusText(): string {
-  if (state.questie === null) {
-    return "Questie: not found. Install Questie for item sources." + folderErrorText("questie");
-  }
-  return "Questie " + state.questie.version + ": sources for " + Object.keys(state.questie.items).length + " items.";
-}
-
-export function inventoryStatusText(): string {
-  if (state.inventory === null) {
-    return "Inventory: not saved yet. The Upgradinator addon saves bags, bank and mail as you play." + folderErrorText("addon");
-  }
-  return "Inventory: " + Object.keys(state.inventory.characters).length + " characters, saved " + shortDateTime(state.inventory.modifiedAt) + ".";
-}
-
-export function addonStatusText(): string {
-  if (state.addonCharacters === null) {
-    return "Upgradinator addon: no saves yet. Install it and play a character." + folderErrorText("addon");
-  }
-  let newest = 0;
-  for (const character of state.addonCharacters) {
-    newest = Math.max(newest, character.savedAt);
-  }
-  let count = state.addonCharacters.length + " characters";
-  if (state.addonCharacters.length === 1) {
-    count = "1 character";
-  }
-  return "Upgradinator addon: " + count + ", saved " + shortDateTime(newest) + ".";
-}
-
-export function tsmStatusText(): string {
-  if (state.tsm === null) {
-    return "TSM prices: not found. Install the TSM desktop app for auction prices." + folderErrorText("tsm");
-  }
-  if (state.tsm.scope === null) {
-    const wanted = pageScope.currentPriceScope();
-    return "TSM prices: none for the " + wanted.ruleset + " " + wanted.faction + " auction house. Add it in the TSM desktop app.";
-  }
-  return "TSM prices: " + state.tsm.scope + " auction house, from " + shortDateTime(state.tsm.downloadedAt) + ".";
 }

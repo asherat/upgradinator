@@ -210,9 +210,6 @@ function parseDisenchantTable(disenchantText: string, nonDisenchantableText: str
 
 function readTsmPrices(text: string, rulesetName: string, factionName: string): TsmPrices {
   const sets = parseTsmAppData(text);
-  if (sets.length === 0) {
-    throw new Error("That file has no TSM price data. Pick AppData.lua from the TradeSkillMaster_AppHelper folder.");
-  }
   return mergePrices(sets, scopeForCharacter(sets, rulesetName, factionName));
 }
 
@@ -223,6 +220,5 @@ export const TSM = {
   disenchantFile: "LibTSMData/Destroy/Disenchant.lua",
   nonDisenchantableFile: "LibTSMData/Item/NonDisenchantable.lua",
   readPrices: readTsmPrices,
-  readDisenchanting: parseDisenchantTable,
-  parseAppData: parseTsmAppData
+  readDisenchanting: parseDisenchantTable
 };

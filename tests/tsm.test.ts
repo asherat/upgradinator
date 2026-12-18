@@ -83,8 +83,10 @@ test("has no prices when the ruleset and faction have no auction house data", fu
   assert.deepEqual(result.prices, {});
 });
 
-test("rejects a file without TSM price data", function rejectsAFileWithoutTsm() {
-  assert.throws(function readsHello() { tsm.readPrices("hello\r\nworld", "PvP", "Horde"); });
+test("a file without TSM price data yet has no prices for any auction house", function noPriceDataYet() {
+  const result = tsm.readPrices("hello\r\nworld", "PvP", "Horde");
+  assert.equal(result.scope, null);
+  assert.deepEqual(result.prices, {});
 });
 
 test("does not borrow another ruleset's auction house for the same faction", function doesNotBorrowAnotherRuleset() {

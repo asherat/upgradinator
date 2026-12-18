@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { dataStatusView } from "../ui/folder-controls.ts";
+import { dataStatusView } from "../ui/missing-data.ts";
 
 const status = computed(function statusView() {
   return dataStatusView();

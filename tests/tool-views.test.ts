@@ -16,7 +16,7 @@ import { craftingEntryView, craftingSummaryView } from "../web/src/ui/crafting-p
 import type { SearchSuggestion } from "../web/src/ui/crafting-page.ts";
 import { craftingItemSearchView } from "../web/src/ui/crafting-item-search.ts";
 import { craftedItemTooltip } from "../web/src/ui/item-tooltip.ts";
-import { hiddenSettingsPanels, settingsTabRows, sourceStatusRows } from "../web/src/ui/settings.ts";
+import { settingsDialogView, settingsFolderView } from "../web/src/ui/settings.ts";
 import { professionGuideChecklistGroupView, professionGuideChecklistLineView } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, LessonRow, SkipNote } from "../web/src/ui/profession-checklist.ts";
 import { guideStepClasses, learnStepClasses, materialChevronClasses, materialExpandLabel, professionGuideStepView } from "../web/src/ui/profession-step-rows.ts";
@@ -188,22 +188,22 @@ test("the item search marks the highlighted option and points the field at it wh
 });
 
 test("the settings tabs select the open tab, let only it take focus, and hide the other panels", function settingsTabs() {
-  assert.deepEqual(settingsTabRows("folder"), [
+  assert.deepEqual(settingsDialogView("folder").tabs, [
     { key: "characters", label: "Characters", id: "settings-tab-characters", panel: "settings-panel-characters", selected: false, tabIndex: -1 },
     { key: "folder", label: "WoW folder", id: "settings-tab-folder", panel: "settings-panel-folder", selected: true, tabIndex: 0 },
     { key: "backup", label: "Backup", id: "settings-tab-backup", panel: "settings-panel-backup", selected: false, tabIndex: -1 }
   ]);
-  assert.deepEqual(hiddenSettingsPanels("backup"), { characters: true, folder: true, backup: false });
+  assert.deepEqual(settingsDialogView("backup").hidden, { characters: true, folder: true, backup: false });
 });
 
 test("the WoW folder settings tick each data source that was found", function sourceChecklist() {
   resetPlanner();
   state.questie = questieDetails({});
-  const rows = sourceStatusRows();
+  const rows = settingsFolderView().sources;
   assert.deepEqual(rows.map(function classOf(row) { return [row.key, row.className]; }), [
     ["addon-status", ""], ["questie-status", "source-found"], ["tsm-status", ""], ["inventory-status", ""]
   ]);
-  assert.equal(rows[1].text, "Questie test: sources for 0 items.");
+  assert.equal(rows[1].text, "QuestieDB test: sources for 0 items.");
 });
 
 function checklistLine(fields: Partial<ChecklistLine>): ChecklistLine {
