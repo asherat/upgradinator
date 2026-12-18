@@ -74,6 +74,13 @@ function legOf(onPath: PathSource | null): RouteLeg | null {
   return onPath.leg;
 }
 
+function isBetterSourceOnPath(level: number, leg: RouteLeg, best: PathSource): boolean {
+  if (Boolean(leg.anywhere) !== Boolean(best.leg.anywhere)) {
+    return !leg.anywhere;
+  }
+  return level < best.level;
+}
+
 function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: RouteLeg[], countsLeg: (leg: RouteLeg) => boolean): PathSource | null {
   let best: PathSource | null = null;
   for (const source of sources) {
@@ -85,7 +92,7 @@ function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: 
       if (level > leg.toLevel + 1) {
         continue;
       }
-      if (best === null || level < best.level) {
+      if (best === null || isBetterSourceOnPath(level, leg, best)) {
         best = { level: level, leg: leg, source: source };
       }
     }
@@ -118,8 +125,8 @@ function isAnyLeg(): boolean {
   return true;
 }
 
-function isZoneLeg(leg: RouteLeg): boolean {
-  return !leg.dungeon;
+function isPathLeg(leg: RouteLeg): boolean {
+  return !leg.anywhere;
 }
 
 export function isOffPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
@@ -159,7 +166,7 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
 }
 
 function isFreeOnPath(item: Item, context: PathContext): boolean {
-  return freeSourceOnPathOf(item, context, isZoneLeg) !== null;
+  return freeSourceOnPathOf(item, context, isPathLeg) !== null;
 }
 
 function countsAsUpgrade(gain: number, baseline: number, item: Item, context: PathContext): boolean {

@@ -320,7 +320,7 @@ function pathPlacement(item: Item, snapshot: Snapshot, character: Character): Pl
   if (onPath === null) {
     return null;
   }
-  if (onPath.leg.dungeon) {
+  if (onPath.leg.anywhere) {
     return dungeonPlacement(String(onPath.leg.zone), onPath.source, snapshot, character);
   }
   return legPlacement(onPath.leg, character, snapshot, onPath.source);

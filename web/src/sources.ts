@@ -76,6 +76,11 @@ export function gearQuestieQuestIds(): number[] {
       }
     }
   }
+  for (const dungeon of window.FOREVER_DUNGEONS) {
+    for (const questId of dungeon.questIds) {
+      questIds.add(questId);
+    }
+  }
   return Array.from(questIds);
 }
 

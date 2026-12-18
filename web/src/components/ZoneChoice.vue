@@ -18,7 +18,7 @@ function choose(): void {
 
 <template>
   <button type="button" :class="view.classes" v-bind="view.mapAttributes" @click="choose">
-    <TierBadge :tier="zone.tier" />
+    <TierBadge v-if="zone.tier" :tier="zone.tier" />
     <span class="zone-choice-name">{{ zone.name }}</span>
     <span class="zone-range">{{ label }}</span>
   </button>
