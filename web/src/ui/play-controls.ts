@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { activeSpec, characterPlaystyle, characterSpecs, chosenTalentSpec, hasFeralSpec, isPvpRuleset, specLabel, talentSpecsOf } from "../scoring.ts";
+import { activeSpec, characterPlaystyle, chosenTalentSpec, hasFeralSpec, inFeralForm, isPvpRuleset, specLabel, talentSpecsOf } from "../scoring.ts";
 import { specIconUrl } from "../prices.ts";
 import type { Character, FeralForm, Snapshot } from "../types.ts";
 import { saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
@@ -44,12 +44,12 @@ function talentGroupPrefix(snapshot: Snapshot, talentSpec: string): string {
 
 function gearForGroup(character: Character, snapshot: Snapshot): ChoiceGroupView | null {
   const talentSpecs = talentSpecsOf(snapshot);
-  const specs = characterSpecs(character, snapshot);
-  if (specs.length < 2) {
+  if (talentSpecs.length < 2) {
     return null;
   }
-  const choices = talentSpecs.map(function specChoice(talentSpec, index): Choice {
-    return { value: talentSpec, label: talentGroupPrefix(snapshot, talentSpec) + specLabel(specs[index]), iconUrl: specIconUrl(specs[index]) };
+  const choices = talentSpecs.map(function specChoice(talentSpec): Choice {
+    const specKey = inFeralForm(character, talentSpec);
+    return { value: talentSpec, label: talentGroupPrefix(snapshot, talentSpec) + specLabel(specKey), iconUrl: specIconUrl(specKey) };
   });
   return { choices: choices, selected: chosenTalentSpec(character, snapshot) };
 }
