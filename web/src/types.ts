@@ -124,6 +124,7 @@ export interface Snapshot {
   ruleset: string;
   equipment: Equipment;
   talentSpecs?: string[];
+  offTalentSpecs?: string[];
   talentHit?: (TalentHit | null)[];
   completedQuestIds?: number[];
   professions: { name: string; skillPoints?: number; maxSkillPoints?: number; recipeIds?: number[] }[];
@@ -136,7 +137,7 @@ export interface Snapshot {
   perks?: Record<string, number>;
 }
 
-export type GearFor = "main" | "off";
+type GearFor = "main" | "off";
 
 export type FeralForm = "cat" | "bear";
 
@@ -146,6 +147,7 @@ export interface Character {
   hiddenItemIds?: number[];
   skippedDungeons?: string[];
   playstyle?: string;
+  spec?: string;
   gearFor?: GearFor;
   feralForm?: FeralForm;
   maxGoldPerUpgrade?: number | null;

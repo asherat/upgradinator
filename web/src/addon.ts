@@ -2,7 +2,7 @@ import { markRaw } from "vue";
 import "./legacy.ts";
 import { isLuaTable, parseLuaValue } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
-import { detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
+import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
 import { itemById } from "./sources.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
@@ -457,6 +457,7 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     professions: professionsOf(record.professions),
     render: portraitUrl(textOf(identity.guid)),
     talentSpecs: detectTalentSpecs(className, specializations),
+    offTalentSpecs: detectOffTalentSpecs(className, specializations),
     talentHit: detectTalentHit(className, specializations),
     reputations: reputationTiers(record.reputations),
     completedQuestIds: numbersOf(record.completedQuestIds),

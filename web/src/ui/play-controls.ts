@@ -1,7 +1,7 @@
 import "../legacy.ts";
-import { activeSpec, characterPlaystyle, characterSpecs, hasFeralSpec, isPvpRuleset, specLabel } from "../scoring.ts";
+import { activeSpec, characterPlaystyle, characterSpecs, chosenTalentSpec, hasFeralSpec, isPvpRuleset, specLabel, talentSpecsOf } from "../scoring.ts";
 import { specIconUrl } from "../prices.ts";
-import type { Character, FeralForm, GearFor, Snapshot } from "../types.ts";
+import type { Character, FeralForm, Snapshot } from "../types.ts";
 import { saveSettings, selectedCharacter, selectedPlayer, state } from "../state.ts";
 import { clampedLookahead } from "../settings.ts";
 import { redrawPage } from "./page-redraw.ts";
@@ -31,16 +31,27 @@ function playstyleGroup(character: Character, snapshot: Snapshot): ChoiceGroupVi
   return { choices: choices, selected: characterPlaystyle(character) };
 }
 
+function talentGroupPrefix(snapshot: Snapshot, talentSpec: string): string {
+  const offSpecs = snapshot.offTalentSpecs || [];
+  if (offSpecs.length === 0) {
+    return "";
+  }
+  if (offSpecs.indexOf(talentSpec) !== -1) {
+    return "Off: ";
+  }
+  return "Main: ";
+}
+
 function gearForGroup(character: Character, snapshot: Snapshot): ChoiceGroupView | null {
+  const talentSpecs = talentSpecsOf(snapshot);
   const specs = characterSpecs(character, snapshot);
   if (specs.length < 2) {
     return null;
   }
-  let selected = "main";
-  if (character.gearFor === "off") {
-    selected = "off";
-  }
-  return { choices: [{ value: "main", label: "Main: " + specLabel(specs[0]), iconUrl: specIconUrl(specs[0]) }, { value: "off", label: "Off: " + specLabel(specs[1]), iconUrl: specIconUrl(specs[1]) }], selected: selected };
+  const choices = talentSpecs.map(function specChoice(talentSpec, index): Choice {
+    return { value: talentSpec, label: talentGroupPrefix(snapshot, talentSpec) + specLabel(specs[index]), iconUrl: specIconUrl(specs[index]) };
+  });
+  return { choices: choices, selected: chosenTalentSpec(character, snapshot) };
 }
 
 function feralFormGroup(character: Character, snapshot: Snapshot): ChoiceGroupView | null {
@@ -122,13 +133,6 @@ export function choosePlaystyle(value: string): void {
   });
 }
 
-function gearForOf(value: string): GearFor {
-  if (value === "off") {
-    return "off";
-  }
-  return "main";
-}
-
 function feralFormOf(value: string): FeralForm {
   if (value === "bear") {
     return "bear";
@@ -138,7 +142,8 @@ function feralFormOf(value: string): FeralForm {
 
 export function chooseGearFor(value: string): void {
   applyChoice(function setGearFor(character) {
-    character.gearFor = gearForOf(value);
+    character.spec = value;
+    delete character.gearFor;
   });
 }
 

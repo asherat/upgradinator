@@ -5,7 +5,16 @@ import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, It
 interface SpecGroup {
   specKey: string;
   group: TalentGroup;
+  groupIndex: number;
+  rank: number;
 }
+
+interface TreePoints {
+  specialization_name: string;
+  spent_points: number;
+}
+
+const CLOSE_TREE_SHARE = 0.5;
 
 const MAIN_STATS = ["STRENGTH", "AGILITY", "INTELLECT", "ATTACK_POWER", "RANGED_ATTACK_POWER", "SPELL_POWER", "SPELL_HEALING_DONE"];
 
@@ -22,20 +31,38 @@ function specForTalentTree(className: string, treeName: string | null): string |
   return null;
 }
 
-function mainTreeOfGroup(group: TalentGroup): string | null {
-  let bestTree: string | null = null;
-  let bestPoints = 0;
-  for (const specialization of group.specializations || []) {
-    if (specialization.spent_points > bestPoints) {
-      bestPoints = specialization.spent_points;
-      bestTree = specialization.specialization_name;
+function compareMostPointsFirst(first: TreePoints, second: TreePoints): number {
+  return second.spent_points - first.spent_points;
+}
+
+function treesOfGroup(group: TalentGroup): string[] {
+  const trees = (group.specializations || []).slice().sort(compareMostPointsFirst);
+  const chosen: string[] = [];
+  for (const tree of trees) {
+    if (tree.spent_points > 0 && tree.spent_points >= trees[0].spent_points * CLOSE_TREE_SHARE) {
+      chosen.push(tree.specialization_name);
     }
   }
-  return bestTree;
+  return chosen;
 }
 
 function compareActiveGroupFirst(first: TalentGroup, second: TalentGroup): number {
   return Number(Boolean(second.is_active)) - Number(Boolean(first.is_active));
+}
+
+function compareGroupThenRank(first: SpecGroup, second: SpecGroup): number {
+  if (first.groupIndex !== second.groupIndex) {
+    return first.groupIndex - second.groupIndex;
+  }
+  return first.rank - second.rank;
+}
+
+function mostTrees(treesByGroup: string[][]): number {
+  let most = 0;
+  for (const trees of treesByGroup) {
+    most = Math.max(most, trees.length);
+  }
+  return most;
 }
 
 function groupsBySpec(className: string, specializations: TalentSpecializations | null): SpecGroup[] {
@@ -46,20 +73,33 @@ function groupsBySpec(className: string, specializations: TalentSpecializations 
   const seen = new Set<string>();
   const groups = (specializations.specialization_groups || []).slice();
   groups.sort(compareActiveGroupFirst);
-  for (const group of groups) {
-    const specKey = specForTalentTree(className, mainTreeOfGroup(group));
-    if (specKey !== null && !seen.has(specKey)) {
-      seen.add(specKey);
-      detected.push({ specKey: specKey, group: group });
+  const treesByGroup = groups.map(treesOfGroup);
+  for (let rank = 0; rank < mostTrees(treesByGroup); rank += 1) {
+    for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
+      const specKey = specForTalentTree(className, treesByGroup[groupIndex][rank] || null);
+      if (specKey !== null && !seen.has(specKey)) {
+        seen.add(specKey);
+        detected.push({ specKey: specKey, group: groups[groupIndex], groupIndex: groupIndex, rank: rank });
+      }
     }
   }
-  return detected;
+  return detected.sort(compareGroupThenRank);
+}
+
+function specKeyOf(entry: SpecGroup): string {
+  return entry.specKey;
+}
+
+function isOffEntry(entry: SpecGroup): boolean {
+  return entry.groupIndex > 0;
 }
 
 export function detectTalentSpecs(className: string, specializations: TalentSpecializations | null): string[] {
-  return groupsBySpec(className, specializations).map(function specKeyOf(entry) {
-    return entry.specKey;
-  });
+  return groupsBySpec(className, specializations).map(specKeyOf);
+}
+
+export function detectOffTalentSpecs(className: string, specializations: TalentSpecializations | null): string[] {
+  return groupsBySpec(className, specializations).filter(isOffEntry).map(specKeyOf);
 }
 
 export function detectTalentHit(className: string, specializations: TalentSpecializations | null): (TalentHit | null)[] {
@@ -68,21 +108,26 @@ export function detectTalentHit(className: string, specializations: TalentSpecia
   });
 }
 
+export function talentSpecsOf(snapshot: Snapshot): string[] {
+  const specs = snapshot.talentSpecs || [];
+  if (specs.length > 0) {
+    return specs;
+  }
+  const classSpecKeys = rules().classSpecs[snapshot.className] || ["druid-feral-cat"];
+  return [classSpecKeys[0]];
+}
+
+function inFeralForm(character: Character, specKey: string): string {
+  if (specKey === rules().feralSpecs.cat && character.feralForm === "bear") {
+    return rules().feralSpecs.bear;
+  }
+  return specKey;
+}
+
 export function characterSpecs(character: Character, snapshot: Snapshot): string[] {
-  let specs = snapshot.talentSpecs || [];
-  if (specs.length === 0) {
-    const classSpecKeys = rules().classSpecs[snapshot.className] || ["druid-feral-cat"];
-    specs = [classSpecKeys[0]];
-  }
-  const resolved: string[] = [];
-  for (const specKey of specs) {
-    if (specKey === rules().feralSpecs.cat && character.feralForm === "bear") {
-      resolved.push(rules().feralSpecs.bear);
-    } else {
-      resolved.push(specKey);
-    }
-  }
-  return resolved;
+  return talentSpecsOf(snapshot).map(function resolvedSpec(specKey) {
+    return inFeralForm(character, specKey);
+  });
 }
 
 export function hasFeralSpec(snapshot: Snapshot): boolean {
@@ -100,12 +145,20 @@ export function characterPlaystyle(character: Character): string {
   return rules().defaultPlaystyle;
 }
 
-export function activeSpec(character: Character, snapshot: Snapshot): string {
-  const specs = characterSpecs(character, snapshot);
-  if (character.gearFor === "off" && specs.length > 1) {
-    return specs[1];
+export function chosenTalentSpec(character: Character, snapshot: Snapshot): string {
+  const specs = talentSpecsOf(snapshot);
+  if (character.spec !== undefined && specs.indexOf(character.spec) !== -1) {
+    return character.spec;
+  }
+  const offSpecs = snapshot.offTalentSpecs || [];
+  if (character.gearFor === "off" && offSpecs.length > 0) {
+    return offSpecs[0];
   }
   return specs[0];
+}
+
+export function activeSpec(character: Character, snapshot: Snapshot): string {
+  return inFeralForm(character, chosenTalentSpec(character, snapshot));
 }
 
 export function isPvpRuleset(snapshot: Snapshot): boolean {

@@ -27,6 +27,19 @@ test("why-not shows a ring passing the bar against the weaker ring and placed in
   assert.match(lineStarting(lines, "  FINGER_2: best"), /^  FINGER_2: best Wanted Ring \+[\d.]+ @40  <- this item, as best$/);
 });
 
+test("why-not ranks each spec of split talents as that spec and leaves the chosen spec as it was", function ranksEachSpec() {
+  const caster = sampleItem({ id: 4, name: "Caster Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { SPELL_POWER: 20 }, sources: [{ type: "quest", questId: 40, quest: "Caster Quest", zone: "Tanaris" }] });
+  const { character, snapshot } = resetPlanner([caster]);
+  snapshot.talentSpecs = ["druid-feral-cat", "druid-balance"];
+  const lines = whyNotLines(caster, { character: character, snapshot: snapshot });
+  const balanceStart = lines.indexOf(lineStarting(lines, "Spec Balance"));
+  const feral = lines.slice(0, balanceStart).filter(function picksItem(line) { return line.endsWith("<- this item, as best"); });
+  const balance = lines.slice(balanceStart).filter(function picksItem(line) { return line.endsWith("<- this item, as best"); });
+  assert.equal(feral.length, 0);
+  assert.ok(balance.length > 0);
+  assert.equal(character.spec, undefined);
+});
+
 test("why-not says when the ring's quest is already done", function saysQuestDone() {
   const wanted = ring(3, "Wanted Ring", 8);
   const { character, snapshot } = resetPlanner([wanted]);
