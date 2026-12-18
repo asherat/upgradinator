@@ -1,4 +1,4 @@
-import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, createStockPool, limitedVendorOffer, madeEarlierUsed } from "./crafting-plan.ts";
+import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, createStockPool, limitedVendorOffer } from "./crafting-plan.ts";
 import type { Holding, Offer, Plan, PlanNode, ShoppingLine, StockPool, Supply, TakingLine } from "./crafting-plan.ts";
 import { preferredOffer } from "./prices.ts";
 import type { SavedGuide } from "./types.ts";
@@ -8,8 +8,8 @@ import type { MoneyBack } from "./money-back.ts";
 import { SKILL_RANKS, rankCost, rankFeesFor, skillRankAt } from "./profession-recipes.ts";
 import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
-import { itemsCraftedForSkill, planStepMaterials, stepCraftCheck } from "./profession-step-materials.ts";
-import { mergeSameCraftSteps, planSteps, unlearnedRecipesOf } from "./profession-plan.ts";
+import { itemsCraftedForSkill } from "./profession-step-materials.ts";
+import { mergeSameCraftSteps, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
@@ -55,13 +55,17 @@ interface StepToday {
   moneyBack: StepMoneyBack | null;
 }
 
+function isMadeIn(holding: Holding, producer: number): boolean {
+  return holding.madeInStep === producer || (holding.character === MADE_EARLIER && holding.place === String(producer));
+}
+
 function usedLater(plans: Plan[][], producer: number, itemId: number): number {
   let used = 0;
   for (const stepPlans of plans) {
     for (const plan of stepPlans) {
       for (const node of collectNodes(plan.root, [])) {
         for (const taken of node.taken) {
-          if (taken.character === MADE_EARLIER && taken.place === String(producer) && node.itemId === itemId) {
+          if (node.itemId === itemId && isMadeIn(taken, producer)) {
             used += taken.count;
           }
         }
@@ -98,18 +102,21 @@ function stepMoneyBacks(steps: GuideStep[], plans: Plan[][], supply: Supply, sel
   });
 }
 
-function stepMaterialPlans(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], done: boolean[]): Plan[][] {
-  const guide = saved.guide;
-  const craftCheck = stepCraftCheck(guide.profession, context.knownRecipeIds, context.canCraft, Boolean(guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
-  const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters };
-  return planStepMaterials(steps, craftCheck, options, [], done, supply);
+function heldStockUsed(node: PlanNode): number {
+  let count = 0;
+  for (const taken of node.taken) {
+    if (taken.character !== MADE_EARLIER && taken.madeInStep === undefined) {
+      count += taken.count;
+    }
+  }
+  return count;
 }
 
 function heldValueTaken(plans: Plan[], supply: Supply): number {
   let value = 0;
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
-      const fromHeld = node.ownUsed - madeEarlierUsed(node);
+      const fromHeld = heldStockUsed(node);
       if (fromHeld > 0 && !isToolItem(node.itemId)) {
         value += heldValueOf(node.itemId, supply) * fromHeld;
       }
@@ -118,8 +125,7 @@ function heldValueTaken(plans: Plan[], supply: Supply): number {
   return value;
 }
 
-function stepsToday(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], done: boolean[]): StepToday[] {
-  const plans = stepMaterialPlans(saved, context, supply, steps, done);
+function stepsToday(saved: SavedGuide, supply: Supply, steps: GuideStep[], plans: Plan[][]): StepToday[] {
   const backs = stepMoneyBacks(steps, plans, supply, Boolean(saved.guide.countsAuctionSales));
   return plans.map(function todayOf(stepPlans, index): StepToday {
     const totals = aggregatePlans(stepPlans);
@@ -143,10 +149,6 @@ function pricedToday(steps: PlannedStep[], todays: StepToday[]): PlannedStep[] {
     }
     return Object.assign({}, planned, { step: step, moneyBack: today.moneyBack });
   });
-}
-
-function isPlannedDone(planned: PlannedStep): boolean {
-  return planned.done;
 }
 
 function remainingShare(step: GuideStep, fromSkill: number): number {
@@ -174,7 +176,7 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   }).map(function partLeft(step) {
     return remainingPart(step, fromSkill);
   });
-  const todays = stepsToday(saved, context, supply, remaining, []);
+  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, [], []));
   let total = 0;
   remaining.forEach(function addRemaining(step, index) {
     const today = todays[index];
@@ -373,7 +375,7 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {
   const guide = saved.guide;
   const planned = planSteps(saved, context, supply);
-  const steps = pricedToday(planned, stepsToday(saved, context, supply, guide.steps, planned.map(isPlannedDone)));
+  const steps = pricedToday(planned.steps, stepsToday(saved, supply, guide.steps, planned.plans));
   const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   const stages: PlannedStage[] = [];
   let runningTotal = 0;

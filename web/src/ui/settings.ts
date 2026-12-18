@@ -2,7 +2,8 @@ import { reactive } from "vue";
 import "../legacy.ts";
 import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
-import { leaveOutRemovedCharacters } from "../folder-data.ts";
+import { leaveOutRemovedCharacters, sourceStatus } from "../folder-data.ts";
+import type { DataSource, SourceStatus } from "../folder-data.ts";
 import { keptAddonCharacters } from "../addon.ts";
 import { findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
@@ -162,17 +163,8 @@ function characterCountText(count: number): string {
   return count + " characters";
 }
 
-function addonStatusText(): string {
+function savedAddonText(): string {
   const characters = keptAddonCharacters();
-  if (characters.length === 0 && state.unreadableSave) {
-    return "Upgradinator addon: a save couldn't be read.";
-  }
-  if (characters.length === 0 && readErrorOf("addon") !== "") {
-    return "Upgradinator addon: couldn't read its saves (" + readErrorOf("addon") + ").";
-  }
-  if (characters.length === 0) {
-    return "Upgradinator addon: no saves yet. Install it and play a character.";
-  }
   let newest = 0;
   for (const character of characters) {
     newest = Math.max(newest, character.savedAt);
@@ -180,34 +172,47 @@ function addonStatusText(): string {
   return "Upgradinator addon: " + characterCountText(characters.length) + ", saved " + shortDateTime(newest) + ".";
 }
 
-function questieStatusText(): string {
-  if (state.questie !== null) {
+function addonStatusText(status: SourceStatus): string {
+  if (status === "found") {
+    return savedAddonText();
+  }
+  if (status === "unreadable" && readErrorOf("addon") === "") {
+    return "Upgradinator addon: a save couldn't be read.";
+  }
+  if (status === "unreadable") {
+    return "Upgradinator addon: couldn't read its saves (" + readErrorOf("addon") + ").";
+  }
+  return "Upgradinator addon: no saves yet. Install it and play a character.";
+}
+
+function questieStatusText(status: SourceStatus): string {
+  if (status === "found" && state.questie !== null) {
     return "QuestieDB " + state.questie.version + ": sources for " + Object.keys(state.questie.items).length + " items.";
   }
-  if (readErrorOf("questie") !== "") {
+  if (status === "unreadable") {
     return "QuestieDB: couldn't read it (" + readErrorOf("questie") + ").";
   }
   return "QuestieDB: not found. Install it for item sources.";
 }
 
-function tsmStatusText(): string {
-  if (state.tsm === null && readErrorOf("tsm") !== "") {
+function tsmStatusText(status: SourceStatus): string {
+  if (status === "found" && state.tsm !== null) {
+    return "TSM prices: " + state.tsm.scope + " auction house, from " + shortDateTime(state.tsm.downloadedAt) + ".";
+  }
+  if (status === "unreadable") {
     return "TSM prices: couldn't read them (" + readErrorOf("tsm") + ").";
   }
-  if (state.tsm === null) {
-    return "TSM prices: not found. Install the TSM desktop app for auction prices.";
-  }
-  if (state.tsm.scope === null) {
+  if (status === "no-scope") {
     return "TSM prices: none for " + auctionHouseName() + " yet. Add it in the TSM desktop app and let it sync.";
   }
-  return "TSM prices: " + state.tsm.scope + " auction house, from " + shortDateTime(state.tsm.downloadedAt) + ".";
+  return "TSM prices: not found. Install the TSM desktop app for auction prices.";
 }
 
-function inventoryStatusText(): string {
-  if (state.inventory !== null) {
+function inventoryStatusText(status: SourceStatus): string {
+  if (status === "found" && state.inventory !== null) {
     return "Inventory: " + characterCountText(Object.keys(state.inventory.characters).length) + ", saved " + shortDateTime(state.inventory.modifiedAt) + ".";
   }
-  if (readErrorOf("addon") !== "") {
+  if (status === "unreadable") {
     return "Inventory: couldn't read the addon's saves.";
   }
   return "Inventory: not saved yet. The Upgradinator addon saves bags, bank and mail as you play.";
@@ -219,12 +224,15 @@ interface SourceStatusRow {
   className: string;
 }
 
-function sourceStatusRow(key: string, text: string, found: boolean): SourceStatusRow {
+type SourceStatusWording = (status: SourceStatus) => string;
+
+function sourceStatusRow(source: DataSource, wording: SourceStatusWording): SourceStatusRow {
+  const status = sourceStatus(source);
   let className = "";
-  if (found) {
+  if (status === "found") {
     className = "source-found";
   }
-  return { key: key, text: text, className: className };
+  return { key: source + "-status", text: wording(status), className: className };
 }
 
 interface SettingsFolderView {
@@ -246,10 +254,10 @@ export function settingsFolderView(): SettingsFolderView {
   return {
     status: folderStatusText(),
     sources: [
-      sourceStatusRow("addon-status", addonStatusText(), keptAddonCharacters().length > 0),
-      sourceStatusRow("questie-status", questieStatusText(), state.questie !== null),
-      sourceStatusRow("tsm-status", tsmStatusText(), state.tsm !== null && state.tsm.scope !== null),
-      sourceStatusRow("inventory-status", inventoryStatusText(), state.inventory !== null)
+      sourceStatusRow("addon", addonStatusText),
+      sourceStatusRow("questie", questieStatusText),
+      sourceStatusRow("tsm", tsmStatusText),
+      sourceStatusRow("inventory", inventoryStatusText)
     ]
   };
 }
