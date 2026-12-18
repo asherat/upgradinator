@@ -139,8 +139,8 @@ test("a dungeon's map caption ends with its note, and one without a note has onl
   window.FOREVER_MAPS = { continents: { "Eastern Kingdoms": { uiMapId: 1415 } }, zones: { "Tirisfal Glades": { continent: "Eastern Kingdoms", uiMapId: 1420, rectangle: [0.3, 0.1, 0.6, 0.4] } } };
   state.questie = questieWithSources();
   state.questie.dungeonEntrances = { "Scarlet Monastery": { zone: "Tirisfal Glades", x: 82.6, y: 33.8 } };
-  const armory: GuideZone = { name: "Scarlet Armory", tier: "A", minLevel: 36, maxLevel: 39, faction: "both", note: "The door needs the Scarlet Key from the Library.", isDungeon: true };
-  assert.equal(placeMapAttributes(armory)["data-map-caption"], "Scarlet Armory entrance, Tirisfal Glades (82.6, 33.8) · The door needs the Scarlet Key from the Library.");
+  const armory: GuideZone = { name: "Scarlet Armory", tier: "A", minLevel: 36, maxLevel: 39, faction: "both", note: "Most of its quests need outdoor chains first.", isDungeon: true };
+  assert.equal(placeMapAttributes(armory)["data-map-caption"], "Scarlet Armory entrance, Tirisfal Glades (82.6, 33.8) · Most of its quests need outdoor chains first.");
   assert.equal(zoneChoiceAttributes(armory)["data-map-zone"], "Tirisfal Glades");
   assert.equal(placeMapAttributes(Object.assign({}, armory, { note: "" }))["data-map-caption"], "Scarlet Armory entrance, Tirisfal Glades (82.6, 33.8)");
 });
