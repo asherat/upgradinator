@@ -194,7 +194,6 @@ export interface SavedLeg {
   zone: string | null;
   toLevel: number;
   removedZones?: string[];
-  dungeon?: boolean;
 }
 
 export interface SavedRoute {
@@ -235,6 +234,7 @@ interface Playstyle {
   pvpRulesetLabel?: string;
   pvpRulesetStaminaShare?: number;
   hitCaps: { melee: number; spells: number };
+  levelsInDungeons?: boolean;
 }
 
 export interface GameRules {
@@ -339,7 +339,6 @@ export interface RouteLeg {
   zone: string | null;
   fromLevel: number;
   toLevel: number;
-  dungeon?: boolean;
   anywhere?: boolean;
   removedZones?: string[];
 }

@@ -140,8 +140,8 @@ test("a chosen dungeon becomes a dungeon leg up to its end level, and its drops 
   snapshot.level = 20;
   chooseZone(character, snapshot, "Shadowfang Keep");
   chooseZone(character, snapshot, "Blackfathom Deeps");
-  assert.deepEqual(character.route?.legs, [{ zone: "Shadowfang Keep", toLevel: 23, dungeon: true }, { zone: "Blackfathom Deeps", toLevel: 27, dungeon: true }]);
-  assert.deepEqual(routeLegs(character, snapshot).map(function shape(leg) { return [leg.zone, leg.fromLevel, leg.toLevel, leg.dungeon]; }), [["Shadowfang Keep", 20, 23, true], ["Blackfathom Deeps", 23, 27, true]]);
+  assert.deepEqual(character.route?.legs, [{ zone: "Shadowfang Keep", toLevel: 23 }, { zone: "Blackfathom Deeps", toLevel: 27 }]);
+  assert.deepEqual(routeLegs(character, snapshot).map(function shape(leg) { return [leg.zone, leg.fromLevel, leg.toLevel]; }), [["Shadowfang Keep", 20, 23], ["Blackfathom Deeps", 23, 27]]);
   const drop = legForSource(character, snapshot, { type: "drop", zone: "Blackfathom Deeps" });
   assert.equal(drop?.fromLevel, 23);
   assert.equal(drop?.toLevel, 27);
@@ -153,14 +153,13 @@ test("a dungeon fills empty levels and closes a gap like a zone does", function 
   const { character, snapshot } = freshRoute();
   window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
   snapshot.level = 16;
-  character.route = { startLevel: 16, legs: [{ zone: null, toLevel: 20, removedZones: ["The Deadmines"] }, { zone: "Blackfathom Deeps", toLevel: 27, dungeon: true }] };
+  character.route = { startLevel: 16, legs: [{ zone: null, toLevel: 20, removedZones: ["The Deadmines"] }, { zone: "Blackfathom Deeps", toLevel: 27 }] };
   fillEmptyLevels(character, 0, "Wailing Caverns");
-  assert.deepEqual(character.route.legs[0], { zone: "Wailing Caverns", toLevel: 20, dungeon: true });
+  assert.deepEqual(character.route.legs[0], { zone: "Wailing Caverns", toLevel: 20 });
   const gap = chooseZone(character, snapshot, "Molten Core");
   assert.ok(gap !== null);
   resolveGap(character, snapshot, gap, "fill", "Shadowfang Keep");
   assert.equal(character.route.legs[2].zone, "Shadowfang Keep");
-  assert.equal(character.route.legs[2].dungeon, true);
 });
 
 function fullPath(character: Character, snapshot: Snapshot): void {

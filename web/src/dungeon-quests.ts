@@ -1,8 +1,8 @@
 import "./legacy.ts";
 import { QUESTIE } from "./questie.ts";
-import type { ChainStep, QuestieDetails } from "./questie.ts";
+import type { QuestieDetails } from "./questie.ts";
 import { dungeonByName } from "./route.ts";
-import { completedQuests, questSuitsCharacter } from "./sources.ts";
+import { characterChainSteps, completedQuests, completedStepCount, questPickUpLevel, questSuitsCharacter } from "./sources.ts";
 import type { GuideDungeon, Snapshot } from "./types.ts";
 
 const MOST_STEPS_LEFT = 3;
@@ -12,15 +12,10 @@ export interface QuestsFirst {
   places: string[];
 }
 
-function isStepLeft(completed: Set<number>): (step: ChainStep) => boolean {
-  return function isLeft(step: ChainStep): boolean {
-    return !completed.has(step.id);
-  };
-}
-
-function firstStepPlace(questie: QuestieDetails, questId: number, completed: Set<number>, dungeon: GuideDungeon): string | null {
-  const steps = QUESTIE.questChain(questie, questId);
-  if (steps.filter(isStepLeft(completed)).length > MOST_STEPS_LEFT) {
+function firstStepPlace(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon): string | null {
+  const completed = completedQuests(snapshot);
+  const steps = characterChainSteps(questie, questId, snapshot);
+  if (steps.length - completedStepCount(steps, completed) > MOST_STEPS_LEFT) {
     return null;
   }
   const next = QUESTIE.availableSteps(steps, completed)[0];
@@ -46,10 +41,10 @@ export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapsh
   let count = 0;
   for (const questId of dungeon.questIds) {
     const quest = questie.quests[questId];
-    if (quest === undefined || completed.has(questId) || !questSuitsCharacter(quest, snapshot) || quest.requiredLevel > toLevel) {
+    if (quest === undefined || completed.has(questId) || !questSuitsCharacter(quest, snapshot) || questPickUpLevel(quest) > toLevel) {
       continue;
     }
-    const place = firstStepPlace(questie, questId, completed, dungeon);
+    const place = firstStepPlace(questie, questId, snapshot, dungeon);
     if (place !== null) {
       count += 1;
       counts.set(place, (counts.get(place) || 0) + 1);

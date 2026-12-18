@@ -22,11 +22,11 @@ const zones = computed(function zoneChoices() {
   <template v-if="view">
     <ol v-if="view.rows.length" class="route-legs">
       <template v-for="row in view.rows" :key="row.key">
-        <EmptyLevels v-if="row.isEmpty" :leg="row.leg" :index="row.index" :next-zone="row.nextZone" :snapshot="view.snapshot" />
+        <EmptyLevels v-if="row.isEmpty" :leg="row.leg" :index="row.index" :next-zone="row.nextZone" :snapshot="view.snapshot" :dungeons="view.dungeons" />
         <RouteLegView v-else :leg="row.leg" :index="row.index" :snapshot="view.snapshot" />
       </template>
     </ol>
-    <GapResolver v-if="view.pendingGap" :gap="view.pendingGap" :legs="view.legs" :snapshot="view.snapshot" />
+    <GapResolver v-if="view.pendingGap" :gap="view.pendingGap" :legs="view.legs" :snapshot="view.snapshot" :dungeons="view.dungeons" />
     <p v-else-if="view.hasEmptyLevels" class="route-warning">Your path has empty levels. Choose where to level for them above.</p>
     <p v-else-if="view.isDone" class="route-done">Your path reaches level 60.</p>
     <template v-else>

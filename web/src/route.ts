@@ -86,16 +86,16 @@ function dungeonEndLevel(dungeon: GuideDungeon): number {
   if (handSet !== undefined) {
     return handSet;
   }
-  return Math.min(MAX_CHARACTER_LEVEL, dungeon.minLevel + DEFAULT_DUNGEON_SPAN);
+  return Math.min(MAX_CHARACTER_LEVEL, dungeonStartLevel(dungeon) + DEFAULT_DUNGEON_SPAN);
 }
 
 function dungeonAsZone(dungeon: GuideDungeon): GuideZone {
-  return { name: dungeon.name, tier: "", minLevel: dungeon.minLevel, maxLevel: dungeonEndLevel(dungeon), faction: dungeon.faction || "both", note: "", isDungeon: true };
+  return { name: dungeon.name, tier: "", minLevel: dungeonStartLevel(dungeon), maxLevel: dungeonEndLevel(dungeon), faction: dungeon.faction || "both", note: "", isDungeon: true };
 }
 
 function levelingDungeons(): GuideZone[] {
   return window.FOREVER_DUNGEONS.filter(function opensBeforeMaxLevel(dungeon) {
-    return dungeon.minLevel < MAX_CHARACTER_LEVEL;
+    return dungeonStartLevel(dungeon) < MAX_CHARACTER_LEVEL;
   }).map(dungeonAsZone);
 }
 
@@ -120,11 +120,7 @@ export function routeLegs(character: Character, snapshot: Snapshot): RouteLeg[] 
     if (toLevel <= level) {
       toLevel = level + 1;
     }
-    const routeLeg: RouteLeg = { zone: leg.zone, fromLevel: level, toLevel: toLevel, removedZones: leg.removedZones || [] };
-    if (leg.dungeon) {
-      routeLeg.dungeon = true;
-    }
-    legs.push(routeLeg);
+    legs.push({ zone: leg.zone, fromLevel: level, toLevel: toLevel, removedZones: leg.removedZones || [] });
     level = toLevel;
   }
   return legs;
@@ -149,8 +145,11 @@ function newestFirst(first: GuideZone, second: GuideZone): number {
   return second.minLevel - first.minLevel;
 }
 
-function soonestFirst(first: GuideZone, second: GuideZone): number {
-  return first.minLevel - second.minLevel;
+export function earliestStart(place: GuideZone): number {
+  if (place.isDungeon) {
+    return place.minLevel;
+  }
+  return place.minLevel - 1;
 }
 
 export interface ShownZoneSuggestions {
@@ -176,26 +175,22 @@ export function nextZoneSuggestions(level: number, factionType: string, previous
   const later: GuideZone[] = [];
   let places = window.ZONE_GUIDE.zones;
   let compareReady = compareZoneSuggestions;
-  let compareLater = compareZoneSuggestions;
-  let earlyLevels = 1;
   if (dungeons) {
     places = levelingDungeons();
     compareReady = newestFirst;
-    compareLater = soonestFirst;
-    earlyLevels = 0;
   }
   for (const zone of places) {
     if (!zoneAllowedForFaction(zone, factionType) || zone.name === previousZone) {
       continue;
     }
-    if (zone.minLevel <= level + earlyLevels && level < zone.maxLevel) {
+    if (earliestStart(zone) <= level && level < zone.maxLevel) {
       ready.push(zone);
-    } else if (zone.minLevel > level + earlyLevels && zone.minLevel <= level + LATER_ZONE_WINDOW) {
+    } else if (earliestStart(zone) > level && zone.minLevel <= level + LATER_ZONE_WINDOW) {
       later.push(zone);
     }
   }
   ready.sort(compareReady);
-  later.sort(compareLater);
+  later.sort(compareZoneSuggestions);
   return { ready: ready, later: later };
 }
 
@@ -203,32 +198,20 @@ function defaultLegEnd(zone: GuideZone, fromLevel: number): number {
   return Math.min(MAX_CHARACTER_LEVEL, Math.max(fromLevel + 1, zone.maxLevel));
 }
 
-function savedLeg(place: GuideZone, toLevel: number): SavedLeg {
-  const leg: SavedLeg = { zone: place.name, toLevel: toLevel };
-  if (place.isDungeon) {
-    leg.dungeon = true;
-  }
-  return leg;
-}
-
-function addLeg(character: Character, snapshot: Snapshot, place: GuideZone, toLevel: number): void {
+function addLeg(character: Character, snapshot: Snapshot, zoneName: string, toLevel: number): void {
   const route = characterRoute(character);
   if (route.legs.length === 0) {
     route.startLevel = snapshot.level;
   }
-  route.legs.push(savedLeg(place, toLevel));
+  route.legs.push({ zone: zoneName, toLevel: toLevel });
 }
 
 function dungeonLeg(dungeon: GuideDungeon): RouteLeg {
-  return { zone: dungeon.name, fromLevel: dungeonStartLevel(dungeon), toLevel: MAX_CHARACTER_LEVEL, dungeon: true, anywhere: true };
+  return { zone: dungeon.name, fromLevel: dungeonStartLevel(dungeon), toLevel: MAX_CHARACTER_LEVEL, anywhere: true };
 }
 
-function isLegOfSource(leg: RouteLeg, source: ItemSource): boolean {
-  if (leg.zone === source.zone) {
-    return true;
-  }
-  const dungeon = dungeonForArea(source.zone);
-  return leg.dungeon === true && dungeon !== null && dungeon.name === leg.zone;
+function isLegOfSource(leg: RouteLeg, source: ItemSource, dungeon: GuideDungeon | null): boolean {
+  return leg.zone === source.zone || (dungeon !== null && dungeon.name === leg.zone);
 }
 
 export function activeRouteLegs(character: Character, snapshot: Snapshot): RouteLeg[] {
@@ -240,12 +223,12 @@ export function activeRouteLegs(character: Character, snapshot: Snapshot): Route
 
 export function legsForSource(pathLegs: RouteLeg[], source: ItemSource): RouteLeg[] {
   const legs: RouteLeg[] = [];
+  const dungeon = dungeonForArea(source.zone);
   for (const leg of pathLegs) {
-    if (isLegOfSource(leg, source)) {
+    if (isLegOfSource(leg, source, dungeon)) {
       legs.push(leg);
     }
   }
-  const dungeon = dungeonForArea(source.zone);
   if (dungeon !== null) {
     legs.push(dungeonLeg(dungeon));
   }
@@ -270,10 +253,10 @@ export function chooseZone(character: Character, snapshot: Snapshot, zoneName: s
     return null;
   }
   const end = routeEndLevel(character, snapshot);
-  if (zone.minLevel > end + 1 || (zone.isDungeon === true && zone.minLevel > end)) {
+  if (earliestStart(zone) > end) {
     return { zone: zoneName, fromLevel: end, startLevel: zone.minLevel };
   }
-  addLeg(character, snapshot, zone, defaultLegEnd(zone, end));
+  addLeg(character, snapshot, zoneName, defaultLegEnd(zone, end));
   return null;
 }
 
@@ -284,14 +267,13 @@ export function isGapAtPathEnd(gap: PendingGap, character: Character, snapshot: 
 export function resolveGap(character: Character, snapshot: Snapshot, gap: PendingGap, resolution: GapResolution, fillerZone: string | undefined): void {
   const route = characterRoute(character);
   const zone = pathPlace(gap.zone);
-  const filler = pathPlace(fillerZone);
   if (resolution === "stay" && route.legs.length > 0) {
     route.legs[route.legs.length - 1].toLevel = gap.startLevel;
-  } else if (resolution === "fill" && filler !== null) {
-    addLeg(character, snapshot, filler, gap.startLevel);
+  } else if (resolution === "fill" && fillerZone !== undefined) {
+    addLeg(character, snapshot, fillerZone, gap.startLevel);
   }
   if (zone !== null) {
-    addLeg(character, snapshot, zone, defaultLegEnd(zone, routeEndLevel(character, snapshot)));
+    addLeg(character, snapshot, gap.zone, defaultLegEnd(zone, routeEndLevel(character, snapshot)));
   }
 }
 
@@ -382,11 +364,7 @@ export function dropFinishedZones(character: Character, snapshot: Snapshot): str
 
 export function fillEmptyLevels(character: Character, index: number, zoneName: string): void {
   const route = characterRoute(character);
-  const place = pathPlace(zoneName);
-  if (place === null) {
-    return;
-  }
-  route.legs[index] = savedLeg(place, route.legs[index].toLevel);
+  route.legs[index] = { zone: zoneName, toLevel: route.legs[index].toLevel };
 }
 
 export function startNextZoneEarlier(character: Character, index: number): void {
