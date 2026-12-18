@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { chooseScope, connectFolder, folderTopControlsView, isReading, refreshFolderData } from "../ui/folder-controls.ts";
+import { chooseScope, folderTopControlsView } from "../ui/folder-controls.ts";
+import { connectFolder, isReading, refreshFolderData } from "../ui/folder-actions.ts";
 import { openSettings } from "../ui/settings.ts";
 
 const props = defineProps<{ choosesScope: boolean }>();

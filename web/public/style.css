@@ -1878,7 +1878,6 @@ legend {
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
-  cursor: help;
 }
 
 .guide-ready-title {

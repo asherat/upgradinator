@@ -9,6 +9,7 @@
   - **Sell to vendors** keeps what you spend low. It only counts what a vendor pays for what you make.
   - **Use the auction house** also counts selling on the auction house and disenchanting. It can cost less in the end, but you have to sell. Like the vendor plan, it spends extra only when that saves you at least a third of it. The tab says how much of what it pays back depends on auction house sales, or "same plan" when the auction house wouldn't change the plan.
 - The line under the form says whether to use crafts with a cooldown, and shows the Working Overtime and Bartering ranks your character has.
+- If QuestieDB or TradeSkillMaster is missing or couldn't be read, a note under the heading says what you're missing and where to get it.
 - **Compare professions** shows what each crafting profession costs a new character to reach 150, 225 and 300, trainer ranks included, without Bartering or disenchanting, so the numbers are the same for anyone you share them with.
 
 ## Following the plan

@@ -12,7 +12,7 @@
 - Hit counts only until you can't miss: against mobs your level while questing (5%, spells 4%), against bosses in dungeons (8%, spells 17%). Hit from your talents and the rest of your gear counts first. If you dual-wield, hit past that still counts half, for the auto-attacks that miss more.
 - Item effects such as procs and trinkets count where they can be valued. Hover an item to see how.
 - **Not interested** hides an item, and **Skip <dungeon>** stops counting a dungeon. Both can be undone.
-- If QuestieDB or TradeSkillMaster is missing, a note above the upgrades says what you're missing and where to get it.
+- If QuestieDB or TradeSkillMaster is missing or couldn't be read, a note above the upgrades says what you're missing and where to get it.
 - If Chrome asks again before reading your WoW folder, a note says so on every page: click **Allow**. Choosing "Allow on every visit" in Chrome's prompt stops it asking.
 
 ## Leveling path
