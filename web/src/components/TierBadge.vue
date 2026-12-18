@@ -10,5 +10,5 @@ const classes = computed(function badgeClasses() {
 </script>
 
 <template>
-  <span :class="classes">{{ tier }}</span>
+  <span v-if="tier" :class="classes">{{ tier }}</span>
 </template>

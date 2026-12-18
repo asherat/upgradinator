@@ -76,7 +76,7 @@ function zoneAbout(zone: GuideZone): string {
 
 export function zoneChoiceAttributes(zone: GuideZone): MapAttributes {
   if (zone.isDungeon) {
-    return dungeonMapAttributes(zone.name);
+    return placeMapAttributes(zone);
   }
   const attributes = zoneMapAttributes(zone);
   if (!hasMap(attributes)) {

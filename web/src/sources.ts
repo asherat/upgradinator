@@ -6,6 +6,8 @@ import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
+import { QUESTIE } from "./questie.ts";
+import type { ChainStep, QuestieDetails } from "./questie.ts";
 
 const CLASS_BITS: Record<string, number> = { Warrior: 1, Paladin: 2, Hunter: 4, Rogue: 8, Priest: 16, Shaman: 64, Mage: 128, Warlock: 256, Druid: 1024 };
 const REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
@@ -172,6 +174,29 @@ export function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): bo
   return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot);
 }
 
+export function isQuestieConnected(questie: QuestieDetails | null): boolean {
+  return questie !== null && Boolean((questie as { reader?: unknown }).reader);
+}
+
+export function characterChainSteps(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): ChainStep[] {
+  if (questie === null || !isQuestieConnected(questie)) {
+    return [];
+  }
+  return QUESTIE.questChain(questie, questId).filter(function isForCharacter(step) {
+    return questSuitsCharacter(step, snapshot);
+  });
+}
+
+export function completedStepCount(steps: ChainStep[], completed: Set<number>): number {
+  let count = 0;
+  for (const step of steps) {
+    if (completed.has(step.id)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function questieQuestsForCharacter(detail: QuestieItemDetail, snapshot: Snapshot): QuestieQuest[] {
   const quests: QuestieQuest[] = [];
   for (const quest of detail.quests) {
@@ -234,7 +259,7 @@ export function itemUsableLevel(item: Item, snapshot: Snapshot, folder: FolderDa
   return level;
 }
 
-function questPickUpLevel(quest: QuestieQuest): number {
+export function questPickUpLevel(quest: QuestieQuest): number {
   if (quest.requiredLevel > 0) {
     return quest.requiredLevel;
   }

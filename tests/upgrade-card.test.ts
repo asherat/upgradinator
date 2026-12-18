@@ -223,8 +223,8 @@ test("the route badge names a dungeon that counts anywhere, or the path zone or 
   resetPlanner();
   const helm = sampleItem({ id: 15 });
   assert.equal(routeBadge(candidateOf(helm)), null);
-  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 60, dungeon: true, anywhere: true } })), { className: "route-badge tier-grey", text: "Dungeon: Zul'Farrak, from level 44" });
-  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 46, dungeon: true } })), { className: "route-badge tier-grey", text: "On your path: Zul'Farrak (44–46)" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 60, anywhere: true } })), { className: "route-badge tier-grey", text: "Dungeon: Zul'Farrak, from level 44" });
+  assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 46 } })), { className: "route-badge tier-grey", text: "On your path: Zul'Farrak (44–46)" });
   assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Tanaris", fromLevel: 44, toLevel: 48 } })), { className: "route-badge tier-orange", text: "On your path: Tanaris (44–48)" });
   assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Feralas", fromLevel: 48, toLevel: 50 } })), { className: "route-badge tier-green", text: "On your path: Feralas (48–50)" });
   assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Made-up Isle", fromLevel: 50, toLevel: 52 } })), { className: "route-badge tier-grey", text: "On your path: Made-up Isle (50–52)" });

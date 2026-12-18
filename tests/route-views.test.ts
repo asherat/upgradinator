@@ -401,7 +401,7 @@ test("a zone choice carries its tier colour and is marked when it has a map", fu
 
 test("empty levels name the removed zones and offer up to three other zones that fit them", function fillsEmptyLevels() {
   useTestGuide();
-  const view = emptyLevelsView(leg(null, 42, 46, ["Ashvale", "Dunmoor"]), "Frostcliff", "HORDE");
+  const view = emptyLevelsView(leg(null, 42, 46, ["Ashvale", "Dunmoor"]), "Frostcliff", "HORDE", false);
   assert.equal(view.question, "Levels 42–46 are empty (you removed Ashvale and Dunmoor). Where do you want to level instead?");
   assert.deepEqual(view.fillers, [
     { zone: SUNFIELD, classes: "route-gap-option tier-orange", text: " Sunfield from 42 to 46" },
@@ -412,17 +412,17 @@ test("empty levels name the removed zones and offer up to three other zones that
 
 test("starting the next zone earlier warns only when it starts above the empty levels", function startsNextZoneEarlier() {
   useTestGuide();
-  assert.equal(emptyLevelsView(leg(null, 46, 50), "Frostcliff", "HORDE").startEarlyText, "Start Frostcliff at 46 (quests will be harder)");
-  assert.equal(emptyLevelsView(leg(null, 49, 50), "Frostcliff", "HORDE").startEarlyText, "Start Frostcliff at 49");
+  assert.equal(emptyLevelsView(leg(null, 46, 50), "Frostcliff", "HORDE", false).startEarlyText, "Start Frostcliff at 46 (quests will be harder)");
+  assert.equal(emptyLevelsView(leg(null, 49, 50), "Frostcliff", "HORDE", false).startEarlyText, "Start Frostcliff at 49");
 });
 
 test("a level gap offers to stay in the last zone, fill it in one of three zones, or start early", function closesGaps() {
   useTestGuide();
   const gap: PendingGap = { zone: "Frostcliff", fromLevel: 46, startLevel: 50 };
-  const view = gapResolverView(gap, [leg("Sunfield", 42, 46)], "HORDE");
+  const view = gapResolverView(gap, [leg("Sunfield", 42, 46)], "HORDE", false);
   assert.equal(view.question, "Frostcliff starts at level 50, but your path reaches 46. How do you want to close the gap?");
   assert.equal(view.stayText, "Stay in Sunfield until 50");
-  assert.equal(gapResolverView(gap, [], "HORDE").stayText, "");
+  assert.equal(gapResolverView(gap, [], "HORDE", false).stayText, "");
   assert.deepEqual(zoneNames(view.fillers), ["Sunfield", "Emberpeak", "Greywood"]);
   assert.deepEqual(view.fillers[0], { zone: SUNFIELD, classes: "route-gap-option tier-orange", text: " Fill 46–50 in Sunfield" });
   assert.equal(view.earlyText, "Start Frostcliff early at 46 (quests will be harder)");
@@ -503,7 +503,7 @@ test("with dungeons as the way to level, the path asks which dungeon and offers 
   assert.deepEqual(zoneNames(choices.later), ["Blackfathom Deeps"]);
   assert.equal(choices.separatorText, "Needs something else first");
   assert.equal(choices.toggleText, "Show all dungeons (1 more)");
-  character.route = { startLevel: 20, legs: [{ zone: "Shadowfang Keep", toLevel: 23, dungeon: true }] };
+  character.route = { startLevel: 20, legs: [{ zone: "Shadowfang Keep", toLevel: 23 }] };
   assert.equal(routePanelView()?.question, "From level 23, which dungeon next?");
 });
 
@@ -511,10 +511,21 @@ test("a dungeon leg has no tier, warns past its range or before it opens, and li
   useTestGuide();
   window.FOREVER_DUNGEONS = [{ name: "Shadowfang Keep", minLevel: 18, areas: ["Shadowfang Keep"], questIds: [1005] }];
   window.ZONE_GUIDE = Object.assign({}, window.ZONE_GUIDE, { dungeonEndLevels: { "Shadowfang Keep": 23 } });
-  const keep: RouteLeg = { zone: "Shadowfang Keep", fromLevel: 20, toLevel: 23, dungeon: true };
+  const keep: RouteLeg = { zone: "Shadowfang Keep", fromLevel: 20, toLevel: 23 };
   const view = routeLegView(keep, 0, atLevel(20));
   assert.equal(view.tier, "");
   assert.deepEqual(view.warnings, []);
   assert.equal(view.questsText, "");
-  assert.deepEqual(routeLegView({ zone: "Shadowfang Keep", fromLevel: 16, toLevel: 26, dungeon: true }, 0, atLevel(16)).warnings, [" past the dungeon's range, it gives little", " · it opens at level 18"]);
+  assert.deepEqual(routeLegView({ zone: "Shadowfang Keep", fromLevel: 16, toLevel: 26 }, 0, atLevel(16)).warnings, [" past the dungeon's range, it gives little", " · it opens at level 18"]);
+});
+
+test("in Dungeons mode, empty levels and gaps are filled with dungeons", function fillsWithDungeons() {
+  useTestGuide();
+  window.FOREVER_DUNGEONS = [
+    { name: "Wailing Caverns", minLevel: 17, areas: ["Wailing Caverns"], questIds: [] },
+    { name: "Shadowfang Keep", minLevel: 18, areas: ["Shadowfang Keep"], questIds: [] }
+  ];
+  assert.deepEqual(zoneNames(emptyLevelsView(leg(null, 18, 21, ["Ashvale"]), "Blackfathom Deeps", "HORDE", true).fillers), ["Shadowfang Keep", "Wailing Caverns"]);
+  const gap: PendingGap = { zone: "Blackfathom Deeps", fromLevel: 18, startLevel: 22 };
+  assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", true).fillers), ["Shadowfang Keep", "Wailing Caverns"]);
 });

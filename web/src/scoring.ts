@@ -89,6 +89,10 @@ export function hasFeralSpec(snapshot: Snapshot): boolean {
   return (snapshot.talentSpecs || []).indexOf(rules().feralSpecs.cat) !== -1;
 }
 
+export function levelsInDungeons(character: Character): boolean {
+  return rules().playstyles[characterPlaystyle(character)].levelsInDungeons === true;
+}
+
 export function characterPlaystyle(character: Character): string {
   if (character.playstyle && rules().playstyles[character.playstyle]) {
     return character.playstyle;

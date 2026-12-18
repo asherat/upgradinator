@@ -24,7 +24,7 @@ function changeEnd(event: Event): void {
 <template>
   <li :class="view.classes">
     <div class="route-leg-header">
-      <TierBadge v-if="view.tier" :tier="view.tier" />
+      <TierBadge :tier="view.tier" />
       <span :class="view.zoneClasses" v-bind="view.mapAttributes" :tabindex="view.tabIndex">{{ leg.zone }}</span>
       <button type="button" class="link route-remove" @click="remove">Remove</button>
     </div>

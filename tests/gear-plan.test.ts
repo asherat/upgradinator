@@ -119,7 +119,7 @@ test("a dungeon pick goes after its zone's leg, the zone taken from Questie's du
 test("a pick from a dungeon on your path is filed under that dungeon's leg, in path order", function filesUnderDungeonLeg() {
   const trollRing = sampleItem({ id: 27, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 11, npc: "Troll Boss", zone: "Zul'Farrak" }] });
   const vaultHelm = sampleItem({ id: 28, name: "Vault Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 12, npc: "Vault Boss", zone: "Maraudon" }] });
-  const { character, snapshot } = resetPlanner([trollRing, vaultHelm], { route: { startLevel: 43, legs: [{ zone: "Zul'Farrak", toLevel: 46, dungeon: true }, { zone: "Maraudon", toLevel: 48, dungeon: true }] } });
+  const { character, snapshot } = resetPlanner([trollRing, vaultHelm], { route: { startLevel: 43, legs: [{ zone: "Zul'Farrak", toLevel: 46 }, { zone: "Maraudon", toLevel: 48 }] } });
   togglePick("HEAD", vaultHelm);
   togglePick("FINGER_1", trollRing);
   const groups = planGroups(character, snapshot);
