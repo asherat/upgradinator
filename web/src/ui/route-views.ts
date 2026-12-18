@@ -170,7 +170,7 @@ function legQuestsText(leg: RouteLeg, zone: GuideZone | null, snapshot: Snapshot
 }
 
 export function routeLegView(leg: RouteLeg, index: number, snapshot: Snapshot): RouteLegView {
-  const zone = pathPlace(leg.zone);
+  const zone = pathPlace(leg.zone, snapshot.factionType);
   const tier = routeLegTier(zone);
   const mapAttributes = routeLegMapAttributes(zone);
   const level = snapshot.level;
@@ -350,9 +350,9 @@ function emptyLevelsFillers(leg: RouteLeg, nextZone: string, factionType: string
   return fillers;
 }
 
-function emptyLevelsEarlyText(leg: RouteLeg, nextZone: string): string {
+function emptyLevelsEarlyText(leg: RouteLeg, nextZone: string, factionType: string): string {
   let text = "Start " + nextZone + " at " + leg.fromLevel;
-  const next = pathPlace(nextZone);
+  const next = pathPlace(nextZone, factionType);
   if (next !== null && !next.isDungeon && next.minLevel > leg.fromLevel + 1) {
     text += " (quests will be harder)";
   }
@@ -363,7 +363,7 @@ export function emptyLevelsView(leg: RouteLeg, nextZone: string, factionType: st
   return {
     question: emptyLevelsQuestion(leg),
     fillers: emptyLevelsFillers(leg, nextZone, factionType, dungeons),
-    startEarlyText: emptyLevelsEarlyText(leg, nextZone)
+    startEarlyText: emptyLevelsEarlyText(leg, nextZone, factionType)
   };
 }
 
@@ -382,8 +382,8 @@ function gapFillerChoices(gap: PendingGap, factionType: string, dungeons: boolea
   return fillers;
 }
 
-function gapEarlyText(gap: PendingGap): string {
-  const place = pathPlace(gap.zone);
+function gapEarlyText(gap: PendingGap, factionType: string): string {
+  const place = pathPlace(gap.zone, factionType);
   if (place !== null && place.isDungeon) {
     return "Start " + gap.zone + " early at " + gap.fromLevel;
   }
@@ -395,6 +395,6 @@ export function gapResolverView(gap: PendingGap, legs: RouteLeg[], factionType: 
     question: gap.zone + " starts at level " + gap.startLevel + ", but your path reaches " + gap.fromLevel + ". How do you want to close the gap?",
     stayText: stayInZoneText(gap, legs),
     fillers: gapFillerChoices(gap, factionType, dungeons),
-    earlyText: gapEarlyText(gap)
+    earlyText: gapEarlyText(gap, factionType)
   };
 }

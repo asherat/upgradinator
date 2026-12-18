@@ -1,4 +1,5 @@
 import { state } from "../state.ts";
+import { instanceNameOf } from "../route.ts";
 import type { MapZone } from "../types.ts";
 
 const MAP_POPOVER_GAP = 8;
@@ -173,11 +174,12 @@ export function dungeonEntrance(dungeonName: string | undefined): { zone: string
     return null;
   }
   const entrances = state.questie.dungeonEntrances;
-  if (entrances[dungeonName]) {
-    return entrances[dungeonName];
+  const instanceName = instanceNameOf(dungeonName);
+  if (entrances[instanceName]) {
+    return entrances[instanceName];
   }
   for (const name of Object.keys(entrances)) {
-    if (name.startsWith(dungeonName + ":")) {
+    if (name.startsWith(instanceName + ":")) {
       return entrances[name];
     }
   }
@@ -188,9 +190,10 @@ function guideZoneOfDungeon(dungeonName: string): string | null {
   if (!window.ZONE_GUIDE) {
     return null;
   }
+  const instanceName = instanceNameOf(dungeonName);
   for (const zone of window.ZONE_GUIDE.zones) {
     for (const dungeon of zone.dungeons || []) {
-      if (dungeon.name === dungeonName) {
+      if (dungeon.name === instanceName) {
         return zone.name;
       }
     }

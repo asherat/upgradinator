@@ -1,11 +1,11 @@
 import "./legacy.ts";
-import type { Character, GuideDungeon, GuideZone, ItemSource, RouteLeg, SavedLeg, SavedRoute, Snapshot } from "./types.ts";
+import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, ItemSource, QuestSpawns, RouteLeg, SavedLeg, SavedRoute, Snapshot } from "./types.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 
 export const MAX_CHARACTER_LEVEL = 60;
 const LATER_ZONE_WINDOW = 5;
 const DEFAULT_DUNGEON_SPAN = 4;
-const dungeonAreaIndex = keyedCache<GuideDungeon, string>();
+const dungeonAreaIndex = keyedCache<GuideDungeon[], string>();
 
 export interface PendingGap {
   zone: string;
@@ -25,7 +25,11 @@ export function guideZone(zoneName: string | null | undefined): GuideZone | null
 }
 
 function tierRank(tier: string): number {
-  return window.ZONE_GUIDE.tierOrder.indexOf(tier);
+  const rank = window.ZONE_GUIDE.tierOrder.indexOf(tier);
+  if (rank === -1) {
+    return window.ZONE_GUIDE.tierOrder.length;
+  }
+  return rank;
 }
 
 function zoneAllowedForFaction(zone: GuideZone, factionType: string): boolean {
@@ -56,13 +60,20 @@ export function dungeonByName(dungeonName: string): GuideDungeon | null {
   return null;
 }
 
-function dungeonsByArea(): Map<string, GuideDungeon> {
+function isPartOfSameInstance(first: GuideDungeon, dungeon: GuideDungeon): boolean {
+  return first.instance !== undefined && first.instance === dungeon.instance;
+}
+
+function dungeonsByArea(): Map<string, GuideDungeon[]> {
   const dungeons = entriesFor(dungeonAreaIndex, [window.FOREVER_DUNGEONS]);
   if (dungeons.size === 0) {
     for (const dungeon of window.FOREVER_DUNGEONS) {
       for (const areaName of dungeon.areas) {
-        if (!dungeons.has(areaName)) {
-          dungeons.set(areaName, dungeon);
+        const parts = dungeons.get(areaName);
+        if (parts === undefined) {
+          dungeons.set(areaName, [dungeon]);
+        } else if (isPartOfSameInstance(parts[0], dungeon)) {
+          parts.push(dungeon);
         }
       }
     }
@@ -70,36 +81,132 @@ function dungeonsByArea(): Map<string, GuideDungeon> {
   return dungeons;
 }
 
-export function dungeonForArea(areaName: string | undefined): GuideDungeon | null {
+export function dungeonPartsForArea(areaName: string | undefined): GuideDungeon[] {
   if (areaName === undefined) {
-    return null;
+    return [];
   }
-  return dungeonsByArea().get(areaName) || null;
+  return dungeonsByArea().get(areaName) || [];
+}
+
+export function dungeonForArea(areaName: string | undefined): GuideDungeon | null {
+  return dungeonPartsForArea(areaName)[0] || null;
+}
+
+export function dungeonOfSource(source: ItemSource): GuideDungeon | null {
+  if (source.dungeon) {
+    const part = dungeonByName(source.dungeon);
+    if (part !== null) {
+      return part;
+    }
+  }
+  return dungeonForArea(source.zone);
+}
+
+export function instancePartsNamed(instanceName: string): GuideDungeon[] {
+  return window.FOREVER_DUNGEONS.filter(function isPart(dungeon) {
+    return dungeon.instance === instanceName;
+  });
+}
+
+export function instanceNameOf(dungeonName: string): string {
+  const dungeon = dungeonByName(dungeonName);
+  if (dungeon === null || dungeon.instance === undefined) {
+    return dungeonName;
+  }
+  return dungeon.instance;
+}
+
+function holdsSpawn(part: GuideDungeon, spawns: QuestSpawns): boolean {
+  for (const creatureId of spawns.creatureIds) {
+    if ((part.creatureIds || []).indexOf(creatureId) !== -1) {
+      return true;
+    }
+  }
+  for (const objectId of spawns.objectIds) {
+    if ((part.objectIds || []).indexOf(objectId) !== -1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function firstPartHolding(parts: GuideDungeon[], spawns: QuestSpawns): number {
+  for (let index = 0; index < parts.length; index += 1) {
+    if (holdsSpawn(parts[index], spawns)) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+export interface QuestParts {
+  pickUpBefore: GuideDungeon;
+  doneIn: GuideDungeon;
+}
+
+export function questParts(parts: GuideDungeon[], objectives: QuestSpawns[]): QuestParts {
+  let first = -1;
+  let last = 0;
+  for (const spawns of objectives) {
+    const index = firstPartHolding(parts, spawns);
+    if (index === -1) {
+      continue;
+    }
+    if (first === -1 || index < first) {
+      first = index;
+    }
+    last = Math.max(last, index);
+  }
+  return { pickUpBefore: parts[Math.max(first, 0)], doneIn: parts[last] };
+}
+
+export function partOfCreature(parts: GuideDungeon[], creatureId: number): GuideDungeon {
+  return parts[Math.max(firstPartHolding(parts, { creatureIds: [creatureId], objectIds: [] }), 0)];
 }
 
 export function dungeonStartLevel(dungeon: GuideDungeon): number {
   return dungeon.minLevel;
 }
 
+function dungeonGuideOf(dungeon: GuideDungeon): DungeonGuideEntry {
+  return (window.ZONE_GUIDE.dungeonGuide || {})[dungeon.name] || {};
+}
+
 function dungeonEndLevel(dungeon: GuideDungeon): number {
-  const handSet = (window.ZONE_GUIDE.dungeonEndLevels || {})[dungeon.name];
+  const handSet = dungeonGuideOf(dungeon).endLevel;
   if (handSet !== undefined) {
     return handSet;
   }
   return Math.min(MAX_CHARACTER_LEVEL, dungeonStartLevel(dungeon) + DEFAULT_DUNGEON_SPAN);
 }
 
-function dungeonAsZone(dungeon: GuideDungeon): GuideZone {
-  return { name: dungeon.name, tier: "", minLevel: dungeonStartLevel(dungeon), maxLevel: dungeonEndLevel(dungeon), faction: dungeon.faction || "both", note: "", isDungeon: true };
+function dungeonTier(guide: DungeonGuideEntry, factionType: string): string {
+  const side = String(factionType).toLowerCase();
+  if (side === "horde" && guide.hordeTier) {
+    return guide.hordeTier;
+  }
+  if (side === "alliance" && guide.allianceTier) {
+    return guide.allianceTier;
+  }
+  return guide.tier || "";
 }
 
-function levelingDungeons(): GuideZone[] {
-  return window.FOREVER_DUNGEONS.filter(function opensBeforeMaxLevel(dungeon) {
-    return dungeonStartLevel(dungeon) < MAX_CHARACTER_LEVEL;
-  }).map(dungeonAsZone);
+function dungeonAsZone(dungeon: GuideDungeon, factionType: string): GuideZone {
+  const guide = dungeonGuideOf(dungeon);
+  return { name: dungeon.name, tier: dungeonTier(guide, factionType), minLevel: dungeonStartLevel(dungeon), maxLevel: dungeonEndLevel(dungeon), faction: dungeon.faction || "both", note: guide.note || "", isDungeon: true };
 }
 
-export function pathPlace(placeName: string | null | undefined): GuideZone | null {
+function levelingDungeons(factionType: string): GuideZone[] {
+  const places: GuideZone[] = [];
+  for (const dungeon of window.FOREVER_DUNGEONS) {
+    if (dungeonStartLevel(dungeon) < MAX_CHARACTER_LEVEL) {
+      places.push(dungeonAsZone(dungeon, factionType));
+    }
+  }
+  return places;
+}
+
+export function pathPlace(placeName: string | null | undefined, factionType: string): GuideZone | null {
   const zone = guideZone(placeName);
   if (zone !== null || !placeName) {
     return zone;
@@ -108,7 +215,7 @@ export function pathPlace(placeName: string | null | undefined): GuideZone | nul
   if (dungeon === null) {
     return null;
   }
-  return dungeonAsZone(dungeon);
+  return dungeonAsZone(dungeon, factionType);
 }
 
 export function routeLegs(character: Character, snapshot: Snapshot): RouteLeg[] {
@@ -141,7 +248,10 @@ function compareZoneSuggestions(first: GuideZone, second: GuideZone): number {
   return first.minLevel - second.minLevel;
 }
 
-function newestFirst(first: GuideZone, second: GuideZone): number {
+function tierThenNewest(first: GuideZone, second: GuideZone): number {
+  if (tierRank(first.tier) !== tierRank(second.tier)) {
+    return tierRank(first.tier) - tierRank(second.tier);
+  }
   return second.minLevel - first.minLevel;
 }
 
@@ -176,8 +286,8 @@ export function nextZoneSuggestions(level: number, factionType: string, previous
   let places = window.ZONE_GUIDE.zones;
   let compareReady = compareZoneSuggestions;
   if (dungeons) {
-    places = levelingDungeons();
-    compareReady = newestFirst;
+    places = levelingDungeons(factionType);
+    compareReady = tierThenNewest;
   }
   for (const zone of places) {
     if (!zoneAllowedForFaction(zone, factionType) || zone.name === previousZone) {
@@ -223,7 +333,7 @@ export function activeRouteLegs(character: Character, snapshot: Snapshot): Route
 
 export function legsForSource(pathLegs: RouteLeg[], source: ItemSource): RouteLeg[] {
   const legs: RouteLeg[] = [];
-  const dungeon = dungeonForArea(source.zone);
+  const dungeon = dungeonOfSource(source);
   for (const leg of pathLegs) {
     if (isLegOfSource(leg, source, dungeon)) {
       legs.push(leg);
@@ -248,7 +358,7 @@ export function isRouteActive(character: Character): boolean {
 }
 
 export function chooseZone(character: Character, snapshot: Snapshot, zoneName: string): PendingGap | null {
-  const zone = pathPlace(zoneName);
+  const zone = pathPlace(zoneName, snapshot.factionType);
   if (zone === null) {
     return null;
   }
@@ -266,7 +376,7 @@ export function isGapAtPathEnd(gap: PendingGap, character: Character, snapshot: 
 
 export function resolveGap(character: Character, snapshot: Snapshot, gap: PendingGap, resolution: GapResolution, fillerZone: string | undefined): void {
   const route = characterRoute(character);
-  const zone = pathPlace(gap.zone);
+  const zone = pathPlace(gap.zone, snapshot.factionType);
   if (resolution === "stay" && route.legs.length > 0) {
     route.legs[route.legs.length - 1].toLevel = gap.startLevel;
   } else if (resolution === "fill" && fillerZone !== undefined) {

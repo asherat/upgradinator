@@ -80,6 +80,7 @@ export interface ItemSource {
   faction?: string;
   price?: number;
   count?: number;
+  dungeon?: string;
   [field: string]: unknown;
 }
 
@@ -322,6 +323,22 @@ export interface GuideDungeon {
   areas: string[];
   questIds: number[];
   faction?: string;
+  instance?: string;
+  creatureIds?: number[];
+  objectIds?: number[];
+}
+
+export interface QuestSpawns {
+  creatureIds: number[];
+  objectIds: number[];
+}
+
+export interface DungeonGuideEntry {
+  endLevel?: number;
+  tier?: string;
+  hordeTier?: string;
+  allianceTier?: string;
+  note?: string;
 }
 
 export interface GuideZone {
@@ -378,6 +395,6 @@ export interface MapZone {
 
 export interface ZoneGuide {
   tierOrder: string[];
-  dungeonEndLevels?: Record<string, number>;
+  dungeonGuide?: Record<string, DungeonGuideEntry>;
   zones: GuideZone[];
 }

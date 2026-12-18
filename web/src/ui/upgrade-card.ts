@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { dungeonForArea, guideZone, routeLegs } from "../route.ts";
+import { dungeonForArea, pathPlace, routeLegs } from "../route.ts";
 import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, slotBaseline, slotShare, specPreset, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
 import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationRequirementText } from "../sources.ts";
@@ -325,7 +325,7 @@ export function slotGainBadge(candidate: Candidate, character: Character, slotDe
   return "+" + Math.max(1, Math.round(gainShare(candidate, character, slotDefinition))) + "%";
 }
 
-export function routeBadge(candidate: Candidate): { className: string; text: string } | null {
+export function routeBadge(candidate: Candidate, factionType: string): { className: string; text: string } | null {
   const leg = candidate.routeLeg;
   if (leg === null) {
     return null;
@@ -334,7 +334,7 @@ export function routeBadge(candidate: Candidate): { className: string; text: str
     return { className: "route-badge tier-grey", text: "Dungeon: " + leg.zone + ", from level " + leg.fromLevel };
   }
   let tierClass = "tier-grey";
-  const zone = guideZone(leg.zone);
+  const zone = pathPlace(leg.zone, factionType);
   if (zone !== null) {
     tierClass = tierColor(zone.tier);
   }

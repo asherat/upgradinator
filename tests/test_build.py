@@ -180,11 +180,81 @@ class SimulatorItemTest(unittest.TestCase):
         self.assertEqual(record["faction"], "HORDE")
 
 
+def group_finder_row(full_name, short_name, level, category="2"):
+    return {"FullName_lang": full_name, "ShortName_lang": short_name, "MinLevel": str(level), "GroupFinderCategoryID": category}
+
+
+def dungeon_tables(group_finder_rows):
+    return {
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "24"}, {"ID": "2", "MinLevelSquish": "30"}, {"ID": "3", "MinLevelSquish": "55"}, {"ID": "4", "MinLevelSquish": "22"}],
+        "LFGDungeons": [
+            {"Name_lang": "Razorfen Kraul", "TypeID": "0", "Faction": "-1", "ContentTuningID": "1"},
+            {"Name_lang": "Scarlet Monastery", "TypeID": "0", "Faction": "-1", "ContentTuningID": "2"},
+            {"Name_lang": "Stratholme", "TypeID": "0", "Faction": "-1", "ContentTuningID": "3"},
+            {"Name_lang": "Blackfathom Deeps", "TypeID": "0", "Faction": "-1", "ContentTuningID": "4"},
+        ],
+        "GroupFinderActivity": group_finder_rows,
+    }
+
+
+GROUP_FINDER_ROWS = [
+    group_finder_row("Razorfen Kraul", "Razorfen Kraul", 29),
+    group_finder_row("Scarlet Monastery - Graveyard", "Scarlet Graveyard", 30),
+    group_finder_row("Scarlet Monastery - Library", "Scarlet Library", 33),
+    group_finder_row("Scarlet Monastery - Armory", "Scarlet Armory", 36),
+    group_finder_row("Scarlet Monastery - Cathedral", "Scarlet Cathedral", 38),
+    group_finder_row("Stratholme (Main Gate)", "Stratholme (Main Gate)", 58),
+    group_finder_row("Stratholme (Service Gate)", "Stratholme (Service Gate)", 58),
+    group_finder_row("Blackfathom Deeps", "Blackfathom Deeps", 24),
+    group_finder_row("Blackfathom Deeps", "Blackfathom Deeps", 25, "114"),
+]
+
+
 class DungeonNameTest(unittest.TestCase):
-    def test_merges_wings_into_one_instance(self):
+    def test_merges_parts_into_one_instance(self):
         self.assertEqual(build.instance_name("Dire Maul - East"), "Dire Maul")
+        self.assertEqual(build.instance_name("Dire Maul (East)"), "Dire Maul")
         self.assertEqual(build.instance_name("Lower Blackrock Spire"), "Blackrock Spire")
         self.assertEqual(build.instance_name("Upper Blackrock Spire"), "Blackrock Spire")
+        self.assertEqual(build.instance_name("Scarlet Monastery - Graveyard"), "Scarlet Monastery")
+        self.assertEqual(build.instance_name("Stratholme (Main Gate)"), "Stratholme")
+        self.assertEqual(build.instance_name("Excavation Site: Wetlands"), "Excavation Site: Wetlands")
+
+    @mock.patch.object(build, "cached_get", return_value={"areas": []})
+    @mock.patch.object(build, "wago_table", side_effect=dungeon_tables(GROUP_FINDER_ROWS).get)
+    def test_takes_the_levels_the_group_finder_shows(self, wago_table, cached_get):
+        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons()}
+        self.assertEqual(dungeons["Razorfen Kraul"]["minLevel"], 29)
+        self.assertEqual(dungeons["Stratholme"]["minLevel"], 58)
+        self.assertEqual(dungeons["Blackfathom Deeps"]["minLevel"], 24)
+
+    @mock.patch.object(build, "cached_get", return_value={"areas": []})
+    @mock.patch.object(build, "wago_table", side_effect=dungeon_tables(GROUP_FINDER_ROWS).get)
+    def test_splits_a_dungeon_whose_parts_open_at_different_levels(self, wago_table, cached_get):
+        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons()}
+        self.assertNotIn("Scarlet Monastery", dungeons)
+        self.assertEqual([dungeons[name]["minLevel"] for name in ["Scarlet Graveyard", "Scarlet Library", "Scarlet Armory", "Scarlet Cathedral"]], [30, 33, 36, 38])
+        self.assertEqual(dungeons["Scarlet Library"]["instance"], "Scarlet Monastery")
+        self.assertEqual(dungeons["Scarlet Library"]["areas"], ["Scarlet Monastery"])
+        self.assertEqual(dungeons["Scarlet Library"]["creatureIds"], [3974, 6487])
+        self.assertEqual(dungeons["Scarlet Library"]["objectIds"], [19283, 19284, 20726, 650929])
+        self.assertNotIn("objectIds", dungeons["Scarlet Armory"])
+        self.assertNotIn("instance", dungeons["Stratholme"])
+
+    @mock.patch.object(build, "cached_get", return_value={"areas": []})
+    @mock.patch.object(build, "wago_table", side_effect=dungeon_tables(GROUP_FINDER_ROWS + [group_finder_row("Stratholme (Back Door)", "Stratholme (Back Door)", 60)]).get)
+    def test_refuses_a_part_without_its_creatures(self, wago_table, cached_get):
+        with self.assertRaisesRegex(ValueError, "Stratholme"):
+            build.build_dungeons()
+
+    @mock.patch.object(build, "cached_get", return_value={"areas": []})
+    @mock.patch.object(build, "wago_table", side_effect={
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "13"}],
+        "LFGDungeons": [{"Name_lang": "Shadowfang Keep", "TypeID": "0", "Faction": "-1", "ContentTuningID": "1"}],
+        "GroupFinderActivity": [],
+    }.get)
+    def test_keeps_the_dungeon_finder_level_when_the_group_finder_lacks_it(self, wago_table, cached_get):
+        self.assertEqual(build.build_dungeons()[0]["minLevel"], 13)
 
     def test_fixes_the_game_data_spellings(self):
         self.assertEqual(build.instance_name("Zul'Farak"), "Zul'Farrak")
@@ -199,6 +269,7 @@ class DungeonNameTest(unittest.TestCase):
             {"Name_lang": "Stormwind Stockades", "TypeID": "0", "Faction": "1", "ContentTuningID": "2"},
             {"Name_lang": "Shadowfang Keep", "TypeID": "0", "Faction": "-1", "ContentTuningID": "3"},
         ],
+        "GroupFinderActivity": [],
     }.get)
     def test_keeps_the_side_a_dungeon_is_only_for(self, wago_table, cached_get):
         dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons()}

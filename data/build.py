@@ -43,7 +43,20 @@ EXCLUDED_QUALITIES = {"POOR"}
 EXCLUDED_QUEST_NAME_PATTERN = re.compile(r"^DNT$|^<TXT>")
 DUNGEON_FINDER_INSTANCE_TYPE = "0"
 DUNGEON_FACTIONS = {"0": "horde", "1": "alliance"}
-DUNGEON_WING_PATTERN = re.compile(r"^(Lower|Upper) | - (East|West|North)$")
+DUNGEON_PART_PATTERN = re.compile(r"^(Lower|Upper) | - [A-Za-z]+$| \([A-Za-z ]+\)$")
+GROUP_FINDER_DUNGEON_CATEGORY = "2"
+GROUP_FINDER_RAID_CATEGORY = "114"
+DUNGEON_PARTS = {
+    "Scarlet Graveyard": {"creatureIds": [3983, 4543, 6488, 6489, 6490, 14693]},
+    "Scarlet Library": {"creatureIds": [3974, 6487], "objectIds": [19283, 19284, 20726, 650929]},
+    "Scarlet Armory": {"creatureIds": [3975]},
+    "Scarlet Cathedral": {"creatureIds": [3976, 3977, 4542]},
+    "Dire Maul (East)": {"creatureIds": [11490, 11492, 13280, 14327, 14354, 16097]},
+    "Dire Maul (West)": {"creatureIds": [11467, 11486, 11487, 11488, 11489, 11496, 14506, 14690]},
+    "Dire Maul (North)": {"creatureIds": [11501, 14321, 14322, 14323, 14324, 14325, 14326]},
+    "Lower Blackrock Spire": {"creatureIds": [9196, 9217, 9218, 9219, 9236, 9237, 9568, 9596, 9718, 9736, 10220, 10263, 10268, 10376, 10584, 10596, 16080]},
+    "Upper Blackrock Spire": {"creatureIds": [9816, 10264, 10339, 10363, 10429, 10430, 10509, 10899, 16042]},
+}
 DUNGEON_FINDER_NAME_FIXES = {
     "Zul'Farak": "Zul'Farrak",
     "Deadmines": "The Deadmines",
@@ -1115,9 +1128,60 @@ def simulator_items(known_item_ids, reputation_names_by_id):
     return records
 
 
-def instance_name(dungeon_finder_name):
-    name = DUNGEON_FINDER_NAME_FIXES.get(dungeon_finder_name, dungeon_finder_name)
-    return DUNGEON_WING_PATTERN.sub("", name)
+def fixed_dungeon_name(game_name):
+    return DUNGEON_FINDER_NAME_FIXES.get(game_name, game_name)
+
+
+def instance_name(game_name):
+    return DUNGEON_PART_PATTERN.sub("", fixed_dungeon_name(game_name))
+
+
+def group_finder_rows_by_instance():
+    rows_by_instance = {}
+    for row in wago_table("GroupFinderActivity"):
+        if row["GroupFinderCategoryID"] in (GROUP_FINDER_DUNGEON_CATEGORY, GROUP_FINDER_RAID_CATEGORY):
+            rows_by_instance.setdefault(instance_name(row["FullName_lang"]), []).append(row)
+    return rows_by_instance
+
+
+def group_finder_part_levels(rows):
+    dungeon_rows = [row for row in rows if row["GroupFinderCategoryID"] == GROUP_FINDER_DUNGEON_CATEGORY]
+    levels = {}
+    for row in dungeon_rows or rows:
+        name = fixed_dungeon_name(row["ShortName_lang"])
+        level = int(row["MinLevel"])
+        levels[name] = min(levels.get(name, level), level)
+    return levels
+
+
+def area_quest_ids(areas, area_ids):
+    quest_ids = []
+    for area_name in areas:
+        if area_name not in area_ids:
+            continue
+        area = cached_get(f"quest-area/{area_ids[area_name]}", f"/data/wow/quest/area/{area_ids[area_name]}")
+        for quest in (area or {}).get("quests", []):
+            if not EXCLUDED_QUEST_NAME_PATTERN.search(quest.get("name", "")):
+                quest_ids.append(quest["id"])
+    return sorted(set(quest_ids))
+
+
+def dungeon_parts(instance, part_levels):
+    parts = []
+    for part_name, level in part_levels.items():
+        if part_name not in DUNGEON_PARTS:
+            raise ValueError(f"{instance} opens at different levels per part, but {part_name} is not in DUNGEON_PARTS")
+        parts.append(dict({"name": part_name, "minLevel": level, "instance": instance}, **DUNGEON_PARTS[part_name]))
+    return parts
+
+
+def instance_dungeons(instance, tuning_level, part_levels):
+    if len(set(part_levels.values())) > 1:
+        return dungeon_parts(instance, part_levels)
+    level = tuning_level
+    if part_levels:
+        level = min(part_levels.values())
+    return [{"name": instance, "minLevel": level}]
 
 
 def build_dungeons():
@@ -1128,29 +1192,28 @@ def build_dungeons():
     tuning_levels = {}
     for row in wago_table("ContentTuning"):
         tuning_levels[row["ID"]] = int(row["MinLevelSquish"])
-    dungeons = {}
+    group_finder_rows = group_finder_rows_by_instance()
+    instances = {}
     for row in wago_table("LFGDungeons"):
         if row["TypeID"] != DUNGEON_FINDER_INSTANCE_TYPE:
             continue
         name = instance_name(row["Name_lang"])
         level = tuning_levels.get(row["ContentTuningID"], 0)
-        if name not in dungeons:
-            dungeons[name] = {"name": name, "minLevel": level, "areas": [name] + DUNGEON_EXTRA_AREAS.get(name, [])}
-            faction = DUNGEON_FACTIONS.get(row.get("Faction", ""))
-            if faction is not None:
-                dungeons[name]["faction"] = faction
-        dungeons[name]["minLevel"] = min(dungeons[name]["minLevel"], level)
-    for dungeon in dungeons.values():
-        quest_ids = []
-        for area_name in dungeon["areas"]:
-            if area_name not in area_ids:
-                continue
-            area = cached_get(f"quest-area/{area_ids[area_name]}", f"/data/wow/quest/area/{area_ids[area_name]}")
-            for quest in (area or {}).get("quests", []):
-                if not EXCLUDED_QUEST_NAME_PATTERN.search(quest.get("name", "")):
-                    quest_ids.append(quest["id"])
-        dungeon["questIds"] = sorted(set(quest_ids))
-    return sorted(dungeons.values(), key=dungeon_sort_key)
+        if name not in instances:
+            instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row.get("Faction", ""))}
+        instances[name]["level"] = min(instances[name]["level"], level)
+    dungeons = []
+    for name, instance in instances.items():
+        areas = [name] + DUNGEON_EXTRA_AREAS.get(name, [])
+        quest_ids = area_quest_ids(areas, area_ids)
+        part_levels = group_finder_part_levels(group_finder_rows.get(name, []))
+        for dungeon in instance_dungeons(name, instance["level"], part_levels):
+            dungeon["areas"] = areas
+            dungeon["questIds"] = quest_ids
+            if instance["faction"] is not None:
+                dungeon["faction"] = instance["faction"]
+            dungeons.append(dungeon)
+    return sorted(dungeons, key=dungeon_sort_key)
 
 
 def dungeon_sort_key(dungeon):
