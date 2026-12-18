@@ -85,6 +85,7 @@ jobs:
         if: steps.addon.outputs.updated == 'true'
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          ADDON_TAG: addon-v${{ steps.addon.outputs.version }}
         run: |
           VERSION=$(sed -n 's/^## Version: *//p' addons/Upgradinator/Upgradinator.toc | tr -d '\r')
           (cd addons && zip -r "../Upgradinator-$VERSION.zip" Upgradinator)
