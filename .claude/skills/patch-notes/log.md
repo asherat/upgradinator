@@ -2,6 +2,25 @@
 
 What the `patch-notes` skill has processed, newest first. A run starts after the newest date here, and doesn't ask again what an entry decided.
 
+## Up to 2026-12-17
+
+Sources: [WoW: Forever Hotfixes](https://worldofwarcraft.blizzard.com/news/24315281), entries of 14 to 17 December 2026. Game builds 1.60.1.71427 (14 December) and 1.60.1.71542 (18 December).
+
+Done:
+- Data refresh (v0.149.1, wowsims 50a41dd): the 26 alchemy recipes with fewer herbs, 4 of them with a Crystal Vial (11 December, in the game files since 1.60.1.71542); the raid gear raised on 14 December, such as Bough of the World Tree (item level 70) and Taldramir, the Whispering Wood (72); Hyjal Berries at 4 silver from vendors. Our recipes now match the game files.
+- The 191 cheaper recipes came into the game files with 1.60.1.71427 and match our data.
+- Stat weights: the wowsims presets we use are the same at 50a41dd as at fbf9bda; wowsims only added raid BiS weights for warriors.
+- Item scan for 1.60.1.71542 (4698 items): Cloak of the Verdant Conclave, King's Covenant and Gloves of Stolen Divinity are in the game now; the Gilded Blademaster's set and the Rugged Totemic Backpack still aren't. All 73 reputation requirements match the item data.
+
+Decided:
+- Healing changes for Holy paladins, priests and Restoration shamans, Mortal Strike at 150% weapon damage and Fury's Enrage (15 December): the Pre-BiS weights in wowsims didn't change, so there's nothing to do.
+- Not modelled, so nothing to do: twice the herbs per node and the bonus Black Lotus (prices follow through TSM), potion and food drop rates, raid and boss tuning, class fixes, Winter Veil hats and Revelers, snowballs, mounts, set bonuses, Darkmoon Card: Heroism, Tarnished Undermine Reals from the Shaper's Terrace, the Pants of Conviction requirement, quest and NPC fixes. Hyjal Berries from Hyjal bears and Deadwood furbolgs come through QuestieDB.
+
+Waiting:
+- 8 cooking recipes (Soaring Pamplona, Bat Hachee, Savory Turtle Stew, Flank au Poivre, Bear Bruscitti, Swiftstrike Steak, Prehistoric Pulled Raptor, Clam Linguine) and Formula: Enchant Bracer - Agility are no longer bind-on-pickup in the game files, but Battle.net still says they are, with the old vendor prices. The next refresh brings them in once Battle.net has them.
+- The reward of "The Wild King Must Die" (15 December) isn't in Battle.net's data yet.
+- The Barrow Deeps and Hyjal Summit are still not in the game's dungeon finder table.
+
 ## Up to 2026-12-11
 
 Sources: [WoW: Forever Hotfixes](https://worldofwarcraft.blizzard.com/news/24315281), entries of 10 and 11 December 2026. Game build 1.60.1.71346, the same as before.
@@ -15,7 +34,7 @@ Decided:
 
 Waiting:
 - 25 alchemy recipes need fewer herbs, and 4 of them a Crystal Vial instead of an Imbued Vial (11 December): neither Battle.net nor the game files have them yet. `node tools/game-build-changes.ts` lists them once a build has them, and the next refresh brings them in.
-- The item scan for the new raid items: `/fpscan` in game (the "Rescan the hidden items" issue is open).
+- The item scan for the new raid items: `/upscan` in game (the "Rescan the hidden items" issue is open).
 - The Barrow Deeps and Hyjal Summit are still not in the game's dungeon finder table.
 - The 191 recipes Battle.net already has cheaper are still not in the game files.
 
