@@ -108,19 +108,22 @@ export function saveSettings(): void {
 }
 
 function storedSettings(): Settings {
-  const settings: Settings = Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
+  return Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
+}
+
+export function adoptSettings(settings: Settings): void {
   settings.characters.forEach(renameSplitDungeons);
-  return settings;
+  state.settings = settings;
 }
 
 export function loadState(): void {
-  state.settings = storedSettings();
+  adoptSettings(storedSettings());
   state.snapshots = {};
 }
 
 export function reloadSettings(): void {
   const selected = state.settings.selectedCharacterSlug;
-  state.settings = storedSettings();
+  adoptSettings(storedSettings());
   state.settings.selectedCharacterSlug = selected;
 }
 

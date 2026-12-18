@@ -1,7 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { candidateOf, questieDetails, sampleItem, slotOf } from "./helpers/fixtures.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import type { Place, QuestieDetails } from "../web/src/questie.ts";
@@ -81,10 +81,6 @@ function place(fields: Partial<Place>): Place {
   return Object.assign({ kind: "npc", name: "Mira Dunwell", title: "", zone: "Tanaris", x: 65, y: 21 }, fields);
 }
 
-function tocLine(key: string, value: string): string {
-  return "## X-" + key + ": " + value;
-}
-
 function questLine(questId: number, fields: { [key: string]: string | number }): string {
   return tocLine("Quest-" + questId + "-S", encodeBase64(fields));
 }
@@ -94,7 +90,7 @@ function prerequisitesLine(questId: number, prerequisites: number[]): string {
 }
 
 function questDatabase(lines: string[]): QuestieDetails {
-  const toc = ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
+  const toc = buildToc(lines);
   return QUESTIE.buildDetails(toc, [], { 17: "The Barrens" }, []);
 }
 

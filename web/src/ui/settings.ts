@@ -5,7 +5,7 @@ import { validatedSettings } from "../settings.ts";
 import { leaveOutRemovedCharacters, sourceStatus } from "../folder-data.ts";
 import type { DataSource, SourceStatus } from "../folder-data.ts";
 import { keptAddonCharacters } from "../addon.ts";
-import { findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
+import { adoptSettings, findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
 import type { Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
@@ -278,7 +278,7 @@ function applyImportedText(text: string): void {
       setStatus("That file is not a valid settings file. Nothing was changed.", "error");
       return;
     }
-    state.settings = imported;
+    adoptSettings(imported);
     showCharacterChange();
     setStatus("Settings loaded.", "success");
   } catch {

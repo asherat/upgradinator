@@ -324,6 +324,10 @@ function entityTable(reader: QuestieReader, entityType: string, entityId: number
   return asList(decodedTocValue(reader, entityType + "-" + entityId + "-" + fieldIndex));
 }
 
+function entityFields(reader: QuestieReader, entityType: string, entityId: number, fieldIndex: number): CborMap {
+  return asKeyedTable(decodedTocValue(reader, entityType + "-" + entityId + "-" + fieldIndex)) || {};
+}
+
 function zoneName(zones: Zones, zoneId: CborValue | undefined): string {
   if (typeof zoneId === "number" && zones[zoneId]) {
     return zones[zoneId];
@@ -572,7 +576,7 @@ function objectSpawns(objectId: number): QuestSpawns {
 }
 
 function questObjectiveSpawns(details: QuestieDetails, questId: number): QuestSpawns[] {
-  const objectives = asKeyedTable(decodedTocValue(details.reader, "Quest-" + questId + "-" + QUEST_FIELDS.objectives)) || {};
+  const objectives = entityFields(details.reader, "Quest", questId, QUEST_FIELDS.objectives);
   const spawns = firstIdsOf(objectives[1]).map(creatureSpawns).concat(firstIdsOf(objectives[2]).map(objectSpawns));
   for (const itemId of firstIdsOf(objectives[3])) {
     spawns.push({ creatureIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.npcDrops)), objectIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.objectDrops)) });
@@ -581,7 +585,7 @@ function questObjectiveSpawns(details: QuestieDetails, questId: number): QuestSp
 }
 
 function giverSpawns(details: QuestieDetails, questId: number, fieldIndex: number): QuestSpawns {
-  const givers = asKeyedTable(decodedTocValue(details.reader, "Quest-" + questId + "-" + fieldIndex)) || {};
+  const givers = entityFields(details.reader, "Quest", questId, fieldIndex);
   return { creatureIds: asNumbers(givers[1]), objectIds: asNumbers(givers[2]) };
 }
 

@@ -1,7 +1,6 @@
 import "./legacy.ts";
 import type { Character, Settings } from "./types.ts";
 import { DEFAULT_LOOKAHEAD_LEVELS, MAX_LOOKAHEAD_LEVELS, defaultSettings } from "./state.ts";
-import { renameSplitDungeons } from "./route.ts";
 
 export function clampedLookahead(value: unknown): number {
   const levels = Math.round(Number(value));
@@ -29,7 +28,6 @@ function validatedCharacter(candidate: unknown): Character | null {
   if (character.maxGoldPerUpgrade !== undefined && character.maxGoldPerUpgrade !== null && !(Number(character.maxGoldPerUpgrade) >= 0)) {
     character.maxGoldPerUpgrade = null;
   }
-  renameSplitDungeons(character);
   return character;
 }
 

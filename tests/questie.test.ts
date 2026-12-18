@@ -3,19 +3,11 @@ import assert from "node:assert/strict";
 import type { ChainStep } from "../web/src/questie.ts";
 import { QUESTIE as questie } from "../web/src/questie.ts";
 
-import { encodeBase64 } from "./helpers/cbor.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 const zones = { 17: "The Barrens", 1176: "Zul'Farrak", 440: "Tanaris" };
 const ALLIANCE_RACES = 77;
 const HORDE_RACES = 178;
 const SHAMAN = 64;
-
-function tocLine(key: string, value: string): string {
-  return "## X-" + key + ": " + value;
-}
-
-function buildToc(lines: string[]): string {
-  return ["## Interface: 16001", "## Version: 9.9.9"].concat(lines).join("\r\n");
-}
 
 test("decodes CBOR maps, arrays, strings and integers", function decodesCborMapsArraysStrings() {
   const bytes = Uint8Array.from(Buffer.from(encodeBase64({ 1: "Legionnaire's Band", 9: 53, 2: [14754, 300] }), "base64"));

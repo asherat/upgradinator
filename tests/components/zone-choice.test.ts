@@ -20,7 +20,7 @@ const HYJAL: GuideZone = { name: "Mount Hyjal", tier: "S", minLevel: 55, maxLeve
 beforeEach(function setMaps() {
   picked.length = 0;
   window.FOREVER_MAPS = { zones: { "Western Plaguelands": { uiMapId: 1422, continent: "Eastern Kingdoms", rectangle: [0, 0, 1, 1] } }, continents: {} };
-  window.FOREVER_DUNGEONS = [{ name: "Scholomance", minLevel: 57, areas: [], questIds: [] }];
+  window.FOREVER_DUNGEONS = [{ name: "Scholomance", minLevel: 57, areas: ["Scholomance"], questIds: [] }];
 });
 
 function choice(zone: GuideZone, label: string) {
