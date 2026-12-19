@@ -543,18 +543,18 @@ export function groupSummary(group: ChecklistGroup): GroupSummary {
   return { progress: done + " of " + group.lines.length + " done", cost: group.lines.reduce(addUnpaid, 0), done: done === group.lines.length };
 }
 
-function groupWrapperTag(group: ChecklistGroup): string {
-  if (group.folds) {
+export function foldWrapperTag(folds: boolean): string {
+  if (folds) {
     return "details";
   }
   return "section";
 }
 
-function groupHeadTag(group: ChecklistGroup): string {
-  if (group.folds) {
+export function foldHeadTag(folds: boolean, plainHead: string): string {
+  if (folds) {
     return "summary";
   }
-  return "div";
+  return plainHead;
 }
 
 interface GroupWrapperAttributes {
@@ -597,8 +597,8 @@ export function professionGuideChecklistGroupView(group: ChecklistGroup, hasMate
   const vendorAvoids = group.vendorTips.filter(isVendorAvoid);
   return {
     summary: summary,
-    wrapperTag: groupWrapperTag(group),
-    headTag: groupHeadTag(group),
+    wrapperTag: foldWrapperTag(group.folds),
+    headTag: foldHeadTag(group.folds, "div"),
     wrapperAttributes: groupWrapperAttributes(group, summary),
     groupClasses: groupPanelClasses(summary),
     showsTickAll: group.isShop && hasMaterials,

@@ -1,12 +1,9 @@
 import fs from "node:fs";
+import { isLuaTable, parseLuaValue } from "../web/src/lua.ts";
+import type { LuaValue } from "../web/src/lua.ts";
 import { professionOfSkillLine } from "../web/src/skill-lines.ts";
-import { RECIPE_SPELLS_FILE, recipeSpellsBySkillLine } from "./build-recipe-spells.ts";
+import { RECIPE_SPELLS_FILE, expectedRecipeSpells } from "./build-recipe-spells.ts";
 import type { SpellPair } from "./build-recipe-spells.ts";
-import { latestBuild, wagoTable } from "./wago.ts";
-import { publicData } from "./public-data.ts";
-
-const SKILL_LINE_BLOCK = /\[(\d+)\]\s*=\s*\{([^}]*)\}/g;
-const NUMBER = /\d+/g;
 const SHOWN_RECIPES = 5;
 const REBUILD_STEPS = "Run `node tools/build-recipe-spells.ts`, then release a new addon version.";
 
@@ -16,8 +13,8 @@ export interface SkillLineDifference {
   removed: number[];
 }
 
-function pairsOf(block: string): SpellPair[] {
-  const numbers = (block.match(NUMBER) || []).map(Number);
+function pairsOf(list: LuaValue): SpellPair[] {
+  const numbers = listNumbers(list);
   const pairs: SpellPair[] = [];
   for (let position = 0; position + 1 < numbers.length; position += 2) {
     pairs.push([numbers[position], numbers[position + 1]]);
@@ -25,10 +22,21 @@ function pairsOf(block: string): SpellPair[] {
   return pairs;
 }
 
+function listNumbers(list: LuaValue): number[] {
+  if (isLuaTable(list)) {
+    return Object.values(list).map(Number);
+  }
+  return [];
+}
+
 export function parseRecipeSpellsLua(text: string): Map<number, SpellPair[]> {
   const groups = new Map<number, SpellPair[]>();
-  for (const match of text.matchAll(SKILL_LINE_BLOCK)) {
-    groups.set(Number(match[1]), pairsOf(match[2]));
+  const value = parseLuaValue(text.slice(text.indexOf("=") + 1));
+  if (!isLuaTable(value)) {
+    return groups;
+  }
+  for (const skillLine of Object.keys(value)) {
+    groups.set(Number(skillLine), pairsOf(value[skillLine]));
   }
   return groups;
 }
@@ -74,18 +82,19 @@ function examples(recipeIds: number[]): string {
   return text;
 }
 
-function changeText(count: number, verb: string, recipeIds: number[]): string {
-  return count + " to " + verb + " (recipe " + examples(recipeIds) + ")";
+function changeText(verb: string, recipeIds: number[]): string {
+  if (recipeIds.length === 0) {
+    return "";
+  }
+  return recipeIds.length + " to " + verb + " (recipe " + examples(recipeIds) + ")";
+}
+
+function isNotEmpty(text: string): boolean {
+  return text !== "";
 }
 
 function differenceLine(difference: SkillLineDifference): string {
-  const changes: string[] = [];
-  if (difference.added.length > 0) {
-    changes.push(changeText(difference.added.length, "add", difference.added));
-  }
-  if (difference.removed.length > 0) {
-    changes.push(changeText(difference.removed.length, "remove", difference.removed));
-  }
+  const changes = [changeText("add", difference.added), changeText("remove", difference.removed)].filter(isNotEmpty);
   return "- " + (professionOfSkillLine(difference.skillLine) || "Skill line " + difference.skillLine) + ": " + changes.join(", ");
 }
 
@@ -94,8 +103,7 @@ export function dueText(differences: SkillLineDifference[]): string {
 }
 
 async function main(): Promise<void> {
-  const abilities = await wagoTable("SkillLineAbility", await latestBuild());
-  const expected = recipeSpellsBySkillLine(publicData("recipes.js", "FOREVER_RECIPES"), abilities);
+  const expected = await expectedRecipeSpells();
   const shipped = parseRecipeSpellsLua(fs.readFileSync(RECIPE_SPELLS_FILE, "utf8"));
   const differences = recipeSpellDifferences(expected, shipped);
   if (differences.length > 0) {
