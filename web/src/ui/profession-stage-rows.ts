@@ -321,19 +321,40 @@ function unpaidTraining(requirements: RequirementRow[], steps: StepRow[]): numbe
   return requirements.reduce(addUnpaidTraining, 0);
 }
 
-function addUnpaidLesson(total: number, row: LearnRow): number {
-  return total + row.unpaidCost;
-}
-
-function addUnpaidLessons(total: number, step: StepRow): number {
-  if (step.done) {
-    return total;
+function neededLessonFees(row: LearnRow, needed: Set<number>): number {
+  let total = 0;
+  for (const lesson of row.unpaid) {
+    if (needed.has(lesson.recipeId)) {
+      total += lesson.cost;
+    }
   }
-  return step.learn.reduce(addUnpaidLesson, total);
+  return total;
 }
 
-function unpaidFees(requirements: RequirementRow[], steps: StepRow[]): number {
-  return unpaidTraining(requirements, steps) + steps.reduce(addUnpaidLessons, 0);
+function unpaidLessonFees(steps: StepRow[], needed: Set<number>): number {
+  let total = 0;
+  for (const step of steps) {
+    for (const row of step.learn) {
+      total += neededLessonFees(row, needed);
+    }
+  }
+  return total;
+}
+
+function unpaidFees(requirements: RequirementRow[], steps: StepRow[], needed: Set<number>): number {
+  return unpaidTraining(requirements, steps) + unpaidLessonFees(steps, needed);
+}
+
+function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
+  const recipeIds = new Set<number>();
+  for (const stage of stages) {
+    for (const planned of stage.steps) {
+      if (!planned.done) {
+        recipeIds.add(planned.step.recipeId);
+      }
+    }
+  }
+  return recipeIds;
 }
 
 function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {
@@ -352,7 +373,7 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
   };
 }
 
-function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number): StageRow {
+function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number, needed: Set<number>): StageRow {
   const guide = saved.guide;
   const trainers = trainersFor(planned.rank, guide, context.trainedTo);
   const training = trainingLine(planned.rank, guide, context.trainedTo);
@@ -365,7 +386,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
     stageHeading(guide, planned, training),
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
-    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps))
+    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, needed))
   );
 }
 
@@ -373,8 +394,10 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
   let nextNumber = 1;
-  for (const planned of planStages(saved, context, planSupply())) {
-    const row = stageRow(saved, planned, context, nextNumber);
+  const stages = planStages(saved, context, planSupply());
+  const needed = recipesStillCrafted(stages);
+  for (const planned of stages) {
+    const row = stageRow(saved, planned, context, nextNumber, needed);
     nextNumber = row.craftNumber + 1;
     rows.push(row);
   }

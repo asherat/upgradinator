@@ -899,6 +899,9 @@ test("still to buy leaves out a trainer recipe you know, the fees of steps you'r
     trainingCosts: { recipes: { 1: 25, 2: 40 }, ranks: { Tailoring: { Journeyman: 500 } } }
   }));
   const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const first = guide.steps[0];
+  assert.deepEqual([first.from, first.to], [70, 75]);
+  guide.steps = [Object.assign({}, first, { to: 73, crafts: 3, cost: 30 }), Object.assign({}, first, { recipeId: 2, itemId: 101, from: 73, crafts: 2, cost: 20 })].concat(guide.steps.slice(1));
   guide.lessons = [{ recipeId: 1, itemId: 100, learnAt: 70, teachingItemId: null, cost: 25 }, { recipeId: 2, itemId: 101, learnAt: 70, teachingItemId: null, cost: 40 }];
   const saved = savedPlan(guide);
   function unpaid(stage: StageRow): number {
@@ -914,6 +917,20 @@ test("still to buy leaves out a trainer recipe you know, the fees of steps you'r
   assert.equal(unpaid(stageRows(saved, 76, character)[0]), 0);
   toggleSteps(saved, stageRows(saved, null, character)[1].steps[0].indexes);
   assert.equal(unpaid(stageRows(saved, null, character)[1]), 0);
+});
+
+test("a trainer recipe you haven't learned still counts in what's still to buy while a step not done crafts it", function countsLessonStillNeeded() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { trainingCosts: { recipes: { 1: 25 }, ranks: {} } }));
+  const guide = buildGuide("Tailoring", 70, 75, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const whole = guide.steps[0];
+  guide.steps = [Object.assign({}, whole, { to: 72, crafts: 2, cost: 20 }), Object.assign({}, whole, { recipeId: 2, from: 72, to: 73, crafts: 1, cost: 10 }), Object.assign({}, whole, { from: 73, crafts: 2, cost: 20 })];
+  guide.lessons = [{ recipeId: 1, itemId: 100, learnAt: 70, teachingItemId: null, cost: 25 }];
+  const saved = savedPlan(guide, { doneSteps: [0] });
+  assert.equal(stageRows(saved, null, character)[0].steps[0].learn[0].done, false);
+  const stage = stageRows(saved, null, character)[0];
+  const shop = stage.groups.find(function isShop(group) { return group.isShop; });
+  assert.ok(shop);
+  assert.equal(stage.stillToBuy - groupSummary(shop).cost, 25);
 });
 
 test("a rank learned from a book costs the book, and its stage says to learn it from its skill, with no level", function countsRankBook() {

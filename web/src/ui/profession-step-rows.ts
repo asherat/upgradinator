@@ -162,7 +162,7 @@ export interface LearnRow {
   items: ChecklistItem[];
   names: string;
   cost: number;
-  unpaidCost: number;
+  unpaid: GuideLesson[];
   source: RecipeSourceView | null;
   done: boolean;
 }
@@ -661,7 +661,7 @@ function learnRow(saved: SavedGuide, rank: SkillRank, at: number, group: Trainer
       return stepName(lesson.recipeId, lesson.itemId);
     }).join(", "),
     cost: lessons.reduce(addLessonFee, 0),
-    unpaidCost: unpaidLessonFees(unknown, done),
+    unpaid: unpaidLessons(unknown, done),
     source: recipeTrainerSource(saved.guide.profession, rank.name, group.trainers),
     done: done
   };
@@ -699,11 +699,11 @@ function addLessonFee(total: number, lesson: GuideLesson): number {
   return total + lesson.cost;
 }
 
-function unpaidLessonFees(unknown: GuideLesson[], done: boolean): number {
+function unpaidLessons(unknown: GuideLesson[], done: boolean): GuideLesson[] {
   if (done) {
-    return 0;
+    return [];
   }
-  return unknown.reduce(addLessonFee, 0);
+  return unknown;
 }
 
 export function guideStepClasses(done: boolean): string {
