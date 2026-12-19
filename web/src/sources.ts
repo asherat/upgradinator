@@ -14,7 +14,7 @@ const REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Fri
 const NEUTRAL_REPUTATION_TIER = 3;
 const REPUTATION_TIERS_WITHIN_REACH = 1;
 const FARMABLE_DROP_CREATURE_LIMIT = 3;
-const FREE_SOURCE_TYPES: SourceType[] = ["quest", "drop"];
+const QUEST_OR_DROP_TYPES: SourceType[] = ["quest", "drop"];
 const ACCESSORY_SLOTS = ["CLOAK", "NECK", "FINGER", "TRINKET"];
 
 interface CharacterSources {
@@ -818,7 +818,7 @@ export function obtainableSources(item: Item, snapshot: Snapshot, character: Cha
 
 export function questsThenDrops(sources: ItemSource[]): ItemSource[] {
   const ordered: ItemSource[] = [];
-  for (const type of FREE_SOURCE_TYPES) {
+  for (const type of QUEST_OR_DROP_TYPES) {
     for (const source of sources) {
       if (source.type === type) {
         ordered.push(source);
@@ -944,6 +944,13 @@ export function questMaterialsPrice(item: Item, snapshot: Snapshot, character: C
   return cheapest;
 }
 
+export function isFreeSource(source: ItemSource, snapshot: Snapshot, folder: FolderData): boolean {
+  if (source.type === "quest") {
+    return sourceCost(source, snapshot, folder) === 0;
+  }
+  return source.type === "drop";
+}
+
 export function sourceCost(source: ItemSource, snapshot: Snapshot, folder: FolderData): number | null {
   if (source.type === "quest") {
     return questMaterialsCost(source, snapshot, folder);
@@ -1003,7 +1010,7 @@ function dungeonEntryLevel(source: ItemSource): number {
   return dungeonStartLevel(dungeon);
 }
 
-function freeSourceLevel(source: ItemSource, usableLevel: number): number {
+function questOrDropLevel(source: ItemSource, usableLevel: number): number {
   if (source.type === "quest" && source.level) {
     return source.level;
   }
@@ -1015,10 +1022,10 @@ function freeSourceLevel(source: ItemSource, usableLevel: number): number {
 }
 
 function sourceLevel(source: ItemSource, usableLevel: number): number {
-  if (FREE_SOURCE_TYPES.indexOf(source.type) === -1) {
+  if (QUEST_OR_DROP_TYPES.indexOf(source.type) === -1) {
     return usableLevel;
   }
-  return Math.max(freeSourceLevel(source, usableLevel), dungeonEntryLevel(source));
+  return Math.max(questOrDropLevel(source, usableLevel), dungeonEntryLevel(source));
 }
 
 export function earliestSourceLevel(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {

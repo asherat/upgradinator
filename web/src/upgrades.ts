@@ -3,7 +3,7 @@ import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteAc
 import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, earliestSourceLevel, sourceCost, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, sourcesForCharacter, unmetNeed } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
@@ -154,18 +154,15 @@ export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Char
     return null;
   }
   const context = pathContext(snapshot, character, folder);
-  return freeSourceOnPathOf(item, context, context.countsLeg, isFreeSource);
+  return freeSourceOnPathOf(item, context, context.countsLeg, isFreeInContext);
 }
 
 function isQuestOrDrop(source: ItemSource): boolean {
   return source.type === "quest" || source.type === "drop";
 }
 
-function isFreeSource(source: ItemSource, context: PathContext): boolean {
-  if (source.type === "quest") {
-    return sourceCost(source, context.snapshot, context.folder) === 0;
-  }
-  return source.type === "drop";
+function isFreeInContext(source: ItemSource, context: PathContext): boolean {
+  return isFreeSource(source, context.snapshot, context.folder);
 }
 
 function isRareDrop(source: ItemSource): boolean {
@@ -173,7 +170,7 @@ function isRareDrop(source: ItemSource): boolean {
 }
 
 function isOnTheWaySource(source: ItemSource, context: PathContext): boolean {
-  return isFreeSource(source, context) && !isRareDrop(source);
+  return isFreeInContext(source, context) && !isRareDrop(source);
 }
 
 function isAnyLeg(): boolean {
