@@ -81,7 +81,6 @@ const REPUTATION_TIER_FLOORS = [-42000, -6000, -3000, 0, 3000, 9000, 21000, 4200
 const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
 const HORDE_RACE_MASK = 2 + 16 + 32 + 128;
-const RACE_MASK_BY_ID: Record<string, number> = { 1: 1, 2: 2, 3: 4, 4: 8, 5: 16, 6: 32, 7: 64, 8: 128, 9: 256, 10: 512, 11: 1024, 22: 2097152, 24: 8388608, 25: 16777216, 26: 33554432, 95: 4294967296, 96: 8589934592 };
 const MAX_DROP_SOURCES = 3;
 const ITEM_NAME_FIELD = 1;
 const ITEM_OBJECTIVES = 3;
@@ -860,7 +859,7 @@ function allowsRace(races: number, raceId: number | undefined): boolean {
   if (!races || raceId === undefined) {
     return true;
   }
-  const bit = RACE_MASK_BY_ID[String(raceId)];
+  const bit = (window.FOREVER_RACE_BITS || {})[String(raceId)];
   if (bit === undefined) {
     return true;
   }
