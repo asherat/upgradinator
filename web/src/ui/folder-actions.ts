@@ -143,10 +143,10 @@ async function disconnectAfterOtherWork(): Promise<void> {
     await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
   } finally {
     await folderReadsDone();
-    forgetFolderData();
-    redrawPage();
   }
+  forgetFolderData();
   setStatus("WoW folder disconnected.", "info");
+  redrawPage();
 }
 
 function reportDisconnectFailed(): void {

@@ -471,7 +471,7 @@ test("an account whose save went away doesn't count as a change", async function
   forgetPage();
 });
 
-test("a Disconnect whose stored folder can't be deleted still ends, so a later pick works", async function failedDelete() {
+test("a Disconnect whose stored folder can't be deleted keeps the folder, ends, and a later pick works", async function failedDelete() {
   const { state } = resetPlanner();
   const root = gameWithSaves({ MAINACCOUNT: save(100) });
   let stores = 0;
@@ -490,7 +490,7 @@ test("a Disconnect whose stored folder can't be deleted still ends, so a later p
   listeningPage();
   await readWowFolder(false);
   await disconnectFolder();
-  assert.equal(state.wowFolderConnected, false);
+  assert.equal(state.wowFolderConnected, true, "the folder is still stored, so the page stays connected");
   await pickFolderAndRead();
   assert.equal(stores, 1);
   assert.equal(state.wowFolderConnected, true);

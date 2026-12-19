@@ -50,6 +50,9 @@ async function storeHandle(key: string, handle: FileSystemHandle): Promise<void>
     transaction.onerror = function storeFailed() {
       reject(transaction.error);
     };
+    transaction.onabort = function storeAborted() {
+      reject(transaction.error);
+    };
   });
 }
 
