@@ -11,6 +11,7 @@ import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, 
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
+import { planGroups, togglePick } from "../web/src/ui/gear-plan.ts";
 import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel } from "../web/src/ui/upgrade-card.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
@@ -799,6 +800,45 @@ test("a free upgrade on your leveling path shows as 'On your way' when the other
   character.route = { startLevel: null, legs: [] };
   resetSourceCaches();
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
+});
+
+function questWithMaterials(questId: number, itemId: number): QuestieDetails {
+  window.FOREVER_CRAFTING_ITEMS = { [itemId]: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  return QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-" + questId + "-10", encodeBase64({ 3: [[itemId, ""]] })),
+    tocLine("Quest-" + questId + "-8", encodeBase64(["Bring 2 Arcane Crystals."])),
+    tocLine("Item-" + itemId + "-S", encodeBase64({ 1: "Arcane Crystal" }))
+  ]), [], {}, []);
+}
+
+test("a quest that asks for items you buy isn't 'On your way' and needs the normal 5% bar; a free quest is", function questWithMaterialsIsntFree() {
+  const pendant = sampleItem({ id: 140, name: "Quest Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 44, usableLevel: 44, stats: { AGILITY: 103 }, sources: [questSource(910, "Pendant Quest", "Stranglethorn Vale")] });
+  const bigPendant = sampleItem({ id: 141, name: "Big Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 40, usableLevel: 40, stats: { AGILITY: 120 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([pendant, bigPendant]);
+  snapshot.equipment.NECK = sampleItem({ id: 142, slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
+  state.questie = questWithMaterials(910, 5000);
+  state.tsm = tsmPrices({ prices: { 141: tsmPrice(50000, 50000, 3), 5000: tsmPrice(80000, 0, 0) } });
+  resetSourceCaches();
+  const neck = slotOf("NECK");
+  assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant"]);
+  assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
+  state.tsm = tsmPrices({ prices: { 141: tsmPrice(50000, 50000, 3) } });
+  resetSourceCaches();
+  assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay?.item.name, "Quest Pendant", "with nothing to buy the quest is free again");
+});
+
+test("a pick whose path quest asks for items you buy goes where you would buy it, not under its leg as a free reward", function placesQuestWithMaterialsToBuy() {
+  const boots = sampleItem({ id: 143, name: "Listed Boots", slot: "FEET", sources: [questSource(911, "Sand Quest", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([boots], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = questWithMaterials(911, 5001);
+  state.tsm = tsmPrices({ prices: { 143: tsmPrice(30000, 30000, 4), 5001: tsmPrice(80000, 0, 0) } });
+  resetSourceCaches();
+  togglePick("FEET", boots);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Buy on the auction house"]);
+  state.tsm = tsmPrices({ prices: { 143: tsmPrice(30000, 30000, 4) } });
+  resetSourceCaches();
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris (43–48)"]);
 });
 
 test("a drop from a rare creature is never 'On your way' and needs the normal 5% bar", function rareDropsArentOnYourWay() {
