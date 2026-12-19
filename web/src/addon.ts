@@ -422,6 +422,12 @@ function questLogOf(value: LuaValue | undefined): QuestLogEntry[] {
 }
 
 function rulesetName(gameRules: LuaTable): string {
+  if (gameRules.roleplay === true && gameRules.pvp === true) {
+    return window.GAME_RULES.rpPvpRuleset;
+  }
+  if (gameRules.roleplay === true) {
+    return window.GAME_RULES.rpRuleset;
+  }
   if (gameRules.pvp === true) {
     return window.GAME_RULES.pvpRuleset;
   }

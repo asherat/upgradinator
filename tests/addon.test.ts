@@ -181,6 +181,23 @@ test("a character without the PvP rule gets the normal ruleset", function aChara
   assert.equal(addonSnapshot(character).ruleset, "Normal");
 });
 
+function isPvpLine(line: string): boolean {
+  return line.startsWith("[\"pvp\"]");
+}
+
+function withRoleplay(record: string[]): string[] {
+  const index = record.findIndex(isPvpLine);
+  return record.slice(0, index + 1).concat(["[\"roleplay\"] = true,"], record.slice(index + 1));
+}
+
+test("a roleplay character gets the RP ruleset, and RP-PvP with the PvP rule", function aRoleplayCharacterGets() {
+  resetPlanner(CATALOG);
+  const roleplay = parseAddonSave(savedFile([withRoleplay(heroRecord("Test", "false"))]))[0];
+  assert.equal(addonSnapshot(roleplay).ruleset, "RP");
+  const roleplayPvp = parseAddonSave(savedFile([withRoleplay(heroRecord("Test", "true"))]))[0];
+  assert.equal(addonSnapshot(roleplayPvp).ruleset, "RP-PvP");
+});
+
 test("the character's gold comes from the addon, and is unknown when the save has none", function theCharacterSGoldComes() {
   resetPlanner(CATALOG);
   const character = parseAddonSave(savedFile([heroRecord("Test", "false")]))[0];
