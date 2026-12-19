@@ -595,17 +595,6 @@ local function inboxHeaders()
   return headers
 end
 
-local function rememberMailEvent(event, ...)
-  results.mailEvents = results.mailEvents or {}
-  if #results.mailEvents < EVENTS_LIMIT then
-    results.mailEvents[#results.mailEvents + 1] = { event = event, at = time(), arguments = packed(...), sendSlotsFilled = #sendAttachments() }
-  end
-  if event == "MAIL_INBOX_UPDATE" then
-    record("inbox", inboxHeaders)
-    record("inboxGear", inboxGear)
-  end
-end
-
 local function race()
   local values = packed(UnitRace("player"))
   local raceInfo = "missing"
@@ -715,6 +704,17 @@ local function inboxGear()
     end
   end
   return gear
+end
+
+local function rememberMailEvent(event, ...)
+  results.mailEvents = results.mailEvents or {}
+  if #results.mailEvents < EVENTS_LIMIT then
+    results.mailEvents[#results.mailEvents + 1] = { event = event, at = time(), arguments = packed(...), sendSlotsFilled = #sendAttachments() }
+  end
+  if event == "MAIL_INBOX_UPDATE" then
+    record("inbox", inboxHeaders)
+    record("inboxGear", inboxGear)
+  end
 end
 
 local function spellKnowledge(spellId)
