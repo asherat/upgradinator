@@ -2,13 +2,14 @@ import "./legacy.ts";
 import { activeRouteLegs, dungeonByName, isRouteActive, legsForSource, LEVELS_PAST_LEG_END } from "./route.ts";
 import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
+import { CREATURE_RANK } from "./questie.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, sourcesForCharacter, unmetNeed } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
 const QUICKER_PASSES: QuickerPass[] = ["easy-now", "easy-soon", "own-profession", "usable-now"];
-const RARE_CREATURE_RANKS = [2, 4];
+const RARE_CREATURE_RANKS = [CREATURE_RANK.rareElite, CREATURE_RANK.rare];
 
 export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | UnmetNeed | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
 
@@ -380,15 +381,21 @@ function isUsableNow(candidate: Candidate, snapshot: Snapshot): boolean {
   return candidate.availableLevel <= snapshot.level;
 }
 
-function isCountedQuest(source: ItemSource, usableLevel: number, context: PathContext): boolean {
+function isEasyQuest(source: ItemSource, usableLevel: number, context: PathContext): boolean {
+  if (!levelsInDungeons(context.character) && isGroupQuest(source)) {
+    return false;
+  }
   if (!countsOnlyPathSources(context.character)) {
     return true;
   }
   return bestSourceOnPath([source], usableLevel, context.pathLegs, context.countsLeg) !== null || ownClassQuests([source], context.snapshot, context.character).length > 0;
 }
 
-function isEasyQuest(source: ItemSource, usableLevel: number, context: PathContext): boolean {
-  return isCountedQuest(source, usableLevel, context) && (levelsInDungeons(context.character) || !isGroupQuest(source));
+function isEasyIn(source: ItemSource, usableLevel: number, context: PathContext): boolean {
+  if (source.type === "quest") {
+    return isEasyQuest(source, usableLevel, context);
+  }
+  return isEasySource(source, context.snapshot, context.character);
 }
 
 function hasEasySource(item: Item, context: PathContext): boolean {
@@ -400,11 +407,7 @@ function hasEasySource(item: Item, context: PathContext): boolean {
   }
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   for (const source of obtainableSources(item, context.snapshot, context.character, context.folder)) {
-    if (source.type === "quest") {
-      if (isEasyQuest(source, usableLevel, context)) {
-        return true;
-      }
-    } else if (isEasySource(source, context.snapshot, context.character)) {
+    if (isEasyIn(source, usableLevel, context)) {
       return true;
     }
   }
@@ -425,7 +428,10 @@ function quickerPassMatches(pass: QuickerPass, candidate: Candidate, context: Pa
 }
 
 export function quickerOption(best: Candidate, candidates: Candidate[], snapshot: Snapshot, character: Character, folder: FolderData): Candidate | null {
-  const context = pathContext(snapshot, character, folder);
+  return quickerOptionIn(best, candidates, pathContext(snapshot, character, folder));
+}
+
+function quickerOptionIn(best: Candidate, candidates: Candidate[], context: PathContext): Candidate | null {
   for (const pass of QUICKER_PASSES) {
     if (quickerPassMatches(pass, best, context)) {
       return null;
@@ -523,8 +529,9 @@ function optionsAmong(slotDefinition: SlotDefinition, ranked: Candidate[], snaps
     return null;
   }
   const best = candidates[0];
-  const quicker = quickerOption(best, candidates, snapshot, character, folder);
-  return { slotDefinition: slotDefinition, best: best, quicker: quicker, onTheWay: onTheWayOption(best, quicker, candidates, pathContext(snapshot, character, folder)), priority: best.gain };
+  const context = pathContext(snapshot, character, folder);
+  const quicker = quickerOptionIn(best, candidates, context);
+  return { slotDefinition: slotDefinition, best: best, quicker: quicker, onTheWay: onTheWayOption(best, quicker, candidates, context), priority: best.gain };
 }
 
 function onTheWayOption(best: Candidate, quicker: Candidate | null, candidates: Candidate[], context: PathContext): Candidate | null {

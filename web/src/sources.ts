@@ -904,7 +904,7 @@ export function isGroupQuest(source: ItemSource): boolean {
 }
 
 export function isEasySource(source: ItemSource, snapshot: Snapshot, character: Character): boolean {
-  if (source.type === "quest" || source.type === "owned") {
+  if (source.type === "owned") {
     return true;
   }
   if (source.type === "vendor") {
