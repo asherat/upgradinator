@@ -127,6 +127,7 @@ export interface Snapshot {
   offTalentSpecs?: string[];
   talentHit?: (TalentHit | null)[];
   completedQuestIds?: number[];
+  questLogIds?: number[];
   professions: { name: string; skillPoints?: number; maxSkillPoints?: number; recipeIds?: number[] }[];
   reputations: Record<string, number>;
   raceName?: string;

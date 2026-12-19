@@ -409,6 +409,17 @@ function reputationTiers(value: LuaValue | undefined): Record<string, number> {
   return tiers;
 }
 
+function questLogIdsOf(value: LuaValue | undefined): number[] {
+  const questIds: number[] = [];
+  for (const entry of listOf(value)) {
+    const questId = numberOf(tableOf(entry).questId);
+    if (questId > 0) {
+      questIds.push(questId);
+    }
+  }
+  return questIds;
+}
+
 function rulesetName(gameRules: LuaTable): string {
   if (gameRules.pvp === true) {
     return window.GAME_RULES.pvpRuleset;
@@ -461,6 +472,7 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     talentHit: detectTalentHit(className, specializations),
     reputations: reputationTiers(record.reputations),
     completedQuestIds: numbersOf(record.completedQuestIds),
+    questLogIds: questLogIdsOf(record.questLog),
     money: moneyOf(record.money),
     perks: character.perks || {}
   };

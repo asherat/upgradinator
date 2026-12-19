@@ -43,12 +43,17 @@ function placesByCount(counts: Map<string, number>): string[] {
   });
 }
 
+function carriedQuestIds(snapshot: Snapshot): Set<number> {
+  return new Set(snapshot.questLogIds || []);
+}
+
 export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapshot: Snapshot, questie: QuestieDetails | null): QuestsFirst {
   const dungeon = dungeonByName(dungeonName);
   if (dungeon === null || questie === null) {
     return { count: 0, places: [] };
   }
   const completed = completedQuests(snapshot);
+  const carried = carriedQuestIds(snapshot);
   const parts = dungeonPartsForArea(dungeon.instance);
   const counts = new Map<string, number>();
   const countedSteps = new Set<number>();
@@ -58,7 +63,7 @@ export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapsh
       continue;
     }
     const next = nextStepOutside(questie, questId, snapshot, dungeon);
-    if (next !== null && !countedSteps.has(next.stepId)) {
+    if (next !== null && !carried.has(next.stepId) && !countedSteps.has(next.stepId)) {
       countedSteps.add(next.stepId);
       counts.set(next.zone, (counts.get(next.zone) || 0) + 1);
     }
