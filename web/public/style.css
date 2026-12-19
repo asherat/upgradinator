@@ -2012,6 +2012,31 @@ legend {
   margin: 0;
 }
 
+.guide-stage > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.guide-stage > summary::-webkit-details-marker {
+  display: none;
+}
+
+.guide-stage-fold {
+  align-self: center;
+}
+
+.guide-stage[open] > summary .guide-stage-chevron {
+  transform: rotate(90deg);
+}
+
+.guide-stage > summary:hover .guide-stage-fold {
+  background: var(--accent);
+}
+
+.guide-stage > summary:hover .guide-stage-chevron {
+  color: var(--accent-fg);
+}
+
 .recipe-hover {
   position: relative;
   display: inline-flex;

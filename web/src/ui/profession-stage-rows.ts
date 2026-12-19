@@ -184,6 +184,7 @@ export interface StageRow {
   craftLook: CharacterLook;
   craftName: string;
   progress: string;
+  finished: boolean;
   materials: MaterialRow[];
   hasMaterials: boolean;
   taking: TakingLine[];
@@ -247,9 +248,12 @@ function addStepTicks(counts: { done: number; total: number }, row: StepRow): { 
   return { done: done, total: total };
 }
 
-function progressText(groups: ChecklistGroup[], steps: StepRow[]): string {
+function stageProgress(groups: ChecklistGroup[], steps: StepRow[]): { done: number; total: number } {
   const lines = groups.flatMap(groupLines);
-  const counts = steps.reduce(addStepTicks, { done: checklistDone(lines), total: lines.length });
+  return steps.reduce(addStepTicks, { done: checklistDone(lines), total: lines.length });
+}
+
+function progressText(counts: { done: number; total: number }): string {
   return counts.done + " of " + counts.total + " done";
 }
 
@@ -262,7 +266,7 @@ function tickAllLabel(allBought: boolean): string {
 
 type StageHeading = Pick<StageRow, "key" | "title" | "training" | "cost" | "moneyBack" | "salesBack" | "runningTotal">;
 
-type CrafterFields = Pick<StageRow, "craftNumber" | "craftLook" | "craftName" | "progress">;
+type CrafterFields = Pick<StageRow, "craftNumber" | "craftLook" | "craftName" | "progress" | "finished">;
 
 type StageShopping = Pick<StageRow, "materials" | "hasMaterials" | "taking" | "altCrafts" | "allBought" | "tickAllLabel" | "stillToBuy" | "exportName" | "toBuy" | "hasToBuy">;
 
@@ -300,7 +304,33 @@ function stageHeading(guide: Guide, planned: PlannedStage, training: string): St
 }
 
 function crafterFields(name: string, groups: ChecklistGroup[], steps: StepRow[], firstNumber: number): CrafterFields {
-  return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(groups, steps) };
+  const counts = stageProgress(groups, steps);
+  return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(counts), finished: counts.total > 0 && counts.done === counts.total };
+}
+
+export interface StageView {
+  wrapperTag: string;
+  headTag: string;
+  folds: boolean;
+  hasGroups: boolean;
+}
+
+function stageWrapperTag(stage: StageRow): string {
+  if (stage.finished) {
+    return "details";
+  }
+  return "section";
+}
+
+function stageHeadTag(stage: StageRow): string {
+  if (stage.finished) {
+    return "summary";
+  }
+  return "header";
+}
+
+export function professionGuideStageView(stage: StageRow): StageView {
+  return { wrapperTag: stageWrapperTag(stage), headTag: stageHeadTag(stage), folds: stage.finished, hasGroups: stage.groups.length > 0 };
 }
 
 function isDoneStep(step: StepRow): boolean {
