@@ -25,8 +25,9 @@
 - Patterns the trade camps sell for Merchant's Favor aren't bought with gold: a plan uses one only once you know its recipe or hold the pattern.
 - A pattern one of your characters already has counts at what it would sell for, and the list says to take it from the bank, or which alt mails it, instead of buying it.
 - **Skip this pattern** makes the plan again without it, and says first what that costs. **Skip** on a step does the same for any craft, even one you know, such as one that needs a workstation you can't reach. Skips can be undone.
-- The side list starts with what's still to buy: materials, patterns, postage and trainer fees you haven't paid yet.
+- The side list starts with what's still to buy: materials, patterns, postage and trainer fees you haven't paid yet. When your crafter has less gold than that, a red coin shows what they have.
 - Buy lists can be copied for TSM, Auctionator or as plain text.
+- The price date under the heading turns orange once your prices are more than 3 days old: let the TSM desktop app sync.
 
 ## Saved plans
 
