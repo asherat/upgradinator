@@ -889,6 +889,33 @@ test("trainer fees not paid yet count in what's still to buy: a rank not trained
   assert.equal(trained.stillToBuy, shopCost(trained));
 });
 
+test("still to buy leaves out a rank book you hold, a trainer recipe you know and the fees of steps you're past", function leavesOutPaidFees() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, {
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(10), [RANK_BOOK]: auction(300) },
+    trainingCosts: { recipes: { 1: 25, 2: 40 }, ranks: { Tailoring: { Journeyman: 500 } }, rankBooks: { Tailoring: { Journeyman: RANK_BOOK } } },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [RANK_BOOK]: 1 } })])
+  }));
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  guide.lessons = [{ recipeId: 1, itemId: 100, learnAt: 70, teachingItemId: null, cost: 25 }, { recipeId: 2, itemId: 101, learnAt: 70, teachingItemId: null, cost: 40 }];
+  const saved = savedPlan(guide);
+  function unpaid(stage: StageRow): number {
+    const shop = stage.groups.find(function isShop(group) { return group.isShop; });
+    if (shop === undefined) {
+      return stage.stillToBuy;
+    }
+    return stage.stillToBuy - groupSummary(shop).cost;
+  }
+  assert.deepEqual(stageRows(saved, null, character).map(unpaid), [25 + 40, 500]);
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 70, recipeIds: [1] }];
+  assert.equal(unpaid(stageRows(saved, null, character)[0]), 40);
+  assert.equal(unpaid(stageRows(saved, 76, character)[0]), 0);
+});
+
 test("a rank learned from a book costs the book, and its stage says to learn it from its skill, with no level", function countsRankBook() {
   const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, {
     prices: { [LINEN]: auction(10), [RANK_BOOK]: auction(300) },

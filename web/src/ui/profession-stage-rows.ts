@@ -303,26 +303,29 @@ function crafterFields(name: string, groups: ChecklistGroup[], steps: StepRow[],
   return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(groups, steps) };
 }
 
-function addUnpaidTraining(total: number, row: RequirementRow): number {
-  if (row.key !== TRAINING_REQUIREMENT || row.met) {
-    return total;
+function unpaidTraining(requirements: RequirementRow[], heldBookCost: number): number {
+  let total = 0;
+  for (const row of requirements) {
+    if (row.key === TRAINING_REQUIREMENT && !row.met) {
+      total += row.cost - heldBookCost;
+    }
   }
-  return total + row.cost;
+  return total;
 }
 
 function addUnpaidLesson(total: number, row: LearnRow): number {
-  if (row.done) {
-    return total;
-  }
-  return total + row.cost;
+  return total + row.unpaidCost;
 }
 
 function addUnpaidLessons(total: number, step: StepRow): number {
+  if (step.done) {
+    return total;
+  }
   return step.learn.reduce(addUnpaidLesson, total);
 }
 
-function unpaidFees(requirements: RequirementRow[], steps: StepRow[]): number {
-  return requirements.reduce(addUnpaidTraining, 0) + steps.reduce(addUnpaidLessons, 0);
+function unpaidFees(requirements: RequirementRow[], steps: StepRow[], heldBookCost: number): number {
+  return unpaidTraining(requirements, heldBookCost) + steps.reduce(addUnpaidLessons, 0);
 }
 
 function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {
@@ -354,7 +357,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
     stageHeading(guide, planned, training),
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
-    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps))
+    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, planned.heldBookCost))
   );
 }
 

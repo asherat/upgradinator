@@ -162,6 +162,7 @@ export interface LearnRow {
   items: ChecklistItem[];
   names: string;
   cost: number;
+  unpaidCost: number;
   source: RecipeSourceView | null;
   done: boolean;
 }
@@ -643,9 +644,10 @@ function learnRow(saved: SavedGuide, rank: SkillRank, at: number, group: Trainer
     keyParts.push(lessons[0].recipeId);
   }
   const tickKey = taskKey(rank.name, keyParts);
-  const isKnown = lessons.every(function known(lesson) {
-    return knownRecipeIds.indexOf(lesson.recipeId) !== -1;
+  const unknown = lessons.filter(function isUnknown(lesson) {
+    return knownRecipeIds.indexOf(lesson.recipeId) === -1;
   });
+  const done = unknown.length === 0 || isTaskDone(saved, tickKey);
   return {
     key: keyParts.join(":"),
     at: at,
@@ -659,8 +661,9 @@ function learnRow(saved: SavedGuide, rank: SkillRank, at: number, group: Trainer
       return stepName(lesson.recipeId, lesson.itemId);
     }).join(", "),
     cost: lessons.reduce(addLessonFee, 0),
+    unpaidCost: unpaidLessonFees(unknown, done),
     source: recipeTrainerSource(saved.guide.profession, rank.name, group.trainers),
-    done: isKnown || isTaskDone(saved, tickKey)
+    done: done
   };
 }
 
@@ -694,6 +697,13 @@ export function attachLearnRows(steps: StepRow[], rows: LearnRow[]): void {
 
 function addLessonFee(total: number, lesson: GuideLesson): number {
   return total + lesson.cost;
+}
+
+function unpaidLessonFees(unknown: GuideLesson[], done: boolean): number {
+  if (done) {
+    return 0;
+  }
+  return unknown.reduce(addLessonFee, 0);
 }
 
 export function guideStepClasses(done: boolean): string {
