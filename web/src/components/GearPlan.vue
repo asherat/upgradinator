@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import "../legacy.ts";
 import { addBestUpgrades, canUndoEmptyPlan, emptyPlan, gearPlanView, undoEmptyPlan } from "../ui/gear-plan.ts";
-import AppIcon from "./AppIcon.vue";
+import GoldShort from "./GoldShort.vue";
 import MoneyAmount from "./MoneyAmount.vue";
 import PlanEntry from "./PlanEntry.vue";
 
@@ -24,7 +24,7 @@ const canUndoEmpty = computed(function emptiedRecently() {
     </template>
     <p v-if="view.cost" class="plan-cost">
       <span>{{ "Buying it all: " }}<MoneyAmount :copper="view.cost.total" /></span>
-      <span v-if="view.cost.moneyWhenShort !== null" class="muted summary-gold-short"><span class="upgrade-too-expensive" aria-hidden="true"><AppIcon name="tooExpensive" /></span>{{ "you have " }}<MoneyAmount :copper="view.cost.moneyWhenShort" /></span>
+      <GoldShort v-if="view.cost.moneyWhenShort !== null" :copper="view.cost.moneyWhenShort" />
     </p>
     <section v-for="group in view.groups" :key="group.key" class="plan-group">
       <h3 class="plan-group-title">{{ group.title }}</h3>

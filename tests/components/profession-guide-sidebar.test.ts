@@ -31,10 +31,10 @@ function goldInput(stillToBuy: number, crafterMoney: number | null) {
 }
 
 test("the crafter's gold shows only when it is less than what's still to buy", function goldOnlyWhenShort() {
-  expect(professionGuideSidebarView(goldInput(21500, 12000)).isShortOfGold).toBe(true);
-  expect(professionGuideSidebarView(goldInput(21500, 21500)).isShortOfGold).toBe(false);
-  expect(professionGuideSidebarView(goldInput(21500, 90000)).isShortOfGold).toBe(false);
-  expect(professionGuideSidebarView(goldInput(21500, null)).isShortOfGold).toBe(false);
+  expect(professionGuideSidebarView(goldInput(21500, 12000)).moneyWhenShort).toBe(12000);
+  expect(professionGuideSidebarView(goldInput(21500, 21500)).moneyWhenShort).toBe(null);
+  expect(professionGuideSidebarView(goldInput(21500, 90000)).moneyWhenShort).toBe(null);
+  expect(professionGuideSidebarView(goldInput(21500, null)).moneyWhenShort).toBe(null);
 });
 
 test("a crafter short of gold sees the red coin and what they have under the net", function redCoinWhenShort() {
