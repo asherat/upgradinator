@@ -368,13 +368,14 @@ test("the upgrade list puts a pick that's off your path on its slot's row, or gi
   assert.deepEqual(summary(upgradeRows(ranked, character, snapshot)).sort(), ["FEET Other Boots / ", "FINGER_2 - / Vale Ring", "HEAD Tanaris Helm / "]);
 });
 
-test("the plan adds up what its picks cost to buy, and says when that is more than the character has", function addsUpPlanCost() {
+test("the plan adds up what its picks cost to buy, and gives the character's gold only when that is more than they have", function addsUpPlanCost() {
   const groups: PlanGroup[] = [
     { key: "auction", title: "Buy", entries: [entryPricedAt(940000), entryPricedAt(307090)] },
     { key: "zone", title: "Tanaris", entries: [entryPricedAt(null), entryPricedAt(27818)] }
   ];
-  assert.deepEqual(planCost(groups, snapshotWithMoney(336831)), { total: 1274908, money: 336831, isShort: true, moneyClass: "verdict-bad" });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(2000000)), { total: 1274908, money: 2000000, isShort: false, moneyClass: "muted" });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, money: null, isShort: false, moneyClass: "muted" });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(336831)), { total: 1274908, moneyWhenShort: 336831 });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(1274908)), { total: 1274908, moneyWhenShort: null });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(2000000)), { total: 1274908, moneyWhenShort: null });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, moneyWhenShort: null });
   assert.equal(planCost([{ key: "zone", title: "Tanaris", entries: [entryPricedAt(null)] }], snapshotWithMoney(1)), null);
 });
