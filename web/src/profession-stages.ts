@@ -5,7 +5,7 @@ import type { SavedGuide } from "./types.ts";
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { MoneyBack } from "./money-back.ts";
-import { SKILL_RANKS, needsRankTraining, rankBookOf, rankCost, rankFee, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
+import { SKILL_RANKS, needsRankTraining, rankBookOf, rankCost, rankFee, ranksBelow, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 import { itemsCraftedForSkill } from "./profession-step-materials.ts";
@@ -26,8 +26,7 @@ export interface PlannedStage {
   lessons: PlannedLesson[];
   cost: number;
   trainingCost: number;
-  trainingToPay: number;
-  bookHeldBy: Holding | null;
+  heldBook: MailedPattern | null;
   moneyBack: number;
   salesBack: number;
   runningTotal: number;
@@ -201,41 +200,46 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
 interface RankTraining {
   cost: number;
   toPay: number;
-  book: number | null;
-  bookHeldBy: Holding | null;
+  heldBook: MailedPattern | null;
 }
 
-function rankBookHolding(book: number | null, pool: StockPool): Holding | null {
-  if (book === null) {
+function heldCopy(itemId: number | null, pool: StockPool): Holding | null {
+  if (itemId === null) {
     return null;
   }
-  const holdings = pool.get(book);
+  const holdings = pool.get(itemId);
   if (holdings === undefined) {
     return null;
   }
   return holdings[0];
 }
 
-function rankTraining(profession: string, rank: SkillRank, planFrom: number, trainedTo: number, pool: StockPool, supply: Supply): RankTraining {
+function heldRankBook(profession: string, rank: SkillRank, planFrom: number, trainedTo: number, pool: StockPool): MailedPattern | null {
   const book = rankBookOf(profession, rank.name);
-  let heldBy: Holding | null = null;
-  if (needsRankTraining(rank, planFrom, trainedTo)) {
-    heldBy = rankBookHolding(book, pool);
+  if (book === null || !needsRankTraining(rank, planFrom, trainedTo)) {
+    return null;
   }
-  if (book === null || heldBy === null) {
+  const holding = heldCopy(book, pool);
+  if (holding === null) {
+    return null;
+  }
+  return { itemId: book, holding: holding };
+}
+
+function rankTraining(profession: string, rank: SkillRank, planFrom: number, trainedTo: number, pool: StockPool, supply: Supply): RankTraining {
+  const heldBook = heldRankBook(profession, rank, planFrom, trainedTo, pool);
+  if (heldBook === null) {
     const cost = rankCost(profession, rank, planFrom, trainedTo, supply);
-    return { cost: cost, toPay: cost, book: book, bookHeldBy: null };
+    return { cost: cost, toPay: cost, heldBook: null };
   }
   const fee = rankFee(profession, rank.name);
-  return { cost: fee + heldValueOf(book, supply), toPay: fee, book: book, bookHeldBy: heldBy };
+  return { cost: fee + heldValueOf(heldBook.itemId, supply), toPay: fee, heldBook: heldBook };
 }
 
 function heldRankFeesFor(profession: string, from: number, to: number, trainedTo: number, pool: StockPool, supply: Supply): number {
   let total = 0;
-  for (const rank of SKILL_RANKS) {
-    if (rank.from < to) {
-      total += rankTraining(profession, rank, from, trainedTo, pool, supply).cost;
-    }
+  for (const rank of ranksBelow(to)) {
+    total += rankTraining(profession, rank, from, trainedTo, pool, supply).cost;
   }
   return total;
 }
@@ -266,14 +270,7 @@ function lessonOfferToday(lesson: GuideLesson, supply: Supply): Offer | null {
 }
 
 function patternHolding(lesson: GuideLesson, pool: StockPool): Holding | null {
-  if (lesson.teachingItemId === null) {
-    return null;
-  }
-  const holdings = pool.get(lesson.teachingItemId);
-  if (holdings === undefined) {
-    return null;
-  }
-  return holdings[0];
+  return heldCopy(lesson.teachingItemId, pool);
 }
 
 export function lessonCostToday(lesson: GuideLesson, heldBy: Holding | null, supply: Supply): number {
@@ -294,7 +291,6 @@ function pricedLesson(lesson: GuideLesson, heldBy: Holding | null, supply: Suppl
 
 interface StageMoney {
   cost: number;
-  trainingCost: number;
   moneyBack: number;
   runningTotal: number;
 }
@@ -318,10 +314,10 @@ function lessonsInRank(lessons: GuideLesson[], rank: SkillRank, knownRecipeIds: 
 }
 
 function mailedBookOf(training: RankTraining, crafterName: string): MailedPattern[] {
-  if (training.book === null || training.bookHeldBy === null || training.bookHeldBy.character === crafterName) {
+  if (training.heldBook === null || training.heldBook.holding.character === crafterName) {
     return [];
   }
-  return [{ itemId: training.book, holding: training.bookHeldBy }];
+  return [training.heldBook];
 }
 
 function mailedPatternsOf(lessons: PlannedLesson[], crafterName: string): MailedPattern[] {
@@ -408,9 +404,8 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
     steps: mergeSameCraftSteps(stageSteps),
     lessons: lessons,
     cost: money.cost,
-    trainingCost: money.trainingCost,
-    trainingToPay: training.toPay,
-    bookHeldBy: training.bookHeldBy,
+    trainingCost: training.toPay,
+    heldBook: training.heldBook,
     moneyBack: money.moneyBack,
     salesBack: stageSteps.reduce(addStepSalesBack, 0),
     runningTotal: money.runningTotal,
@@ -462,7 +457,7 @@ export function planStages(saved: SavedGuide, context: CrafterContext, supply: S
     const cost = stageCost(stageSteps, lessons, training.cost);
     const moneyBack = stageSteps.reduce(addStepMoneyBack, 0);
     runningTotal += cost - moneyBack;
-    stages.push(plannedStage(rank, stageSteps, lessons, { cost: cost, trainingCost: training.cost, moneyBack: moneyBack, runningTotal: runningTotal }, training, context.name, supply));
+    stages.push(plannedStage(rank, stageSteps, lessons, { cost: cost, moneyBack: moneyBack, runningTotal: runningTotal }, training, context.name, supply));
   }
   return stages;
 }

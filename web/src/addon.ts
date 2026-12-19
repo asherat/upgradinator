@@ -537,17 +537,11 @@ function addFieldBonusIds(bonusIds: Record<string, number[][]>, value: LuaValue 
   }
 }
 
-function gearBonusIdsOf(record: LuaTable): Record<string, number[][]> {
+function bonusIdsOf(record: LuaTable, fields: string[]): Record<string, number[][]> {
   const bonusIds: Record<string, number[][]> = {};
-  for (const field of GEAR_LINK_FIELDS) {
+  for (const field of fields) {
     addFieldBonusIds(bonusIds, record[field]);
   }
-  return bonusIds;
-}
-
-function linkBonusIdsOf(value: LuaValue | undefined): Record<string, number[][]> {
-  const bonusIds: Record<string, number[][]> = {};
-  addFieldBonusIds(bonusIds, value);
   return bonusIds;
 }
 
@@ -555,7 +549,7 @@ function unboundGearOf(record: LuaTable): UnboundGear | undefined {
   if (record.bagUnboundLinks === undefined && record.bankUnboundLinks === undefined) {
     return undefined;
   }
-  return { bags: linkBonusIdsOf(record.bagUnboundLinks), bank: linkBonusIdsOf(record.bankUnboundLinks) };
+  return { bags: bonusIdsOf(record, ["bagUnboundLinks"]), bank: bonusIdsOf(record, ["bankUnboundLinks"]) };
 }
 
 function inventoryProfessions(value: LuaValue | undefined): InventoryCharacter["professions"] {
@@ -579,7 +573,7 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     bags: itemCountsOf(record.bags),
     bank: itemCountsOf(record.bank),
     mail: itemCountsOf(record.mail),
-    gearBonusIds: gearBonusIdsOf(record),
+    gearBonusIds: bonusIdsOf(record, GEAR_LINK_FIELDS),
     unboundGear: unboundGearOf(record),
     money: numberOf(record.money),
     professions: inventoryProfessions(record.professions),

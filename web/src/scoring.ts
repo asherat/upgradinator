@@ -441,16 +441,10 @@ export function bestOwnedSuffixVariant(item: Item, ownedSuffixes: RandomSuffix[]
 }
 
 function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
-  if (item.slot === "TWOHWEAPON") {
-    return proficiencies.twoHand;
-  }
-  if (isRangedWeapon(item)) {
-    return proficiencies.ranged;
-  }
   if (item.slot === "WEAPONOFFHAND" && !proficiencies.dualWield) {
     return [];
   }
-  return proficiencies.oneHand;
+  return proficiencies[weaponHands(item)];
 }
 
 function weaponHands(item: Item): WeaponSkill["hands"] {
@@ -549,7 +543,23 @@ export interface WornItem {
   item: Item;
 }
 
-function replacedSlotKeys(slotDefinition: SlotDefinition, twoHanded: boolean): string[] {
+export function pairKeys(slotKey: string): string[] {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (slotDefinition === null || !slotDefinition.pairedWith) {
+    return [slotKey];
+  }
+  return [slotKey, slotDefinition.pairedWith];
+}
+
+export function beatsWornItem(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (slotDefinition === null) {
+    return false;
+  }
+  return exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
+}
+
+export function replacedSlotKeys(slotDefinition: SlotDefinition, twoHanded: boolean): string[] {
   if (slotDefinition.key === "MAIN_HAND" && twoHanded) {
     return ["MAIN_HAND", "OFF_HAND"];
   }

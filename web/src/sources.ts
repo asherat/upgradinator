@@ -3,7 +3,7 @@ import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel
 import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestItem, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
-import type { Supply, UnboundGear } from "./crafting-plan.ts";
+import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
 import { QUESTIE } from "./questie.ts";
@@ -551,11 +551,28 @@ function ownHolders(snapshot: Snapshot, character: Character, folder: FolderData
   });
 }
 
-function altHolders(snapshot: Snapshot, character: Character, folder: FolderData) {
+interface AltCopies {
+  holder: string;
+  place: "bags" | "bank";
+  copies: number[][];
+}
+
+function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
   const ownName = character.displayName || "";
-  return inventoryInScope(snapshot, folder).filter(function isAltWithBoundInfo(holder) {
-    return holder.name !== ownName && holder.unboundGear !== undefined;
-  });
+  const found: AltCopies[] = [];
+  for (const holder of inventoryInScope(snapshot, folder)) {
+    const unbound = holder.unboundGear;
+    if (holder.name === ownName || unbound === undefined) {
+      continue;
+    }
+    for (const place of ALT_GEAR_PLACES) {
+      const copies = unbound[place][item.id];
+      if (copies) {
+        found.push({ holder: holder.name, place: place, copies: copies });
+      }
+    }
+  }
+  return found;
 }
 
 function addSuffixes(suffixes: RandomSuffix[], item: Item, copies: number[][]): void {
@@ -568,19 +585,6 @@ function addSuffixes(suffixes: RandomSuffix[], item: Item, copies: number[][]): 
   }
 }
 
-function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number[][] {
-  const copies: number[][] = [];
-  for (const holder of altHolders(snapshot, character, folder)) {
-    const unbound = holder.unboundGear as UnboundGear;
-    for (const place of ALT_GEAR_PLACES) {
-      for (const bonusIds of unbound[place][item.id] || []) {
-        copies.push(bonusIds);
-      }
-    }
-  }
-  return copies;
-}
-
 export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): RandomSuffix[] {
   const suffixes: RandomSuffix[] = [];
   if (!item.randomSuffixes) {
@@ -590,22 +594,17 @@ export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Charact
     addSuffixes(suffixes, item, (holder.gearBonusIds || {})[item.id] || []);
   }
   if (suffixes.length === 0) {
-    addSuffixes(suffixes, item, altUnboundCopies(item, snapshot, character, folder));
+    for (const found of altUnboundCopies(item, snapshot, character, folder)) {
+      addSuffixes(suffixes, item, found.copies);
+    }
   }
   return suffixes;
 }
 
 function altGearSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
-  const sources: ItemSource[] = [];
-  for (const holder of altHolders(snapshot, character, folder)) {
-    const unbound = holder.unboundGear as UnboundGear;
-    for (const place of ALT_GEAR_PLACES) {
-      if (unbound[place][item.id]) {
-        sources.push({ type: "owned", place: OWNED_PLACE_NAMES[place], holder: holder.name });
-      }
-    }
-  }
-  return sources;
+  return altUnboundCopies(item, snapshot, character, folder).map(function sourceOf(found): ItemSource {
+    return { type: "owned", place: OWNED_PLACE_NAMES[found.place], holder: found.holder };
+  });
 }
 
 function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {

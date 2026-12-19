@@ -1,13 +1,11 @@
 import "./legacy.ts";
-import { exactSlotGain, isTwoHanded, slotDefinitionByKey } from "./scoring.ts";
+import { beatsWornItem, isTwoHanded, pairKeys, replacedSlotKeys } from "./scoring.ts";
 import type { Equipment, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
 
 export interface BrokenSet {
   name: string;
   worn: number;
 }
-
-const TWO_HANDED_SLOTS = ["MAIN_HAND", "OFF_HAND"];
 
 function setIdOf(itemId: number): number | null {
   const setId = ((window.FOREVER_ITEM_SETS || { items: {} }).items || {})[String(itemId)];
@@ -69,20 +67,12 @@ export function brokenSet(item: Item, replacedSlotKeys: string[], equipment: Equ
   return null;
 }
 
-function beatsWornItem(slotKey: string, item: Item, snapshot: Snapshot, weights: Weights): boolean {
-  const slotDefinition = slotDefinitionByKey(slotKey);
-  return slotDefinition !== null && exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
-}
-
 function replaceableSlots(item: Item, slotDefinition: SlotDefinition, snapshot: Snapshot, weights: Weights): string[][] {
-  if (isTwoHanded(item)) {
-    return [TWO_HANDED_SLOTS];
-  }
   if (!slotDefinition.pairedWith) {
-    return [[slotDefinition.key]];
+    return [replacedSlotKeys(slotDefinition, isTwoHanded(item))];
   }
-  const beaten = [slotDefinition.key, slotDefinition.pairedWith].filter(function isBeaten(slotKey) {
-    return beatsWornItem(slotKey, item, snapshot, weights);
+  const beaten = pairKeys(slotDefinition.key).filter(function isBeaten(slotKey) {
+    return beatsWornItem(slotKey, item, weights, snapshot);
   });
   if (beaten.length === 0) {
     return [[slotDefinition.key]];
