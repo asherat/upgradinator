@@ -1,4 +1,5 @@
 import type { BossDrops, ItemSource, QuestieData, QuestieItemDetail, QuestieQuest, QuestSpawnSets, QuestSpawns } from "./types.ts";
+import { professionOfSkillLine } from "./skill-lines.ts";
 
 type CborValue = number | string | boolean | null | CborValue[] | CborMap;
 interface CborMap {
@@ -45,6 +46,11 @@ export interface Trainer extends Place {
   friendlyTo: string;
 }
 
+interface QuestPrerequisites {
+  group: number[];
+  eitherOr: number[];
+}
+
 interface NpcInfo {
   id: number;
   name: string;
@@ -69,7 +75,8 @@ const ENTITY_PREFIXES = ["Item-", "Npc-", "Object-", "Quest-"];
 const ITEM_FIELDS = { npcDrops: 2, objectDrops: 3, questRewards: 6, vendors: 14 };
 const NPC_FIELDS = { name: 1, minLevel: 4, maxLevel: 5, rank: 6, spawns: 7, zone: 9, factionTemplate: 12, friendlyTo: 13, title: 14 };
 const OBJECT_FIELDS = { name: 1, spawns: 4, zone: 5 };
-const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, zone: 17 };
+const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, exclusiveTo: 16, zone: 17, requiredSkill: 18, requiredMinRep: 19 };
+const REPUTATION_TIER_FLOORS = [-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000];
 const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
 const HORDE_RACE_MASK = 2 + 16 + 32 + 128;
@@ -375,8 +382,39 @@ function questInfo(reader: QuestieReader, zones: Zones, questId: number): Questi
     questLevel: asNumber(row[QUEST_FIELDS.questLevel]),
     zone: zoneName(zones, row[QUEST_FIELDS.zone]),
     faction: faction,
-    classes: asNumber(row[QUEST_FIELDS.requiredClasses])
+    classes: asNumber(row[QUEST_FIELDS.requiredClasses]),
+    exclusiveTo: asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.exclusiveTo)),
+    requiredSkill: questSkill(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.requiredSkill))),
+    requiredReputation: questReputation(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.requiredMinRep)))
   };
+}
+
+function questSkill(pair: number[]): { profession: string; level: number } | null {
+  if (pair.length < 2) {
+    return null;
+  }
+  const profession = professionOfSkillLine(pair[0]);
+  if (profession === null) {
+    return null;
+  }
+  return { profession: profession, level: pair[1] };
+}
+
+function reputationTierOfPoints(points: number): number {
+  let tier = 0;
+  for (let index = 0; index < REPUTATION_TIER_FLOORS.length; index += 1) {
+    if (points >= REPUTATION_TIER_FLOORS[index]) {
+      tier = index;
+    }
+  }
+  return tier;
+}
+
+function questReputation(pair: number[]): { factionId: number; tier: number } | null {
+  if (pair.length < 2) {
+    return null;
+  }
+  return { factionId: pair[0], tier: reputationTierOfPoints(pair[1]) };
 }
 
 function compareDropSources(first: NpcInfo, second: NpcInfo): number {
@@ -596,9 +634,16 @@ function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSet
   };
 }
 
-function questPrerequisites(reader: QuestieReader, questId: number): number[] {
-  const prerequisites = asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestGroup));
-  return prerequisites.concat(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestSingle)));
+function prerequisitesOf(reader: QuestieReader, questId: number): QuestPrerequisites {
+  return {
+    group: asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestGroup)),
+    eitherOr: asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestSingle))
+  };
+}
+
+function allPrerequisites(reader: QuestieReader, questId: number): number[] {
+  const prerequisites = prerequisitesOf(reader, questId);
+  return prerequisites.group.concat(prerequisites.eitherOr);
 }
 
 function collectChain(reader: QuestieReader, questId: number, ordered: number[], visiting: Set<number>): void {
@@ -606,7 +651,7 @@ function collectChain(reader: QuestieReader, questId: number, ordered: number[],
     return;
   }
   visiting.add(questId);
-  for (const prerequisite of questPrerequisites(reader, questId)) {
+  for (const prerequisite of allPrerequisites(reader, questId)) {
     collectChain(reader, prerequisite, ordered, visiting);
   }
   if (ordered.indexOf(questId) === -1) {
@@ -664,10 +709,11 @@ function questChain(details: QuestieDetails, questId: number): ChainStep[] {
   collectChain(details.reader, questId, ordered, new Set());
   const steps: ChainStep[] = [];
   for (const chainQuestId of ordered) {
+    const prerequisites = prerequisitesOf(details.reader, chainQuestId);
     steps.push(Object.assign(questInfo(details.reader, details.zones, chainQuestId), {
       starter: questStarterFor(details, chainQuestId),
-      requiresAll: asNumbers(entityTable(details.reader, "Quest", chainQuestId, QUEST_FIELDS.preQuestGroup)),
-      requiresAny: asNumbers(entityTable(details.reader, "Quest", chainQuestId, QUEST_FIELDS.preQuestSingle))
+      requiresAll: prerequisites.group,
+      requiresAny: prerequisites.eitherOr
     }));
   }
   return steps;
@@ -692,13 +738,23 @@ function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, ques
   return { version: index.version, items: items, quests: quests, reader: reader, zones: zones };
 }
 
-function isPrerequisiteMet(questId: number, completed: Set<number>, stepIds: Set<number>): boolean {
-  return completed.has(questId) || !stepIds.has(questId);
+function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
+  for (const questId of exclusiveTo) {
+    if (completed.has(questId)) {
+      return true;
+    }
+  }
+  return false;
 }
 
-function isStepUnlocked(step: ChainStep, completed: Set<number>, stepIds: Set<number>): boolean {
+function isGroupPrerequisiteMet(questId: number, completed: Set<number>, stepsById: Map<number, ChainStep>): boolean {
+  const step = stepsById.get(questId);
+  return completed.has(questId) || step === undefined || isPartnerDone(step.exclusiveTo, completed);
+}
+
+function isStepUnlocked(step: ChainStep, completed: Set<number>, stepsById: Map<number, ChainStep>): boolean {
   for (const questId of step.requiresAll) {
-    if (!isPrerequisiteMet(questId, completed, stepIds)) {
+    if (!isGroupPrerequisiteMet(questId, completed, stepsById)) {
       return false;
     }
   }
@@ -710,23 +766,31 @@ function isStepUnlocked(step: ChainStep, completed: Set<number>, stepIds: Set<nu
     if (completed.has(questId)) {
       return true;
     }
-    anyInChain = anyInChain || stepIds.has(questId);
+    anyInChain = anyInChain || stepsById.has(questId);
   }
   return !anyInChain;
 }
 
 function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
-  const stepIds = new Set<number>();
+  const stepsById = new Map<number, ChainStep>();
   for (const step of steps) {
-    stepIds.add(step.id);
+    stepsById.set(step.id, step);
   }
   const available: ChainStep[] = [];
   for (const step of steps) {
-    if (!completed.has(step.id) && isStepUnlocked(step, completed, stepIds)) {
+    if (!completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed) && isStepUnlocked(step, completed, stepsById)) {
       available.push(step);
     }
   }
   return available;
+}
+
+function questById(details: QuestieDetails, questId: number): QuestieQuest {
+  return details.quests[questId] || questInfo(details.reader, details.zones, questId);
+}
+
+function questPrerequisitesOf(details: QuestieDetails, questId: number): QuestPrerequisites {
+  return prerequisitesOf(details.reader, questId);
 }
 
 export const QUESTIE = {
@@ -737,6 +801,9 @@ export const QUESTIE = {
   questChain: questChain,
   questSpawnSets: questSpawnSets,
   availableSteps: availableSteps,
+  isPartnerDone: isPartnerDone,
+  questById: questById,
+  questPrerequisites: questPrerequisitesOf,
   questStarterFor: questStarterFor,
   trainersById: trainersById,
   parseDungeonEntrances: parseDungeonEntrances,

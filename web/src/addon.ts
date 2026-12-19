@@ -4,6 +4,7 @@ import { isLuaTable, parseLuaValue } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
 import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
 import { itemById } from "./sources.ts";
+import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
 import type { FileContents } from "./wow-folder.ts";
@@ -26,7 +27,6 @@ const EQUIP_LOCATION_SLOTS: Record<string, string> = { INVTYPE_2HWEAPON: "TWOHWE
 const PORTRAIT_HOST = "https://render.worldofwarcraft.com/forever-eu";
 const ADDON_VERSION_PATTERN = /\["addonVersion"\]\s*=\s*"([^"]*)"/;
 export const NEWEST_ADDON_VERSION = "0.6.0";
-const PROFESSIONS_BY_SKILL_LINE: Record<string, string> = { "129": "First Aid", "164": "Blacksmithing", "165": "Leatherworking", "171": "Alchemy", "182": "Herbalism", "185": "Cooking", "186": "Mining", "197": "Tailoring", "202": "Engineering", "333": "Enchanting", "356": "Fishing", "393": "Skinning" };
 const PERKS_BY_NODE: Record<string, string> = { "110286": "Bartering", "110290": "Working Overtime" };
 const CLASS_NAMES: Record<string, string> = { DRUID: "Druid", HUNTER: "Hunter", MAGE: "Mage", PALADIN: "Paladin", PRIEST: "Priest", ROGUE: "Rogue", SHAMAN: "Shaman", WARLOCK: "Warlock", WARRIOR: "Warrior" };
 const PORTRAIT_FOLDERS = 256;
@@ -382,7 +382,7 @@ function talentSpecializations(className: string, talents: LuaTable): TalentSpec
 }
 
 function professionName(profession: LuaTable): string {
-  return PROFESSIONS_BY_SKILL_LINE[String(numberOf(profession.skillLineId))] || textOf(profession.name);
+  return professionOfSkillLine(numberOf(profession.skillLineId)) || textOf(profession.name);
 }
 
 function professionsOf(value: LuaValue | undefined): Snapshot["professions"] {

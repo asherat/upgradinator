@@ -127,6 +127,15 @@ test("picks from two parts of one instance go under each part, and a part on you
   assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Scarlet Library (33–36)", "Scarlet Cathedral (dungeon)"]);
 });
 
+test("a pick that counts through your own class's quest is filed under that quest, not under another zone of the same quest", function filesUnderClassQuest() {
+  const staff = sampleItem({ id: 31, name: "Grove Staff", slot: "MAIN_HAND", itemClass: "Weapon", itemSubclass: "Staff", usableLevel: 44, sources: [{ type: "quest", questId: 905, quest: "Grove Lesson", zone: "Durotar" }, { type: "quest", questId: 905, quest: "Grove Lesson", zone: "Druid" }] });
+  const { character, snapshot } = resetPlanner([staff], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  togglePick("MAIN_HAND", staff);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Druid"]);
+  assert.equal(groups[0].entries[0].offPathNote, "");
+});
+
 test("a pick from a dungeon on your path is filed under that dungeon's leg, in path order", function filesUnderDungeonLeg() {
   const trollRing = sampleItem({ id: 27, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 11, npc: "Troll Boss", zone: "Zul'Farrak" }] });
   const vaultHelm = sampleItem({ id: 28, name: "Vault Helm", slot: "HEAD", sources: [{ type: "drop", npcId: 12, npc: "Vault Boss", zone: "Maraudon" }] });

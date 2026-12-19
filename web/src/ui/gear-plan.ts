@@ -6,7 +6,7 @@ import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, o
 import { isAuctionPreferred, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { countsOnlyPathSources, freeSourceOnPath, reachProblem } from "../upgrades.ts";
+import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
 import { reachNote } from "./upgrade-card.ts";
 
@@ -414,9 +414,17 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
+    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
   }
   return freePlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || otherPlacement();
+}
+
+function classQuestPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
+  const quest = ownClassQuests(sources, snapshot, character)[0];
+  if (quest === undefined) {
+    return null;
+  }
+  return zonePlacement(String(quest.zone), quest, snapshot, character);
 }
 
 function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {

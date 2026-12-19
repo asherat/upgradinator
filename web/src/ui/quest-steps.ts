@@ -1,7 +1,6 @@
 import "../legacy.ts";
-import { characterChainSteps, completedQuests, completedStepCount, isQuestieConnected } from "../sources.ts";
+import { characterChainSteps, completedQuests, completedStepCount, isQuestieConnected, takeableSteps } from "../sources.ts";
 import type { Snapshot } from "../types.ts";
-import { QUESTIE } from "../questie.ts";
 import type { ChainStep, Place, QuestieDetails } from "../questie.ts";
 import { hasMap, mapTargetAttributes } from "./map-target.ts";
 import type { MapAttributes } from "./map-target.ts";
@@ -156,13 +155,13 @@ export function questStepsView(questie: QuestieDetails | null, questId: number, 
   const hasQuestie = isQuestieConnected(questie);
   const steps = characterChainSteps(questie, questId, snapshot);
   const completed = completedQuests(snapshot);
-  const available = QUESTIE.availableSteps(steps, completed);
+  const available = takeableSteps(questie, steps, snapshot);
   const nextStep = firstAvailableStep(available);
   return {
     title: chainQuestTitle(nextStep, questName, questId),
     nextStep: nextStep,
     needsQuestie: !hasQuestie,
-    isChainDone: hasQuestie && available.length === 0,
+    isChainDone: hasQuestie && available.length === 0 && completed.has(questId),
     progress: chainProgressText(steps, completed),
     otherSteps: alsoAvailableSteps(available),
     moreText: moreStepsText(available)

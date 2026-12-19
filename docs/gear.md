@@ -6,7 +6,7 @@
 
 - Your character is shown like the game's character pane. A slot with an upgrade shows how much better it is than what you wear there, and a ✓ means it's in your plan. Hover a slot to compare, click it to jump to its upgrades.
 - Upgrades are listed biggest gain first, up to the number of levels above you set in the line above the list. Each slot has its best upgrade, often a **Quicker** one that's easier to get, and sometimes a free one **On your way**. A row shows where to get the item, its price and how much better it is than what you wear there.
-- Only things you can actually get are suggested: your faction and class, a reputation within one standing of yours, quests you haven't done, and items that are in the game.
+- Only things you can actually get are suggested: your faction and class, a reputation within one standing of yours, quests you haven't done and can take (not locked out by one you did, with the profession skill and a reputation within one standing), crafts that bind when picked up only if you have the profession, and items that are in the game.
 - The weapon slots suggest one way to fight: a two-hander, or a one-hander with an off-hand, whichever gains more.
 - Choose the spec to gear for when you have two talent groups or split your points between trees (cat or bear for ferals), questing or dungeons, and the most gold you'll spend on one upgrade. Questing on a PvP realm values Stamina more.
 - Hit counts only until you can't miss: against mobs your level while questing (5%, spells 4%), against bosses in dungeons (8%, spells 17%). Hit from your talents and the rest of your gear counts first. If you dual-wield, hit past that still counts half, for the auto-attacks that miss more.
@@ -18,14 +18,14 @@
 ## Leveling path
 
 - Pick the zones you level in. The planner suggests three for your next levels; hover one for its notes, dungeons and map.
-- Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Dungeons always count from the level the group finder lists them at, unless you skip them, or you play Dungeons, your path has a dungeon and they aren't on it. Scarlet Monastery, Dire Maul and Blackrock Spire count wing by wing, each from its own level. A dungeon quest counts from the level you can pick it up, but not before its dungeon or wing opens. Gear from raids that aren't open yet isn't suggested.
+- Quest rewards and drops count only for zones on your path, and only if you can use them before you move on. Your own class's quests count wherever you level. Dungeons always count from the level the group finder lists them at, unless you skip them, or you play Dungeons, your path has a dungeon and they aren't on it. Scarlet Monastery, Dire Maul and Blackrock Spire count wing by wing, each from its own level. A dungeon quest counts from the level you can pick it up, but not before its dungeon or wing opens. Gear from raids that aren't open yet isn't suggested.
 - If you play Dungeons, the path suggests dungeons instead: the ones open at your level, best tier for your side first, then newest. Quest rewards and drops then count only from dungeons: every dungeon until your path has one, then only those on your path. Hover one for its notes and map. Each dungeon on your path says how many of its quests to pick up before you go, and where. Its gear goes under it in your plan, and its badge takes the dungeon's tier colour.
-- Zones you've finished drop off the path by themselves.
+- Zones you've finished drop off the path by themselves once their rewards stop counting.
 
 ## Your gear plan
 
 - Click + on the upgrades you want, as many as you like, or fill the plan with the best upgrade for every slot. Each spec has its own plan, and so do cat and bear.
 - The plan lists your picks by where to get them: what you have, the auction house and crafting first, then each zone of your path with its dungeons, then other places. Gear you could also buy is listed under a zone of your path only if you get it there on the way. Gear a vendor sells is bought there unless the auction house is more than 15% cheaper. It adds up what buying it all costs, next to your gold.
 - Gear in this character's bags, bank or mail shows as "You have it".
-- Refresh drops picks you've equipped or outgrown. A pick you can no longer reach (off your path, in a dungeon you skipped, a reputation too far away, or nowhere left to get it, like the reward of a quest you've done) stays, marked in red, until you remove it.
+- Refresh drops picks you've equipped or outgrown. A pick you can no longer reach (off your path, in a dungeon you skipped, a reputation too far away, a craft or quest that needs a profession, skill or reputation you don't have yet, or nowhere left to get it, like the reward of a quest you've done) stays, marked in red, until you remove it.
 - Hover a place to see it on the game's map, and click a quest giver's coordinates to copy a `/way` command. "Craft all" opens your crafted picks in the [crafting tool](crafting.md).
