@@ -48,7 +48,7 @@ async function savedCharacter(wow: WowClient): Promise<SavedCharacter> {
 
 test("the companion addon listens for every event it saves on", async function theCompanionAddonListensFor() {
   const wow = await playedCharacter();
-  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "SKILL_LINES_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
+  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "SKILL_LINES_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
     assert.equal(await wow.run("return isListening(\"" + event + "\")"), true, event);
   }
   wow.close();
@@ -107,6 +107,21 @@ test("talents save the hit they give for the active group, and the other group k
   assert.equal(saved.talents?.activeGroup, 2);
   assert.deepEqual(saved.talents?.groups?.[0].hit, { melee: 5, spell: 0 });
   assert.deepEqual(saved.talents?.groups?.[1].hit, { melee: 1, spell: 1 });
+  wow.close();
+});
+
+test("a talent group switch is read five seconds later, once the game gives the new group's hit", async function aTalentGroupSwitchIsRead() {
+  const wow = await playedCharacter();
+  await wow.run(TWO_TALENT_GROUPS);
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("fireEvent(\"ACTIVE_TALENT_GROUP_CHANGED\"); fireEvent(\"ACTIVE_COMBAT_CONFIG_CHANGED\"); advanceTime(2)");
+  let saved = await savedCharacter(wow);
+  assert.equal(saved.talents?.activeGroup, 1);
+  await wow.run("talentState = { activeGroup = 2, meleeHit = 0, spellHit = 0 }; advanceTime(3)");
+  saved = await savedCharacter(wow);
+  assert.equal(saved.talents?.activeGroup, 2);
+  assert.deepEqual(saved.talents?.groups?.[0].hit, { melee: 5, spell: 0 });
+  assert.deepEqual(saved.talents?.groups?.[1].hit, { melee: 0, spell: 0 });
   wow.close();
 });
 
@@ -200,6 +215,52 @@ test("recipes are read on every update of a profession window, so the last read 
   assert.equal(await savedField(wow, "saved.professions[2].recipeIds[1]"), 1535);
   assert.equal(await savedField(wow, "saved.professions[2].skillLineId"), 185);
   assert.equal(await savedField(wow, "saved.professions[1].recipeIds[1]"), 2149);
+  wow.close();
+});
+
+test("a talent change just before a group switch waits for the switch's own read", async function aTalentChangeBeforeASwitch() {
+  const wow = await playedCharacter();
+  await wow.run(TWO_TALENT_GROUPS);
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("fireEvent(\"TRAIT_CONFIG_UPDATED\"); advanceTime(4); talentState.activeGroup = 2; fireEvent(\"ACTIVE_TALENT_GROUP_CHANGED\"); advanceTime(1)");
+  let saved = await savedCharacter(wow);
+  assert.equal(saved.talents?.activeGroup, 1);
+  await wow.run("talentState.meleeHit = 0; advanceTime(4)");
+  saved = await savedCharacter(wow);
+  assert.equal(saved.talents?.activeGroup, 2);
+  assert.deepEqual(saved.talents?.groups?.[1].hit, { melee: 0, spell: 0 });
+  wow.close();
+});
+
+const TWO_PROFESSIONS = [
+  "UpgradinatorRecipeSpells = { [165] = { 2149, 2149, 2153, 2152, 9001, 2160 }, [185] = { 2538, 1535 } }",
+  "knownSpells = { [2153] = true, [2538] = true }",
+  "IsPlayerSpell = function(spellId) return knownSpells[spellId] == true end",
+  "GetProfessions = function() return 1, 2 end",
+  "GetProfessionInfo = function(index) if index == 1 then return \"Lederverarbeitung\", 0, 170, 225, 0, 0, 165 end return \"Kochkunst\", 0, 225, 225, 0, 0, 185 end"
+].join("; ");
+
+test("known recipes are read from the spell list at login and added to what a profession window read", async function knownRecipesFromSpells() {
+  const wow = await playedCharacter();
+  await wow.run(TWO_PROFESSIONS);
+  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\")");
+  await wow.run("fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.equal(await savedField(wow, "saved.professions[1].skillLineId"), 165);
+  assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152");
+  assert.equal(await savedField(wow, "table.concat(saved.professions[2].recipeIds, \",\")"), "1535");
+  await wow.run("knownSpells[9001] = true; fireEvent(\"NEW_RECIPE_LEARNED\")");
+  assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152,2160");
+  wow.close();
+});
+
+test("a spell list that fails to read keeps the window's recipes, and a skill-up keeps the saved recipes without a scan", async function spellListFailureKeepsRecipes() {
+  const wow = await playedCharacter();
+  await wow.run(TWO_PROFESSIONS);
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\"); IsPlayerSpell = function() error(\"broken\") end; fireEvent(\"NEW_RECIPE_LEARNED\")");
+  assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149");
+  await wow.run("scans = 0; IsPlayerSpell = function() scans = scans + 1; return true end; fireEvent(\"SKILL_LINES_CHANGED\")");
+  assert.equal(await wow.run("return scans"), 0);
   wow.close();
 });
 
