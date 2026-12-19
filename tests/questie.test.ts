@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { ChainStep } from "../web/src/questie.ts";
-import { QUESTIE as questie } from "../web/src/questie.ts";
+import { QUESTIE as questie, objectiveItemCount } from "../web/src/questie.ts";
 
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 const zones = { 17: "The Barrens", 1176: "Zul'Farrak", 440: "Tanaris" };
@@ -18,6 +18,33 @@ test("decodes CBOR maps, arrays, strings and integers", function decodesCborMaps
   const list = decoded[2];
   assert.ok(Array.isArray(list));
   assert.deepEqual(Array.from(list), [14754, 300]);
+});
+
+test("a quest objective's item count comes from the objective text, a or an or no number meaning one", function readsObjectiveItemCounts() {
+  assert.equal(objectiveItemCount("Bring 8 Murloc Fins to Dockmaster Baren in Lakeshire.", "Murloc Fin"), 8);
+  const gauntlets = "Bring Malyfous Darkhammer 6 Enchanted Thorium Bars, 2 Essence of Fire, and 4 Star Rubies.";
+  assert.equal(objectiveItemCount(gauntlets, "Star Ruby"), 4);
+  assert.equal(objectiveItemCount(gauntlets, "Essence of Fire"), 2);
+  assert.equal(objectiveItemCount("Bring the Brilliant Gold Ring, a Silver Bar, a Moss Agate, and 30 silver coins.", "Silver Bar"), 1);
+  assert.equal(objectiveItemCount("Bring a Hillman's Cloak, Fine Thread and 10 clumps of Yeti Fur.", "Yeti Fur"), 10);
+  assert.equal(objectiveItemCount("Bring a Hillman's Cloak, Fine Thread and 10 clumps of Yeti Fur.", "Fine Thread"), 1);
+  assert.equal(objectiveItemCount("Bring a Bolt of Wool.", "Bolt of Woolen Cloth"), null);
+  assert.equal(objectiveItemCount("Bring 3 Arcane Crystals.", ""), null);
+});
+
+test("a quest's required items are its item objectives with the count its text gives, leaving out items the text doesn't name and items creatures drop", function readsQuestRequiredItems() {
+  const toc = buildToc([
+    tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""], [5001, ""], [5002, ""], [5003, ""]] })),
+    tocLine("Quest-900-8", encodeBase64(["Bring 3 Arcane Crystals, 8 Murloc Fins and the Sealed Letter to the smith."])),
+    tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" })),
+    tocLine("Item-5001-S", encodeBase64({ 1: "Sealed Letter" })),
+    tocLine("Item-5002-S", encodeBase64({ 1: "Unnamed Thing" })),
+    tocLine("Item-5003-S", encodeBase64({ 1: "Murloc Fin" })),
+    tocLine("Item-5003-2", encodeBase64([1234]))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, []);
+  assert.deepEqual(questie.questRequiredItems(details, 900), [{ itemId: 5000, count: 3 }, { itemId: 5001, count: 1 }]);
+  assert.deepEqual(questie.questRequiredItems(details, 901), []);
 });
 
 test("lists vendors with their friendliness and derives a vendor-only faction", function listsVendorsWithTheirFriendliness() {

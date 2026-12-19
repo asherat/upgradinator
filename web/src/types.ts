@@ -300,6 +300,11 @@ export interface QuestieQuest {
   requiredReputation: { factionId: number; tier: number } | null;
 }
 
+export interface QuestItem {
+  itemId: number;
+  count: number;
+}
+
 export type UnmetNeed = { kind: "profession"; profession: string; level: number } | { kind: "quest-reputation"; factionId: number; tier: number };
 
 export interface QuestieItemDetail {

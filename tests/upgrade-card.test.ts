@@ -272,13 +272,13 @@ test("a crafted upgrade shows what its materials cost, and says when some or all
   const { snapshot, state } = resetPlanner([helm]);
   window.FOREVER_CRAFTING_ITEMS = {};
   state.tsm = tsmPrices({ prices: { 2318: { marketValue: 100 } } });
-  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power"), [{ key: "craft", label: "Craft", copper: 600, note: "+ unpriced", title: "Some materials have no price yet" }]);
+  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 600, note: "+ unpriced", title: "Some materials have no price yet" }]);
   state.tsm = tsmPrices({ prices: { 2318: { marketValue: 100 }, 2320: { marketValue: 20 } } });
-  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power"), [{ key: "craft", label: "Craft", copper: 640, note: "", title: "What its materials cost" }]);
+  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 640, note: "", title: "What its materials cost" }]);
   state.tsm = tsmPrices({ prices: {} });
-  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power"), [{ key: "craft", label: "Craft", copper: null, note: "no prices yet", title: "None of its materials has a price yet" }]);
+  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: null, note: "no prices yet", title: "None of its materials has a price yet" }]);
   state.tsm = null;
-  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power"), []);
+  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 10, "attack power", null), []);
 });
 
 test("a random-suffix item's auction price is for any suffix, and a price without a gain has no gold per point", function suffixAuctionPrice() {
@@ -287,8 +287,8 @@ test("a random-suffix item's auction price is for any suffix, and a price withou
   window.FOREVER_CRAFTING_ITEMS = {};
   state.tsm = tsmPrices({ prices: { 34: { marketValue: 5000 }, 2318: { marketValue: 100 }, 2320: { marketValue: 20 } } });
   const suffixed = sampleItem({ id: 34, suffix: { bonusId: 1, name: "of the Monkey", stats: { AGILITY: 5 } } });
-  assert.deepEqual(rowPrices(suffixed, null, snapshot, 10, "attack power"), [{ key: "auction", label: "AH", copper: 5000, note: "any suffix", title: "One auction house price for every suffix" }]);
-  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 0, "attack power").map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 5000, ""], ["Craft", 640, "What its materials cost"]]);
+  assert.deepEqual(rowPrices(suffixed, null, snapshot, 10, "attack power", null), [{ key: "auction", label: "AH", copper: 5000, note: "any suffix", title: "One auction house price for every suffix" }]);
+  assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 0, "attack power", null).map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 5000, ""], ["Craft", 640, "What its materials cost"]]);
 });
 
 test("with the main hand empty, a two-hander's damage is all gain, even beside an off-hand weapon", function twoHanderBesideOffHandWeapon() {

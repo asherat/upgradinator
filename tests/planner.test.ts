@@ -5,7 +5,7 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
-import { averageMaterialCost, canTakeQuest, cheapestCost, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { averageMaterialCost, canTakeQuest, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
@@ -182,6 +182,30 @@ test("the gold limit ignores AH prices when nothing is listed", function ignores
   state.questie = questieDetails({ items: { 7: questieItem([{ type: "vendor", npc: "Trader", friendlyTo: "AH" }]) } });
   assert.equal(cheapestCost(vendorItem, snapshot, character, state), 500000);
   assert.equal(isWithinGoldLimit(cheapestCost(vendorItem, snapshot, character, state), character), false);
+});
+
+test("a quest that asks for items you can buy costs those items: shown as Mats, held to the gold limit and the red coin", function costsQuestMaterials() {
+  const cap = sampleItem({ id: 60, sources: [{ type: "quest", questId: 900, quest: "The Cap", zone: "Eastern Plaguelands" }] });
+  const { character, snapshot, state } = resetPlanner([cap], { maxGoldPerUpgrade: 20 });
+  window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""], [5001, ""]] })),
+    tocLine("Quest-900-8", encodeBase64(["Bring 3 Arcane Crystals and the Sealed Letter."])),
+    tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" })),
+    tocLine("Item-5001-S", encodeBase64({ 1: "Sealed Letter" }))
+  ]), [], {}, []);
+  resetSourceCaches();
+  assert.equal(cheapestCost(cap, snapshot, character, state), 0);
+  assert.equal(questMaterialsPrice(cap, snapshot, character, state), null);
+  state.tsm = tsmPrices({ prices: { 5000: tsmPrice(80000, 0, 0) } });
+  resetSourceCaches();
+  assert.equal(cheapestCost(cap, snapshot, character, state), 240000);
+  assert.equal(questMaterialsPrice(cap, snapshot, character, state), 240000);
+  assert.equal(isWithinGoldLimit(cheapestCost(cap, snapshot, character, state), character), false);
+  snapshot.money = 100000;
+  assert.equal(goldShortOf(cap, snapshot, character), 100000);
+  const prices = rowPrices(cap, null, snapshot, 10, "attack power", questMaterialsPrice(cap, snapshot, character, state));
+  assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper]; }), [["Mats", 240000]]);
 });
 
 test("gear a trade-camp vendor sells for Merchant's Favor has no gold vendor source", function skipsFavorVendorGear() {
@@ -736,7 +760,7 @@ test("an upgrade row shows its gain as a share of the item it replaces, and its 
   snapshot.equipment.LEGS = undefined;
   assert.equal(slotGainBadge(candidateOf(legs, { gain: gain }), character, slotOf("LEGS")), "+100%");
   state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
-  const prices = rowPrices(legs, null, snapshot, 10, "attack power");
+  const prices = rowPrices(legs, null, snapshot, 10, "attack power", null);
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
 });
 
