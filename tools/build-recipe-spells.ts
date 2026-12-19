@@ -71,9 +71,13 @@ function pairCount(total: number, pairs: SpellPair[]): number {
   return total + pairs.length;
 }
 
-async function main(): Promise<void> {
+export async function expectedRecipeSpells(): Promise<Map<number, SpellPair[]>> {
   const abilities = await wagoTable("SkillLineAbility", await latestBuild());
-  const groups = recipeSpellsBySkillLine(publicData("recipes.js", "FOREVER_RECIPES"), abilities);
+  return recipeSpellsBySkillLine(publicData("recipes.js", "FOREVER_RECIPES"), abilities);
+}
+
+async function main(): Promise<void> {
+  const groups = await expectedRecipeSpells();
   fs.writeFileSync(RECIPE_SPELLS_FILE, recipeSpellsLua(groups));
   console.error("Wrote " + Array.from(groups.values()).reduce(pairCount, 0) + " recipe spells of " + groups.size + " professions to " + path.relative(ROOT, RECIPE_SPELLS_FILE));
 }

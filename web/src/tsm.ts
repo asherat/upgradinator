@@ -136,7 +136,7 @@ function isOtherSpellingOf(scope: string, rulesetName: string, factionName: stri
 function localScopes(sets: TsmPriceSet[]): string[] {
   const scopes: string[] = [];
   for (const set of sets) {
-    if (LOCAL_SETS.indexOf(set.setName) !== -1 && scopes.indexOf(set.scope) === -1) {
+    if (LOCAL_SETS.indexOf(set.setName) !== -1) {
       scopes.push(set.scope);
     }
   }

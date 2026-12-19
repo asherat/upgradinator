@@ -48,7 +48,7 @@ function recipeSkipped(recipeId: number): void {
 <template>
   <component :is="view.wrapperTag" class="guide-stage">
     <component :is="view.headTag" class="guide-stage-header">
-      <span v-if="view.folds" class="guide-group-fold guide-stage-fold" aria-hidden="true"><span class="material-chevron guide-group-chevron guide-stage-chevron">›</span></span>
+      <span v-if="stage.finished" class="guide-group-fold guide-stage-fold" aria-hidden="true"><span class="material-chevron guide-group-chevron guide-stage-chevron">›</span></span>
       <h2>{{ stage.title }}</h2>
       <span class="muted guide-stage-progress">{{ stage.progress }}</span>
       <span v-if="showsTotals" class="guide-stage-cost">{{ "Cost " }}<MoneyAmount :copper="stage.cost" /><span v-if="stage.moneyBack > 0" class="muted">{{ " · back " }}<MoneyAmount :copper="stage.moneyBack" /></span><span class="muted">{{ " · running total " }}<MoneyAmount :copper="stage.runningTotal" /></span></span>
