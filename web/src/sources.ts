@@ -235,14 +235,29 @@ function prerequisiteBlock(walk: QuestWalk, questId: number): QuestBlock {
   return block;
 }
 
+function leastBlock(first: QuestBlock, second: QuestBlock): QuestBlock {
+  if (first === null || second === null) {
+    return null;
+  }
+  if (first !== "locked") {
+    return first;
+  }
+  return second;
+}
+
 function groupPrerequisiteBlock(walk: QuestWalk, questId: number): QuestBlock {
   if (questId < 0) {
     return prerequisiteBlock(walk, -questId);
   }
-  if (walk.completed.has(questId) || QUESTIE.isPartnerDone(QUESTIE.questById(walk.questie, questId).exclusiveTo, walk.completed)) {
+  const prerequisite = QUESTIE.questById(walk.questie, questId);
+  if (walk.completed.has(questId) || QUESTIE.isPartnerDone(prerequisite.exclusiveTo, walk.completed)) {
     return null;
   }
-  return prerequisiteBlock(walk, questId);
+  let block = prerequisiteBlock(walk, questId);
+  for (const partnerId of prerequisite.exclusiveTo) {
+    block = leastBlock(block, prerequisiteBlock(walk, partnerId));
+  }
+  return block;
 }
 
 function eitherOrBlock(walk: QuestWalk, questIds: number[]): QuestBlock {

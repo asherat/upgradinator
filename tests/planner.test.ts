@@ -988,6 +988,18 @@ test("a quest's ways in follow Questie: a needed quest whose either-or partner i
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
 });
 
+test("a needed quest split into class versions counts through the character's own version", function followsOwnClassVersion() {
+  const helm = sampleItem({ id: 176, name: "Chain Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  state.questie = chainHelmQuestie([
+    tocLine("Quest-910-S", encodeBase64({ 1: "Warrior Version", 5: 40, 7: 1, 17: 17 })),
+    tocLine("Quest-911-S", encodeBase64({ 1: "Druid Version", 5: 40, 7: 1024, 17: 17 })),
+    tocLine("Quest-912-12", encodeBase64([910]))
+  ]);
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(helm, snapshot, character, state).map(sourceType), ["quest"]);
+});
+
 test("a quest whose way in needs a profession skill gives nothing yet, and a pick of its reward says which skill", function checksWaysInForNeeds() {
   const helm = sampleItem({ id: 176, name: "Chain Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
   const { character, snapshot, state } = resetPlanner([helm]);
