@@ -19,7 +19,7 @@ Open the planner in Chrome or Edge on your gaming PC. It ticks off each step as 
 1. Connect your `World of Warcraft` or `_forever_` folder.
 2. Install the [Upgradinator addon from CurseForge](https://www.curseforge.com/wow/addons/upgradinator). The CurseForge app installs QuestieDB with it.
 3. Log in with each character you want to plan and type /reload: WoW writes the addon's save only then, or when you log out. Open each profession window once so it saves your recipes, and visit your bank and mailbox so it sees what's in them.
-4. After playing: /reload or log out, then switch back to the planner: it reads the new save by itself (**Refresh** does the same).
+4. After playing: /reload or log out. Switching back to the planner once you're out reads the new save; **Refresh** does it by hand.
 
 The planner also reads two addons if you have them. They don't need to be turned on.
 
