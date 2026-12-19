@@ -5,7 +5,7 @@
 ## Upgrades
 
 - Your character is shown like the game's character pane. A slot with an upgrade shows how much better it is than what you wear there, and a ✓ means it's in your plan. Hover a slot to compare, click it to jump to its upgrades.
-- Upgrades are listed biggest gain first, up to the number of levels above you set in the line above the list. Each slot has its best upgrade, often a **Quicker** one that's easier to get, and sometimes a free one **On your way**. A row shows where to get the item, its price and how much better it is than what you wear there.
+- Upgrades are listed biggest gain first, up to the number of levels above you set in the line above the list. Each slot has its best upgrade, often a **Quicker** one that's easier to get (while questing, not from an elite or dungeon quest), and sometimes a free one **On your way** (never a rare creature's drop). A row shows where to get the item, its price and how much better it is than what you wear there.
 - Only things you can actually get are suggested: your faction and class, a reputation within one standing of yours, quests you haven't done and can take (not locked out by one you did, with the profession skill and a reputation within one standing), crafts that bind when picked up only if you have the profession, and items that are in the game.
 - The weapon slots suggest one way to fight: a two-hander, or a one-hander with an off-hand, whichever gains more.
 - Choose the spec to gear for when you have two talent groups or split your points between trees (cat or bear for ferals), questing or dungeons, and the most gold you'll spend on one upgrade. Questing on a PvP realm values Stamina more.
