@@ -150,9 +150,24 @@ function pickOf(item: Item): PlanPick {
   return { itemId: item.id };
 }
 
-export function isPicked(character: Character, slotKey: string, item: Item): boolean {
-  return slotPicks(characterPlan(character), slotKey).some(function matches(pick) {
+function pairKeys(slotKey: string): string[] {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (slotDefinition === null || !slotDefinition.pairedWith) {
+    return [slotKey];
+  }
+  return [slotKey, slotDefinition.pairedWith];
+}
+
+function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
+  return slotPicks(plan, slotKey).some(function matches(pick) {
     return isSamePick(pick, item);
+  });
+}
+
+export function isPicked(character: Character, slotKey: string, item: Item): boolean {
+  const plan = characterPlan(character);
+  return pairKeys(slotKey).some(function holdsItem(key) {
+    return holdsPick(plan, key, item);
   });
 }
 
@@ -247,13 +262,18 @@ export function togglePick(slotKey: string, item: Item): void {
   }
   emptiedPlan.value = null;
   const plan = editablePlan(character);
-  const picks = slotPicks(plan, slotKey);
   if (isPicked(character, slotKey, item)) {
-    setSlotPicks(plan, slotKey, withoutItem(picks, item));
+    removeFromPair(plan, slotKey, item);
   } else {
-    setSlotPicks(plan, slotKey, picks.concat([pickOf(item)]));
+    setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pickOf(item)]));
   }
   saveSettings();
+}
+
+function removeFromPair(plan: Record<string, PlanPick[]>, slotKey: string, item: Item): void {
+  for (const key of pairKeys(slotKey)) {
+    setSlotPicks(plan, key, withoutItem(slotPicks(plan, key), item));
+  }
 }
 
 export function removePick(slotKey: string, item: Item): void {
@@ -540,12 +560,18 @@ export function gearPlanView(): GearPlanView | null {
   };
 }
 
-function isStillAnUpgrade(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
+function beatsWornItem(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
   const slotDefinition = slotDefinitionByKey(slotKey);
   if (slotDefinition === null) {
     return false;
   }
   return exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
+}
+
+function isStillAnUpgrade(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
+  return pairKeys(slotKey).some(function beatsInSlot(key) {
+    return beatsWornItem(key, item, weights, snapshot);
+  });
 }
 
 export function pruneGearPlan(character: Character, snapshot: Snapshot): string[] {

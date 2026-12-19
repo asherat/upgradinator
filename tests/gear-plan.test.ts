@@ -242,6 +242,50 @@ test("Refresh drops picks you equipped or outgrew", function dropsEquippedPicks(
   assert.equal(Object.keys(characterPlan(character)).length, 1);
 });
 
+test("a ring or trinket pick shows as picked in both rows of its pair, and either row unpicks it", function picksPairInEitherRow() {
+  const ring = sampleItem({ id: 70, name: "Shared Ring", slot: "FINGER", itemSubclass: "Miscellaneous" });
+  const trinket = sampleItem({ id: 75, name: "Shared Trinket", slot: "TRINKET", itemSubclass: "Miscellaneous" });
+  const helm = sampleItem({ id: 76, name: "Lone Helm" });
+  const { character } = resetPlanner([ring, trinket, helm]);
+  togglePick("FINGER_2", ring);
+  togglePick("TRINKET_1", trinket);
+  togglePick("HEAD", helm);
+  assert.equal(isPicked(character, "FINGER_1", ring), true);
+  assert.equal(isPicked(character, "FINGER_2", ring), true);
+  assert.equal(isPicked(character, "TRINKET_2", trinket), true);
+  assert.equal(isPicked(character, "NECK", helm), false);
+  togglePick("FINGER_1", ring);
+  togglePick("TRINKET_2", trinket);
+  assert.equal(isPicked(character, "FINGER_2", ring), false);
+  assert.equal(isPicked(character, "TRINKET_1", trinket), false);
+  assert.deepEqual(Object.keys(characterPlan(character)), ["HEAD"]);
+});
+
+test("adding every slot's best doesn't add a ring again that the other ring row already holds", function addsPairPickOnce() {
+  const ring = sampleItem({ id: 77, name: "Ring Picked Below", slot: "FINGER" });
+  const otherRing = sampleItem({ id: 78, name: "Other Ring", slot: "FINGER" });
+  const { character, state } = resetPlanner([ring, otherRing]);
+  togglePick("FINGER_2", ring);
+  state.upgradeOptions = [{
+    group: true, slotDefinition: slotOf("FINGER_1"), parts: [optionsOf("FINGER_1", ring, null), optionsOf("FINGER_2", otherRing, null)], priority: 1
+  }];
+  addBestUpgrades();
+  assert.equal(characterPlan(character).FINGER_1, undefined);
+  assert.equal(characterPlan(character).FINGER_2.length, 2);
+});
+
+test("Refresh keeps a ring pick while it beats either worn ring", function keepsPairPickBeatingOtherSlot() {
+  const ring = sampleItem({ id: 71, name: "Middling Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
+  const { character, snapshot } = resetPlanner([ring]);
+  togglePick("FINGER_1", ring);
+  snapshot.equipment.FINGER_1 = sampleItem({ id: 72, name: "Strong Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 20 } });
+  snapshot.equipment.FINGER_2 = sampleItem({ id: 73, name: "Weak Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 2 } });
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  assert.equal(isPicked(character, "FINGER_2", ring), true);
+  snapshot.equipment.FINGER_2 = sampleItem({ id: 74, name: "Strong Ring Two", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 25 } });
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Middling Ring"]);
+});
+
 test("adds the best upgrade of every slot, pairs included, and empties the plan with an undo", function addsBestUpgrades() {
   const helm = sampleItem({ id: 61, name: "Best Helm" });
   const quickHelm = sampleItem({ id: 62, name: "Quick Helm" });
