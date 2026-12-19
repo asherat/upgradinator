@@ -53,9 +53,12 @@ export function countsOnlyPathSources(character: Character): boolean {
   return isRouteActive(character) || levelsInDungeons(character);
 }
 
+function pathContextWithLegs(snapshot: Snapshot, character: Character, folder: FolderData, routeActive: boolean, pathLegs: RouteLeg[]): PathContext {
+  return { snapshot: snapshot, character: character, folder: folder, routeActive: routeActive, pathLegs: pathLegs, countsLeg: countedLegs(character, pathLegs) };
+}
+
 function pathContext(snapshot: Snapshot, character: Character, folder: FolderData): PathContext {
-  const pathLegs = activeRouteLegs(character, snapshot);
-  return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), pathLegs: pathLegs, countsLeg: countedLegs(character, pathLegs) };
+  return pathContextWithLegs(snapshot, character, folder, isRouteActive(character), activeRouteLegs(character, snapshot));
 }
 
 function isAnywhereSource(source: ItemSource): boolean {
@@ -135,8 +138,10 @@ function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: 
   return best;
 }
 
-function freeSourceOnPathOf(item: Item, context: PathContext, countsLeg: (leg: RouteLeg) => boolean, countsSource: (source: ItemSource) => boolean): PathSource | null {
-  const sources = obtainableSources(item, context.snapshot, context.character, context.folder).filter(countsSource);
+function freeSourceOnPathOf(item: Item, context: PathContext, countsLeg: (leg: RouteLeg) => boolean, countsSource: (source: ItemSource, context: PathContext) => boolean): PathSource | null {
+  const sources = obtainableSources(item, context.snapshot, context.character, context.folder).filter(function isCountedSource(source) {
+    return countsSource(source, context);
+  });
   return bestSourceOnPath(sources, itemUsableLevel(item, context.snapshot, context.folder), context.pathLegs, countsLeg);
 }
 
@@ -149,32 +154,26 @@ export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Char
     return null;
   }
   const context = pathContext(snapshot, character, folder);
-  return freeSourceOnPathOf(item, context, context.countsLeg, freeSourceTest(context));
+  return freeSourceOnPathOf(item, context, context.countsLeg, isFreeSource);
 }
 
 function isQuestOrDrop(source: ItemSource): boolean {
   return source.type === "quest" || source.type === "drop";
 }
 
-function freeSourceTest(context: PathContext): (source: ItemSource) => boolean {
-  return function isFreeSource(source: ItemSource): boolean {
-    if (source.type !== "quest") {
-      return source.type === "drop";
-    }
-    const cost = sourceCost(source, context.snapshot, context.folder);
-    return cost === null || cost === 0;
-  };
+function isFreeSource(source: ItemSource, context: PathContext): boolean {
+  if (source.type === "quest") {
+    return sourceCost(source, context.snapshot, context.folder) === 0;
+  }
+  return source.type === "drop";
 }
 
 function isRareDrop(source: ItemSource): boolean {
   return source.type === "drop" && RARE_CREATURE_RANKS.indexOf(Number(source.rank)) !== -1;
 }
 
-function onTheWayTest(context: PathContext): (source: ItemSource) => boolean {
-  const isFreeSource = freeSourceTest(context);
-  return function isOnTheWaySource(source: ItemSource): boolean {
-    return isFreeSource(source) && !isRareDrop(source);
-  };
+function isOnTheWaySource(source: ItemSource, context: PathContext): boolean {
+  return isFreeSource(source, context) && !isRareDrop(source);
 }
 
 function isAnyLeg(): boolean {
@@ -255,7 +254,7 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
 }
 
 function isFreeOnPath(item: Item, context: PathContext): boolean {
-  return freeSourceOnPathOf(item, context, isPathLeg, onTheWayTest(context)) !== null;
+  return freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource) !== null;
 }
 
 function countsAsUpgrade(gain: number, baseline: number, item: Item, context: PathContext): boolean {
@@ -267,7 +266,6 @@ interface SlotSearch extends PathContext {
   itemTypes: string[];
   maximumLevel: number;
   weights: Weights;
-  lowestShare: number;
   baseline: number;
   twoHandedBaseline: number;
   equippedIds: Set<number>;
@@ -276,14 +274,18 @@ interface SlotSearch extends PathContext {
 }
 
 function slotSearch(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): SlotSearch {
-  const context = pathContext(snapshot, character, folder);
+  return slotSearchIn(pathContext(snapshot, character, folder), slotDefinition, lookaheadLevels);
+}
+
+function slotSearchIn(context: PathContext, slotDefinition: SlotDefinition, lookaheadLevels: number): SlotSearch {
+  const snapshot = context.snapshot;
+  const character = context.character;
   const weights = characterWeights(character, snapshot);
-  return Object.assign(context, {
+  return Object.assign({}, context, {
     slotDefinition: slotDefinition,
     itemTypes: slotItemTypes(slotDefinition, snapshot),
     maximumLevel: snapshot.level + lookaheadLevels,
     weights: weights,
-    lowestShare: lowestCountedShare(context.routeActive),
     baseline: slotBaseline(slotDefinition, snapshot, false, weights),
     twoHandedBaseline: slotBaseline(slotDefinition, snapshot, true, weights),
     equippedIds: equippedItemIds(snapshot),
@@ -321,8 +323,8 @@ function wornBaseline(search: SlotSearch, item: Item): number {
   return search.baseline;
 }
 
-function valueRejection(search: SlotSearch, variant: Item, gain: number): Rejection | null {
-  if (!hasSlotShare(gain, wornBaseline(search, variant), search.lowestShare)) {
+function valueRejection(search: SlotSearch, variant: Item, gain: number, baseline: number): Rejection | null {
+  if (!hasSlotShare(gain, baseline, lowestCountedShare(search.routeActive))) {
     return "small-gain";
   }
   if (!hasKnownSource(variant, search.snapshot, search.character, search.folder)) {
@@ -334,19 +336,8 @@ function valueRejection(search: SlotSearch, variant: Item, gain: number): Reject
   return null;
 }
 
-function worthRejection(search: SlotSearch, variant: Item, gain: number): Rejection | null {
-  const valueProblem = valueRejection(search, variant, gain);
-  if (valueProblem !== null) {
-    return valueProblem;
-  }
-  if (!countsAsUpgrade(gain, wornBaseline(search, variant), variant, search)) {
-    return "small-gain";
-  }
-  return null;
-}
-
 function whenAvailable(search: SlotSearch, item: Item, variant: Item): Availability | null {
-  if (countsOnlyPathSources(search.character)) {
+  if (search.routeActive || levelsInDungeons(search.character)) {
     return availabilityOnPath(variant, search);
   }
   return { level: Math.max(itemUsableLevel(item, search.snapshot, search.folder), earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
@@ -356,25 +347,47 @@ function searchVariant(search: SlotSearch, item: Item): Item {
   return bestOwnedSuffixVariant(item, ownedSuffixes(item, search.snapshot, search.character, search.folder), search.weights, search.slotDefinition.key);
 }
 
-function rankedCandidate(search: SlotSearch, item: Item): Candidate | Rejection {
+interface ValuedUpgrade {
+  variant: Item;
+  gain: number;
+  baseline: number;
+}
+
+function valuedUpgrade(search: SlotSearch, item: Item): ValuedUpgrade | Rejection {
   const wearProblem = wearRejection(search, item);
   if (wearProblem !== null) {
     return wearProblem;
   }
   const variant = searchVariant(search, item);
-  const gain = gainOverBaseline(search.slotDefinition, search.snapshot, variant, search.weights, wornBaseline(search, variant));
-  const worthProblem = worthRejection(search, variant, gain);
-  if (worthProblem !== null) {
-    return worthProblem;
+  const baseline = wornBaseline(search, variant);
+  const gain = gainOverBaseline(search.slotDefinition, search.snapshot, variant, search.weights, baseline);
+  const valueProblem = valueRejection(search, variant, gain, baseline);
+  if (valueProblem !== null) {
+    return valueProblem;
   }
-  const available = whenAvailable(search, item, variant);
+  return { variant: variant, gain: gain, baseline: baseline };
+}
+
+function placedCandidate(search: SlotSearch, item: Item, upgrade: ValuedUpgrade): Candidate | Rejection {
+  if (!countsAsUpgrade(upgrade.gain, upgrade.baseline, upgrade.variant, search)) {
+    return "small-gain";
+  }
+  const available = whenAvailable(search, item, upgrade.variant);
   if (available === null) {
     return "off-path";
   }
   if (available.level > search.maximumLevel) {
     return "beyond-look-ahead";
   }
-  return { item: variant, availableLevel: available.level, routeLeg: available.leg, gain: oneDecimal(gain) };
+  return { item: upgrade.variant, availableLevel: available.level, routeLeg: available.leg, gain: oneDecimal(upgrade.gain) };
+}
+
+function rankedCandidate(search: SlotSearch, item: Item): Candidate | Rejection {
+  const upgrade = valuedUpgrade(search, item);
+  if (typeof upgrade === "string") {
+    return upgrade;
+  }
+  return placedCandidate(search, item, upgrade);
 }
 
 export function candidateVerdict(slotDefinition: SlotDefinition, item: Item, snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): Candidate | Rejection {
@@ -407,21 +420,19 @@ interface PlaceSlotGroup {
 
 type PlaceUpgrades = Map<string, Map<string, PlaceSlotGroup>>;
 
-interface Suggestion {
-  name: string;
+interface NextLeg {
   leg: RouteLeg;
-  pathLegs: RouteLeg[];
-  countsLeg: (leg: RouteLeg) => boolean;
+  context: PathContext;
 }
 
-interface SuggestedSearch {
+interface NextLegSearch {
+  leg: RouteLeg;
   search: SlotSearch;
-  asNextLeg: SlotSearch[];
 }
 
-interface ValuedUpgrade {
-  variant: Item;
-  gain: number;
+interface CountedSlot {
+  search: SlotSearch;
+  nextLegs: NextLegSearch[];
 }
 
 function placeLeg(place: GuideZone, fromLevel: number): RouteLeg {
@@ -429,53 +440,27 @@ function placeLeg(place: GuideZone, fromLevel: number): RouteLeg {
   return { zone: place.name, fromLevel: start, toLevel: defaultLegEnd(place, start) };
 }
 
-function suggestionsAsNextLeg(places: GuideZone[], fromLevel: number, snapshot: Snapshot, character: Character): Suggestion[] {
-  const currentLegs = activeRouteLegs(character, snapshot);
-  return places.map(function suggestionOf(place): Suggestion {
+function nextLegsOf(places: GuideZone[], fromLevel: number, current: PathContext): NextLeg[] {
+  return places.map(function nextLegOf(place): NextLeg {
     const leg = placeLeg(place, fromLevel);
-    const pathLegs = currentLegs.concat([leg]);
-    return { name: place.name, leg: leg, pathLegs: pathLegs, countsLeg: countedLegs(character, pathLegs) };
+    return { leg: leg, context: pathContextWithLegs(current.snapshot, current.character, current.folder, true, current.pathLegs.concat([leg])) };
   });
 }
 
-function searchWithNextLeg(search: SlotSearch, suggestion: Suggestion): SlotSearch {
-  return Object.assign({}, search, { routeActive: true, pathLegs: suggestion.pathLegs, countsLeg: suggestion.countsLeg });
-}
-
-function suggestedSearches(suggestions: Suggestion[], snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): SuggestedSearch[] {
-  const searches: SuggestedSearch[] = [];
+function countedSlots(current: PathContext, nextLegs: NextLeg[], lookaheadLevels: number): CountedSlot[] {
+  const slots: CountedSlot[] = [];
   for (const slotDefinition of window.GAME_RULES.equipmentSlots) {
-    if (!slotDefinition.cosmetic && !isOffHandBehindTwoHander(slotDefinition, snapshot)) {
-      const search = Object.assign(slotSearch(slotDefinition, snapshot, character, lookaheadLevels, folder), { lowestShare: lowestCountedShare(true) });
-      searches.push({
+    if (!slotDefinition.cosmetic && !isOffHandBehindTwoHander(slotDefinition, current.snapshot)) {
+      const search = slotSearchIn(current, slotDefinition, lookaheadLevels);
+      slots.push({
         search: search,
-        asNextLeg: suggestions.map(function nextLegSearch(suggestion) {
-          return searchWithNextLeg(search, suggestion);
+        nextLegs: nextLegs.map(function asNextLeg(nextLeg): NextLegSearch {
+          return { leg: nextLeg.leg, search: Object.assign({}, search, nextLeg.context) };
         })
       });
     }
   }
-  return searches;
-}
-
-function valuedUpgrade(search: SlotSearch, item: Item): ValuedUpgrade | null {
-  if (wearRejection(search, item) !== null) {
-    return null;
-  }
-  const variant = searchVariant(search, item);
-  const gain = gainOverBaseline(search.slotDefinition, search.snapshot, variant, search.weights, wornBaseline(search, variant));
-  if (valueRejection(search, variant, gain) !== null) {
-    return null;
-  }
-  return { variant: variant, gain: gain };
-}
-
-function comesFromNextLeg(search: SlotSearch, upgrade: ValuedUpgrade, suggestion: Suggestion): boolean {
-  if (!countsAsUpgrade(upgrade.gain, wornBaseline(search, upgrade.variant), upgrade.variant, search)) {
-    return false;
-  }
-  const available = availabilityOnPath(upgrade.variant, search);
-  return available !== null && available.leg === suggestion.leg && available.level <= search.maximumLevel;
+  return slots;
 }
 
 function slotGroupKey(slotDefinition: SlotDefinition): string {
@@ -498,21 +483,32 @@ function addPlaceUpgrade(found: PlaceUpgrades, placeName: string, slotDefinition
   found.set(placeName, groups);
 }
 
-function isOwned(item: Item, search: SlotSearch): boolean {
-  return obtainableSources(item, search.snapshot, search.character, search.folder).some(isOwnedSource);
+function canComeFromNextLeg(item: Item, search: SlotSearch): boolean {
+  if (itemUsableLevel(item, search.snapshot, search.folder) > search.maximumLevel) {
+    return false;
+  }
+  const sources = obtainableSources(item, search.snapshot, search.character, search.folder);
+  return !sources.some(isOwnedSource) && sources.some(isQuestOrDrop);
 }
 
-function addItemUpgrades(found: PlaceUpgrades, item: Item, searches: SuggestedSearch[], suggestions: Suggestion[]): void {
-  for (const entry of searches) {
-    const upgrade = valuedUpgrade(entry.search, item);
-    if (upgrade === null || isOwned(item, entry.search)) {
+function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[]): void {
+  const fitting = slots.filter(function fitsSlot(slot) {
+    return wearRejection(slot.search, item) === null;
+  });
+  if (fitting.length === 0 || !canComeFromNextLeg(item, fitting[0].search)) {
+    return;
+  }
+  for (const slot of fitting) {
+    const upgrade = valuedUpgrade(slot.search, item);
+    if (typeof upgrade === "string") {
       continue;
     }
-    suggestions.forEach(function countIn(suggestion, index) {
-      if (comesFromNextLeg(entry.asNextLeg[index], upgrade, suggestion)) {
-        addPlaceUpgrade(found, suggestion.name, entry.search.slotDefinition, item.id);
+    for (const nextLeg of slot.nextLegs) {
+      const candidate = placedCandidate(nextLeg.search, item, upgrade);
+      if (typeof candidate !== "string" && candidate.routeLeg === nextLeg.leg) {
+        addPlaceUpgrade(found, String(nextLeg.leg.zone), slot.search.slotDefinition, item.id);
       }
-    });
+    }
   }
 }
 
@@ -525,11 +521,11 @@ function slotCount(groups: Map<string, PlaceSlotGroup>): number {
 }
 
 export function placeUpgradeCounts(places: GuideZone[], fromLevel: number, snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): Record<string, number> {
-  const suggestions = suggestionsAsNextLeg(places, fromLevel, snapshot, character);
-  const searches = suggestedSearches(suggestions, snapshot, character, lookaheadLevels, folder);
+  const current = pathContextWithLegs(snapshot, character, folder, true, activeRouteLegs(character, snapshot));
+  const slots = countedSlots(current, nextLegsOf(places, fromLevel, current), lookaheadLevels);
   const found: PlaceUpgrades = new Map();
   for (const item of window.FOREVER_ITEMS) {
-    addItemUpgrades(found, item, searches, suggestions);
+    addItemUpgrades(found, item, slots);
   }
   const counts: Record<string, number> = {};
   for (const [placeName, groups] of found) {
