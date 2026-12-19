@@ -72,6 +72,7 @@ function notInterested(): void {
       <span v-if="view.notes.offPath" class="upgrade-off-path-note"><AppIcon name="locked" />{{ view.notes.offPath }}</span>
       <span v-if="view.notes.reputation" class="upgrade-requirement"><AppIcon name="locked" />{{ view.notes.reputation }}</span>
       <span v-if="view.notes.training" class="upgrade-requirement"><AppIcon name="locked" />{{ view.notes.training }}</span>
+      <span v-if="view.notes.setBreak" class="upgrade-set-break">{{ view.notes.setBreak }}</span>
       <span v-if="view.notes.badge" :class="view.notes.badge.className">{{ view.notes.badge.text }}</span>
     </p>
   </div>

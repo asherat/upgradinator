@@ -5,6 +5,7 @@ import type { WornItem } from "../scoring.ts";
 import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText } from "../sources.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
+import { setBreakOf } from "../item-sets.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
@@ -331,10 +332,17 @@ export function slotGainBadge(candidate: Candidate, character: Character, slotDe
   return "+" + Math.max(1, Math.round(gainShare(candidate, character, slotDefinition))) + "%";
 }
 
+function questLogBadge(candidate: Candidate): { className: string; text: string } | null {
+  if (candidate.inQuestLog) {
+    return { className: "route-badge tier-grey", text: "In your quest log" };
+  }
+  return null;
+}
+
 export function routeBadge(candidate: Candidate, factionType: string): { className: string; text: string } | null {
   const leg = candidate.routeLeg;
   if (leg === null) {
-    return null;
+    return questLogBadge(candidate);
   }
   if (leg.anywhere) {
     return { className: "route-badge tier-grey", text: "Dungeon: " + leg.zone + ", from level " + leg.fromLevel };
@@ -358,6 +366,14 @@ function questOrDropPlace(item: Item, snapshot: Snapshot, character: Character):
     }
   }
   return null;
+}
+
+export function setBreakText(item: Item, slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character): string {
+  const broken = setBreakOf(item, slotDefinition, snapshot, characterWeights(character, snapshot));
+  if (broken === null) {
+    return "";
+  }
+  return "Breaks " + broken.name + " (" + broken.worn + " worn)";
 }
 
 export function missingReputationText(item: Item, snapshot: Snapshot, problem: ReachProblem | null): string {

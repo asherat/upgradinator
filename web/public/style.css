@@ -3053,7 +3053,8 @@ legend {
 }
 
 .upgrade-off-path-note,
-.upgrade-requirement {
+.upgrade-requirement,
+.upgrade-set-break {
   display: inline-flex;
   align-items: center;
   gap: 5px;

@@ -19,6 +19,7 @@ declare global {
     FOREVER_VENDOR_LIMITS: Record<string, Record<string, number>>;
     FOREVER_STACK_SIZES?: Record<string, number>;
     FOREVER_RACE_BITS?: Record<string, number>;
+    FOREVER_ITEM_SETS?: { items: Record<string, number>; sets: Record<string, [string, number[]]> };
     FOREVER_CRAFT_PRODUCTS?: Record<string, [number, number, number, string]>;
     FOREVER_TRAINING_COSTS?: TrainingCosts;
     FOREVER_VENDOR_REPUTATIONS?: { items: Record<string, number>; templates: Record<string, [number, string]> };
