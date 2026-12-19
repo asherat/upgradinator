@@ -6,10 +6,10 @@ import { ROOT, latestBuild, wagoTable } from "./wago.ts";
 import type { WagoRow } from "./wago.ts";
 import { publicData } from "./public-data.ts";
 
-const OUTPUT_FILE = path.join(ROOT, "addons", "Upgradinator", "RecipeSpells.lua");
+export const RECIPE_SPELLS_FILE = path.join(ROOT, "addons", "Upgradinator", "RecipeSpells.lua");
 const PAIRS_PER_LINE = 10;
 
-type SpellPair = [number, number];
+export type SpellPair = [number, number];
 
 function abilitiesById(abilities: WagoRow[]): Map<number, WagoRow> {
   const byId = new Map<number, WagoRow>();
@@ -74,8 +74,8 @@ function pairCount(total: number, pairs: SpellPair[]): number {
 async function main(): Promise<void> {
   const abilities = await wagoTable("SkillLineAbility", await latestBuild());
   const groups = recipeSpellsBySkillLine(publicData("recipes.js", "FOREVER_RECIPES"), abilities);
-  fs.writeFileSync(OUTPUT_FILE, recipeSpellsLua(groups));
-  console.error("Wrote " + Array.from(groups.values()).reduce(pairCount, 0) + " recipe spells of " + groups.size + " professions to " + path.relative(ROOT, OUTPUT_FILE));
+  fs.writeFileSync(RECIPE_SPELLS_FILE, recipeSpellsLua(groups));
+  console.error("Wrote " + Array.from(groups.values()).reduce(pairCount, 0) + " recipe spells of " + groups.size + " professions to " + path.relative(ROOT, RECIPE_SPELLS_FILE));
 }
 
 if (import.meta.main) {
