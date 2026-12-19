@@ -274,14 +274,15 @@ test("adding every slot's best doesn't add a ring again that the other ring row 
   assert.equal(characterPlan(character).FINGER_2.length, 2);
 });
 
-test("Refresh keeps a ring pick while it beats either worn ring", function keepsPairPickBeatingOtherSlot() {
+test("Refresh keeps a ring pick while it beats either worn ring, filed under the one it beats", function keepsPairPickBeatingOtherSlot() {
   const ring = sampleItem({ id: 71, name: "Middling Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot } = resetPlanner([ring]);
   togglePick("FINGER_1", ring);
   snapshot.equipment.FINGER_1 = sampleItem({ id: 72, name: "Strong Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 20 } });
   snapshot.equipment.FINGER_2 = sampleItem({ id: 73, name: "Weak Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 2 } });
   assert.deepEqual(pruneGearPlan(character, snapshot), []);
-  assert.equal(isPicked(character, "FINGER_2", ring), true);
+  assert.equal(characterPlan(character).FINGER_1, undefined);
+  assert.deepEqual(characterPlan(character).FINGER_2, [{ itemId: 71 }]);
   snapshot.equipment.FINGER_2 = sampleItem({ id: 74, name: "Strong Ring Two", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 25 } });
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Middling Ring"]);
 });
