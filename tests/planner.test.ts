@@ -373,6 +373,38 @@ test("while questing, a quest of your own class counts wherever you level, from 
   assert.equal(isOffPath(classCloak, snapshot, character, state), true);
 });
 
+test("a quest you already carry counts whatever the path says, in Dungeons mode too, and its pick goes under the quest's zone", function carriedQuestCountsOffPath() {
+  const boots = sampleItem({ id: 185, name: "Marsh Boots", slot: "FEET", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(905, "Marsh Errand", "Wetlands")] });
+  const { character, snapshot, state } = resetPlanner([boots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  const feet = slotOf("FEET");
+  assert.equal(isOffPath(boots, snapshot, character, state), true);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
+  snapshot.questLog = [{ questId: 905, complete: false }];
+  resetSourceCaches();
+  assert.deepEqual(routeAvailability(boots, snapshot, character, state), { level: 40, leg: null, inQuestLog: true });
+  assert.equal(isOffPath(boots, snapshot, character, state), false);
+  assert.equal(reachProblem(boots, snapshot, character, state), null);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(function brief(candidate) { return [candidate.item.name, candidate.routeLeg, candidate.inQuestLog]; }), [["Marsh Boots", null, true]]);
+  togglePick("FEET", boots);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Wetlands"]);
+  character.playstyle = "dungeons";
+  assert.equal(isOffPath(boots, snapshot, character, state), false, "in Dungeons mode a carried quest isn't 'not from a dungeon'");
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Marsh Boots"]);
+  snapshot.questLog = [];
+  resetSourceCaches();
+  assert.equal(isOffPath(boots, snapshot, character, state), true, "once it leaves the log it's off the path again");
+});
+
+test("a carried quest's reward still has to be usable within the look-ahead, and a quest on your path keeps its path badge", function carriedQuestKeepsOtherRules() {
+  const lateBoots = sampleItem({ id: 186, name: "Late Marsh Boots", slot: "FEET", usableLevel: 50, requiredLevel: 50, stats: { AGILITY: 10 }, sources: [questSource(906, "Late Errand", "Wetlands")] });
+  const sandBoots = sampleItem({ id: 187, name: "Sand Boots", slot: "FEET", usableLevel: 44, requiredLevel: 44, stats: { AGILITY: 9 }, sources: [questSource(907, "Sand Errand", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([lateBoots, sandBoots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  snapshot.questLog = [{ questId: 906, complete: false }, { questId: 907, complete: false }];
+  resetSourceCaches();
+  const ranked = rankedCandidatesForSlot(slotOf("FEET"), snapshot, character, LOOKAHEAD_LEVELS, state);
+  assert.deepEqual(ranked.map(function brief(candidate) { return [candidate.item.name, String(candidate.routeLeg && candidate.routeLeg.zone), Boolean(candidate.inQuestLog)]; }), [["Sand Boots", "Tanaris", false]]);
+});
+
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
   const item = sampleItem({ id: 41, usableLevel: 50, sources: [questSource(501, "Return", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([item]);

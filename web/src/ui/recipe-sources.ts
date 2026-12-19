@@ -3,7 +3,8 @@ import "../legacy.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
 import { ownFactionLetter } from "./price-scope.ts";
-import type { Recipe } from "../crafting-plan.ts";
+import type { Holding, Recipe } from "../crafting-plan.ts";
+import { placeLabel } from "./inventory-text.ts";
 import { placeForSource } from "./map-popover.ts";
 import { WOWHEAD_URL, isVendorSourceFor } from "../prices.ts";
 import { isDropOfOwnSide } from "../sources.ts";
@@ -207,6 +208,18 @@ export function recipeTrainerSource(profession: string, rankName: string, npcIds
     return anyTrainer(profession);
   }
   return trainerLinesOr(trainersToVisit(rankTrainersFirst(npcIds, rankTrainerIds(profession, rankName))), capitalized(professionTrainer(profession) + " who teaches it"));
+}
+
+function heldBookPlace(holding: Holding, crafterName: string): string {
+  if (holding.character === crafterName) {
+    return "in your " + placeLabel(holding.place);
+  }
+  return holding.character + " mails it to you";
+}
+
+export function heldBookSource(profession: string, rankName: string, holding: Holding, crafterName: string): RecipeSourceView {
+  const book = rankBookOf(profession, rankName) as number;
+  return { text: craftingItem(book).name + " — " + heldBookPlace(holding, crafterName), lines: [] };
 }
 
 export function trainerSource(profession: string, rankName: string): RecipeSourceView {

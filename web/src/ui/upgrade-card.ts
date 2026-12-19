@@ -328,10 +328,17 @@ export function slotGainBadge(candidate: Candidate, character: Character, slotDe
   return "+" + Math.max(1, Math.round(gainShare(candidate, character, slotDefinition))) + "%";
 }
 
+function questLogBadge(candidate: Candidate): { className: string; text: string } | null {
+  if (candidate.inQuestLog) {
+    return { className: "route-badge tier-grey", text: "In your quest log" };
+  }
+  return null;
+}
+
 export function routeBadge(candidate: Candidate, factionType: string): { className: string; text: string } | null {
   const leg = candidate.routeLeg;
   if (leg === null) {
-    return null;
+    return questLogBadge(candidate);
   }
   if (leg.anywhere) {
     return { className: "route-badge tier-grey", text: "Dungeon: " + leg.zone + ", from level " + leg.fromLevel };
