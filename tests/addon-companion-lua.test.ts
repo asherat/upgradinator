@@ -253,13 +253,14 @@ test("known recipes are read from the spell list at login and added to what a pr
   wow.close();
 });
 
-test("without IsPlayerSpell the spell book is asked, and a spell list that fails to read keeps the window's recipes", async function spellBookFallback() {
+test("a spell list that fails to read keeps the window's recipes, and a skill-up keeps the saved recipes without a scan", async function spellListFailureKeepsRecipes() {
   const wow = await playedCharacter();
-  await wow.run(TWO_PROFESSIONS + "; IsPlayerSpell = nil; C_SpellBook = { IsSpellKnown = function(spellId) return spellId == 2538 end }");
+  await wow.run(TWO_PROFESSIONS);
   await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
-  assert.equal(await savedField(wow, "table.concat(saved.professions[2].recipeIds, \",\")"), "1535");
-  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\"); C_SpellBook = { IsSpellKnown = function() error(\"broken\") end }; fireEvent(\"SKILL_LINES_CHANGED\")");
+  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\"); IsPlayerSpell = function() error(\"broken\") end; fireEvent(\"NEW_RECIPE_LEARNED\")");
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149");
+  await wow.run("scans = 0; IsPlayerSpell = function() scans = scans + 1; return true end; fireEvent(\"SKILL_LINES_CHANGED\")");
+  assert.equal(await wow.run("return scans"), 0);
   wow.close();
 });
 
