@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { earliestStart, isEmptyLeg, isGapAtPathEnd, MAX_CHARACTER_LEVEL, nextZoneSuggestions, pathPlace, routeEndLevel, routeLegs, shownZoneSuggestions } from "../route.ts";
+import { earliestStart, isEmptyLeg, isGapAtPathEnd, MAX_CHARACTER_LEVEL, nextZoneSuggestions, pathPlace, pathSuggestions, routeEndLevel, routeLegs, shownZoneSuggestions } from "../route.ts";
 import type { PendingGap } from "../route.ts";
 import type { Character, GuideZone, RouteLeg, Snapshot } from "../types.ts";
 import { levelsInDungeons } from "../scoring.ts";
@@ -29,6 +29,7 @@ interface ZoneSuggestions {
 interface ZoneChoiceRow {
   zone: GuideZone;
   label: string;
+  upgrades: number;
 }
 
 export interface ZoneFiller {
@@ -219,14 +220,6 @@ function nextZoneQuestion(legs: RouteLeg[], endLevel: number, dungeons: boolean)
   return "From level " + endLevel + ", where next?";
 }
 
-function routeZoneSuggestions(snapshot: Snapshot, legs: RouteLeg[], endLevel: number, dungeons: boolean): ZoneSuggestions {
-  let previousZone: string | null = null;
-  if (legs.length > 0) {
-    previousZone = legs[legs.length - 1].zone;
-  }
-  return nextZoneSuggestions(endLevel, snapshot.factionType, previousZone, dungeons);
-}
-
 function asksWhereNext(pendingGap: PendingGap | null, status: PathStatus): boolean {
   return pendingGap === null && status === "open";
 }
@@ -251,7 +244,7 @@ export function routePanelView(): RoutePanelView | null {
   const dungeons = levelsInDungeons(panel.character);
   let suggestions: ZoneSuggestions = { ready: [], later: [] };
   if (asksWhereNext(pendingGap, status)) {
-    suggestions = routeZoneSuggestions(panel.snapshot, legs, endLevel, dungeons);
+    suggestions = pathSuggestions(panel.character, panel.snapshot, dungeons);
   }
   return {
     snapshot: panel.snapshot,
@@ -266,12 +259,16 @@ export function routePanelView(): RoutePanelView | null {
   };
 }
 
+function upgradesIn(zone: GuideZone): number {
+  return state.zoneUpgradeCounts[zone.name] || 0;
+}
+
 function readyChoice(zone: GuideZone): ZoneChoiceRow {
-  return { zone: zone, label: zone.minLevel + "–" + zone.maxLevel };
+  return { zone: zone, label: zone.minLevel + "–" + zone.maxLevel, upgrades: upgradesIn(zone) };
 }
 
 function laterChoice(zone: GuideZone): ZoneChoiceRow {
-  return { zone: zone, label: "starts at " + zone.minLevel };
+  return { zone: zone, label: "starts at " + zone.minLevel, upgrades: upgradesIn(zone) };
 }
 
 function laterSeparatorText(dungeons: boolean): string {
@@ -312,6 +309,8 @@ export function zoneChoicesView(panel: RoutePanelView | null, showsAll: boolean)
 interface ZoneChoiceView {
   mapAttributes: MapAttributes;
   classes: string;
+  upgradesText: string;
+  upgradesLabel: string;
 }
 
 function zoneChoiceClasses(zone: GuideZone, attributes: MapAttributes): string {
@@ -322,9 +321,16 @@ function zoneChoiceClasses(zone: GuideZone, attributes: MapAttributes): string {
   return classNames.join(" ");
 }
 
-export function zoneChoiceView(zone: GuideZone): ZoneChoiceView {
+function upgradesLabel(upgrades: number): string {
+  if (upgrades === 1) {
+    return "1 slot with an upgrade here";
+  }
+  return upgrades + " slots with an upgrade here";
+}
+
+export function zoneChoiceView(zone: GuideZone, upgrades: number): ZoneChoiceView {
   const mapAttributes = zoneChoiceAttributes(zone);
-  return { mapAttributes: mapAttributes, classes: zoneChoiceClasses(zone, mapAttributes) };
+  return { mapAttributes: mapAttributes, classes: zoneChoiceClasses(zone, mapAttributes), upgradesText: upgrades + "↑", upgradesLabel: upgradesLabel(upgrades) };
 }
 
 function zoneFiller(zone: GuideZone, text: string): ZoneFiller {

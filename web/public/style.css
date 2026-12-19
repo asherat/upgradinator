@@ -1284,6 +1284,13 @@ legend {
   font-size: var(--text-sm);
 }
 
+.zone-upgrades {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .route-gap {
   display: grid;
   gap: 6px;
@@ -1842,6 +1849,12 @@ legend {
   font-weight: 600;
 }
 
+.summary-gold-short {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 @media (max-width: 640px) {
   .guide-tabs {
     grid-template-columns: 1fr;
@@ -1887,6 +1900,11 @@ legend {
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
+}
+
+.data-chip.is-stale {
+  border-color: var(--tier-orange);
+  color: var(--tier-orange);
 }
 
 .guide-ready-title {

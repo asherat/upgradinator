@@ -387,8 +387,8 @@ test("the panel suggests zones only while it asks where next, not with a gap to 
 
 test("ready zones are labelled with their level range and later zones with the level they start at", function labelsZoneChoices() {
   const choices = zoneChoicesView(panelWithRoute(42, [savedLeg("Sunfield", 46)]), true);
-  assert.deepEqual(choices.ready, [{ zone: EMBERPEAK, label: "39–47" }, { zone: GREYWOOD, label: "40–48" }, { zone: MIRELANDS, label: "40–50" }]);
-  assert.deepEqual(choices.later, [{ zone: FROSTCLIFF, label: "starts at 50" }]);
+  assert.deepEqual(choices.ready, [{ zone: EMBERPEAK, label: "39–47", upgrades: 0 }, { zone: GREYWOOD, label: "40–48", upgrades: 0 }, { zone: MIRELANDS, label: "40–50", upgrades: 0 }]);
+  assert.deepEqual(choices.later, [{ zone: FROSTCLIFF, label: "starts at 50", upgrades: 0 }]);
 });
 
 test("the zone toggle counts the hidden zones, offers fewer once all show, and hides when nothing is hidden", function togglesZones() {
@@ -408,10 +408,10 @@ test("the zone toggle counts the hidden zones, offers fewer once all show, and h
 
 test("a zone choice carries its tier colour and is marked when it has a map", function colorsZoneChoices() {
   useTestGuide();
-  const sunfield = zoneChoiceView(SUNFIELD);
+  const sunfield = zoneChoiceView(SUNFIELD, 0);
   assert.equal(sunfield.classes, "zone-choice tier-orange has-map");
   assert.equal(sunfield.mapAttributes["data-map-zone"], "Sunfield");
-  assert.deepEqual(zoneChoiceView(GREYWOOD), { mapAttributes: { title: "Greywood" }, classes: "zone-choice tier-grey" });
+  assert.deepEqual(zoneChoiceView(GREYWOOD, 2), { mapAttributes: { title: "Greywood" }, classes: "zone-choice tier-grey", upgradesText: "2↑", upgradesLabel: "2 slots with an upgrade here" });
 });
 
 test("empty levels name the removed zones and offer up to three other zones that fit them", function fillsEmptyLevels() {

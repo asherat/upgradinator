@@ -34,6 +34,7 @@ export interface PlannerState {
   unreadableSave: boolean;
   upgradeOptions: (UpgradeOptions | PairedUpgradeOptions)[];
   upgradesBySlot: Record<string, UpgradeOptions>;
+  zoneUpgradeCounts: Record<string, number>;
 }
 
 export function defaultSettings(): Settings {
@@ -59,7 +60,8 @@ export const state: PlannerState = reactive({
   folderErrors: {},
   unreadableSave: false,
   upgradeOptions: shallowRef([]),
-  upgradesBySlot: shallowRef({})
+  upgradesBySlot: shallowRef({}),
+  zoneUpgradeCounts: shallowRef({})
 }) as unknown as PlannerState;
 
 export const routeEditor: { pendingGap: PendingGap | null; showAllZones: boolean } = reactive({
