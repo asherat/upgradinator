@@ -16,7 +16,7 @@ import { recipeSource, trainerSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
-import { TRAINING_REQUIREMENT, checklistDone, checklistGroups, crafterTitle, craftsNote, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
+import { TRAINING_REQUIREMENT, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote } from "./profession-checklist.ts";
 import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
@@ -184,6 +184,7 @@ export interface StageRow {
   craftLook: CharacterLook;
   craftName: string;
   progress: string;
+  finished: boolean;
   materials: MaterialRow[];
   hasMaterials: boolean;
   taking: TakingLine[];
@@ -247,9 +248,12 @@ function addStepTicks(counts: { done: number; total: number }, row: StepRow): { 
   return { done: done, total: total };
 }
 
-function progressText(groups: ChecklistGroup[], steps: StepRow[]): string {
+function stageProgress(groups: ChecklistGroup[], steps: StepRow[]): { done: number; total: number } {
   const lines = groups.flatMap(groupLines);
-  const counts = steps.reduce(addStepTicks, { done: checklistDone(lines), total: lines.length });
+  return steps.reduce(addStepTicks, { done: checklistDone(lines), total: lines.length });
+}
+
+function progressText(counts: { done: number; total: number }): string {
   return counts.done + " of " + counts.total + " done";
 }
 
@@ -262,7 +266,7 @@ function tickAllLabel(allBought: boolean): string {
 
 type StageHeading = Pick<StageRow, "key" | "title" | "training" | "cost" | "moneyBack" | "salesBack" | "runningTotal">;
 
-type CrafterFields = Pick<StageRow, "craftNumber" | "craftLook" | "craftName" | "progress">;
+type CrafterFields = Pick<StageRow, "craftNumber" | "craftLook" | "craftName" | "progress" | "finished">;
 
 type StageShopping = Pick<StageRow, "materials" | "hasMaterials" | "taking" | "altCrafts" | "allBought" | "tickAllLabel" | "stillToBuy" | "exportName" | "toBuy" | "hasToBuy">;
 
@@ -300,7 +304,18 @@ function stageHeading(guide: Guide, planned: PlannedStage, training: string): St
 }
 
 function crafterFields(name: string, groups: ChecklistGroup[], steps: StepRow[], firstNumber: number): CrafterFields {
-  return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(groups, steps) };
+  const counts = stageProgress(groups, steps);
+  return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(counts), finished: counts.total > 0 && counts.done === counts.total };
+}
+
+export interface StageView {
+  wrapperTag: string;
+  headTag: string;
+  hasGroups: boolean;
+}
+
+export function professionGuideStageView(stage: StageRow): StageView {
+  return { wrapperTag: foldWrapperTag(stage.finished), headTag: foldHeadTag(stage.finished, "header"), hasGroups: stage.groups.length > 0 };
 }
 
 function isDoneStep(step: StepRow): boolean {

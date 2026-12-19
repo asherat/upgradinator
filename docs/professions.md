@@ -14,7 +14,7 @@
 
 ## Following the plan
 
-- The plan is split by trainer rank. Each rank is a numbered checklist in the order you play it: log into each alt to collect, craft and mail, shop at the auction house and vendor, empty your bank and mailbox, then craft. Tick each line as you go. A shopping or alt list folds away once it's all ticked.
+- The plan is split by trainer rank. Each rank is a numbered checklist in the order you play it: log into each alt to collect, craft and mail, shop at the auction house and vendor, empty your bank and mailbox, then craft. Tick each line as you go. A shopping or alt list folds away once it's all ticked, and so does a whole rank once everything in it is done: click its heading to open it again.
 - Each rank says where to learn it: up to two trainers on your side who teach it (neutral ones only when your side has none), or for Expert Cooking and First Aid the book and who sells it. The book's price counts in the plan. A rank your character has already trained costs nothing and isn't listed. A recipe to learn names up to two trainers on your side who teach it, the rank's trainers first; not every trainer of a rank teaches all its recipes.
 - Each step says what to craft and about how many times, since yellow and green recipes don't always give a point. Hover its net for the cost and money back, and its colour bar for the recipe's skill ranges.
 - Materials your characters already have are used first, and the plan says who has them. One worth more sold than bought is the exception: the plan buys it and leaves yours to sell. Untick an alt in the side list to leave its materials out of this plan. It still crafts and disenchants for it.

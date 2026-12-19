@@ -1893,12 +1893,14 @@ legend {
   margin: 4px 0 0;
 }
 
-.guide-group summary {
+.guide-group summary,
+.guide-stage > summary {
   cursor: pointer;
   list-style: none;
 }
 
-.guide-group summary::-webkit-details-marker {
+.guide-group summary::-webkit-details-marker,
+.guide-stage > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -1932,15 +1934,18 @@ legend {
   font-size: var(--text-md);
 }
 
-.guide-group[open] .guide-group-chevron {
+.guide-group[open] .guide-group-chevron,
+.guide-stage[open] > summary .guide-stage-chevron {
   transform: rotate(90deg);
 }
 
-.guide-group summary:hover .guide-group-fold {
+.guide-group summary:hover .guide-group-fold,
+.guide-stage > summary:hover .guide-stage-fold {
   background: var(--accent);
 }
 
-.guide-group summary:hover .guide-group-chevron {
+.guide-group summary:hover .guide-group-chevron,
+.guide-stage > summary:hover .guide-stage-chevron {
   color: var(--accent-fg);
 }
 
@@ -2010,6 +2015,10 @@ legend {
 
 .guide-stage-header h2 {
   margin: 0;
+}
+
+.guide-stage-fold {
+  align-self: center;
 }
 
 .recipe-hover {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { professionGuideStageView } from "../ui/profession-stage-rows.ts";
 import type { StageRow } from "../ui/profession-stage-rows.ts";
 import type { PrepTick } from "../types.ts";
 import ClassIcon from "./ClassIcon.vue";
@@ -15,8 +16,8 @@ import RecipeSourceLines from "./RecipeSourceLines.vue";
 const props = defineProps<{ stage: StageRow; showsTotals: boolean }>();
 const emit = defineEmits<{ toggleStep: [indexes: number[]]; togglePrep: [tick: PrepTick]; toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number] }>();
 
-const hasGroups = computed(function anyGroups() {
-  return props.stage.groups.length > 0;
+const view = computed(function stageView() {
+  return professionGuideStageView(props.stage);
 });
 
 function stepToggled(indexes: number[]): void {
@@ -45,19 +46,20 @@ function recipeSkipped(recipeId: number): void {
 </script>
 
 <template>
-  <section class="guide-stage">
-    <header class="guide-stage-header">
+  <component :is="view.wrapperTag" class="guide-stage">
+    <component :is="view.headTag" class="guide-stage-header">
+      <span v-if="stage.finished" class="guide-group-fold guide-stage-fold" aria-hidden="true"><span class="material-chevron guide-group-chevron guide-stage-chevron">›</span></span>
       <h2>{{ stage.title }}</h2>
       <span class="muted guide-stage-progress">{{ stage.progress }}</span>
       <span v-if="showsTotals" class="guide-stage-cost">{{ "Cost " }}<MoneyAmount :copper="stage.cost" /><span v-if="stage.moneyBack > 0" class="muted">{{ " · back " }}<MoneyAmount :copper="stage.moneyBack" /></span><span class="muted">{{ " · running total " }}<MoneyAmount :copper="stage.runningTotal" /></span></span>
-    </header>
+    </component>
     <div v-if="stage.hasRequirements" class="guide-requirements">
       <p class="guide-requirements-label">Needs</p>
       <ul>
         <li v-for="requirement in stage.requirements" :key="requirement.key" :class="requirement.classes"><span class="guide-requirement-mark" aria-hidden="true">{{ requirement.mark }}</span><span class="guide-requirement-text">{{ requirement.text }}<RecipeSourceLines v-if="requirement.source" :source="requirement.source" /></span><span v-if="requirement.cost > 0" class="guide-requirement-cost"><MoneyAmount :copper="requirement.cost" /></span></li>
       </ul>
     </div>
-    <h3 v-if="hasGroups" class="guide-ready-title">Get ready</h3>
+    <h3 v-if="view.hasGroups" class="guide-ready-title">Get ready</h3>
     <ProfessionGuideChecklistGroup v-for="group in stage.groups" :key="group.key" :group="group" :tick-all-label="stage.tickAllLabel" :has-materials="stage.hasMaterials" :export-name="stage.exportName" :to-buy="stage.toBuy" :has-to-buy="stage.hasToBuy" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="allToggled" @skip-recipe="recipeSkipped" />
     <div class="guide-group-head guide-craft-head">
       <span class="guide-group-number">{{ stage.craftNumber }}</span>
@@ -71,5 +73,5 @@ function recipeSkipped(recipeId: number): void {
         <ProfessionGuideStep :step="row.step" :from="row.from" :crafts-text="row.craftsText" :crafts-hint="row.craftsHint" :bar="row.bar" :done="row.done" :keep="row.keep" :uses="row.uses" :money-back="row.moneyBack" :cooldown="row.cooldown" :recipe="row.recipe" :material-tree="row.materialTree" @toggle="stepToggled(row.indexes)" @skip-recipe="recipeSkipped" />
       </template>
     </ol>
-  </section>
+  </component>
 </template>
