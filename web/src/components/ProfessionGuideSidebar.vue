@@ -2,9 +2,9 @@
 import { computed } from "vue";
 import { professionGuideSidebarView } from "../ui/profession-stage-rows.ts";
 import type { CharacterTaking, ShoppingRow, TakingRow } from "../ui/profession-stage-rows.ts";
-import AppIcon from "./AppIcon.vue";
 import ClassIcon from "./ClassIcon.vue";
 import CraftingItemLabel from "./CraftingItemLabel.vue";
+import GoldShort from "./GoldShort.vue";
 import MoneyAmount from "./MoneyAmount.vue";
 import ShoppingCopyButtons from "./ShoppingCopyButtons.vue";
 
@@ -27,7 +27,7 @@ function characterToggled(name: string): void {
       <div class="muted summary-label">Still to buy</div>
       <div class="summary-headline summary-big"><MoneyAmount :copper="stillToBuy" /></div>
       <div class="muted">{{ "net for the plan " }}<MoneyAmount :copper="view.net" /></div>
-      <div v-if="view.isShortOfGold" class="muted summary-gold-short"><span class="upgrade-too-expensive" aria-hidden="true"><AppIcon name="tooExpensive" /></span>{{ "you have " }}<MoneyAmount :copper="view.crafterMoney" /></div>
+      <GoldShort v-if="view.moneyWhenShort !== null" :copper="view.moneyWhenShort" />
     </section>
     <details v-if="view.hasShopping" class="panel summary-details">
       <summary>{{ view.shoppingLabel }}</summary>

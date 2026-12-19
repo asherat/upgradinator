@@ -344,7 +344,7 @@ export function routeBadge(candidate: Candidate, factionType: string): { classNa
   return { className: "route-badge " + tierClass, text: "On your path: " + leg.zone + " (" + leg.fromLevel + "–" + leg.toLevel + ")" };
 }
 
-function freeSourcePlace(item: Item, snapshot: Snapshot, character: Character): string | null {
+function questOrDropPlace(item: Item, snapshot: Snapshot, character: Character): string | null {
   for (const source of questsThenDrops(obtainableSources(item, snapshot, character, state))) {
     const dungeon = dungeonOfSource(source);
     if (dungeon !== null) {
@@ -397,7 +397,7 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
 }
 
 function offPathPlaceText(item: Item, snapshot: Snapshot, character: Character): string | null {
-  const place = freeSourcePlace(item, snapshot, character);
+  const place = questOrDropPlace(item, snapshot, character);
   if (place === null) {
     return null;
   }

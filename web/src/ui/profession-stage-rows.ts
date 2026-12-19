@@ -9,6 +9,7 @@ import type { PlannedLesson, PlannedStage } from "../profession-stages.ts";
 import { summedAltCrafts, summedTaking } from "../profession-tallies.ts";
 import type { AltCraft } from "../profession-tallies.ts";
 import type { CrafterContext, PlannedStep } from "../profession-plan.ts";
+import { moneyWhenShort } from "../prices.ts";
 import { placesText } from "./inventory-text.ts";
 import { selectedCharacter, snapshotOf, state } from "../state.ts";
 import type { Character, PlanPath, SavedGuide } from "../types.ts";
@@ -16,8 +17,8 @@ import { recipeSource, trainerSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
-import { TRAINING_REQUIREMENT, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
-import type { CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote } from "./profession-checklist.ts";
+import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
+import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
 import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
@@ -318,7 +319,7 @@ export function professionGuideStageView(stage: StageRow): StageView {
   return { wrapperTag: foldWrapperTag(stage.finished), headTag: foldHeadTag(stage.finished, "header"), hasGroups: stage.groups.length > 0 };
 }
 
-function isDoneStep(step: StepRow): boolean {
+function isDoneStep(step: { done: boolean }): boolean {
   return step.done;
 }
 
@@ -376,14 +377,13 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
   };
 }
 
-function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number, stillCrafted: Set<number>): StageRow {
+function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number, stillCrafted: Set<number>, materials: MaterialRow[], altParts: AltPart[]): StageRow {
   const guide = saved.guide;
   const trainers = trainersFor(planned.rank, guide, context.trainedTo);
   const training = trainingLine(planned.rank, guide, context.trainedTo);
-  const materials = stageMaterialRows(saved, planned);
   const lessons = patternLessonRows(guide, planned);
   const steps = stageStepRows(saved, planned, context);
-  const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, tallies: planned.tallies, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, firstNumber: firstNumber });
+  const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, ownTally: planned.tallies.find(isOwnTally(context.name)), altParts: altParts, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, firstNumber: firstNumber });
   const requirements = stageRequirements(guide, planned, context.skill, training, trainers);
   return Object.assign(
     stageHeading(guide, planned, training),
@@ -399,11 +399,16 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   let nextNumber = 1;
   const stages = planStages(saved, context, planSupply());
   const stillCrafted = recipesStillCrafted(stages);
-  for (const planned of stages) {
-    const row = stageRow(saved, planned, context, nextNumber, stillCrafted);
+  const alts = stages.map(function altsOf(planned): StageAlts {
+    return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isDoneStep), tallies: planned.tallies, materials: stageMaterialRows(saved, planned), vendorTips: planned.vendorTips };
+  });
+  const parts = altPartsByStage(alts, context.name);
+  stages.forEach(function addRow(planned, index) {
+    const materials = stageMaterials(alts[index], parts[index]).sort(compareByCost);
+    const row = stageRow(saved, planned, context, nextNumber, stillCrafted, materials, parts[index]);
     nextNumber = row.craftNumber + 1;
     rows.push(row);
-  }
+  });
   return rows;
 }
 
@@ -593,8 +598,7 @@ interface GuideSidebar {
 
 interface GuideSidebarView {
   net: number;
-  isShortOfGold: boolean;
-  crafterMoney: number;
+  moneyWhenShort: number | null;
   hasShopping: boolean;
   shoppingLabel: string;
   shoppingGroups: BuyGroup<ShoppingRow>[];
@@ -609,8 +613,7 @@ interface GuideSidebarView {
 export function professionGuideSidebarView(sidebar: GuideSidebar): GuideSidebarView {
   return {
     net: sidebar.total - sidebar.moneyBack,
-    isShortOfGold: sidebar.crafterMoney !== null && sidebar.crafterMoney < sidebar.stillToBuy,
-    crafterMoney: sidebar.crafterMoney || 0,
+    moneyWhenShort: moneyWhenShort(sidebar.stillToBuy, sidebar.crafterMoney),
     hasShopping: sidebar.shopping.length > 0,
     shoppingLabel: "Everything still to buy (" + sidebar.shopping.length + ")",
     shoppingGroups: buyGroups(sidebar.shopping),

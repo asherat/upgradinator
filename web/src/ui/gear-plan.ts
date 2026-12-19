@@ -2,8 +2,8 @@ import { ref } from "vue";
 import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
-import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
-import { isAuctionPreferred, unitCost } from "../prices.ts";
+import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
+import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
 import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
@@ -31,9 +31,7 @@ export interface PlanGroup {
 
 export interface PlanCost {
   total: number;
-  money: number | null;
-  isShort: boolean;
-  moneyClass: string;
+  moneyWhenShort: number | null;
 }
 
 function addEntryPrice(total: number, entry: PlanEntry): number {
@@ -52,16 +50,7 @@ export function planCost(groups: PlanGroup[], snapshot: Snapshot): PlanCost | nu
   if (total <= 0) {
     return null;
   }
-  let money: number | null = null;
-  if (typeof snapshot.money === "number") {
-    money = snapshot.money;
-  }
-  const isShort = money !== null && total > money;
-  let moneyClass = "muted";
-  if (isShort) {
-    moneyClass = "verdict-bad";
-  }
-  return { total: total, money: money, isShort: isShort, moneyClass: moneyClass };
+  return { total: total, moneyWhenShort: moneyWhenShort(total, snapshot.money) };
 }
 
 interface Placement {
@@ -391,7 +380,7 @@ function dungeonPlacement(dungeonName: string, source: ItemSource, snapshot: Sna
   return { key: key, title: title, order: ROUTE_ORDER + routeLegIndex(character, snapshot, leg) + DUNGEON_AFTER_ZONE, sortName: title, kind: source.type as PlanKind, source: source };
 }
 
-function freePlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
+function questOrDropPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
   const source = questsThenDrops(sources)[0];
   if (source === undefined || !source.zone) {
     return null;
@@ -430,9 +419,15 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
+    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || questOrDropPlacement(sources, snapshot, character) || otherPlacement();
   }
-  return freePlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || otherPlacement();
+  return questOrDropPlacement(freeSources(sources, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || questOrDropPlacement(sources, snapshot, character) || otherPlacement();
+}
+
+function freeSources(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
+  return sources.filter(function isFree(source) {
+    return isFreeSource(source, snapshot, state);
+  });
 }
 
 function classQuestPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
