@@ -398,6 +398,7 @@ export interface Candidate {
   availableLevel: number;
   routeLeg: RouteLeg | null;
   gain: number;
+  inQuestLog?: boolean;
 }
 
 export interface UpgradeOptions {
