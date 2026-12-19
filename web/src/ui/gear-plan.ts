@@ -165,10 +165,7 @@ function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
 }
 
 export function isPicked(character: Character, slotKey: string, item: Item): boolean {
-  const plan = characterPlan(character);
-  return pairKeys(slotKey).some(function holdsItem(key) {
-    return holdsPick(plan, key, item);
-  });
+  return holdsPick(characterPlan(character), slotKey, item);
 }
 
 function setSlotPicks(plan: Record<string, PlanPick[]>, slotKey: string, picks: PlanPick[]): void {
@@ -262,18 +259,13 @@ export function togglePick(slotKey: string, item: Item): void {
   }
   emptiedPlan.value = null;
   const plan = editablePlan(character);
+  const picks = slotPicks(plan, slotKey);
   if (isPicked(character, slotKey, item)) {
-    removeFromPair(plan, slotKey, item);
+    setSlotPicks(plan, slotKey, withoutItem(picks, item));
   } else {
-    setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pickOf(item)]));
+    setSlotPicks(plan, slotKey, picks.concat([pickOf(item)]));
   }
   saveSettings();
-}
-
-function removeFromPair(plan: Record<string, PlanPick[]>, slotKey: string, item: Item): void {
-  for (const key of pairKeys(slotKey)) {
-    setSlotPicks(plan, key, withoutItem(slotPicks(plan, key), item));
-  }
 }
 
 export function removePick(slotKey: string, item: Item): void {
@@ -582,12 +574,22 @@ interface MovedPick {
   pick: PlanPick;
 }
 
-function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[]): void {
+function addRemovedName(removedNames: string[], item: Item): void {
+  if (removedNames.indexOf(item.name) === -1) {
+    removedNames.push(item.name);
+  }
+}
+
+function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[], removedNames: string[]): void {
   for (const move of moved) {
-    const picks = slotPicks(plan, move.slotKey);
     const item = pickedItem(move.pick);
-    if (item !== null && !holdsPick(plan, move.slotKey, item)) {
-      setSlotPicks(plan, move.slotKey, picks.concat([move.pick]));
+    if (item === null) {
+      continue;
+    }
+    if (holdsPick(plan, move.slotKey, item)) {
+      addRemovedName(removedNames, item);
+    } else {
+      setSlotPicks(plan, move.slotKey, slotPicks(plan, move.slotKey).concat([move.pick]));
     }
   }
 }
@@ -615,13 +617,13 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
           kept.push(pick);
         } else if (slot !== null) {
           moved.push({ slotKey: slot, pick: pick });
-        } else if (removedNames.indexOf(item.name) === -1) {
-          removedNames.push(item.name);
+        } else {
+          addRemovedName(removedNames, item);
         }
       }
       setSlotPicks(plan, slotKey, kept);
     }
-    fileMovedPicks(plan, moved);
+    fileMovedPicks(plan, moved, removedNames);
   }
   saveSettings();
   return removedNames;
