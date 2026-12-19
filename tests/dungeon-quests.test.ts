@@ -54,10 +54,34 @@ test("a quest the character already carries isn't one to pick up", function skip
   window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1, 2, 3, 4, 5, 9] }];
   const chainStarted = Object.assign({}, snapshot, { completedQuestIds: [3, 6] });
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, chainStarted, questDatabase()), { count: 2, places: ["The Barrens"] });
-  const carrying = Object.assign({}, chainStarted, { questLogIds: [1, 7] });
-  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, carrying, questDatabase()), { count: 0, places: [] });
-  const carryingOne = Object.assign({}, chainStarted, { questLogIds: [7] });
-  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, carryingOne, questDatabase()), { count: 1, places: ["The Barrens"] });
+  function carrying(questIds: number[]): number {
+    return questsBeforeDungeon("Zul'Farrak", 46, Object.assign({}, chainStarted, { questLogIds: questIds }), questDatabase()).count;
+  }
+  assert.equal(carrying([7]), 2);
+  assert.equal(carrying([1, 7]), 1);
+  assert.equal(carrying([1, 7, 8]), 1);
+  assert.equal(carrying([1, 7, 8, 5]), 0);
+});
+
+test("a carried step counts as taken: the next of several needed steps counts, and a carried dungeon quest needs nothing", function carriedStepsAreTaken() {
+  const { snapshot } = resetPlanner();
+  const lines = [
+    ...giver(10, "Outside Giver", 17),
+    ...quest(2, { 1: "First Need", 4: 30, 5: 35, 17: 17 }, 10),
+    ...quest(3, { 1: "Second Need", 4: 30, 5: 35, 17: 17 }, 10),
+    ...quest(1, { 1: "Needs Both", 4: 40, 5: 44, 17: 1176 }, 10),
+    tocLine("Quest-1-12", encodeBase64([2, 3])),
+    ...quest(5, { 1: "One Way", 4: 30, 5: 35, 17: 17 }, 10),
+    ...quest(6, { 1: "Other Way", 4: 30, 5: 35, 17: 17 }, 10),
+    ...quest(4, { 1: "Needs Either", 4: 40, 5: 44, 17: 1176 }, 10),
+    tocLine("Quest-4-13", encodeBase64([5, 6]))
+  ];
+  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [1, 4]);
+  const state = Object.assign({}, snapshot, { completedQuestIds: [6], questLogIds: [2, 4] });
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, state, database), { count: 1, places: ["The Barrens"] });
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [4] }];
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, state, database), { count: 0, places: [] });
 });
 
 test("a dungeon quest the character can't take yet, for want of reputation, isn't counted", function skipsQuestsTheCharacterCantTake() {
