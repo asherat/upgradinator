@@ -1527,6 +1527,32 @@ test("every line of a stage's checklist can be ticked, and the stage counts what
   assert.equal(stageRows(saved, null, character)[0].progress, "1 of 6 done");
 });
 
+test("a stage counts as finished only once every line and step in it is done", function stageFinishes() {
+  const character = setUp(SHIRTS_FROM_BOLTS);
+  addMiner("Horde");
+  const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide);
+  let stage = stageRows(saved, null, character)[0];
+  assert.equal(stage.finished, false);
+  for (const group of stage.groups) {
+    for (const line of group.lines) {
+      toggleTask(saved, line.key);
+    }
+  }
+  saved.boughtMaterials = stage.groups.flatMap(function boughtKeys(group) { return group.lines.map(function keyOf(line) { return line.key; }); });
+  stage = stageRows(saved, null, character)[0];
+  assert.equal(stage.finished, false);
+  for (const row of stage.steps) {
+    for (const learn of row.learn) {
+      toggleTask(saved, learn.tickKey);
+    }
+    toggleSteps(saved, row.indexes);
+  }
+  stage = stageRows(saved, null, character)[0];
+  assert.match(stage.progress, /^(\d+) of \1 done$/);
+  assert.equal(stage.finished, true);
+});
+
 test("says when to learn each recipe, and ticks it once the recipe is known", function saysWhenToLearn() {
   const character = setUp(SHIRTS_FROM_BOLTS);
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
