@@ -8,7 +8,7 @@ import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
 import type { FileContents } from "./wow-folder.ts";
-import type { Equipment, Item, Snapshot, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints } from "./types.ts";
+import type { Equipment, Item, QuestLogEntry, Snapshot, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints } from "./types.ts";
 
 export const ADDON_FOLDER = "Upgradinator";
 export const ADDON_SAVED_VARIABLES_FILE = "Upgradinator.lua";
@@ -409,6 +409,18 @@ function reputationTiers(value: LuaValue | undefined): Record<string, number> {
   return tiers;
 }
 
+function questLogOf(value: LuaValue | undefined): QuestLogEntry[] {
+  const quests: QuestLogEntry[] = [];
+  for (const entry of listOf(value)) {
+    const quest = tableOf(entry);
+    const questId = numberOf(quest.questId);
+    if (questId > 0) {
+      quests.push({ questId: questId, complete: quest.complete === true });
+    }
+  }
+  return quests;
+}
+
 function rulesetName(gameRules: LuaTable): string {
   if (gameRules.pvp === true) {
     return window.GAME_RULES.pvpRuleset;
@@ -461,6 +473,7 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     talentHit: detectTalentHit(className, specializations),
     reputations: reputationTiers(record.reputations),
     completedQuestIds: numbersOf(record.completedQuestIds),
+    questLog: questLogOf(record.questLog),
     money: moneyOf(record.money),
     perks: character.perks || {}
   };

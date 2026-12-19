@@ -117,6 +117,11 @@ export interface Item {
 
 export type Equipment = Record<string, Item | undefined>;
 
+export interface QuestLogEntry {
+  questId: number;
+  complete: boolean;
+}
+
 export interface Snapshot {
   level: number;
   className: string;
@@ -127,6 +132,7 @@ export interface Snapshot {
   offTalentSpecs?: string[];
   talentHit?: (TalentHit | null)[];
   completedQuestIds?: number[];
+  questLog?: QuestLogEntry[];
   professions: { name: string; skillPoints?: number; maxSkillPoints?: number; recipeIds?: number[] }[];
   reputations: Record<string, number>;
   raceName?: string;
