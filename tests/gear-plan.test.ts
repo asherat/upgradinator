@@ -242,6 +242,31 @@ test("Refresh drops picks you equipped or outgrew", function dropsEquippedPicks(
   assert.equal(Object.keys(characterPlan(character)).length, 1);
 });
 
+test("Refresh keeps a ring pick while it beats either worn ring, filed under the one it beats", function keepsPairPickBeatingOtherSlot() {
+  const ring = sampleItem({ id: 71, name: "Middling Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
+  const { character, snapshot } = resetPlanner([ring]);
+  togglePick("FINGER_1", ring);
+  snapshot.equipment.FINGER_1 = sampleItem({ id: 72, name: "Strong Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 20 } });
+  snapshot.equipment.FINGER_2 = sampleItem({ id: 73, name: "Weak Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 2 } });
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  assert.equal(characterPlan(character).FINGER_1, undefined);
+  assert.deepEqual(characterPlan(character).FINGER_2, [{ itemId: 71 }]);
+  snapshot.equipment.FINGER_2 = sampleItem({ id: 74, name: "Strong Ring Two", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 25 } });
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Middling Ring"]);
+});
+
+test("Refresh drops a ring moved to the other slot when that slot already plans the same ring", function dropsMovedDuplicate() {
+  const ring = sampleItem({ id: 79, name: "Twin Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
+  const { character, snapshot } = resetPlanner([ring]);
+  togglePick("FINGER_1", ring);
+  togglePick("FINGER_2", ring);
+  snapshot.equipment.FINGER_1 = sampleItem({ id: 80, name: "Strong Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 20 } });
+  snapshot.equipment.FINGER_2 = sampleItem({ id: 81, name: "Weak Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 2 } });
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Ring"]);
+  assert.equal(characterPlan(character).FINGER_1, undefined);
+  assert.deepEqual(characterPlan(character).FINGER_2, [{ itemId: 79 }]);
+});
+
 test("adds the best upgrade of every slot, pairs included, and empties the plan with an undo", function addsBestUpgrades() {
   const helm = sampleItem({ id: 61, name: "Best Helm" });
   const quickHelm = sampleItem({ id: 62, name: "Quick Helm" });
