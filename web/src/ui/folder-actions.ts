@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { folderReadsDone, forgetFolderData, hasNewerAddonSave, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
+import { folderReadsDone, forgetFolderData, hasChangedAddonSave, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
 import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
@@ -58,13 +58,31 @@ export async function refreshFolderData(): Promise<void> {
   }
 }
 
-const folderPick = { isRunning: false };
+const folderWork: { picks: number; disconnect: Promise<void> | null; returnCheck: Promise<void> | null } = { picks: 0, disconnect: null, returnCheck: null };
+
+async function disconnectDone(): Promise<void> {
+  if (folderWork.disconnect !== null) {
+    await folderWork.disconnect;
+  }
+}
+
+async function returnCheckDone(): Promise<void> {
+  if (folderWork.returnCheck !== null) {
+    await folderWork.returnCheck;
+  }
+}
+
+async function otherFolderWorkDone(): Promise<void> {
+  await returnCheckDone();
+  await folderReadsDone();
+}
 
 export async function pickFolderAndRead(): Promise<void> {
-  folderPick.isRunning = true;
+  folderWork.picks += 1;
   try {
-    const refusal = await pickWowFolder();
+    const refusal = await pickWowFolder(disconnectDone);
     if (refusal === null) {
+      await otherFolderWorkDone();
       await refreshFolderData();
     } else if (!folderPage.showsSetup()) {
       setStatus(FOLDER_REFUSALS[refusal], "error");
@@ -74,7 +92,7 @@ export async function pickFolderAndRead(): Promise<void> {
       setStatus((error as Error).message, "error");
     }
   } finally {
-    folderPick.isRunning = false;
+    folderWork.picks -= 1;
   }
 }
 
@@ -86,37 +104,32 @@ export async function connectFolder(): Promise<void> {
   await pickFolderAndRead();
 }
 
-const returnCheck: { current: Promise<void> | null } = { current: null };
-
 function canStartRead(): boolean {
-  return !isReading.value && !isFolderBeingRead() && !folderPick.isRunning && state.wowFolderConnected && !state.folderNeedsPermission;
+  if (isReading.value || isFolderBeingRead() || folderWork.picks > 0 || folderWork.disconnect !== null) {
+    return false;
+  }
+  return state.wowFolderConnected && !state.folderNeedsPermission;
 }
 
 function isWorthCheckingOnReturn(): boolean {
-  return document.visibilityState === "visible" && returnCheck.current === null && canStartRead() && !folderPage.showsSetup();
+  return document.visibilityState === "visible" && folderWork.returnCheck === null && canStartRead() && !folderPage.showsSetup();
 }
 
 async function refreshIfSaveChanged(): Promise<void> {
-  if (await hasNewerAddonSave() && canStartRead()) {
+  if (await hasChangedAddonSave() && canStartRead()) {
     await refreshFolderData();
   }
 }
 
 function finishReturnCheck(): void {
-  returnCheck.current = null;
+  folderWork.returnCheck = null;
 }
 
 function checkOnReturn(): void {
   if (!isWorthCheckingOnReturn()) {
     return;
   }
-  returnCheck.current = refreshIfSaveChanged().catch(reportFolderError).finally(finishReturnCheck);
-}
-
-async function returnCheckDone(): Promise<void> {
-  if (returnCheck.current !== null) {
-    await returnCheck.current;
-  }
+  folderWork.returnCheck = refreshIfSaveChanged().catch(reportFolderError).finally(finishReturnCheck);
 }
 
 export function refreshOnReturn(): void {
@@ -124,11 +137,21 @@ export function refreshOnReturn(): void {
   window.addEventListener("focus", checkOnReturn);
 }
 
-export async function disconnectFolder(): Promise<void> {
-  await returnCheckDone();
-  await folderReadsDone();
+async function disconnectAfterOtherWork(): Promise<void> {
+  await otherFolderWorkDone();
   await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
   forgetFolderData();
   setStatus("WoW folder disconnected.", "info");
   redrawPage();
+}
+
+function finishDisconnect(): void {
+  folderWork.disconnect = null;
+}
+
+export function disconnectFolder(): Promise<void> {
+  if (folderWork.disconnect === null) {
+    folderWork.disconnect = disconnectAfterOtherWork().finally(finishDisconnect);
+  }
+  return folderWork.disconnect;
 }

@@ -11,6 +11,9 @@ interface FakeSave {
   lastModified: number;
   reads: number;
   locked: boolean;
+  slow: boolean;
+  reading: number;
+  mostAtOnce: number;
 }
 
 interface FakeFolder {
@@ -32,7 +35,7 @@ function notFound(): Error {
 }
 
 function save(lastModified: number): FakeSave {
-  return { kind: "file", lastModified: lastModified, reads: 0, locked: false };
+  return { kind: "file", lastModified: lastModified, reads: 0, locked: false, slow: false, reading: 0, mostAtOnce: 0 };
 }
 
 function folder(name: string, children: Record<string, FakeSave | FakeFolder>): FakeFolder {
@@ -66,6 +69,13 @@ function folder(name: string, children: Record<string, FakeSave | FakeFolder>): 
             lastModified: child.lastModified,
             text: async function text() {
               child.reads += 1;
+              child.reading += 1;
+              child.mostAtOnce = Math.max(child.mostAtOnce, child.reading);
+              if (child.slow) {
+                await settled();
+                await settled();
+              }
+              child.reading -= 1;
               if (child.locked) {
                 throw new Error("locked");
               }
@@ -87,12 +97,20 @@ function folder(name: string, children: Record<string, FakeSave | FakeFolder>): 
   return fake;
 }
 
+function accountWith(name: string, saved: FakeSave): FakeFolder {
+  return folder(name, { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": saved }) });
+}
+
+function gameOf(accounts: Record<string, FakeFolder>): FakeFolder {
+  return folder("World of Warcraft", { _forever_: folder("_forever_", { WTF: folder("WTF", { Account: folder("Account", accounts) }) }) });
+}
+
 function gameWithSaves(saves: Record<string, FakeSave>): FakeFolder {
   const accounts: Record<string, FakeFolder> = {};
   for (const account of Object.keys(saves)) {
-    accounts[account] = folder(account, { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": saves[account] }) });
+    accounts[account] = accountWith(account, saves[account]);
   }
-  return folder("World of Warcraft", { _forever_: folder("_forever_", { WTF: folder("WTF", { Account: folder("Account", accounts) }) }) });
+  return gameOf(accounts);
 }
 
 interface FakePage {
@@ -131,13 +149,31 @@ function settled(): Promise<void> {
   });
 }
 
-test("the newest save time comes from every account's save without reading one", async function newestSaveTime() {
+test("each account's save time is read without reading the save", async function saveTimes() {
   const first = save(100);
   const second = save(250);
   const root = gameWithSaves({ MAINACCOUNT: first, SECONDACCOUNT: second });
-  const newest = await WOW_FOLDER.newestSaveTime(root as unknown as FileSystemDirectoryHandle, "Upgradinator.lua");
-  assert.equal(newest, 250);
+  const times = await WOW_FOLDER.saveTimes(root as unknown as FileSystemDirectoryHandle, "Upgradinator.lua");
+  assert.deepEqual(times, [{ account: "MAINACCOUNT", modifiedAt: 100 }, { account: "SECONDACCOUNT", modifiedAt: 250 }]);
   assert.equal(first.reads + second.reads, 0);
+});
+
+test("a new account's save counts as changed even with an older file time", async function newAccount() {
+  resetPlanner();
+  const main = save(300);
+  const accounts: Record<string, FakeFolder> = { MAINACCOUNT: accountWith("MAINACCOUNT", main) };
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return gameOf(accounts) as unknown as FileSystemDirectoryHandle;
+  };
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  const copied = save(100);
+  accounts.COPIEDACCOUNT = accountWith("COPIEDACCOUNT", copied);
+  page.listeners.visibilitychange();
+  await settled();
+  assert.equal(copied.reads, 1);
+  forgetPage();
 });
 
 test("coming back to the tab reads the folder again only when the addon saved since the last read", async function readsOnReturn() {
@@ -224,6 +260,101 @@ test("a save that couldn't be read is tried once more on a return, then not agai
   page.listeners.visibilitychange();
   await settled();
   assert.equal(saved.reads, 3);
+  forgetPage();
+});
+
+test("a pick made during a return refresh reads after it, never alongside", async function pickWaitsForReturnRefresh() {
+  resetPlanner();
+  const saved = save(100);
+  const root = gameWithSaves({ MAINACCOUNT: saved });
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.storeHandle = async function stored() {
+    return undefined;
+  };
+  window.showDirectoryPicker = async function picker() {
+    return root as unknown as FileSystemDirectoryHandle;
+  } as typeof window.showDirectoryPicker;
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  saved.slow = true;
+  saved.lastModified = 200;
+  page.listeners.visibilitychange();
+  await settled();
+  await pickFolderAndRead();
+  assert.equal(saved.reads, 3);
+  assert.equal(saved.mostAtOnce, 1);
+  forgetPage();
+});
+
+test("Disconnect, then a pick while it waits: the new folder is stored after the old one is forgotten", async function pickAfterDisconnect() {
+  resetPlanner();
+  const saved = save(100);
+  const root = gameWithSaves({ MAINACCOUNT: saved });
+  const steps: string[] = [];
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.forgetHandle = async function forgotten() {
+    steps.push("forget");
+  };
+  WOW_FOLDER.storeHandle = async function stored() {
+    steps.push("store");
+  };
+  window.showDirectoryPicker = async function picker() {
+    return root as unknown as FileSystemDirectoryHandle;
+  } as typeof window.showDirectoryPicker;
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  saved.slow = true;
+  saved.lastModified = 200;
+  page.listeners.visibilitychange();
+  await settled();
+  const disconnecting = disconnectFolder();
+  await pickFolderAndRead();
+  await disconnecting;
+  assert.deepEqual(steps, ["forget", "store"]);
+  forgetPage();
+});
+
+test("a second pick that fails while the first picker is open still keeps return checks out", async function secondPickFails() {
+  resetPlanner();
+  const saved = save(100);
+  const root = gameWithSaves({ MAINACCOUNT: saved });
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.storeHandle = async function stored() {
+    return undefined;
+  };
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  let opened = 0;
+  let choose: (folder: FileSystemDirectoryHandle) => void = function notYet() {
+    return undefined;
+  };
+  window.showDirectoryPicker = function picker() {
+    opened += 1;
+    if (opened > 1) {
+      return Promise.reject(new Error("File picker already active."));
+    }
+    return new Promise(function waitForChoice(resolve) {
+      choose = resolve;
+    });
+  } as typeof window.showDirectoryPicker;
+  const first = pickFolderAndRead();
+  await pickFolderAndRead();
+  saved.lastModified = 200;
+  page.listeners["window focus"]();
+  await settled();
+  assert.equal(saved.reads, 1);
+  choose(root as unknown as FileSystemDirectoryHandle);
+  await first;
+  assert.equal(saved.reads, 2);
   forgetPage();
 });
 

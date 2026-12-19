@@ -19,6 +19,11 @@ export interface AccountFile extends FileContents {
   account: string;
 }
 
+export interface AccountSaveTime {
+  account: string;
+  modifiedAt: number;
+}
+
 function openHandleDatabase(): Promise<IDBDatabase> {
   return new Promise(function executeOpen(resolve, reject) {
     const request = indexedDB.open(HANDLE_DATABASE_NAME, HANDLE_DATABASE_VERSION);
@@ -216,12 +221,12 @@ async function saveTime(fileHandle: FileSystemFileHandle): Promise<number> {
   }
 }
 
-async function newestSaveTime(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<number> {
-  let newest = 0;
+async function saveTimes(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountSaveTime[]> {
+  const times: AccountSaveTime[] = [];
   for (const saved of await accountSaves(rootHandle, fileName)) {
-    newest = Math.max(newest, await saveTime(saved.handle));
+    times.push({ account: saved.account, modifiedAt: await saveTime(saved.handle) });
   }
-  return newest;
+  return times;
 }
 
 async function openAddonFile(addons: FileSystemDirectoryHandle | null, addonName: string, fileName: string): Promise<File | null> {
@@ -280,7 +285,7 @@ export const WOW_FOLDER = {
   textOf: textOf,
   readAddonFile: readAddonFile,
   readSavedVariablesFiles: readSavedVariablesFiles,
-  newestSaveTime: newestSaveTime,
+  saveTimes: saveTimes,
   isGameFolder: isGameFolder,
   installedAddons: installedAddons
 };

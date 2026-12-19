@@ -6,6 +6,7 @@ import { state } from "./state.ts";
 import type { FolderSource } from "./state.ts";
 import { TSM } from "./tsm.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
+import type { AccountSaveTime } from "./wow-folder.ts";
 
 interface FolderPlaces {
   root: FileSystemDirectoryHandle;
@@ -40,14 +41,12 @@ export function folderPriceScope(): { ruleset: string; faction: string } {
   return pageScope.currentPriceScope();
 }
 
-const folderReads = { running: new Set<Promise<void>>(), addonSaveTime: 0, retriedSaveTime: 0 };
+const folderReads = { running: new Set<Promise<void>>(), addonSaves: "", retriedSaves: "" };
 
-function newestModifiedAt(files: { modifiedAt: number }[]): number {
-  let newest = 0;
-  for (const file of files) {
-    newest = Math.max(newest, file.modifiedAt);
-  }
-  return newest;
+function saveKey(saves: AccountSaveTime[]): string {
+  return saves.map(function keyOf(saved) {
+    return saved.account + "@" + saved.modifiedAt;
+  }).sort().join("|");
 }
 
 async function readQuestieFile(places: FolderPlaces): Promise<void> {
@@ -108,7 +107,7 @@ function noteAddonVersion(): void {
 
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   const files = await WOW_FOLDER.readSavedVariablesFiles(places.root, ADDON_SAVED_VARIABLES_FILE);
-  folderReads.addonSaveTime = newestModifiedAt(files);
+  folderReads.addonSaves = saveKey(files);
   const reading = readAddonSaves(files);
   let characters = reading.characters;
   state.unreadableSave = reading.unreadable > 0;
@@ -209,8 +208,8 @@ async function readAddonThenPrices(places: FolderPlaces): Promise<void> {
 }
 
 export function forgetFolderData(): void {
-  folderReads.addonSaveTime = 0;
-  folderReads.retriedSaveTime = 0;
+  folderReads.addonSaves = "";
+  folderReads.retriedSaves = "";
   state.wowFolderConnected = false;
   state.folderNeedsPermission = false;
   state.folderCheck = null;
@@ -232,14 +231,14 @@ export async function folderReadsDone(): Promise<void> {
   await Promise.allSettled(Array.from(folderReads.running));
 }
 
-function isNewSave(newest: number): boolean {
-  if (newest > folderReads.addonSaveTime) {
+function isChangedSave(key: string): boolean {
+  if (key !== folderReads.addonSaves) {
     return true;
   }
-  if (!state.unreadableSave || newest !== folderReads.addonSaveTime || folderReads.retriedSaveTime === newest) {
+  if (!state.unreadableSave || folderReads.retriedSaves === key) {
     return false;
   }
-  folderReads.retriedSaveTime = newest;
+  folderReads.retriedSaves = key;
   return true;
 }
 
@@ -248,7 +247,7 @@ function noteFolderNeedsPermission(): void {
   state.folderNeedsPermission = true;
 }
 
-export async function hasNewerAddonSave(): Promise<boolean> {
+export async function hasChangedAddonSave(): Promise<boolean> {
   const folder = await WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey);
   if (folder === null) {
     return false;
@@ -257,7 +256,7 @@ export async function hasNewerAddonSave(): Promise<boolean> {
     noteFolderNeedsPermission();
     return false;
   }
-  return isNewSave(await WOW_FOLDER.newestSaveTime(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE));
+  return isChangedSave(saveKey(await WOW_FOLDER.saveTimes(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE)));
 }
 
 export async function readWowFolder(askPermission: boolean): Promise<void> {
