@@ -432,6 +432,71 @@ test("Disconnect waits for a read still running, so it can't bring the folder ba
   forgetPage();
 });
 
+test("a read started while Disconnect waits can't bring the folder back", async function readDuringDisconnect() {
+  const { state } = resetPlanner();
+  const saved = save(100);
+  saved.slow = true;
+  let stored: FakeFolder | null = gameWithSaves({ MAINACCOUNT: saved });
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return stored as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.forgetHandle = async function forgotten() {
+    stored = null;
+  };
+  listeningPage();
+  const pageLoad = readWowFolder(false);
+  await settled();
+  const disconnecting = disconnectFolder();
+  const choosingCharacter = readWowFolder(false);
+  await Promise.all([pageLoad, disconnecting, choosingCharacter]);
+  assert.equal(state.wowFolderConnected, false);
+  assert.equal(state.folderCheck, null);
+  forgetPage();
+});
+
+test("an account whose save went away doesn't count as a change", async function vanishedSave() {
+  resetPlanner();
+  const main = save(100);
+  const accounts: Record<string, FakeFolder> = { MAINACCOUNT: accountWith("MAINACCOUNT", main), OTHERACCOUNT: accountWith("OTHERACCOUNT", save(100)) };
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return gameOf(accounts) as unknown as FileSystemDirectoryHandle;
+  };
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  Reflect.deleteProperty(accounts, "OTHERACCOUNT");
+  page.listeners.visibilitychange();
+  await settled();
+  assert.equal(main.reads, 1);
+  forgetPage();
+});
+
+test("a Disconnect whose stored folder can't be deleted still ends, so a later pick works", async function failedDelete() {
+  const { state } = resetPlanner();
+  const root = gameWithSaves({ MAINACCOUNT: save(100) });
+  let stores = 0;
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.forgetHandle = async function deleteFails() {
+    throw new Error("aborted");
+  };
+  WOW_FOLDER.storeHandle = async function stored() {
+    stores += 1;
+  };
+  window.showDirectoryPicker = async function picker() {
+    return root as unknown as FileSystemDirectoryHandle;
+  } as typeof window.showDirectoryPicker;
+  listeningPage();
+  await readWowFolder(false);
+  await disconnectFolder();
+  assert.equal(state.wowFolderConnected, false);
+  await pickFolderAndRead();
+  assert.equal(stores, 1);
+  assert.equal(state.wowFolderConnected, true);
+  forgetPage();
+});
+
 test("the gear page leaves coming back to the tab to setup while setup shows", async function leavesSetupAlone() {
   const { state } = resetPlanner();
   const saved = save(100);

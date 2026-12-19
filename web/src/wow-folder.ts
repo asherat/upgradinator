@@ -68,11 +68,17 @@ async function loadHandle(key: string): Promise<FileSystemDirectoryHandle | File
 
 async function forgetHandle(key: string): Promise<void> {
   const database = await openHandleDatabase();
-  return new Promise(function executeDelete(resolve) {
+  return new Promise(function executeDelete(resolve, reject) {
     const transaction = database.transaction(HANDLE_STORE_NAME, "readwrite");
     transaction.objectStore(HANDLE_STORE_NAME).delete(key);
     transaction.oncomplete = function deleteSucceeded() {
       resolve();
+    };
+    transaction.onerror = function deleteFailed() {
+      reject(transaction.error);
+    };
+    transaction.onabort = function deleteAborted() {
+      reject(transaction.error);
     };
   });
 }

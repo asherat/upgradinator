@@ -41,7 +41,22 @@ export function folderPriceScope(): { ruleset: string; faction: string } {
   return pageScope.currentPriceScope();
 }
 
-const folderReads = { running: new Set<Promise<void>>(), addonSaves: "", retriedSaves: "" };
+const folderReads = { running: new Set<Promise<void>>(), addonSaves: new Map<string, number>(), retriedSaves: "" };
+
+function saveTimesByAccount(saves: AccountSaveTime[]): Map<string, number> {
+  const times = new Map<string, number>();
+  for (const saved of saves) {
+    times.set(saved.account, saved.modifiedAt);
+  }
+  return times;
+}
+
+function hasNewOrNewerSave(saves: AccountSaveTime[]): boolean {
+  return saves.some(function isNewOrNewer(saved) {
+    const lastRead = folderReads.addonSaves.get(saved.account);
+    return lastRead === undefined || saved.modifiedAt > lastRead;
+  });
+}
 
 function saveKey(saves: AccountSaveTime[]): string {
   return saves.map(function keyOf(saved) {
@@ -107,7 +122,7 @@ function noteAddonVersion(): void {
 
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   const files = await WOW_FOLDER.readSavedVariablesFiles(places.root, ADDON_SAVED_VARIABLES_FILE);
-  folderReads.addonSaves = saveKey(files);
+  folderReads.addonSaves = saveTimesByAccount(files);
   const reading = readAddonSaves(files);
   let characters = reading.characters;
   state.unreadableSave = reading.unreadable > 0;
@@ -208,7 +223,7 @@ async function readAddonThenPrices(places: FolderPlaces): Promise<void> {
 }
 
 export function forgetFolderData(): void {
-  folderReads.addonSaves = "";
+  folderReads.addonSaves = new Map();
   folderReads.retriedSaves = "";
   state.wowFolderConnected = false;
   state.folderNeedsPermission = false;
@@ -228,13 +243,16 @@ export function isFolderBeingRead(): boolean {
 }
 
 export async function folderReadsDone(): Promise<void> {
-  await Promise.allSettled(Array.from(folderReads.running));
+  while (folderReads.running.size > 0) {
+    await Promise.allSettled(Array.from(folderReads.running));
+  }
 }
 
-function isChangedSave(key: string): boolean {
-  if (key !== folderReads.addonSaves) {
+function isChangedSave(saves: AccountSaveTime[]): boolean {
+  if (hasNewOrNewerSave(saves)) {
     return true;
   }
+  const key = saveKey(saves);
   if (!state.unreadableSave || folderReads.retriedSaves === key) {
     return false;
   }
@@ -256,7 +274,7 @@ export async function hasChangedAddonSave(): Promise<boolean> {
     noteFolderNeedsPermission();
     return false;
   }
-  return isChangedSave(saveKey(await WOW_FOLDER.saveTimes(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE)));
+  return isChangedSave(await WOW_FOLDER.saveTimes(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE));
 }
 
 export async function readWowFolder(askPermission: boolean): Promise<void> {

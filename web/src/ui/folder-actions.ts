@@ -138,11 +138,19 @@ export function refreshOnReturn(): void {
 }
 
 async function disconnectAfterOtherWork(): Promise<void> {
-  await otherFolderWorkDone();
-  await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
-  forgetFolderData();
+  await returnCheckDone();
+  try {
+    await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
+  } finally {
+    await folderReadsDone();
+    forgetFolderData();
+    redrawPage();
+  }
   setStatus("WoW folder disconnected.", "info");
-  redrawPage();
+}
+
+function reportDisconnectFailed(): void {
+  setStatus("Could not disconnect the WoW folder.", "error");
 }
 
 function finishDisconnect(): void {
@@ -151,7 +159,7 @@ function finishDisconnect(): void {
 
 export function disconnectFolder(): Promise<void> {
   if (folderWork.disconnect === null) {
-    folderWork.disconnect = disconnectAfterOtherWork().finally(finishDisconnect);
+    folderWork.disconnect = disconnectAfterOtherWork().catch(reportDisconnectFailed).finally(finishDisconnect);
   }
   return folderWork.disconnect;
 }
