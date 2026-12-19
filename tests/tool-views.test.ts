@@ -223,17 +223,35 @@ test("the tool pages' data status asks for the folder, shows the price date as a
     }
   });
   state.wowFolderConnected = false;
-  assert.deepEqual(dataStatusView(), { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false });
+  assert.deepEqual(dataStatusView(0), { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false, isStale: false });
   state.wowFolderConnected = true;
   state.questie = questieDetails({});
   state.tsm = tsmPrices({ scope: null });
-  assert.deepEqual(dataStatusView(), { text: "", isChip: false });
+  assert.deepEqual(dataStatusView(0), { text: "", isChip: false, isStale: false });
   assert.deepEqual(missingDataNotices().map(function lineOf(notice) { return notice.title + notice.text; }), ["No prices for the PvP Horde auction house yet. Add it in the TSM desktop app and let it sync, then press Refresh."]);
-  state.tsm = tsmPrices({ scope: "PvP-Horde", downloadedAt: Date.UTC(2026, 11, 18, 14, 2) });
-  const chip = dataStatusView();
+  const downloadedAt = Date.UTC(2026, 11, 18, 14, 2);
+  state.tsm = tsmPrices({ scope: "PvP-Horde", downloadedAt: downloadedAt });
+  const chip = dataStatusView(downloadedAt + 60 * 60 * 1000);
   assert.equal(chip.isChip, true);
   assert.match(chip.text, /^Prices from /);
+  assert.equal(chip.isStale, false);
   assert.deepEqual(missingDataNotices(), []);
+  state.wowFolderConnected = false;
+});
+
+test("the price chip keeps its words and is marked stale once the prices are more than three days old", function stalePriceChip() {
+  resetPlanner([]);
+  state.wowFolderConnected = true;
+  state.questie = questieDetails({});
+  const downloadedAt = Date.UTC(2026, 11, 18, 14, 2);
+  const day = 24 * 60 * 60 * 1000;
+  state.tsm = tsmPrices({ scope: "PvP-Horde", downloadedAt: downloadedAt });
+  const fresh = dataStatusView(downloadedAt + day);
+  assert.equal(fresh.isStale, false);
+  assert.equal(dataStatusView(downloadedAt + 3 * day).isStale, false);
+  const old = dataStatusView(downloadedAt + 3 * day + 60 * 1000);
+  assert.equal(old.isStale, true);
+  assert.equal(old.text, fresh.text);
   state.wowFolderConnected = false;
 });
 

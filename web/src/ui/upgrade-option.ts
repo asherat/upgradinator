@@ -1,6 +1,6 @@
 import "../legacy.ts";
 import { activeSpec, specPreset } from "../scoring.ts";
-import { firstCraftSource, skippableDungeons, unskippedSources } from "../sources.ts";
+import { firstCraftSource, questMaterialsPrice, skippableDungeons, unskippedSources } from "../sources.ts";
 import { formatMoney } from "../prices.ts";
 import { state } from "../state.ts";
 import type { Candidate, Character, Item, ItemSource, SlotDefinition, Snapshot } from "../types.ts";
@@ -108,7 +108,7 @@ function moreSourcesText(sources: ItemSource[]): string {
 }
 
 function optionPrices(candidate: Candidate, sources: ItemSource[], snapshot: Snapshot, character: Character): RowPrice[] {
-  return rowPrices(candidate.item, firstCraftSource(sources), snapshot, candidate.gain, specPreset(activeSpec(character, snapshot)).unit);
+  return rowPrices(candidate.item, firstCraftSource(sources), snapshot, candidate.gain, specPreset(activeSpec(character, snapshot)).unit, questMaterialsPrice(candidate.item, snapshot, character, state));
 }
 
 function goldShortWarning(item: Item, snapshot: Snapshot, character: Character): string {
