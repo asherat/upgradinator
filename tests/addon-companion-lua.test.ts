@@ -102,7 +102,7 @@ test("talents save the hit they give for the active group, and the other group k
   let saved = await savedCharacter(wow);
   assert.deepEqual(saved.talents?.groups?.[0], { points: [11, 0, 0], hit: { melee: 5, spell: 0 } });
   assert.deepEqual(saved.talents?.groups?.[1], { points: [12, 0, 0], hit: { melee: 3, spell: 3 } });
-  await wow.run("talentState = { activeGroup = 2, meleeHit = 1, spellHit = 1 }; fireEvent(\"TRAIT_CONFIG_UPDATED\"); advanceTime(5)");
+  await wow.run("talentState = { activeGroup = 2, meleeHit = 1, spellHit = 1 }; fireEvent(\"TRAIT_CONFIG_UPDATED\")");
   saved = await savedCharacter(wow);
   assert.equal(saved.talents?.activeGroup, 2);
   assert.deepEqual(saved.talents?.groups?.[0].hit, { melee: 5, spell: 0 });
@@ -218,6 +218,20 @@ test("recipes are read on every update of a profession window, so the last read 
   wow.close();
 });
 
+test("a talent change just before a group switch waits for the switch's own read", async function aTalentChangeBeforeASwitch() {
+  const wow = await playedCharacter();
+  await wow.run(TWO_TALENT_GROUPS);
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("fireEvent(\"TRAIT_CONFIG_UPDATED\"); advanceTime(4); talentState.activeGroup = 2; fireEvent(\"ACTIVE_TALENT_GROUP_CHANGED\"); advanceTime(1)");
+  let saved = await savedCharacter(wow);
+  assert.equal(saved.talents?.activeGroup, 1);
+  await wow.run("talentState.meleeHit = 0; advanceTime(4)");
+  saved = await savedCharacter(wow);
+  assert.equal(saved.talents?.activeGroup, 2);
+  assert.deepEqual(saved.talents?.groups?.[1].hit, { melee: 0, spell: 0 });
+  wow.close();
+});
+
 const TWO_PROFESSIONS = [
   "UpgradinatorRecipeSpells = { [165] = { 2149, 2149, 2153, 2152, 9001, 2160 }, [185] = { 2538, 1535 } }",
   "knownSpells = { [2153] = true, [2538] = true }",
@@ -234,7 +248,7 @@ test("known recipes are read from the spell list at login and added to what a pr
   assert.equal(await savedField(wow, "saved.professions[1].skillLineId"), 165);
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152");
   assert.equal(await savedField(wow, "table.concat(saved.professions[2].recipeIds, \",\")"), "1535");
-  await wow.run("knownSpells[9001] = true; fireEvent(\"SKILL_LINES_CHANGED\")");
+  await wow.run("knownSpells[9001] = true; fireEvent(\"NEW_RECIPE_LEARNED\")");
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152,2160");
   wow.close();
 });

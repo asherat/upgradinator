@@ -51,8 +51,8 @@ local refreshScheduled = false
 local questLogScheduled = false
 local reputationsScheduled = false
 local equipmentDetailsScheduled = false
-local talentsScheduled = false
-local professionsScheduled = false
+local talentReads = 0
+local professionReads = 0
 local rejectedEvents = {}
 local isNewCharacter = false
 local bankOpen = false
@@ -696,31 +696,31 @@ local function scheduleReputationsUpdate()
   C_Timer.After(CHANGE_DELAY_SECONDS, runReputationsUpdate)
 end
 
-local function runTalentsUpdate()
-  talentsScheduled = false
+local function updateTalents()
   update("talents", talents)
   update("legacy", legacyPerks)
 end
 
 local function scheduleTalentsUpdate()
-  if talentsScheduled then
-    return
+  talentReads = talentReads + 1
+  local thisRead = talentReads
+  local function readIfLatest()
+    if thisRead == talentReads then
+      updateTalents()
+    end
   end
-  talentsScheduled = true
-  C_Timer.After(TALENT_DELAY_SECONDS, runTalentsUpdate)
-end
-
-local function runProfessionsUpdate()
-  professionsScheduled = false
-  update("professions", professions)
+  C_Timer.After(TALENT_DELAY_SECONDS, readIfLatest)
 end
 
 local function scheduleProfessionsUpdate()
-  if professionsScheduled then
-    return
+  professionReads = professionReads + 1
+  local thisRead = professionReads
+  local function readIfLatest()
+    if thisRead == professionReads then
+      update("professions", professions)
+    end
   end
-  professionsScheduled = true
-  C_Timer.After(CHANGE_DELAY_SECONDS, runProfessionsUpdate)
+  C_Timer.After(CHANGE_DELAY_SECONDS, readIfLatest)
 end
 
 local function displayName()
@@ -765,11 +765,15 @@ local function onEvent(_, event, ...)
     update("money", money)
   elseif event == "PLAYER_LEVEL_UP" then
     rememberLevel(...)
-  elseif event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "ACTIVE_COMBAT_CONFIG_CHANGED" then
+  elseif event == "TRAIT_CONFIG_UPDATED" then
+    updateTalents()
+    scheduleTalentsUpdate()
+  elseif event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "ACTIVE_COMBAT_CONFIG_CHANGED" then
     scheduleTalentsUpdate()
   elseif event == "SKILL_LINES_CHANGED" then
     update("professions", professions)
   elseif event == "NEW_RECIPE_LEARNED" or event == "LEARNED_SPELL_IN_TAB" then
+    update("professions", professions)
     scheduleProfessionsUpdate()
   elseif event == "TRADE_SKILL_LIST_UPDATE" then
     pcall(recordOpenProfession)
