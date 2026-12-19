@@ -1,6 +1,6 @@
 import { craftingItem } from "../crafting-plan.ts";
 import type { Holding } from "../crafting-plan.ts";
-import { mailPostage } from "../profession-tallies.ts";
+import { mailPostage, summedTally } from "../profession-tallies.ts";
 import type { CharacterTally, CountedItem, CraftedItem, Postage } from "../profession-tallies.ts";
 import type { VendorTip } from "../profession-stages.ts";
 import type { SavedGuide } from "../types.ts";
@@ -138,8 +138,28 @@ export function taskKey(rankName: string, parts: (string | number)[]): string {
   return rankName + ":" + parts.join(":");
 }
 
+const TASK_KEY_SEPARATOR = "\n";
+
+function joinedTaskKey(keys: string[]): string {
+  return Array.from(new Set(keys)).join(TASK_KEY_SEPARATOR);
+}
+
 export function isTaskDone(saved: SavedGuide, key: string): boolean {
-  return (saved.doneTasks || []).indexOf(key) !== -1;
+  const done = saved.doneTasks || [];
+  return key.split(TASK_KEY_SEPARATOR).every(function isTicked(part) {
+    return done.indexOf(part) !== -1;
+  });
+}
+
+export function toggledTaskKeys(doneTasks: string[], key: string): string[] {
+  const keys = key.split(TASK_KEY_SEPARATOR);
+  const others = doneTasks.filter(function isOther(entry) {
+    return keys.indexOf(entry) === -1;
+  });
+  if (keys.every(function isTicked(part) { return doneTasks.indexOf(part) !== -1; })) {
+    return others;
+  }
+  return others.concat(keys);
 }
 
 function partsText(parts: Record<string, number>, total: number): string {
@@ -234,15 +254,27 @@ function withPerson(line: ChecklistLine, labelStart: string, person: string, per
   return Object.assign(line, { labelStart: labelStart, person: person, personClass: personClass, labelEnd: labelEnd });
 }
 
-function collectLine(saved: SavedGuide, checklist: StageChecklist, rankName: string, receiver: string, sender: string, items: Map<string, CountedItem>): ChecklistLine {
-  const line = taskLine(saved, taskKey(rankName, ["collect", receiver, sender]), "Collect the mail from " + sender, "", countedItems(items, "collect|" + sender + "|", false));
+function partKeys(parts: AltPart[], counts: (part: AltPart) => boolean, keyParts: (string | number)[]): string {
+  return joinedTaskKey(parts.filter(counts).map(function keyOf(part) {
+    return taskKey(part.rankName, keyParts);
+  }));
+}
+
+function collectLine(saved: SavedGuide, checklist: StageChecklist, key: string, sender: string, items: Map<string, CountedItem>): ChecklistLine {
+  const line = taskLine(saved, key, "Collect the mail from " + sender, "", countedItems(items, "collect|" + sender + "|", false));
   return withPerson(line, "Collect the mail from ", sender, checklist.lookOf(sender).nameClass, "");
 }
 
-function collectLines(saved: SavedGuide, checklist: StageChecklist, rankName: string, receiver: string, bySender: Map<string, Map<string, CountedItem>>): ChecklistLine[] {
+function receivesFrom(sender: string): (part: AltPart) => boolean {
+  return function receives(part: AltPart): boolean {
+    return receivedFrom(part.tally.receives).has(sender);
+  };
+}
+
+function altCollectLines(saved: SavedGuide, checklist: StageChecklist, parts: AltPart[], summed: CharacterTally): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
-  for (const [sender, items] of bySender) {
-    lines.push(collectLine(saved, checklist, rankName, receiver, sender, items));
+  for (const [sender, items] of receivedFrom(summed.receives)) {
+    lines.push(collectLine(saved, checklist, partKeys(parts, receivesFrom(sender), ["collect", summed.name, sender]), sender, items));
   }
   return lines;
 }
@@ -307,16 +339,21 @@ export function unboughtPatterns(groups: ChecklistGroup[]): number {
   return total;
 }
 
-function mailLines(saved: SavedGuide, checklist: StageChecklist, part: AltPart): ChecklistLine[] {
+function sendsTo(recipient: string): (part: AltPart) => boolean {
+  return function sends(part: AltPart): boolean {
+    return part.tally.sends.has(recipient);
+  };
+}
+
+function mailLines(saved: SavedGuide, checklist: StageChecklist, parts: AltPart[], summed: CharacterTally): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
-  const tally = part.tally;
-  for (const [recipient, items] of tally.sends) {
+  for (const [recipient, items] of summed.sends) {
     let labelEnd = "";
     if (recipient === checklist.ownName) {
       labelEnd = " (your crafter)";
     }
     const postage = mailPostage(items);
-    const line = taskLine(saved, taskKey(part.rankName, ["mail", tally.name, recipient]), "Mail to " + recipient + labelEnd, postageNote(postage), countedItems(items, "send|" + recipient + "|", true));
+    const line = taskLine(saved, partKeys(parts, sendsTo(recipient), ["mail", summed.name, recipient]), "Mail to " + recipient + labelEnd, postageNote(postage), countedItems(items, "send|" + recipient + "|", true));
     lines.push(Object.assign(withPerson(line, "Mail to ", recipient, checklist.lookOf(recipient).nameClass, labelEnd), { hasCost: true, hasPrice: true, cost: postage.cost, postage: postage.cost }));
   }
   return lines;
@@ -357,10 +394,16 @@ function craftNote(item: CraftedItem): string {
   return notes.join(", ");
 }
 
-function craftLines(saved: SavedGuide, rankName: string, tally: CharacterTally): ChecklistLine[] {
+function craftsItem(key: string): (part: AltPart) => boolean {
+  return function crafts(part: AltPart): boolean {
+    return part.tally.crafts.has(key);
+  };
+}
+
+function craftLines(saved: SavedGuide, parts: AltPart[], summed: CharacterTally): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
-  for (const [key, item] of tally.crafts) {
-    lines.push(taskLine(saved, taskKey(rankName, ["craft", tally.name, key]), "Craft", craftNote(item), [{ key: "craft|" + key, itemId: Number(key), quantity: item.crafts + "×", detail: "" }]));
+  for (const [key, item] of summed.crafts) {
+    lines.push(taskLine(saved, partKeys(parts, craftsItem(key), ["craft", summed.name, key]), "Craft", craftNote(item), [{ key: "craft|" + key, itemId: Number(key), quantity: item.crafts + "×", detail: "" }]));
   }
   return lines;
 }
@@ -397,20 +440,19 @@ function firstTipOfEachItem(tips: VendorTip[]): VendorTip[] {
   });
 }
 
+function tallyOfPart(part: AltPart): CharacterTally {
+  return part.tally;
+}
+
 function altGroup(saved: SavedGuide, checklist: StageChecklist, parts: AltPart[]): ChecklistGroup {
-  const name = parts[0].tally.name;
-  const collect = parts.flatMap(function collectOf(part) {
-    return collectLines(saved, checklist, part.rankName, name, receivedFrom(part.tally.receives));
-  });
+  const summed = summedTally(parts.map(tallyOfPart));
+  const name = summed.name;
+  const collect = altCollectLines(saved, checklist, parts, summed);
   const buys = parts.flatMap(function buysOf(part) {
     return shopRows(part.materials, name).map(buyLine);
   });
-  const crafts = parts.flatMap(function craftsOf(part) {
-    return craftLines(saved, part.rankName, part.tally);
-  });
-  const mail = parts.flatMap(function mailOf(part) {
-    return mailLines(saved, checklist, part);
-  });
+  const crafts = craftLines(saved, parts, summed);
+  const mail = mailLines(saved, checklist, parts, summed);
   const tips = parts.flatMap(function tipsOf(part) {
     return part.vendorTips;
   });
@@ -571,14 +613,23 @@ function shopGroup(saved: SavedGuide, checklist: StageChecklist): ChecklistGroup
   return Object.assign(crafterGroup(checklist, "shop", shopPlace(rows, patterns, vendorTips)), { lines: lines, vendorTips: vendorTips, isShop: true, folds: true });
 }
 
+function partsByAlt(altParts: AltPart[]): Map<string, AltPart[]> {
+  const byAlt = new Map<string, AltPart[]>();
+  for (const part of altParts) {
+    byAlt.set(part.tally.name, (byAlt.get(part.tally.name) || []).concat([part]));
+  }
+  return byAlt;
+}
+
 function collectFromAlts(saved: SavedGuide, checklist: StageChecklist): ChecklistLine[] {
-  return checklist.altParts.flatMap(function collectOf(part) {
-    const items = part.tally.sends.get(checklist.ownName);
-    if (items === undefined) {
-      return [];
+  const lines: ChecklistLine[] = [];
+  for (const parts of partsByAlt(checklist.altParts).values()) {
+    const items = summedTally(parts.map(tallyOfPart)).sends.get(checklist.ownName);
+    if (items !== undefined) {
+      lines.push(collectLine(saved, checklist, partKeys(parts, sendsTo(checklist.ownName), ["collect", checklist.ownName, parts[0].tally.name]), parts[0].tally.name, items));
     }
-    return [collectLine(saved, checklist, part.rankName, checklist.ownName, part.tally.name, items)];
-  });
+  }
+  return lines;
 }
 
 function bankGroup(saved: SavedGuide, checklist: StageChecklist, own: CharacterTally | undefined): ChecklistGroup {
@@ -606,14 +657,10 @@ export function isOwnTally(ownName: string): (tally: CharacterTally) => boolean 
 
 export function checklistGroups(saved: SavedGuide, checklist: StageChecklist): ChecklistGroup[] {
   const ownName = checklist.ownName;
-  const byAlt = new Map<string, AltPart[]>();
-  for (const part of checklist.altParts) {
-    byAlt.set(part.tally.name, (byAlt.get(part.tally.name) || []).concat([part]));
-  }
   function compareAlts(first: AltPart[], second: AltPart[]): number {
     return groupOrder(first, ownName) - groupOrder(second, ownName) || first[0].tally.name.localeCompare(second[0].tally.name);
   }
-  const groups = Array.from(byAlt.values()).sort(compareAlts).map(function groupOf(parts) {
+  const groups = Array.from(partsByAlt(checklist.altParts).values()).sort(compareAlts).map(function groupOf(parts) {
     return altGroup(saved, checklist, parts);
   });
   groups.push(shopGroup(saved, checklist));

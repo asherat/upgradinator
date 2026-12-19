@@ -14,7 +14,7 @@ import { exportText } from "../web/src/ui/shopping-export.ts";
 import { combinedPart, mergeSameCraftSteps, planSteps } from "../web/src/profession-plan.ts";
 import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profession-material-tree.ts";
 import type { MaterialNode } from "../web/src/profession-material-tree.ts";
-import { mailPostage } from "../web/src/profession-tallies.ts";
+import { mailPostage, summedTally } from "../web/src/profession-tallies.ts";
 import type { CharacterTally } from "../web/src/profession-tallies.ts";
 import { lessonCostToday, remainingNetCost, salesPartOf } from "../web/src/profession-stages.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
@@ -1104,7 +1104,7 @@ test("uses what your characters have before buying, in stage order", function us
   assert.deepEqual(stages[0].taking.map(function row(entry) { return [entry.character, entry.count, entry.places]; }), [["Alt", 5, { bags: 5 }]]);
   assert.deepEqual(stages[1].materials.map(function row(entry) { return [entry.itemId, entry.quantity, entry.cost]; }), [[LINEN, "3×", 30]]);
   assert.equal(stages[1].taking[0].count, 2);
-  assert.equal(costStillToBuy(stages), 30 + 2 * 30);
+  assert.equal(costStillToBuy(stages), 30 + 30, "the alt mails its 7 Linen in one stack");
 });
 
 test("an alt needed in two stages logs in once: its group and the crafter's collecting come in the first stage, with both stages' lines", function altLogsInOnce() {
@@ -1114,16 +1114,45 @@ test("an alt needed in two stages logs in once: its group and the crafter's coll
   const stages = stageRows(saved, null, character);
   assert.deepEqual(stages.map(function keyOf(stage) { return stage.key; }), ["Apprentice", "Journeyman"]);
   assert.deepEqual(describeGroups(stages[0].groups), [
-    [1, "Alt", "log in, mail for the whole plan", [["Mail to Test Hero (your crafter)", "postage for 1 stack", [["5×", LINEN, "in bags"]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["2×", LINEN, "in bags"]]]], []],
-    [2, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt", "", [["5×", LINEN]]], ["Collect the mail from Alt", "", [["2×", LINEN]]]], []]
+    [1, "Alt", "log in, mail for the whole plan", [["Mail to Test Hero (your crafter)", "postage for 1 stack", [["7×", LINEN, "in bags"]]]], []],
+    [2, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt", "", [["7×", LINEN]]]], []]
   ]);
   assert.deepEqual(describeGroups(stages[1].groups), [[4, "Test Hero · auction house", "", [["Buy", "on the auction house", [["3×", LINEN]]]], []]]);
-  assert.deepEqual(stages.map(function costOf(stage) { return [stage.cost, stage.stillToBuy]; }), [[0, 2 * 30], [30, 30]]);
-  assert.equal(costStillToBuy(stages), 30 + 2 * 30);
+  assert.deepEqual(stages.map(function costOf(stage) { return [stage.cost, stage.stillToBuy]; }), [[0, 30], [30, 30]], "one mail of 7 Linen is one stack's postage, and the stages cost what they did");
+  assert.equal(costStillToBuy(stages), 30 + 30);
+});
+
+function lineDoneStates(stage: StageRow): boolean[][] {
+  return stage.groups.map(function doneOf(group) { return group.lines.map(function lineDone(line) { return line.done; }); });
+}
+
+test("an alt's mail and the crafter's collecting are one line each, done once every rank's old tick is there, and one tick does them all", function oneMailPerAlt() {
+  const character = setUp(Object.assign({ inventory: alt({ [LINEN]: 7 }) }, LINEN_FROM_70_TO_80));
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide);
   saved.doneTasks = [taskKey("Journeyman", ["mail", "Alt", "Test Hero"]), taskKey("Journeyman", ["collect", "Test Hero", "Alt"])];
+  assert.deepEqual(lineDoneStates(stageRows(saved, null, character)[0]), [[false], [false]], "one rank's old tick isn't the whole mail");
+  saved.doneTasks = saved.doneTasks.concat([taskKey("Apprentice", ["mail", "Alt", "Test Hero"]), taskKey("Apprentice", ["collect", "Test Hero", "Alt"])]);
   const ticked = stageRows(saved, null, character);
-  assert.deepEqual(ticked[0].groups.map(function doneOf(group) { return group.lines.map(function lineDone(line) { return line.done; }); }), [[false, true], [false, true]], "a line ticked in its old stage stays ticked");
-  assert.equal(ticked[0].stillToBuy, 30);
+  assert.deepEqual(lineDoneStates(ticked[0]), [[true], [true]], "every rank's old tick makes the merged line done");
+  assert.equal(ticked[0].stillToBuy, 0);
+  saved.doneTasks = [];
+  const mailKey = stageRows(saved, null, character)[0].groups[0].lines[0].key;
+  toggleTask(saved, mailKey);
+  assert.deepEqual(saved.doneTasks.slice().sort(), [taskKey("Apprentice", ["mail", "Alt", "Test Hero"]), taskKey("Journeyman", ["mail", "Alt", "Test Hero"])].sort());
+  assert.deepEqual(lineDoneStates(stageRows(saved, null, character)[0]), [[true], [false]]);
+  toggleTask(saved, mailKey);
+  assert.deepEqual(saved.doneTasks, []);
+});
+
+test("an alt's tally summed over ranks adds its mail, crafts and collecting item by item without changing the ranks' own", function sumsAltTally() {
+  const first: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 3, parts: { bags: 3 } }]]), crafts: new Map([["2996", { crafts: 2, made: 2, uses: new Map([["", 2]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 5, parts: { bags: 5 } }]])]]), bank: new Map(), bags: new Map() };
+  const second: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 2, parts: { bank: 2 } }]]), crafts: new Map([["2996", { crafts: 1, made: 1, uses: new Map([["", 1]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 2, parts: { bank: 2 } }]])]]), bank: new Map(), bags: new Map() };
+  const summed = summedTally([first, second]);
+  assert.deepEqual(summed.sends.get("Hero")?.get(String(LINEN)), { count: 7, parts: { bags: 5, bank: 2 } });
+  assert.deepEqual(summed.receives.get("Cy|2589"), { count: 5, parts: { bags: 3, bank: 2 } });
+  assert.deepEqual(summed.crafts.get("2996"), { crafts: 3, made: 3, uses: new Map([["", 3]]) });
+  assert.equal(first.sends.get("Hero")?.get(String(LINEN))?.count, 5);
 });
 
 function senderTally(name: string, recipient: string): CharacterTally {
