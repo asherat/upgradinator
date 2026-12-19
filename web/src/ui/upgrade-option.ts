@@ -9,6 +9,7 @@ import { isPicked } from "./gear-plan.ts";
 import { skipDungeon } from "./not-interested.ts";
 import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, reachProblemText, routeBadge, rowPrices } from "./upgrade-card.ts";
 import type { GainView, OptionKind, RowPrice, Tooltip } from "./upgrade-card.ts";
+import { isCountedDungeon } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
 
 const MAX_SOURCES_SHOWN = 2;
@@ -149,7 +150,9 @@ function skipperFor(dungeonName: string): DungeonSkipper {
 }
 
 function optionDungeonSkippers(item: Item, snapshot: Snapshot, character: Character): DungeonSkipper[] {
-  return skippableDungeons(item, snapshot, character, state).map(skipperFor);
+  return skippableDungeons(item, snapshot, character, state).filter(function countsHere(dungeonName) {
+    return isCountedDungeon(dungeonName, snapshot, character);
+  }).map(skipperFor);
 }
 
 function optionNotes(kind: OptionKind, candidate: Candidate, snapshot: Snapshot, character: Character): OptionNotes | null {

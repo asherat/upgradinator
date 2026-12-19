@@ -296,6 +296,22 @@ test("in Dungeons mode a quest or drop counts only from a dungeon, even before a
   assert.equal(isOffPath(rareDrop, snapshot, character, state), false);
 });
 
+test("in Dungeons mode with a path, only the dungeons on it count", function dungeonsModeCountsPathDungeons() {
+  const keepCollar = sampleItem({ id: 64, name: "Keep Collar", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 20, stats: { AGILITY: 10 }, sources: [{ type: "drop", npcId: 3914, npc: "Rethilgore", zone: "Shadowfang Keep" }] });
+  const cavernEye = sampleItem({ id: 65, name: "Cavern Eye", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 20, stats: { AGILITY: 8 }, sources: [{ type: "drop", npcId: 3671, npc: "Lady Anacondra", zone: "Wailing Caverns" }] });
+  const { character, snapshot, state } = resetPlanner([keepCollar, cavernEye], { playstyle: "dungeons", route: { startLevel: 22, legs: [{ zone: "Wailing Caverns", toLevel: 24 }] } });
+  snapshot.level = 22;
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Cavern Eye"]);
+  assert.equal(isOffPath(keepCollar, snapshot, character, state), true);
+  assert.equal(offPathText(keepCollar, snapshot, character), "Shadowfang Keep isn't on your path");
+  character.route = { startLevel: 22, legs: [{ zone: "Silverpine Forest", toLevel: 24 }] };
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Keep Collar", "Cavern Eye"], "a path without a dungeon still counts every dungeon");
+  character.route = { startLevel: 22, legs: [{ zone: "Wailing Caverns", toLevel: 24 }] };
+  character.playstyle = "questing";
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Keep Collar", "Cavern Eye"], "while questing, every dungeon still counts");
+  assert.equal(isOffPath(keepCollar, snapshot, character, state), false);
+});
+
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
   const item = sampleItem({ id: 41, usableLevel: 50, sources: [questSource(501, "Return", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([item]);

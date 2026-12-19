@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { dungeonForArea, pathPlace, routeLegs } from "../route.ts";
+import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
 import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, slotBaseline, slotShare, specPreset, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
 import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationRequirementText } from "../sources.ts";
@@ -344,9 +344,13 @@ export function routeBadge(candidate: Candidate, factionType: string): { classNa
   return { className: "route-badge " + tierClass, text: "On your path: " + leg.zone + " (" + leg.fromLevel + "–" + leg.toLevel + ")" };
 }
 
-function freeSourceZone(item: Item, snapshot: Snapshot, character: Character): string | null {
+function freeSourcePlace(item: Item, snapshot: Snapshot, character: Character): string | null {
   for (const source of questsThenDrops(obtainableSources(item, snapshot, character, state))) {
-    if (source.zone && dungeonForArea(source.zone) === null) {
+    const dungeon = dungeonOfSource(source);
+    if (dungeon !== null) {
+      return dungeon.name;
+    }
+    if (source.zone) {
       return source.zone;
     }
   }
@@ -379,25 +383,25 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
   return "Not on your path";
 }
 
-function offPathZoneText(item: Item, snapshot: Snapshot, character: Character): string | null {
-  const zone = freeSourceZone(item, snapshot, character);
-  if (zone === null) {
+function offPathPlaceText(item: Item, snapshot: Snapshot, character: Character): string | null {
+  const place = freeSourcePlace(item, snapshot, character);
+  if (place === null) {
     return null;
   }
-  const isZoneOnPath = routeLegs(character, snapshot).some(function isThisZone(leg) {
-    return leg.zone === zone;
+  const isPlaceOnPath = routeLegs(character, snapshot).some(function isThisPlace(leg) {
+    return leg.zone === place;
   });
-  if (isZoneOnPath) {
-    return "You leave " + zone + " before you can get it";
+  if (isPlaceOnPath) {
+    return "You leave " + place + " before you can get it";
   }
-  return zone + " isn't on your path";
+  return place + " isn't on your path";
 }
 
 export function reachProblemText(problem: ReachProblem | null, item: Item, snapshot: Snapshot, character: Character): string {
   if (problem !== null && problem.kind === "off-path") {
-    const zoneText = offPathZoneText(item, snapshot, character);
-    if (zoneText !== null) {
-      return zoneText;
+    const placeText = offPathPlaceText(item, snapshot, character);
+    if (placeText !== null) {
+      return placeText;
     }
   }
   return reachNote(problem, item, snapshot);

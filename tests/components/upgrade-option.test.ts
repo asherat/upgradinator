@@ -48,6 +48,9 @@ vi.mock("../../web/src/ui/not-interested.ts", function notInterestedMock() {
     skipDungeon: function skip(name: string) { calls.skipped.push(name); }
   };
 });
+vi.mock("../../web/src/upgrades.ts", function upgradesMock() {
+  return { isCountedDungeon: function counted() { return true; } };
+});
 vi.mock("../../web/src/scoring.ts", function scoringMock() {
   return { activeSpec: function spec() { return "feral-cat"; }, specPreset: function preset() { return { unit: "attack power" }; } };
 });

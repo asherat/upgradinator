@@ -454,3 +454,16 @@ test("an upgrade offers to skip each dungeon whose skipping would change somethi
   view.skippers[0].skip();
   assert.deepEqual(character.skippedDungeons, ["The Deadmines"]);
 });
+
+test("in Dungeons mode with a dungeon path, only the path's dungeons offer a skip", function pathDungeonSkippers() {
+  const ring = sampleItem({ id: 171, name: "Twin Ring", slot: "FINGER", itemSubclass: "Miscellaneous", binding: "", stats: { AGILITY: 6 } });
+  const { character, snapshot } = resetPlanner([ring], { playstyle: "dungeons", route: { startLevel: 22, legs: [{ zone: "Wailing Caverns", toLevel: 24 }] } });
+  snapshot.level = 22;
+  state.questie = questieDetails({ items: { 171: questieItem([{ type: "drop", npcId: 3914, npc: "Rethilgore", zone: "Shadowfang Keep" }, { type: "drop", npcId: 3671, npc: "Lady Anacondra", zone: "Wailing Caverns" }]) } });
+  function skipperNames(): string[] {
+    return upgradeOptionView("best", candidateOf(ring), character, snapshot, slotOf("FINGER_1")).skippers.map(function nameOf(skipper) { return skipper.name; });
+  }
+  assert.deepEqual(skipperNames(), ["Wailing Caverns"]);
+  character.playstyle = "questing";
+  assert.deepEqual(skipperNames().sort(), ["Shadowfang Keep", "Wailing Caverns"]);
+});
