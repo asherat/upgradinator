@@ -179,11 +179,11 @@ test("a listed item costs its cheapest listing, not its usual price", function c
 
 test("a vendor item without a known price is not a quick option under a gold limit", function vendorWithoutPriceIsNotQuick() {
   const { character, snapshot } = resetPlanner([], { maxGoldPerUpgrade: 20 });
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character, false), false);
+  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), false);
   const selected = selectedCharacter();
   assert.ok(selected);
   selected.maxGoldPerUpgrade = null;
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character, false), true);
+  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), true);
 });
 
 test("random-suffix items are never bought on the AH", function neverBuysSuffixOnAuctionHouse() {
@@ -476,13 +476,19 @@ test("the quicker option takes only sources that count, and while questing no el
   const dropBest = candidateOf(sampleItem({ id: 62, name: "Boss Helm" }), { availableLevel: 43, gain: 30 });
   const eliteHelm = candidateOf(sampleItem({ id: 63, name: "Elite Helm", sources: [Object.assign(questSource(701, "Elite Quest", "Tanaris"), { elite: true })] }), { availableLevel: 43, gain: 20 });
   const dungeonHelm = candidateOf(sampleItem({ id: 64, name: "Dungeon Quest Helm", sources: [questSource(702, "Dungeon Quest", "Zul'Farrak")] }), { availableLevel: 43, gain: 15 });
+  const listedEliteHelm = candidateOf(sampleItem({ id: 66, name: "Listed Elite Helm", sources: [questSource(704, "Listed Elite Quest", "Tanaris")] }), { availableLevel: 43, gain: 18 });
   const questHelm = candidateOf(sampleItem({ id: 65, name: "Quest Helm", sources: [questSource(703, "Helm Quest", "Tanaris")] }), { availableLevel: 43, gain: 10 });
-  const candidates = [dropBest, eliteHelm, dungeonHelm, questHelm];
+  const vendorHelm = candidateOf(sampleItem({ id: 67, name: "Vendor Helm", sources: [{ type: "vendor", npc: "Helm Seller", zone: "Tanaris" }] }), { availableLevel: 43, gain: 5 });
+  window.FOREVER_ELITE_QUEST_IDS = [704];
+  const candidates = [dropBest, eliteHelm, listedEliteHelm, dungeonHelm, questHelm, vendorHelm];
   assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Quest Helm");
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
+  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Vendor Helm", "a quest off the path doesn't count");
+  character.route = { startLevel: null, legs: [] };
   character.playstyle = "dungeons";
-  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Elite Helm");
+  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Dungeon Quest Helm", "outdoor quests don't count in Dungeons mode");
   character.skippedDungeons = ["Zul'Farrak"];
-  assert.equal(quickerOption(dropBest, [dropBest, dungeonHelm, questHelm], snapshot, character, state)?.item.name, "Quest Helm");
+  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Vendor Helm", "a skipped dungeon's quest doesn't count");
 });
 
 test("one quest reward can't fill both ring slots", function oneRewardFillsOneRing() {
