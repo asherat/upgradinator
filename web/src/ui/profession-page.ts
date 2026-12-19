@@ -16,6 +16,7 @@ import { readWowFolder, sourceStatus } from "../folder-data.ts";
 import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
+import { toggledTaskKeys } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
 import { planning, planningLabel } from "./planning.ts";
@@ -608,7 +609,7 @@ export function characterLook(name: string): CharacterLook {
 }
 
 export function toggleTask(saved: SavedGuide, key: string): void {
-  saved.doneTasks = toggled(saved.doneTasks || [], key);
+  saved.doneTasks = toggledTaskKeys(saved.doneTasks || [], key);
   savePlanChange();
 }
 
