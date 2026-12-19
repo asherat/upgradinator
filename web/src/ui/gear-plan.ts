@@ -150,10 +150,26 @@ function pickOf(item: Item): PlanPick {
   return { itemId: item.id };
 }
 
-export function isPicked(character: Character, slotKey: string, item: Item): boolean {
-  return slotPicks(characterPlan(character), slotKey).some(function matches(pick) {
+function pairKeys(slotKey: string): string[] {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (slotDefinition === null || !slotDefinition.pairedWith) {
+    return [slotKey];
+  }
+  return [slotKey, slotDefinition.pairedWith];
+}
+
+function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
+  return slotPicks(plan, slotKey).some(function matches(pick) {
     return isSamePick(pick, item);
   });
+}
+
+export function isPicked(character: Character, slotKey: string, item: Item): boolean {
+  return holdsPick(characterPlan(character), slotKey, item);
+}
+
+function addPick(plan: Record<string, PlanPick[]>, slotKey: string, pick: PlanPick): void {
+  setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pick]));
 }
 
 function setSlotPicks(plan: Record<string, PlanPick[]>, slotKey: string, picks: PlanPick[]): void {
@@ -199,7 +215,7 @@ export function addBestUpgrades(): void {
     for (const part of optionParts(options)) {
       const slotKey = part.slotDefinition.key;
       if (!isPicked(character, slotKey, part.best.item)) {
-        setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pickOf(part.best.item)]));
+        addPick(plan, slotKey, pickOf(part.best.item));
       }
     }
   }
@@ -540,12 +556,50 @@ export function gearPlanView(): GearPlanView | null {
   };
 }
 
-function isStillAnUpgrade(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
+function beatsWornItem(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
   const slotDefinition = slotDefinitionByKey(slotKey);
   if (slotDefinition === null) {
     return false;
   }
   return exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
+}
+
+function keptSlot(slotKey: string, item: Item, equipped: Set<number>, weights: Weights, snapshot: Snapshot): string | null {
+  if (equipped.has(item.id)) {
+    return null;
+  }
+  return upgradedSlot(slotKey, item, weights, snapshot);
+}
+
+function upgradedSlot(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): string | null {
+  for (const key of pairKeys(slotKey)) {
+    if (beatsWornItem(key, item, weights, snapshot)) {
+      return key;
+    }
+  }
+  return null;
+}
+
+interface MovedPick {
+  slotKey: string;
+  pick: PlanPick;
+  item: Item;
+}
+
+function addRemovedName(removedNames: string[], item: Item): void {
+  if (removedNames.indexOf(item.name) === -1) {
+    removedNames.push(item.name);
+  }
+}
+
+function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[], removedNames: string[]): void {
+  for (const move of moved) {
+    if (holdsPick(plan, move.slotKey, move.item)) {
+      addRemovedName(removedNames, move.item);
+    } else {
+      addPick(plan, move.slotKey, move.pick);
+    }
+  }
 }
 
 export function pruneGearPlan(character: Character, snapshot: Snapshot): string[] {
@@ -555,18 +609,26 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
   for (const specKey of Object.keys(plans)) {
     const plan = plans[specKey];
     const weights = weightsForSpec(character, snapshot, specKey);
+    const moved: MovedPick[] = [];
     for (const slotKey of Object.keys(plan)) {
       const kept: PlanPick[] = [];
       for (const pick of slotPicks(plan, slotKey)) {
         const item = pickedItem(pick);
-        if (item !== null && !equipped.has(item.id) && isStillAnUpgrade(slotKey, item, weights, snapshot)) {
+        if (item === null) {
+          continue;
+        }
+        const slot = keptSlot(slotKey, item, equipped, weights, snapshot);
+        if (slot === slotKey) {
           kept.push(pick);
-        } else if (item !== null && removedNames.indexOf(item.name) === -1) {
-          removedNames.push(item.name);
+        } else if (slot !== null) {
+          moved.push({ slotKey: slot, pick: pick, item: item });
+        } else {
+          addRemovedName(removedNames, item);
         }
       }
       setSlotPicks(plan, slotKey, kept);
     }
+    fileMovedPicks(plan, moved, removedNames);
   }
   saveSettings();
   return removedNames;

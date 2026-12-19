@@ -306,13 +306,17 @@ export function canTakeQuest(quest: QuestieQuest, snapshot: Snapshot, questie: Q
   return openQuestBlock(quest, snapshot, questie) === null;
 }
 
-export function takeableSteps(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot): ChainStep[] {
+export function takeableStepsAfter(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot, unlocked: Set<number>): ChainStep[] {
   if (questie === null) {
     return [];
   }
-  return QUESTIE.availableSteps(steps, completedQuests(snapshot)).filter(function isTakeable(step) {
+  return QUESTIE.availableStepsAfter(steps, completedQuests(snapshot), unlocked).filter(function isTakeable(step) {
     return canTakeQuest(step, snapshot, questie);
   });
+}
+
+export function takeableSteps(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot): ChainStep[] {
+  return takeableStepsAfter(questie, steps, snapshot, completedQuests(snapshot));
 }
 
 function rewardQuests(item: Item, snapshot: Snapshot, questie: QuestieDetails): QuestieQuest[] {
@@ -892,8 +896,15 @@ export function cheapestCost(item: Item, snapshot: Snapshot, character: Characte
   return cheapest;
 }
 
+export function isGroupQuest(source: ItemSource): boolean {
+  if (source.elite === true || dungeonOfSource(source) !== null) {
+    return true;
+  }
+  return source.questId !== undefined && isEliteQuest(source.questId);
+}
+
 export function isEasySource(source: ItemSource, snapshot: Snapshot, character: Character): boolean {
-  if (source.type === "quest" || source.type === "owned") {
+  if (source.type === "owned") {
     return true;
   }
   if (source.type === "vendor") {
@@ -904,21 +915,6 @@ export function isEasySource(source: ItemSource, snapshot: Snapshot, character: 
   }
   if (isCraftSource(source)) {
     return knowsRecipe(snapshot, source.profession, source.recipeId);
-  }
-  return false;
-}
-
-export function hasEasySource(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
-  if (!meetsReputation(item, snapshot, folder)) {
-    return false;
-  }
-  if (isBuyableOnAuctionHouse(item, character, folder)) {
-    return true;
-  }
-  for (const source of sourcesForCharacter(item, snapshot, character, folder)) {
-    if (isEasySource(source, snapshot, character)) {
-      return true;
-    }
   }
   return false;
 }

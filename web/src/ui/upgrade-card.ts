@@ -9,10 +9,10 @@ import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
 import { formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
-import { QUESTIE } from "../questie.ts";
+import { CREATURE_RANK, QUESTIE } from "../questie.ts";
 import { snapshotOf, state } from "../state.ts";
 
-const CREATURE_RANKS: Record<string, string> = { 1: "elite", 2: "rare elite", 3: "boss", 4: "rare" };
+const CREATURE_RANKS: Record<string, string> = { [CREATURE_RANK.elite]: "elite", [CREATURE_RANK.rareElite]: "rare elite", [CREATURE_RANK.boss]: "boss", [CREATURE_RANK.rare]: "rare" };
 
 export interface TooltipLine {
   className: string;
