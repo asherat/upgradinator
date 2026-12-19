@@ -284,7 +284,12 @@ export interface QuestieQuest {
   zone: string;
   faction: string | null;
   classes: number;
+  exclusiveTo: number[];
+  requiredSkill: { profession: string; level: number } | null;
+  requiredReputation: { factionId: number; tier: number } | null;
 }
+
+export type UnmetNeed = { kind: "profession"; profession: string; level: number } | { kind: "quest-reputation"; factionId: number; tier: number };
 
 export interface QuestieItemDetail {
   sources: ItemSource[];
