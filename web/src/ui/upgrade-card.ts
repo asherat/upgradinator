@@ -5,6 +5,7 @@ import type { WornItem } from "../scoring.ts";
 import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText } from "../sources.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
+import { setBreakOf } from "../item-sets.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
@@ -355,6 +356,14 @@ function questOrDropPlace(item: Item, snapshot: Snapshot, character: Character):
     }
   }
   return null;
+}
+
+export function setBreakText(item: Item, slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character): string {
+  const broken = setBreakOf(item, slotDefinition, snapshot, characterWeights(character, snapshot));
+  if (broken === null) {
+    return "";
+  }
+  return "Breaks " + broken.name + " (" + broken.worn + " worn)";
 }
 
 export function missingReputationText(item: Item, snapshot: Snapshot, problem: ReachProblem | null): string {
