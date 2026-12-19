@@ -1895,6 +1895,11 @@ legend {
   color: var(--muted);
 }
 
+.data-chip.is-stale {
+  border-color: var(--tier-orange);
+  color: var(--tier-orange);
+}
+
 .guide-ready-title {
   margin: 4px 0 0;
 }

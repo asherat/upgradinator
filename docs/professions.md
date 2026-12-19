@@ -27,6 +27,7 @@
 - **Skip this pattern** makes the plan again without it, and says first what that costs. **Skip** on a step does the same for any craft, even one you know, such as one that needs a workstation you can't reach. Skips can be undone.
 - The side list starts with what's still to buy: materials, patterns, postage and trainer fees you haven't paid yet. When your crafter has less gold than that, a red coin shows what they have.
 - Buy lists can be copied for TSM, Auctionator or as plain text.
+- The price date under the heading turns orange once your prices are more than 3 days old: let the TSM desktop app sync.
 
 ## Saved plans
 
