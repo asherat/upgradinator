@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { mount } from "@vue/test-utils";
 import ProfessionGuideSidebar from "../../web/src/components/ProfessionGuideSidebar.vue";
+import { professionGuideSidebarView } from "../../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, TakingRow } from "../../web/src/ui/profession-stage-rows.ts";
 
 function takingRow(itemId: number, quantity: string): TakingRow {
@@ -13,10 +14,39 @@ function otherCharacter(name: string, included: boolean, rows: TakingRow[]): Cha
 
 function sidebar(otherCharacters: CharacterTaking[], moneyBack?: number) {
   return mount(ProfessionGuideSidebar, {
-    props: { title: "First Aid", total: 5000, moneyBack: moneyBack || 0, stillToBuy: 0, shopping: [], bank: [], otherCharacters: otherCharacters },
+    props: { title: "First Aid", total: 5000, moneyBack: moneyBack || 0, stillToBuy: 0, crafterMoney: null, shopping: [], bank: [], otherCharacters: otherCharacters },
     global: { stubs: { CraftingItemLabel: true, MoneyAmount: true, ClassIcon: true } }
   });
 }
+
+function sidebarWithGold(stillToBuy: number, crafterMoney: number | null) {
+  return mount(ProfessionGuideSidebar, {
+    props: { title: "First Aid", total: 5000, moneyBack: 0, stillToBuy: stillToBuy, crafterMoney: crafterMoney, shopping: [], bank: [], otherCharacters: [] },
+    global: { stubs: { CraftingItemLabel: true, MoneyAmount: true, ClassIcon: true } }
+  });
+}
+
+function goldInput(stillToBuy: number, crafterMoney: number | null) {
+  return { total: 5000, moneyBack: 0, stillToBuy: stillToBuy, crafterMoney: crafterMoney, shopping: [], otherCharacters: [], bank: [] };
+}
+
+test("the crafter's gold shows only when it is less than what's still to buy", function goldOnlyWhenShort() {
+  expect(professionGuideSidebarView(goldInput(21500, 12000)).isShortOfGold).toBe(true);
+  expect(professionGuideSidebarView(goldInput(21500, 21500)).isShortOfGold).toBe(false);
+  expect(professionGuideSidebarView(goldInput(21500, 90000)).isShortOfGold).toBe(false);
+  expect(professionGuideSidebarView(goldInput(21500, null)).isShortOfGold).toBe(false);
+});
+
+test("a crafter short of gold sees the red coin and what they have under the net", function redCoinWhenShort() {
+  const short = sidebarWithGold(21500, 12000);
+  const line = short.find(".summary-gold-short");
+  expect(line.exists()).toBe(true);
+  expect(line.find(".upgrade-too-expensive").exists()).toBe(true);
+  expect(line.text()).toContain("you have");
+  expect(line.find("money-amount-stub").attributes("copper")).toBe("12000");
+  expect(sidebarWithGold(21500, 90000).find(".summary-gold-short").exists()).toBe(false);
+  expect(sidebarWithGold(21500, null).find(".summary-gold-short").exists()).toBe(false);
+});
 
 test("each other character has a tick box that reports its name", async function tickReportsName() {
   const view = sidebar([otherCharacter("Pell", true, [takingRow(2589, "20×")]), otherCharacter("Wren", true, [])]);

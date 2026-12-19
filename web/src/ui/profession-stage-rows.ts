@@ -10,7 +10,7 @@ import { summedAltCrafts, summedTaking } from "../profession-tallies.ts";
 import type { AltCraft } from "../profession-tallies.ts";
 import type { CrafterContext, PlannedStep } from "../profession-plan.ts";
 import { placesText } from "./inventory-text.ts";
-import { selectedCharacter, state } from "../state.ts";
+import { selectedCharacter, snapshotOf, state } from "../state.ts";
 import type { Character, PlanPath, SavedGuide } from "../types.ts";
 import { recipeSource, trainerSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
@@ -584,6 +584,8 @@ function shoppingExportLine(row: ShoppingRow): ExportLine {
 interface GuideSidebar {
   total: number;
   moneyBack: number;
+  stillToBuy: number;
+  crafterMoney: number | null;
   shopping: ShoppingRow[];
   otherCharacters: CharacterTaking[];
   bank: TakingRow[];
@@ -591,6 +593,8 @@ interface GuideSidebar {
 
 interface GuideSidebarView {
   net: number;
+  isShortOfGold: boolean;
+  crafterMoney: number;
   hasShopping: boolean;
   shoppingLabel: string;
   shoppingGroups: BuyGroup<ShoppingRow>[];
@@ -605,6 +609,8 @@ interface GuideSidebarView {
 export function professionGuideSidebarView(sidebar: GuideSidebar): GuideSidebarView {
   return {
     net: sidebar.total - sidebar.moneyBack,
+    isShortOfGold: sidebar.crafterMoney !== null && sidebar.crafterMoney < sidebar.stillToBuy,
+    crafterMoney: sidebar.crafterMoney || 0,
     hasShopping: sidebar.shopping.length > 0,
     shoppingLabel: "Everything still to buy (" + sidebar.shopping.length + ")",
     shoppingGroups: buyGroups(sidebar.shopping),
@@ -761,9 +767,18 @@ interface ProfessionPlanView {
   stages: StageRow[];
   showsStageTotals: boolean;
   stillToBuy: number;
+  crafterMoney: number | null;
   shopping: ShoppingRow[];
   otherCharacters: CharacterTaking[];
   bank: TakingRow[];
+}
+
+function moneyOf(character: Character | null): number | null {
+  const snapshot = snapshotOf(character);
+  if (snapshot === null || typeof snapshot.money !== "number") {
+    return null;
+  }
+  return snapshot.money;
 }
 
 export function professionPlanView(): ProfessionPlanView | null {
@@ -784,6 +799,7 @@ export function professionPlanView(): ProfessionPlanView | null {
     stages: stages,
     showsStageTotals: stages.length > 1,
     stillToBuy: costStillToBuy(stages),
+    crafterMoney: moneyOf(character),
     shopping: shoppingRows(stages),
     otherCharacters: otherCharacterTaking(stages, character, ignoredCharactersOf(saved)),
     bank: bankTaking(stages, character)
