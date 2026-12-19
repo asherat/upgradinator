@@ -12,7 +12,7 @@ import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel } from "../web/src/ui/upgrade-card.ts";
-import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
+import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
 const LOOKAHEAD_LEVELS = 3;
@@ -26,7 +26,7 @@ function questSource(questId: number, quest: string, zone: string): ItemSource {
 }
 
 function questQuest(overrides: Partial<QuestieQuest>): QuestieQuest {
-  return Object.assign({ id: 1, name: "Quest", questLevel: 1, requiredLevel: 1, zone: "Badlands", faction: null, classes: 0, exclusiveTo: [], requiredSkill: null, requiredReputation: null }, overrides);
+  return Object.assign({ id: 1, name: "Quest", questLevel: 1, requiredLevel: 1, zone: "Badlands", faction: null, classes: 0, races: 0, exclusiveTo: [], requiredSkill: null, requiredReputation: null }, overrides);
 }
 
 function candidateName(candidate: Candidate): string {
@@ -842,6 +842,27 @@ test("gear in the character's own bags counts as a free source; gear on your oth
   assert.equal(head.best.availableLevel, 40);
 });
 
+test("a random-suffix item you have is scored as the best suffix you have, and with no saved link as its best suffix", function scoresOwnedSuffix() {
+  const suffixes: RandomSuffix[] = [
+    { bonusId: 12757, name: "of Fiery Wrath", stats: { INTELLECT: 3 } },
+    { bonusId: 12758, name: "of the Monkey", stats: { AGILITY: 13, STAMINA: 13 } },
+    { bonusId: 12759, name: "of the Tiger", stats: { AGILITY: 13, STRENGTH: 13 } }
+  ];
+  const pants = sampleItem({ id: 7431, name: "Twilight Pants", slot: "LEGS", stats: {}, randomSuffixes: suffixes, sources: [] });
+  const { character, snapshot, state } = resetPlanner([pants]);
+  snapshot.faction = "Horde";
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 7431: 2 }, gearBonusIds: { 7431: [[12757], [12758]] } })]);
+  const legs = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
+  assert.ok(legs);
+  assert.equal(legs.best.item.name, "Twilight Pants of the Monkey");
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 7431: 1 } })]);
+  resetSourceCaches();
+  const unknown = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
+  assert.ok(unknown);
+  assert.notEqual(unknown.best.item.name, "Twilight Pants of Fiery Wrath");
+  assert.notEqual(unknown.best.item.name, "Twilight Pants");
+});
+
 test("a craft's cost counts every material at market price, even ones you have", function craftCostCountsOwnedMaterials() {
   const { snapshot, state } = resetPlanner([]);
   window.FOREVER_CRAFTING_ITEMS = {};
@@ -980,6 +1001,33 @@ test("whether a quest can be taken is worked out again for a new snapshot", func
   const lockedOut = Object.assign({}, snapshot, { completedQuestIds: [911] });
   assert.equal(canTakeQuest(quest, lockedOut, questie), false);
   assert.equal(canTakeQuest(quest, snapshot, questie), true);
+});
+
+test("a quest's race mask is read the way QuestieDB writes it, Forever's Skyborne races included, and an unknown race or a save without one isn't filtered", function readsRaceMasks() {
+  const hordeWithSkyborne = 2 + 16 + 32 + 128 + 8589934592;
+  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 5), true);
+  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 96), true);
+  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 95), false);
+  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 1), false);
+  assert.equal(QUESTIE.allowsRace(32, 6), true);
+  assert.equal(QUESTIE.allowsRace(32, 2), false);
+  assert.equal(QUESTIE.allowsRace(0, 2), true);
+  assert.equal(QUESTIE.allowsRace(32, 99), true);
+  assert.equal(QUESTIE.allowsRace(32, undefined), true);
+});
+
+test("a quest reward counts only for a race the quest allows", function countsQuestsForTheRace() {
+  const cloak = sampleItem({ id: 174, name: "Tauren Cloak", slot: "BACK", binding: "ON_ACQUIRE", stats: { STAMINA: 9 } });
+  const { character, snapshot, state } = resetPlanner([cloak]);
+  state.questie = questieDetails({ items: { 174: questieItem([], { quests: [questQuest({ id: 920, races: 32 })] }) } });
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(cloak, snapshot, character, state).map(sourceType), ["quest"]);
+  snapshot.raceId = 2;
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(cloak, snapshot, character, state).map(sourceType), []);
+  snapshot.raceId = 6;
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(cloak, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
 test("a quest reward counts only when the character can take the quest: not locked out, with the profession skill and the reputation within one standing", function countsQuestsTheCharacterCanTake() {

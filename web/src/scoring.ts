@@ -429,6 +429,23 @@ export function bestSuffixVariant(item: Item, weights: Weights, slotKey: string)
   return best;
 }
 
+export function bestOwnedSuffixVariant(item: Item, ownedSuffixes: RandomSuffix[], weights: Weights, slotKey: string): Item {
+  if (ownedSuffixes.length === 0) {
+    return bestSuffixVariant(item, weights, slotKey);
+  }
+  let best = itemWithSuffix(item, ownedSuffixes[0]);
+  let bestScore = itemScore(best, weights, slotKey);
+  for (const suffix of ownedSuffixes.slice(1)) {
+    const variant = itemWithSuffix(item, suffix);
+    const score = itemScore(variant, weights, slotKey);
+    if (score > bestScore) {
+      best = variant;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
   if (item.slot === "TWOHWEAPON") {
     return proficiencies.twoHand;

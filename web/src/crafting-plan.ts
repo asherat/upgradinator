@@ -54,6 +54,7 @@ export interface InventoryCharacter {
   bags: Record<string, number>;
   bank: Record<string, number>;
   mail: Record<string, number>;
+  gearBonusIds?: Record<string, number[][]>;
   money: number;
   professions: InventoryProfession[];
   classKey: string;
