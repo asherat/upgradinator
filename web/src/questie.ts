@@ -46,6 +46,11 @@ export interface Trainer extends Place {
   friendlyTo: string;
 }
 
+interface QuestPrerequisites {
+  group: number[];
+  eitherOr: number[];
+}
+
 interface NpcInfo {
   id: number;
   name: string;
@@ -629,9 +634,16 @@ function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSet
   };
 }
 
-function questPrerequisites(reader: QuestieReader, questId: number): number[] {
-  const prerequisites = asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestGroup));
-  return prerequisites.concat(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestSingle)));
+function prerequisitesOf(reader: QuestieReader, questId: number): QuestPrerequisites {
+  return {
+    group: asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestGroup)),
+    eitherOr: asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestSingle))
+  };
+}
+
+function allPrerequisites(reader: QuestieReader, questId: number): number[] {
+  const prerequisites = prerequisitesOf(reader, questId);
+  return prerequisites.group.concat(prerequisites.eitherOr);
 }
 
 function collectChain(reader: QuestieReader, questId: number, ordered: number[], visiting: Set<number>): void {
@@ -639,7 +651,7 @@ function collectChain(reader: QuestieReader, questId: number, ordered: number[],
     return;
   }
   visiting.add(questId);
-  for (const prerequisite of questPrerequisites(reader, questId)) {
+  for (const prerequisite of allPrerequisites(reader, questId)) {
     collectChain(reader, prerequisite, ordered, visiting);
   }
   if (ordered.indexOf(questId) === -1) {
@@ -697,10 +709,11 @@ function questChain(details: QuestieDetails, questId: number): ChainStep[] {
   collectChain(details.reader, questId, ordered, new Set());
   const steps: ChainStep[] = [];
   for (const chainQuestId of ordered) {
+    const prerequisites = prerequisitesOf(details.reader, chainQuestId);
     steps.push(Object.assign(questInfo(details.reader, details.zones, chainQuestId), {
       starter: questStarterFor(details, chainQuestId),
-      requiresAll: asNumbers(entityTable(details.reader, "Quest", chainQuestId, QUEST_FIELDS.preQuestGroup)),
-      requiresAny: asNumbers(entityTable(details.reader, "Quest", chainQuestId, QUEST_FIELDS.preQuestSingle))
+      requiresAll: prerequisites.group,
+      requiresAny: prerequisites.eitherOr
     }));
   }
   return steps;
@@ -773,14 +786,11 @@ function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[]
 }
 
 function questById(details: QuestieDetails, questId: number): QuestieQuest {
-  return questInfo(details.reader, details.zones, questId);
+  return details.quests[questId] || questInfo(details.reader, details.zones, questId);
 }
 
-function questPrerequisitesOf(details: QuestieDetails, questId: number): { group: number[]; eitherOr: number[] } {
-  return {
-    group: asNumbers(entityTable(details.reader, "Quest", questId, QUEST_FIELDS.preQuestGroup)),
-    eitherOr: asNumbers(entityTable(details.reader, "Quest", questId, QUEST_FIELDS.preQuestSingle))
-  };
+function questPrerequisitesOf(details: QuestieDetails, questId: number): QuestPrerequisites {
+  return prerequisitesOf(details.reader, questId);
 }
 
 export const QUESTIE = {

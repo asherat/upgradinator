@@ -6,10 +6,10 @@ import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillUp
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
+import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
 import { TICKED_PREP, planStepMaterials, stepCraftCheck } from "./profession-step-materials.ts";
 import type { MadeForStep, StepPlans, StepProgress } from "./profession-step-materials.ts";
 
-const CRAFTS_TOLERANCE = 0.0001;
 
 export interface CrafterContext {
   name: string;
@@ -333,7 +333,7 @@ function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus:
 }
 
 export function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
-  return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + CRAFTS_TOLERANCE);
+  return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
 }
 
 export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
@@ -341,7 +341,7 @@ export function partLeft(step: GuideStep, skill: number | null, chanceBonus: num
     return step;
   }
   const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
-  const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - CRAFTS_TOLERANCE)));
+  const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - WHOLE_TOLERANCE)));
   return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share });
 }
 
@@ -352,11 +352,11 @@ function partDone(step: GuideStep, left: GuideStep): GuideStep | null {
   return Object.assign({}, step, { to: left.from, crafts: step.crafts - left.crafts, cost: step.cost - left.cost, tools: [], extraCrafts: [] });
 }
 
-function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill: number | null, chanceBonus: number): PlannedStep {
+function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill: number | null, stepLeft: GuideStep): PlannedStep {
   const done = isStepDone(saved, step, index, skill);
   let left = step;
   if (!done) {
-    left = Object.assign({}, partLeft(step, skill, chanceBonus), { cost: step.cost });
+    left = Object.assign({}, stepLeft, { cost: step.cost });
   }
   return {
     index: index,
@@ -381,8 +381,11 @@ export function planMaterials(saved: SavedGuide, context: CrafterContext, supply
 export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedSteps {
   const profession = saved.guide.profession;
   const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
+  const lefts = saved.guide.steps.map(function leftOf(step) {
+    return partLeft(step, context.skill, chanceBonus);
+  });
   const steps = saved.guide.steps.map(function stepOf(step, index) {
-    return unplannedStep(saved, step, index, context.skill, chanceBonus);
+    return unplannedStep(saved, step, index, context.skill, lefts[index]);
   });
   const finished = steps.map(function isFinished(entry) {
     return isShownBySave(saved, entry, context);
@@ -391,7 +394,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     if (finished[index]) {
       return step;
     }
-    return partLeft(step, context.skill, chanceBonus);
+    return lefts[index];
   });
   const doneParts = saved.guide.steps.map(function donePartOf(step, index) {
     return partDone(step, planning[index]);
