@@ -2,7 +2,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const PUBLIC_DIRECTORY = new URL("../../web/public/", import.meta.url);
-const CLASSIC_DATA = ["game-rules.js", "boss-drops.js", "data/dungeons.js", "zone-guide.js"];
+const CLASSIC_DATA = ["game-rules.js", "boss-drops.js", "data/dungeons.js", "data/race-bits.js", "zone-guide.js"];
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
