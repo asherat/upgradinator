@@ -191,12 +191,16 @@ export function rankCost(profession: string, rank: SkillRank, planFrom: number, 
   return rankFee(profession, rank.name) + rankBookPrice(profession, rank.name, supply);
 }
 
+export function ranksBelow(to: number): SkillRank[] {
+  return SKILL_RANKS.filter(function startsBelow(rank) {
+    return rank.from < to;
+  });
+}
+
 export function rankFeesFor(profession: string, from: number, to: number, trainedTo: number, supply: Supply): number {
   let total = 0;
-  for (const rank of SKILL_RANKS) {
-    if (rank.from < to) {
-      total += rankCost(profession, rank, from, trainedTo, supply);
-    }
+  for (const rank of ranksBelow(to)) {
+    total += rankCost(profession, rank, from, trainedTo, supply);
   }
   return total;
 }

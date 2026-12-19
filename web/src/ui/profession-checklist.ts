@@ -144,11 +144,14 @@ function joinedTaskKey(keys: string[]): string {
   return Array.from(new Set(keys)).join(TASK_KEY_SEPARATOR);
 }
 
-export function isTaskDone(saved: SavedGuide, key: string): boolean {
-  const done = saved.doneTasks || [];
-  return key.split(TASK_KEY_SEPARATOR).every(function isTicked(part) {
+function allTicked(done: string[], keys: string[]): boolean {
+  return keys.every(function isTicked(part) {
     return done.indexOf(part) !== -1;
   });
+}
+
+export function isTaskDone(saved: SavedGuide, key: string): boolean {
+  return allTicked(saved.doneTasks || [], key.split(TASK_KEY_SEPARATOR));
 }
 
 export function toggledTaskKeys(doneTasks: string[], key: string): string[] {
@@ -156,7 +159,7 @@ export function toggledTaskKeys(doneTasks: string[], key: string): string[] {
   const others = doneTasks.filter(function isOther(entry) {
     return keys.indexOf(entry) === -1;
   });
-  if (keys.every(function isTicked(part) { return doneTasks.indexOf(part) !== -1; })) {
+  if (allTicked(doneTasks, keys)) {
     return others;
   }
   return others.concat(keys);
@@ -444,8 +447,14 @@ function tallyOfPart(part: AltPart): CharacterTally {
   return part.tally;
 }
 
-function altGroup(saved: SavedGuide, checklist: StageChecklist, parts: AltPart[]): ChecklistGroup {
-  const summed = summedTally(parts.map(tallyOfPart));
+interface AltWork {
+  parts: AltPart[];
+  summed: CharacterTally;
+}
+
+function altGroup(saved: SavedGuide, checklist: StageChecklist, work: AltWork): ChecklistGroup {
+  const parts = work.parts;
+  const summed = work.summed;
   const name = summed.name;
   const collect = altCollectLines(saved, checklist, parts, summed);
   const buys = parts.flatMap(function buysOf(part) {
@@ -613,27 +622,29 @@ function shopGroup(saved: SavedGuide, checklist: StageChecklist): ChecklistGroup
   return Object.assign(crafterGroup(checklist, "shop", shopPlace(rows, patterns, vendorTips)), { lines: lines, vendorTips: vendorTips, isShop: true, folds: true });
 }
 
-function partsByAlt(altParts: AltPart[]): Map<string, AltPart[]> {
+function altWorkOf(altParts: AltPart[]): AltWork[] {
   const byAlt = new Map<string, AltPart[]>();
   for (const part of altParts) {
     byAlt.set(part.tally.name, (byAlt.get(part.tally.name) || []).concat([part]));
   }
-  return byAlt;
+  return Array.from(byAlt.values()).map(function workOf(parts): AltWork {
+    return { parts: parts, summed: summedTally(parts.map(tallyOfPart)) };
+  });
 }
 
-function collectFromAlts(saved: SavedGuide, checklist: StageChecklist): ChecklistLine[] {
+function collectFromAlts(saved: SavedGuide, checklist: StageChecklist, works: AltWork[]): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
-  for (const parts of partsByAlt(checklist.altParts).values()) {
-    const items = summedTally(parts.map(tallyOfPart)).sends.get(checklist.ownName);
+  for (const work of works) {
+    const items = work.summed.sends.get(checklist.ownName);
     if (items !== undefined) {
-      lines.push(collectLine(saved, checklist, partKeys(parts, sendsTo(checklist.ownName), ["collect", checklist.ownName, parts[0].tally.name]), parts[0].tally.name, items));
+      lines.push(collectLine(saved, checklist, partKeys(work.parts, sendsTo(checklist.ownName), ["collect", checklist.ownName, work.summed.name]), work.summed.name, items));
     }
   }
   return lines;
 }
 
-function bankGroup(saved: SavedGuide, checklist: StageChecklist, own: CharacterTally | undefined): ChecklistGroup {
-  const lines = collectFromAlts(saved, checklist);
+function bankGroup(saved: SavedGuide, checklist: StageChecklist, own: CharacterTally | undefined, works: AltWork[]): ChecklistGroup {
+  const lines = collectFromAlts(saved, checklist, works);
   let bags: ChecklistItem[] = [];
   if (own !== undefined) {
     for (const item of countedItems(own.bank, "bank|", true)) {
@@ -657,14 +668,15 @@ export function isOwnTally(ownName: string): (tally: CharacterTally) => boolean 
 
 export function checklistGroups(saved: SavedGuide, checklist: StageChecklist): ChecklistGroup[] {
   const ownName = checklist.ownName;
-  function compareAlts(first: AltPart[], second: AltPart[]): number {
-    return groupOrder(first, ownName) - groupOrder(second, ownName) || first[0].tally.name.localeCompare(second[0].tally.name);
+  function compareAlts(first: AltWork, second: AltWork): number {
+    return groupOrder(first.parts, ownName) - groupOrder(second.parts, ownName) || first.summed.name.localeCompare(second.summed.name);
   }
-  const groups = Array.from(partsByAlt(checklist.altParts).values()).sort(compareAlts).map(function groupOf(parts) {
-    return altGroup(saved, checklist, parts);
+  const works = altWorkOf(checklist.altParts);
+  const groups = works.slice().sort(compareAlts).map(function groupOf(work) {
+    return altGroup(saved, checklist, work);
   });
   groups.push(shopGroup(saved, checklist));
-  groups.push(bankGroup(saved, checklist, checklist.ownTally));
+  groups.push(bankGroup(saved, checklist, checklist.ownTally, works));
   return groups.filter(hasContent).map(function numbered(group, index) {
     return Object.assign(group, { number: checklist.firstNumber + index });
   });

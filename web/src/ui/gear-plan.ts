@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
-import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
+import { activeSpec, beatsWornItem, itemWithSuffix, pairKeys, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
@@ -138,14 +138,6 @@ function pickOf(item: Item): PlanPick {
     return { itemId: item.id, suffixName: item.suffix.name };
   }
   return { itemId: item.id };
-}
-
-function pairKeys(slotKey: string): string[] {
-  const slotDefinition = slotDefinitionByKey(slotKey);
-  if (slotDefinition === null || !slotDefinition.pairedWith) {
-    return [slotKey];
-  }
-  return [slotKey, slotDefinition.pairedWith];
 }
 
 function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
@@ -562,14 +554,6 @@ export function gearPlanView(): GearPlanView | null {
       return { key: group.key, title: group.title, entries: group.entries, showsCraftAll: group.key === "craft", craftAll: craftAll };
     })
   };
-}
-
-function beatsWornItem(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
-  const slotDefinition = slotDefinitionByKey(slotKey);
-  if (slotDefinition === null) {
-    return false;
-  }
-  return exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
 }
 
 function keptSlot(slotKey: string, item: Item, equipped: Set<number>, weights: Weights, snapshot: Snapshot): string | null {

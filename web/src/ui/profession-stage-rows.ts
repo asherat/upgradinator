@@ -212,8 +212,8 @@ function trainersFor(planned: PlannedStage, guide: Guide, context: CrafterContex
   if (!needsRankTraining(planned.rank, guide.from, context.trainedTo)) {
     return null;
   }
-  if (planned.bookHeldBy !== null) {
-    return heldBookSource(guide.profession, planned.rank.name, planned.bookHeldBy, context.name);
+  if (planned.heldBook !== null) {
+    return heldBookSource(planned.heldBook, context.name);
   }
   return trainerSource(guide.profession, planned.rank.name);
 }
@@ -299,7 +299,7 @@ function stageStepRows(saved: SavedGuide, planned: PlannedStage, context: Crafte
 }
 
 function stageRequirements(guide: Guide, planned: PlannedStage, skill: number | null, training: string, trainers: RecipeSourceView | null): RequirementRow[] {
-  return requirementRows({ from: stageFrom(planned.rank, guide), skill: skill, training: training, trainingCost: planned.trainingToPay, trainers: trainers, tools: stageTools(guide.profession, planned.steps) });
+  return requirementRows({ from: stageFrom(planned.rank, guide), skill: skill, training: training, trainingCost: planned.trainingCost, trainers: trainers, tools: stageTools(guide.profession, planned.steps) });
 }
 
 function stageHeading(guide: Guide, planned: PlannedStage, training: string): StageHeading {

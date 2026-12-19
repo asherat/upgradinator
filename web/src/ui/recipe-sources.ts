@@ -4,6 +4,7 @@ import { craftingItem } from "../crafting-plan.ts";
 import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
 import { ownFactionLetter } from "./price-scope.ts";
 import type { Holding, Recipe } from "../crafting-plan.ts";
+import type { MailedPattern } from "../profession-tallies.ts";
 import { placeLabel } from "./inventory-text.ts";
 import { placeForSource } from "./map-popover.ts";
 import { WOWHEAD_URL, isVendorSourceFor } from "../prices.ts";
@@ -217,9 +218,8 @@ function heldBookPlace(holding: Holding, crafterName: string): string {
   return holding.character + " mails it to you";
 }
 
-export function heldBookSource(profession: string, rankName: string, holding: Holding, crafterName: string): RecipeSourceView {
-  const book = rankBookOf(profession, rankName) as number;
-  return { text: craftingItem(book).name + " — " + heldBookPlace(holding, crafterName), lines: [] };
+export function heldBookSource(heldBook: MailedPattern, crafterName: string): RecipeSourceView {
+  return { text: craftingItem(heldBook.itemId).name + " — " + heldBookPlace(heldBook.holding, crafterName), lines: [] };
 }
 
 export function trainerSource(profession: string, rankName: string): RecipeSourceView {

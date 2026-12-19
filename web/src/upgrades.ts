@@ -71,11 +71,8 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const onPath = bestSourceOnPath(sources.filter(isQuestOrDrop), usableLevel, context.pathLegs, context.countsLeg);
   const carried = onPath === null && questLogQuests(sources, context.snapshot).length > 0;
-  if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
+  if (carried || sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
     return withQuestLog({ level: usableLevel, leg: legOf(onPath) }, carried);
-  }
-  if (carried) {
-    return withQuestLog({ level: usableLevel, leg: null }, carried);
   }
   const classQuestLevel = ownClassQuestLevel(sources, usableLevel, context);
   if (onPath === null) {
