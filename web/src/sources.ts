@@ -816,6 +816,10 @@ export function obtainableSources(item: Item, snapshot: Snapshot, character: Cha
   return characterSources(item, snapshot, character, folder).obtainable;
 }
 
+export function isQuestOrDrop(source: ItemSource): boolean {
+  return QUEST_OR_DROP_TYPES.indexOf(source.type) !== -1;
+}
+
 export function questsThenDrops(sources: ItemSource[]): ItemSource[] {
   const ordered: ItemSource[] = [];
   for (const type of QUEST_OR_DROP_TYPES) {
@@ -1022,7 +1026,7 @@ function questOrDropLevel(source: ItemSource, usableLevel: number): number {
 }
 
 function sourceLevel(source: ItemSource, usableLevel: number): number {
-  if (QUEST_OR_DROP_TYPES.indexOf(source.type) === -1) {
+  if (!isQuestOrDrop(source)) {
     return usableLevel;
   }
   return Math.max(questOrDropLevel(source, usableLevel), dungeonEntryLevel(source));

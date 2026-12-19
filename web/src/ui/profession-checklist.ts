@@ -124,7 +124,7 @@ export interface StageAlts {
 export interface StageChecklist {
   rankName: string;
   ownName: string;
-  tallies: CharacterTally[];
+  ownTally: CharacterTally | undefined;
   altParts: AltPart[];
   materials: MaterialRow[];
   patterns: LessonRow[];
@@ -234,11 +234,15 @@ function withPerson(line: ChecklistLine, labelStart: string, person: string, per
   return Object.assign(line, { labelStart: labelStart, person: person, personClass: personClass, labelEnd: labelEnd });
 }
 
+function collectLine(saved: SavedGuide, checklist: StageChecklist, rankName: string, receiver: string, sender: string, items: Map<string, CountedItem>): ChecklistLine {
+  const line = taskLine(saved, taskKey(rankName, ["collect", receiver, sender]), "Collect the mail from " + sender, "", countedItems(items, "collect|" + sender + "|", false));
+  return withPerson(line, "Collect the mail from ", sender, checklist.lookOf(sender).nameClass, "");
+}
+
 function collectLines(saved: SavedGuide, checklist: StageChecklist, rankName: string, receiver: string, bySender: Map<string, Map<string, CountedItem>>): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
   for (const [sender, items] of bySender) {
-    const line = taskLine(saved, taskKey(rankName, ["collect", receiver, sender]), "Collect the mail from " + sender, "", countedItems(items, "collect|" + sender + "|", false));
-    lines.push(withPerson(line, "Collect the mail from ", sender, checklist.lookOf(sender).nameClass, ""));
+    lines.push(collectLine(saved, checklist, rankName, receiver, sender, items));
   }
   return lines;
 }
@@ -419,7 +423,7 @@ function altGroup(saved: SavedGuide, checklist: StageChecklist, parts: AltPart[]
     subtitle: altSubtitle(collect.length > 0, buys.length > 0, crafts.length > 0, mail.length > 0) + wholePlanNote(parts),
     lines: collect.concat(buys, crafts, mail),
     bags: [],
-    vendorTips: firstTipOfEachItem(tips.filter(isBoughtByCharacter(name))),
+    vendorTips: firstTipOfEachItem(tips),
     isShop: false,
     folds: true
   };
@@ -522,11 +526,8 @@ function materialsOf(part: AltPart): MaterialRow[] {
   return part.materials;
 }
 
-export function stageMaterials(stage: StageAlts, allParts: AltPart[][], parts: AltPart[]): MaterialRow[] {
-  const moved = allParts.flat().flatMap(materialsOf);
-  return stage.materials.filter(function staysInStage(row) {
-    return moved.indexOf(row) === -1;
-  }).concat(parts.flatMap(materialsOf));
+export function stageMaterials(stage: StageAlts, parts: AltPart[]): MaterialRow[] {
+  return stage.materials.filter(isBoughtByCharacter("")).concat(parts.flatMap(materialsOf));
 }
 
 export function crafterTitle(ownName: string): string {
@@ -576,7 +577,7 @@ function collectFromAlts(saved: SavedGuide, checklist: StageChecklist): Checklis
     if (items === undefined) {
       return [];
     }
-    return collectLines(saved, checklist, part.rankName, checklist.ownName, new Map([[part.tally.name, items]]));
+    return [collectLine(saved, checklist, part.rankName, checklist.ownName, part.tally.name, items)];
   });
 }
 
@@ -597,7 +598,7 @@ function hasContent(group: ChecklistGroup): boolean {
   return group.lines.length > 0 || group.bags.length > 0;
 }
 
-function isOwnTally(ownName: string): (tally: CharacterTally) => boolean {
+export function isOwnTally(ownName: string): (tally: CharacterTally) => boolean {
   return function isOwn(tally: CharacterTally): boolean {
     return tally.name === ownName;
   };
@@ -616,7 +617,7 @@ export function checklistGroups(saved: SavedGuide, checklist: StageChecklist): C
     return altGroup(saved, checklist, parts);
   });
   groups.push(shopGroup(saved, checklist));
-  groups.push(bankGroup(saved, checklist, checklist.tallies.find(isOwnTally(ownName))));
+  groups.push(bankGroup(saved, checklist, checklist.ownTally));
   return groups.filter(hasContent).map(function numbered(group, index) {
     return Object.assign(group, { number: checklist.firstNumber + index });
   });

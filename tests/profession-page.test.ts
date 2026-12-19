@@ -90,7 +90,7 @@ function materialRow(itemId: number, fromVendor: boolean): MaterialRow {
 
 function shopGroupOf(materials: MaterialRow[], patterns: LessonRow[], vendorTips: VendorTip[]): ChecklistGroup | undefined {
   const saved = savedGuideOf("Enchanting", 225, 300);
-  const groups = checklistGroups(saved, { rankName: "Artisan", ownName: "Test Hero", tallies: [], altParts: [], materials: materials, patterns: patterns, vendorTips: vendorTips, knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, firstNumber: 1 });
+  const groups = checklistGroups(saved, { rankName: "Artisan", ownName: "Test Hero", ownTally: undefined, altParts: [], materials: materials, patterns: patterns, vendorTips: vendorTips, knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, firstNumber: 1 });
   return groups.find(function isShop(group) { return group.key === "shop"; });
 }
 
@@ -121,7 +121,7 @@ test("an alt's checklist group takes the vendor tips for what that alt buys", fu
   const altBuy: VendorTip = { itemId: 4363, buyer: "Alt", price: 180, buy: true };
   const alt: CharacterTally = { name: "Alt", receives: new Map(), crafts: new Map(), sends: new Map(), bank: new Map(), bags: new Map() };
   const altRow = Object.assign(materialRow(2840, false), { key: "Artisan:2840:Alt", buyer: "Alt" });
-  const groups = checklistGroups(savedGuideOf("Enchanting", 225, 300), { rankName: "Artisan", ownName: "Test Hero", tallies: [alt], altParts: [{ rankName: "Artisan", tally: alt, materials: [altRow], vendorTips: [altBuy] }], materials: [altRow, materialRow(11176, false)], patterns: [], vendorTips: [altBuy], knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, firstNumber: 1 });
+  const groups = checklistGroups(savedGuideOf("Enchanting", 225, 300), { rankName: "Artisan", ownName: "Test Hero", ownTally: undefined, altParts: [{ rankName: "Artisan", tally: alt, materials: [altRow], vendorTips: [altBuy] }], materials: [altRow, materialRow(11176, false)], patterns: [], vendorTips: [altBuy], knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, firstNumber: 1 });
   assert.deepEqual(groups.map(function tipsOf(group) { return [group.key, group.vendorTips.length]; }), [["Alt", 1], ["shop", 0]]);
 });
 
