@@ -22,7 +22,7 @@ export function render(): void {
   const ranking = rankEverySlot(snapshot, character, lookaheadLevels, state);
   state.upgradesBySlot = ranking.optionsBySlot;
   state.upgradeOptions = ranking.allOptions;
-  state.zoneUpgradeCounts = suggestionUpgradeCounts(snapshot, character, state);
+  state.zoneUpgradeCounts = suggestionUpgradeCounts(snapshot, character, lookaheadLevels, state);
 }
 
 function leaveOutItemsNotInGame(): void {
