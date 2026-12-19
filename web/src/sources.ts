@@ -798,7 +798,7 @@ export function unskippedSources(item: Item, snapshot: Snapshot, character: Char
   return withoutSkippedDungeons(sourcesForCharacter(item, snapshot, character, folder), character);
 }
 
-function isOwnedSource(source: ItemSource): boolean {
+export function isOwnedSource(source: ItemSource): boolean {
   return source.type === "owned";
 }
 
@@ -922,16 +922,22 @@ function questMaterialsCost(source: ItemSource, snapshot: Snapshot, folder: Fold
   return total;
 }
 
-export function questMaterialsPrice(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number | null {
-  let cheapest: number | null = null;
-  for (const source of obtainableSources(item, snapshot, character, folder)) {
-    if (source.type === "quest") {
-      const cost = questMaterialsCost(source, snapshot, folder);
-      if (cheapest === null || cost < cheapest) {
-        cheapest = cost;
-      }
+function isQuestSource(source: ItemSource): boolean {
+  return source.type === "quest";
+}
+
+function cheapestSourceCost(sources: ItemSource[], snapshot: Snapshot, folder: FolderData, cheapest: number | null): number | null {
+  for (const source of sources) {
+    const cost = sourceCost(source, snapshot, folder);
+    if (cost !== null && (cheapest === null || cost < cheapest)) {
+      cheapest = cost;
     }
   }
+  return cheapest;
+}
+
+export function questMaterialsPrice(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number | null {
+  const cheapest = cheapestSourceCost(obtainableSources(item, snapshot, character, folder).filter(isQuestSource), snapshot, folder, null);
   if (cheapest === null || cheapest === 0) {
     return null;
   }
@@ -963,13 +969,7 @@ export function cheapestCost(item: Item, snapshot: Snapshot, character: Characte
   if (!item.suffix && isListed(folder.tsm, item.id)) {
     cheapest = unitCost(folder.tsm, item.id);
   }
-  for (const source of obtainableSources(item, snapshot, character, folder)) {
-    const cost = sourceCost(source, snapshot, folder);
-    if (cost !== null && (cheapest === null || cost < cheapest)) {
-      cheapest = cost;
-    }
-  }
-  return cheapest;
+  return cheapestSourceCost(obtainableSources(item, snapshot, character, folder), snapshot, folder, cheapest);
 }
 
 export function isGroupQuest(source: ItemSource): boolean {

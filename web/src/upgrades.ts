@@ -1,9 +1,9 @@
 import "./legacy.ts";
 import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteActive, legsForSource, LEVELS_PAST_LEG_END, MAX_CHARACTER_LEVEL, pathSuggestions, routeEndLevel } from "./route.ts";
-import { activeSpec, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
+import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, sourcesForCharacter, unmetNeed } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
@@ -332,13 +332,16 @@ function whenAvailable(search: SlotSearch, item: Item, variant: Item): Availabil
   return { level: Math.max(itemUsableLevel(item, search.snapshot, search.folder), earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
 }
 
+function searchVariant(search: SlotSearch, item: Item): Item {
+  return bestOwnedSuffixVariant(item, ownedSuffixes(item, search.snapshot, search.character, search.folder), search.weights, search.slotDefinition.key);
+}
+
 function rankedCandidate(search: SlotSearch, item: Item): Candidate | Rejection {
   const wearProblem = wearRejection(search, item);
   if (wearProblem !== null) {
     return wearProblem;
   }
-  const slotKey = search.slotDefinition.key;
-  const variant = bestOwnedSuffixVariant(item, ownedSuffixes(item, search.snapshot, search.character, search.folder), search.weights, slotKey);
+  const variant = searchVariant(search, item);
   const gain = gainOverBaseline(search.slotDefinition, search.snapshot, variant, search.weights, wornBaseline(search, variant));
   const worthProblem = worthRejection(search, variant, gain);
   if (worthProblem !== null) {
@@ -399,10 +402,6 @@ function countedSlotSearches(snapshot: Snapshot, character: Character, folder: F
   return searches;
 }
 
-function isOwnedSource(source: ItemSource): boolean {
-  return source.type === "owned";
-}
-
 function freeSourcesNotOwned(item: Item, search: SlotSearch): ItemSource[] {
   const sources = obtainableSources(item, search.snapshot, search.character, search.folder);
   if (sources.some(isOwnedSource)) {
@@ -414,7 +413,7 @@ function freeSourcesNotOwned(item: Item, search: SlotSearch): ItemSource[] {
 function legsWithSource(item: Item, sources: ItemSource[], legs: RouteLeg[], search: SlotSearch): RouteLeg[] {
   const usableLevel = itemUsableLevel(item, search.snapshot, search.folder);
   return legs.filter(function hasSourceInLeg(leg) {
-    return bestSourceOnPath(sources, usableLevel, [leg], isAnyLeg) !== null;
+    return bestSourceOnPath(sources, usableLevel, [leg], isPathLeg) !== null;
   });
 }
 
@@ -422,7 +421,7 @@ function isWorthwhileUpgradeIn(search: SlotSearch, item: Item): boolean {
   if (wearRejection(search, item) !== null) {
     return false;
   }
-  const variant = bestSuffixVariant(item, search.weights, search.slotDefinition.key);
+  const variant = searchVariant(search, item);
   const baseline = wornBaseline(search, variant);
   return isWorthwhileGain(gainOverBaseline(search.slotDefinition, search.snapshot, variant, search.weights, baseline), baseline);
 }
@@ -454,23 +453,20 @@ function searchesForItem(searches: SlotSearch[], item: Item): SlotSearch[] {
 }
 
 function addItemUpgrades(found: PlaceUpgrades, item: Item, searches: SlotSearch[], legs: RouteLeg[]): void {
-  const matching = searchesForItem(searches, item);
-  if (matching.length === 0) {
+  const worthwhile = searchesForItem(searches, item).filter(function upgrades(search) {
+    return isWorthwhileUpgradeIn(search, item);
+  });
+  if (worthwhile.length === 0) {
     return;
   }
-  const sources = freeSourcesNotOwned(item, matching[0]);
+  const sources = freeSourcesNotOwned(item, worthwhile[0]);
   if (sources.length === 0) {
     return;
   }
-  const itemLegs = legsWithSource(item, sources, legs, matching[0]);
-  if (itemLegs.length === 0) {
-    return;
-  }
-  for (const search of matching) {
-    if (isWorthwhileUpgradeIn(search, item)) {
-      for (const leg of itemLegs) {
-        addPlaceUpgrade(found, String(leg.zone), search.slotDefinition, item.id);
-      }
+  const itemLegs = legsWithSource(item, sources, legs, worthwhile[0]);
+  for (const search of worthwhile) {
+    for (const leg of itemLegs) {
+      addPlaceUpgrade(found, String(leg.zone), search.slotDefinition, item.id);
     }
   }
 }
