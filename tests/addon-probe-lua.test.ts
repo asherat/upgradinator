@@ -16,7 +16,7 @@ async function loggedInProbe(setup: string): Promise<WowClient> {
 
 test("the probe collects at login without errors and records missing calls as missing", async function probeCollectsAtLogin() {
   const wow = await loggedInProbe("");
-  assert.equal(await wow.run("return UpgradinatorProbeDB.probeVersion"), "0.9.0");
+  assert.equal(await wow.run("return UpgradinatorProbeDB.probeVersion"), "0.9.1");
   assert.equal(await wow.run("return " + SAVED + ".race.unitRace[1]"), "Tauren");
   assert.equal(await wow.run("return " + SAVED + ".merchantsFavor"), "missing");
   assert.equal(await wow.run("return " + SAVED + ".gameRules.rules.PvPRuleset.value"), 1);
@@ -52,6 +52,16 @@ test("the probe reads every trainer service with all filters on and puts the fil
   assert.equal(await wow.run("return " + SAVED + ".trainers[1].services.services[2].levelReq[2]"), 20);
   assert.equal(await wow.run("return trainerFilter.unavailable"), 0);
   assert.equal(await wow.run("return trainerFilter.available"), 1);
+  wow.close();
+});
+
+test("the probe keeps window readings and recipe samples across a reload", async function probeKeepsWindowReadings() {
+  const wow = await loggedInProbe("function GetNumTrainerServices() return 1 end; function GetTrainerServiceInfo(index) return \"Service\", \"\", \"available\" end");
+  await wow.run("fireEvent(\"TRAINER_SHOW\"); UpgradinatorProbeDB.recipeSamples[\"Testa Hero\"] = { Tailoring = { learned = {}, unlearned = {} } }");
+  await wow.load(PROBE);
+  await wow.run("fireEvent(\"PLAYER_LOGIN\")");
+  assert.equal(await wow.run("return " + SAVED + ".trainers[1].services.count"), 1);
+  assert.equal(await wow.run("return type(UpgradinatorProbeDB.recipeSamples[\"Testa Hero\"].Tailoring)"), "table");
   wow.close();
 });
 

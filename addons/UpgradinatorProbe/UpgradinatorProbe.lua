@@ -1,4 +1,4 @@
-local PROBE_VERSION = "0.9.0"
+local PROBE_VERSION = "0.9.1"
 local WORN_SLOT_FIRST = 1
 local WORN_SLOT_LAST = 19
 local TOOLTIP_LINES_LIMIT = 30
@@ -56,6 +56,7 @@ local TALENT_EVENTS = {
   ACTIVE_COMBAT_CONFIG_CHANGED = true
 }
 local RULE_QUESTION_PREFIXES = { "Is", "Get", "Has", "Can" }
+local KEPT_READINGS = { "bankGear", "inbox", "inboxGear", "merchants", "merchantsAfterUpdate", "trainers", "craftLog", "talentEvents", "talentEventsLater" }
 local LISTENED_EVENTS = {
   "PLAYER_LOGIN",
   "PLAYER_ENTERING_WORLD",
@@ -174,11 +175,25 @@ local function characterKey()
   return tostring(firstName) .. " " .. tostring(surname)
 end
 
+local function keepEarlierReadings(earlier)
+  if type(earlier) ~= "table" then
+    return
+  end
+  for _, name in ipairs(KEPT_READINGS) do
+    if results[name] == nil and earlier[name] ~= nil then
+      results[name] = earlier[name]
+    end
+  end
+end
+
 local function attachToSavedVariables()
-  if type(UpgradinatorProbeDB) ~= "table" or UpgradinatorProbeDB.probeVersion ~= PROBE_VERSION then
+  if type(UpgradinatorProbeDB) ~= "table" then
     UpgradinatorProbeDB = { probeVersion = PROBE_VERSION, characters = {} }
+  elseif UpgradinatorProbeDB.probeVersion ~= PROBE_VERSION then
+    UpgradinatorProbeDB = { probeVersion = PROBE_VERSION, characters = {}, recipeSamples = UpgradinatorProbeDB.recipeSamples }
   end
   UpgradinatorProbeDB.recipeSamples = UpgradinatorProbeDB.recipeSamples or {}
+  keepEarlierReadings(UpgradinatorProbeDB.characters[characterKey()])
   UpgradinatorProbeDB.characters[characterKey()] = results
 end
 
