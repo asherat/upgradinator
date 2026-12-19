@@ -1,7 +1,8 @@
-local ADDON_VERSION = "0.6.0"
+local ADDON_VERSION = "0.7.0"
 local DATA_VERSION = 1
 local REFRESH_DELAY_SECONDS = 5
 local CHANGE_DELAY_SECONDS = 2
+local TALENT_DELAY_SECONDS = 5
 local LEGACY_TREE_ID = 1188
 local SECOND_COLUMN_FROM_X = 4000
 local THIRD_COLUMN_FROM_X = 8000
@@ -23,7 +24,11 @@ local LISTENED_EVENTS = {
   "PLAYER_MONEY",
   "PLAYER_LEVEL_UP",
   "TRAIT_CONFIG_UPDATED",
+  "ACTIVE_TALENT_GROUP_CHANGED",
+  "ACTIVE_COMBAT_CONFIG_CHANGED",
   "SKILL_LINES_CHANGED",
+  "NEW_RECIPE_LEARNED",
+  "LEARNED_SPELL_IN_TAB",
   "TRADE_SKILL_LIST_UPDATE",
   "QUEST_LOG_UPDATE",
   "UPDATE_FACTION",
@@ -46,6 +51,8 @@ local refreshScheduled = false
 local questLogScheduled = false
 local reputationsScheduled = false
 local equipmentDetailsScheduled = false
+local talentReads = 0
+local professionReads = 0
 local rejectedEvents = {}
 local isNewCharacter = false
 local bankOpen = false
@@ -316,6 +323,51 @@ local function professionIndices(...)
   return indices
 end
 
+local function isSpellKnown(spellId)
+  if IsPlayerSpell then
+    return IsPlayerSpell(spellId) == true
+  end
+  if C_SpellBook and C_SpellBook.IsSpellKnown then
+    return C_SpellBook.IsSpellKnown(spellId) == true
+  end
+  return false
+end
+
+local function knownFromSpellList(skillLineId)
+  local list = UpgradinatorRecipeSpells and UpgradinatorRecipeSpells[skillLineId]
+  if type(list) ~= "table" then
+    return nil
+  end
+  local recipeIds = {}
+  for position = 1, #list - 1, 2 do
+    if isSpellKnown(list[position]) then
+      recipeIds[#recipeIds + 1] = list[position + 1]
+    end
+  end
+  return recipeIds
+end
+
+local function addMissing(merged, seen, recipeIds)
+  for _, recipeId in ipairs(recipeIds) do
+    if not seen[recipeId] then
+      seen[recipeId] = true
+      merged[#merged + 1] = recipeId
+    end
+  end
+end
+
+local function withKnownRecipes(savedIds, skillLineId)
+  local succeeded, knownIds = pcall(knownFromSpellList, skillLineId)
+  if not succeeded or knownIds == nil or #knownIds == 0 then
+    return savedIds
+  end
+  local merged = {}
+  local seen = {}
+  addMissing(merged, seen, savedIds or {})
+  addMissing(merged, seen, knownIds)
+  return merged
+end
+
 local function professions()
   local indices = professionIndices(GetProfessions())
   if #indices == 0 then
@@ -330,7 +382,7 @@ local function professions()
       skillLineId = skillLineId,
       skillPoints = skillLevel,
       maxSkillPoints = maxSkillLevel,
-      recipeIds = previous.recipeIds,
+      recipeIds = withKnownRecipes(previous.recipeIds, skillLineId),
       recipesSeenAt = previous.recipesSeenAt
     }
   end
@@ -644,6 +696,33 @@ local function scheduleReputationsUpdate()
   C_Timer.After(CHANGE_DELAY_SECONDS, runReputationsUpdate)
 end
 
+local function updateTalents()
+  update("talents", talents)
+  update("legacy", legacyPerks)
+end
+
+local function scheduleTalentsUpdate()
+  talentReads = talentReads + 1
+  local thisRead = talentReads
+  local function readIfLatest()
+    if thisRead == talentReads then
+      updateTalents()
+    end
+  end
+  C_Timer.After(TALENT_DELAY_SECONDS, readIfLatest)
+end
+
+local function scheduleProfessionsUpdate()
+  professionReads = professionReads + 1
+  local thisRead = professionReads
+  local function readIfLatest()
+    if thisRead == professionReads then
+      update("professions", professions)
+    end
+  end
+  C_Timer.After(CHANGE_DELAY_SECONDS, readIfLatest)
+end
+
 local function displayName()
   local firstName, surname = UnitName("player")
   if surname and surname ~= "" then
@@ -687,10 +766,15 @@ local function onEvent(_, event, ...)
   elseif event == "PLAYER_LEVEL_UP" then
     rememberLevel(...)
   elseif event == "TRAIT_CONFIG_UPDATED" then
-    update("talents", talents)
-    update("legacy", legacyPerks)
+    updateTalents()
+    scheduleTalentsUpdate()
+  elseif event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "ACTIVE_COMBAT_CONFIG_CHANGED" then
+    scheduleTalentsUpdate()
   elseif event == "SKILL_LINES_CHANGED" then
     update("professions", professions)
+  elseif event == "NEW_RECIPE_LEARNED" or event == "LEARNED_SPELL_IN_TAB" then
+    update("professions", professions)
+    scheduleProfessionsUpdate()
   elseif event == "TRADE_SKILL_LIST_UPDATE" then
     pcall(recordOpenProfession)
   elseif event == "BAG_UPDATE_DELAYED" then

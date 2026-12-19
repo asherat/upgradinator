@@ -3,3 +3,17 @@ const PROFESSIONS_BY_SKILL_LINE: Record<string, string> = { "129": "First Aid", 
 export function professionOfSkillLine(skillLineId: number): string | null {
   return PROFESSIONS_BY_SKILL_LINE[String(skillLineId)] || null;
 }
+
+function hasProfession(name: string): (skillLineId: string) => boolean {
+  return function namesProfession(skillLineId: string): boolean {
+    return PROFESSIONS_BY_SKILL_LINE[skillLineId] === name;
+  };
+}
+
+export function skillLineOfProfession(name: string): number | null {
+  const skillLineId = Object.keys(PROFESSIONS_BY_SKILL_LINE).find(hasProfession(name));
+  if (skillLineId === undefined) {
+    return null;
+  }
+  return Number(skillLineId);
+}

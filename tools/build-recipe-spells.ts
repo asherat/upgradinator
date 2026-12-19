@@ -1,0 +1,88 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { Recipe } from "../web/src/crafting-plan.ts";
+import { skillLineOfProfession } from "../web/src/skill-lines.ts";
+import { ROOT, latestBuild, wagoTable } from "./wago.ts";
+import type { WagoRow } from "./wago.ts";
+import { publicData } from "./public-data.ts";
+
+const OUTPUT_FILE = path.join(ROOT, "addons", "Upgradinator", "RecipeSpells.lua");
+const PAIRS_PER_LINE = 10;
+
+type SpellPair = [number, number];
+
+function abilitySpells(abilities: WagoRow[]): Map<number, number> {
+  const spells = new Map<number, number>();
+  for (const ability of abilities) {
+    const spell = Number(ability.Spell);
+    if (spell > 0) {
+      spells.set(Number(ability.ID), spell);
+    }
+  }
+  return spells;
+}
+
+function byRecipeId(first: SpellPair, second: SpellPair): number {
+  return first[1] - second[1];
+}
+
+function bySkillLine(first: [number, SpellPair[]], second: [number, SpellPair[]]): number {
+  return first[0] - second[0];
+}
+
+export function recipeSpellsBySkillLine(recipes: Recipe[], abilities: WagoRow[]): Map<number, SpellPair[]> {
+  const spells = abilitySpells(abilities);
+  const groups = new Map<number, SpellPair[]>();
+  for (const recipe of recipes) {
+    const skillLine = skillLineOfProfession(recipe.profession);
+    const spell = spells.get(recipe.id);
+    if (skillLine === null || spell === undefined) {
+      continue;
+    }
+    const pairs = groups.get(skillLine) || [];
+    pairs.push([spell, recipe.id]);
+    groups.set(skillLine, pairs);
+  }
+  for (const pairs of groups.values()) {
+    pairs.sort(byRecipeId);
+  }
+  return new Map(Array.from(groups.entries()).sort(bySkillLine));
+}
+
+function pairText(pair: SpellPair): string {
+  return pair[0] + ", " + pair[1];
+}
+
+function pairLines(pairs: SpellPair[]): string[] {
+  const lines: string[] = [];
+  for (let start = 0; start < pairs.length; start += PAIRS_PER_LINE) {
+    lines.push("    " + pairs.slice(start, start + PAIRS_PER_LINE).map(pairText).join(", ") + ",");
+  }
+  return lines;
+}
+
+export function recipeSpellsLua(groups: Map<number, SpellPair[]>): string {
+  let lines = ["UpgradinatorRecipeSpells = {"];
+  for (const [skillLine, pairs] of groups) {
+    lines = lines.concat(["  [" + skillLine + "] = {"], pairLines(pairs), ["  },"]);
+  }
+  return lines.concat(["}", ""]).join("\r\n");
+}
+
+function pairCount(total: number, pairs: SpellPair[]): number {
+  return total + pairs.length;
+}
+
+async function main(): Promise<void> {
+  const abilities = await wagoTable("SkillLineAbility", await latestBuild());
+  const groups = recipeSpellsBySkillLine(publicData("recipes.js", "FOREVER_RECIPES"), abilities);
+  fs.writeFileSync(OUTPUT_FILE, recipeSpellsLua(groups));
+  console.error("Wrote " + Array.from(groups.values()).reduce(pairCount, 0) + " recipe spells of " + groups.size + " professions to " + path.relative(ROOT, OUTPUT_FILE));
+}
+
+if (import.meta.main) {
+  main().catch(function reportFailure(error) {
+    console.error(error);
+    process.exit(1);
+  });
+}
