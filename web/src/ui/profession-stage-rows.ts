@@ -16,8 +16,8 @@ import { recipeSource, trainerSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
-import { TRAINING_REQUIREMENT, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
-import type { CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote } from "./profession-checklist.ts";
+import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
+import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
 import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
@@ -376,14 +376,13 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
   };
 }
 
-function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number, stillCrafted: Set<number>): StageRow {
+function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number, stillCrafted: Set<number>, materials: MaterialRow[], altParts: AltPart[]): StageRow {
   const guide = saved.guide;
   const trainers = trainersFor(planned.rank, guide, context.trainedTo);
   const training = trainingLine(planned.rank, guide, context.trainedTo);
-  const materials = stageMaterialRows(saved, planned);
   const lessons = patternLessonRows(guide, planned);
   const steps = stageStepRows(saved, planned, context);
-  const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, tallies: planned.tallies, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, firstNumber: firstNumber });
+  const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, tallies: planned.tallies, altParts: altParts, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, firstNumber: firstNumber });
   const requirements = stageRequirements(guide, planned, context.skill, training, trainers);
   return Object.assign(
     stageHeading(guide, planned, training),
@@ -393,17 +392,26 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
   );
 }
 
+function isPlannedStepDone(planned: PlannedStep): boolean {
+  return planned.done;
+}
+
 export function stageRows(saved: SavedGuide, skill: number | null, character: Character | null): StageRow[] {
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
   let nextNumber = 1;
   const stages = planStages(saved, context, planSupply());
   const stillCrafted = recipesStillCrafted(stages);
-  for (const planned of stages) {
-    const row = stageRow(saved, planned, context, nextNumber, stillCrafted);
+  const alts = stages.map(function altsOf(planned): StageAlts {
+    return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isPlannedStepDone), tallies: planned.tallies, materials: stageMaterialRows(saved, planned), vendorTips: planned.vendorTips };
+  });
+  const parts = altPartsByStage(alts, context.name);
+  stages.forEach(function addRow(planned, index) {
+    const materials = stageMaterials(alts[index], parts, parts[index]).sort(compareByCost);
+    const row = stageRow(saved, planned, context, nextNumber, stillCrafted, materials, parts[index]);
     nextNumber = row.craftNumber + 1;
     rows.push(row);
-  }
+  });
   return rows;
 }
 

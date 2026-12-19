@@ -106,10 +106,26 @@ export interface StageRequirements {
   tools: { name: string; owned: boolean }[];
 }
 
+export interface AltPart {
+  rankName: string;
+  tally: CharacterTally;
+  materials: MaterialRow[];
+  vendorTips: VendorTip[];
+}
+
+export interface StageAlts {
+  rankName: string;
+  stepsDone: boolean;
+  tallies: CharacterTally[];
+  materials: MaterialRow[];
+  vendorTips: VendorTip[];
+}
+
 export interface StageChecklist {
   rankName: string;
   ownName: string;
   tallies: CharacterTally[];
+  altParts: AltPart[];
   materials: MaterialRow[];
   patterns: LessonRow[];
   vendorTips: VendorTip[];
@@ -218,10 +234,10 @@ function withPerson(line: ChecklistLine, labelStart: string, person: string, per
   return Object.assign(line, { labelStart: labelStart, person: person, personClass: personClass, labelEnd: labelEnd });
 }
 
-function collectLines(saved: SavedGuide, checklist: StageChecklist, receiver: string, bySender: Map<string, Map<string, CountedItem>>): ChecklistLine[] {
+function collectLines(saved: SavedGuide, checklist: StageChecklist, rankName: string, receiver: string, bySender: Map<string, Map<string, CountedItem>>): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
   for (const [sender, items] of bySender) {
-    const line = taskLine(saved, taskKey(checklist.rankName, ["collect", receiver, sender]), "Collect the mail from " + sender, "", countedItems(items, "collect|" + sender + "|", false));
+    const line = taskLine(saved, taskKey(rankName, ["collect", receiver, sender]), "Collect the mail from " + sender, "", countedItems(items, "collect|" + sender + "|", false));
     lines.push(withPerson(line, "Collect the mail from ", sender, checklist.lookOf(sender).nameClass, ""));
   }
   return lines;
@@ -287,15 +303,16 @@ export function unboughtPatterns(groups: ChecklistGroup[]): number {
   return total;
 }
 
-function mailLines(saved: SavedGuide, checklist: StageChecklist, tally: CharacterTally): ChecklistLine[] {
+function mailLines(saved: SavedGuide, checklist: StageChecklist, part: AltPart): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
+  const tally = part.tally;
   for (const [recipient, items] of tally.sends) {
     let labelEnd = "";
     if (recipient === checklist.ownName) {
       labelEnd = " (your crafter)";
     }
     const postage = mailPostage(items);
-    const line = taskLine(saved, taskKey(checklist.rankName, ["mail", tally.name, recipient]), "Mail to " + recipient + labelEnd, postageNote(postage), countedItems(items, "send|" + recipient + "|", true));
+    const line = taskLine(saved, taskKey(part.rankName, ["mail", tally.name, recipient]), "Mail to " + recipient + labelEnd, postageNote(postage), countedItems(items, "send|" + recipient + "|", true));
     lines.push(Object.assign(withPerson(line, "Mail to ", recipient, checklist.lookOf(recipient).nameClass, labelEnd), { hasCost: true, hasPrice: true, cost: postage.cost, postage: postage.cost }));
   }
   return lines;
@@ -361,36 +378,155 @@ function altSubtitle(hasCollect: boolean, hasBuys: boolean, hasCrafts: boolean, 
   return parts.join(", ");
 }
 
-function altGroup(saved: SavedGuide, checklist: StageChecklist, tally: CharacterTally): ChecklistGroup {
-  const collect = collectLines(saved, checklist, tally.name, receivedFrom(tally.receives));
-  const buys = shopRows(checklist.materials, tally.name).map(buyLine);
-  const crafts = craftLines(saved, checklist.rankName, tally);
-  const mail = mailLines(saved, checklist, tally);
+function wholePlanNote(parts: AltPart[]): string {
+  if (parts.length > 1) {
+    return " for the whole plan";
+  }
+  return "";
+}
+
+function firstTipOfEachItem(tips: VendorTip[]): VendorTip[] {
+  return tips.filter(function isFirstOfItem(tip, index) {
+    return tips.findIndex(function hasSameItem(other) {
+      return other.itemId === tip.itemId;
+    }) === index;
+  });
+}
+
+function altGroup(saved: SavedGuide, checklist: StageChecklist, parts: AltPart[]): ChecklistGroup {
+  const name = parts[0].tally.name;
+  const collect = parts.flatMap(function collectOf(part) {
+    return collectLines(saved, checklist, part.rankName, name, receivedFrom(part.tally.receives));
+  });
+  const buys = parts.flatMap(function buysOf(part) {
+    return shopRows(part.materials, name).map(buyLine);
+  });
+  const crafts = parts.flatMap(function craftsOf(part) {
+    return craftLines(saved, part.rankName, part.tally);
+  });
+  const mail = parts.flatMap(function mailOf(part) {
+    return mailLines(saved, checklist, part);
+  });
+  const tips = parts.flatMap(function tipsOf(part) {
+    return part.vendorTips;
+  });
   return {
-    key: tally.name,
+    key: name,
     number: 0,
-    look: checklist.lookOf(tally.name),
-    name: tally.name,
+    look: checklist.lookOf(name),
+    name: name,
     place: "",
-    subtitle: altSubtitle(collect.length > 0, buys.length > 0, crafts.length > 0, mail.length > 0),
+    subtitle: altSubtitle(collect.length > 0, buys.length > 0, crafts.length > 0, mail.length > 0) + wholePlanNote(parts),
     lines: collect.concat(buys, crafts, mail),
     bags: [],
-    vendorTips: checklist.vendorTips.filter(isBoughtByCharacter(tally.name)),
+    vendorTips: firstTipOfEachItem(tips.filter(isBoughtByCharacter(name))),
     isShop: false,
     folds: true
   };
 }
 
-function groupOrder(tally: CharacterTally, ownName: string): number {
-  for (const recipient of tally.sends.keys()) {
+function sendsToAnotherAlt(part: AltPart, ownName: string): boolean {
+  for (const recipient of part.tally.sends.keys()) {
     if (recipient !== ownName) {
-      return 0;
+      return true;
     }
   }
-  if (tally.crafts.size > 0) {
+  return false;
+}
+
+function hasCrafts(part: AltPart): boolean {
+  return part.tally.crafts.size > 0;
+}
+
+function groupOrder(parts: AltPart[], ownName: string): number {
+  if (parts.some(function mailsAnAlt(part) { return sendsToAnotherAlt(part, ownName); })) {
+    return 0;
+  }
+  if (parts.some(hasCrafts)) {
     return 1;
   }
   return 2;
+}
+
+function firstStages(stages: StageAlts[], ownName: string): Map<string, number> {
+  const first = new Map<string, number>();
+  const firstStillToDo = new Map<string, number>();
+  stages.forEach(function noteAlts(stage, index) {
+    for (const tally of stage.tallies) {
+      if (tally.name !== ownName && !first.has(tally.name)) {
+        first.set(tally.name, index);
+      }
+      if (tally.name !== ownName && !stage.stepsDone && !firstStillToDo.has(tally.name)) {
+        firstStillToDo.set(tally.name, index);
+      }
+    }
+  });
+  for (const [name, index] of firstStillToDo) {
+    first.set(name, index);
+  }
+  return first;
+}
+
+function altRecipients(stages: StageAlts[], ownName: string): Map<string, Set<string>> {
+  const recipients = new Map<string, Set<string>>();
+  for (const stage of stages) {
+    for (const tally of stage.tallies) {
+      for (const recipient of tally.sends.keys()) {
+        if (tally.name !== ownName && recipient !== ownName) {
+          const known = recipients.get(tally.name) || new Set<string>();
+          known.add(recipient);
+          recipients.set(tally.name, known);
+        }
+      }
+    }
+  }
+  return recipients;
+}
+
+export function altStageIndexes(stages: StageAlts[], ownName: string): Map<string, number> {
+  const placed = firstStages(stages, ownName);
+  const recipients = altRecipients(stages, ownName);
+  for (let round = 0; round < placed.size; round += 1) {
+    for (const [sender, targets] of recipients) {
+      for (const target of targets) {
+        const targetStage = placed.get(target);
+        const senderStage = placed.get(sender);
+        if (targetStage !== undefined && senderStage !== undefined && targetStage < senderStage) {
+          placed.set(sender, targetStage);
+        }
+      }
+    }
+  }
+  return placed;
+}
+
+function noParts(): AltPart[] {
+  return [];
+}
+
+export function altPartsByStage(stages: StageAlts[], ownName: string): AltPart[][] {
+  const placed = altStageIndexes(stages, ownName);
+  const parts = stages.map(noParts);
+  for (const stage of stages) {
+    for (const tally of stage.tallies) {
+      const index = placed.get(tally.name);
+      if (tally.name !== ownName && index !== undefined) {
+        parts[index].push({ rankName: stage.rankName, tally: tally, materials: stage.materials.filter(isBoughtByCharacter(tally.name)), vendorTips: stage.vendorTips.filter(isBoughtByCharacter(tally.name)) });
+      }
+    }
+  }
+  return parts;
+}
+
+function materialsOf(part: AltPart): MaterialRow[] {
+  return part.materials;
+}
+
+export function stageMaterials(stage: StageAlts, allParts: AltPart[][], parts: AltPart[]): MaterialRow[] {
+  const moved = allParts.flat().flatMap(materialsOf);
+  return stage.materials.filter(function staysInStage(row) {
+    return moved.indexOf(row) === -1;
+  }).concat(parts.flatMap(materialsOf));
 }
 
 export function crafterTitle(ownName: string): string {
@@ -434,19 +570,18 @@ function shopGroup(saved: SavedGuide, checklist: StageChecklist): ChecklistGroup
   return Object.assign(crafterGroup(checklist, "shop", shopPlace(rows, patterns, vendorTips)), { lines: lines, vendorTips: vendorTips, isShop: true, folds: true });
 }
 
-function sentToCrafter(tallies: CharacterTally[], ownName: string): Map<string, Map<string, CountedItem>> {
-  const bySender = new Map<string, Map<string, CountedItem>>();
-  for (const tally of tallies) {
-    const items = tally.sends.get(ownName);
-    if (tally.name !== ownName && items !== undefined) {
-      bySender.set(tally.name, items);
+function collectFromAlts(saved: SavedGuide, checklist: StageChecklist): ChecklistLine[] {
+  return checklist.altParts.flatMap(function collectOf(part) {
+    const items = part.tally.sends.get(checklist.ownName);
+    if (items === undefined) {
+      return [];
     }
-  }
-  return bySender;
+    return collectLines(saved, checklist, part.rankName, checklist.ownName, new Map([[part.tally.name, items]]));
+  });
 }
 
 function bankGroup(saved: SavedGuide, checklist: StageChecklist, own: CharacterTally | undefined): ChecklistGroup {
-  const lines = collectLines(saved, checklist, checklist.ownName, sentToCrafter(checklist.tallies, checklist.ownName));
+  const lines = collectFromAlts(saved, checklist);
   let bags: ChecklistItem[] = [];
   if (own !== undefined) {
     for (const item of countedItems(own.bank, "bank|", true)) {
@@ -470,14 +605,15 @@ function isOwnTally(ownName: string): (tally: CharacterTally) => boolean {
 
 export function checklistGroups(saved: SavedGuide, checklist: StageChecklist): ChecklistGroup[] {
   const ownName = checklist.ownName;
-  const alts = checklist.tallies.filter(function isAlt(tally) {
-    return tally.name !== ownName;
-  });
-  function compareTallies(first: CharacterTally, second: CharacterTally): number {
-    return groupOrder(first, ownName) - groupOrder(second, ownName) || first.name.localeCompare(second.name);
+  const byAlt = new Map<string, AltPart[]>();
+  for (const part of checklist.altParts) {
+    byAlt.set(part.tally.name, (byAlt.get(part.tally.name) || []).concat([part]));
   }
-  const groups = alts.sort(compareTallies).map(function groupOf(tally) {
-    return altGroup(saved, checklist, tally);
+  function compareAlts(first: AltPart[], second: AltPart[]): number {
+    return groupOrder(first, ownName) - groupOrder(second, ownName) || first[0].tally.name.localeCompare(second[0].tally.name);
+  }
+  const groups = Array.from(byAlt.values()).sort(compareAlts).map(function groupOf(parts) {
+    return altGroup(saved, checklist, parts);
   });
   groups.push(shopGroup(saved, checklist));
   groups.push(bankGroup(saved, checklist, checklist.tallies.find(isOwnTally(ownName))));
