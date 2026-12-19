@@ -5,6 +5,7 @@ import { state } from "../state.ts";
 import type { IconName } from "./icons.ts";
 
 const QUESTIE_DB_URL = "https://www.curseforge.com/wow/addons/questiedb";
+const STALE_PRICES_AFTER_MILLISECONDS = 3 * 24 * 60 * 60 * 1000;
 const TRADE_SKILL_MASTER_URL = "https://tradeskillmaster.com/";
 const QUESTIE_MISSING_PARTS = ", so drops, vendors and some quest rewards are missing. ";
 
@@ -113,14 +114,15 @@ export function missingDataNotices(): MissingDataNotice[] {
 export interface DataStatusView {
   text: string;
   isChip: boolean;
+  isStale: boolean;
 }
 
-export function dataStatusView(): DataStatusView {
+export function dataStatusView(now: number): DataStatusView {
   if (!state.wowFolderConnected) {
-    return { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false };
+    return { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false, isStale: false };
   }
   if (sourceStatus("tsm") === "found" && state.tsm !== null) {
-    return { text: "Prices from " + shortDateTime(state.tsm.downloadedAt), isChip: true };
+    return { text: "Prices from " + shortDateTime(state.tsm.downloadedAt), isChip: true, isStale: now - state.tsm.downloadedAt > STALE_PRICES_AFTER_MILLISECONDS };
   }
-  return { text: "", isChip: false };
+  return { text: "", isChip: false, isStale: false };
 }
