@@ -83,15 +83,16 @@ export async function connectFolder(): Promise<void> {
 
 const returnCheck = { isRunning: false };
 
+function canStartRead(): boolean {
+  return !isReading.value && !isFolderBeingRead() && state.wowFolderConnected && !state.folderNeedsPermission;
+}
+
 function isWorthCheckingOnReturn(): boolean {
-  if (document.visibilityState !== "visible" || returnCheck.isRunning || isReading.value || isFolderBeingRead()) {
-    return false;
-  }
-  return state.wowFolderConnected && !state.folderNeedsPermission && !folderPage.showsSetup();
+  return document.visibilityState === "visible" && !returnCheck.isRunning && canStartRead() && !folderPage.showsSetup();
 }
 
 async function refreshIfSaveChanged(): Promise<void> {
-  if (await hasNewerAddonSave()) {
+  if (await hasNewerAddonSave() && canStartRead()) {
     await refreshFolderData();
   }
 }

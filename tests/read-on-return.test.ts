@@ -178,6 +178,29 @@ test("coming back to the tab reads the folder again only when the addon saved si
   forgetPage();
 });
 
+test("a check that ends after a Disconnect or another read started reads nothing more", async function staleCheck() {
+  const { state } = resetPlanner();
+  const saved = save(100);
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return gameWithSaves({ MAINACCOUNT: saved }) as unknown as FileSystemDirectoryHandle;
+  };
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  saved.lastModified = 200;
+  page.listeners.visibilitychange();
+  state.wowFolderConnected = false;
+  await settled();
+  assert.equal(saved.reads, 1, "disconnected while the save time was checked");
+  state.wowFolderConnected = true;
+  page.listeners.visibilitychange();
+  const manualRead = readWowFolder(false);
+  await manualRead;
+  await settled();
+  assert.equal(saved.reads, 2, "only the read already running reads the save");
+  forgetPage();
+});
+
 test("the gear page leaves coming back to the tab to setup while setup shows", async function leavesSetupAlone() {
   const { state } = resetPlanner();
   const saved = save(100);
