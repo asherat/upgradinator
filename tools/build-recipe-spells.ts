@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Recipe } from "../web/src/crafting-plan.ts";
-import { skillLineOfProfession } from "../web/src/skill-lines.ts";
+import { professionOfSkillLine } from "../web/src/skill-lines.ts";
 import { ROOT, latestBuild, wagoTable } from "./wago.ts";
 import type { WagoRow } from "./wago.ts";
 import { publicData } from "./public-data.ts";
@@ -11,15 +11,12 @@ const PAIRS_PER_LINE = 10;
 
 type SpellPair = [number, number];
 
-function abilitySpells(abilities: WagoRow[]): Map<number, number> {
-  const spells = new Map<number, number>();
+function abilitiesById(abilities: WagoRow[]): Map<number, WagoRow> {
+  const byId = new Map<number, WagoRow>();
   for (const ability of abilities) {
-    const spell = Number(ability.Spell);
-    if (spell > 0) {
-      spells.set(Number(ability.ID), spell);
-    }
+    byId.set(Number(ability.ID), ability);
   }
-  return spells;
+  return byId;
 }
 
 function byRecipeId(first: SpellPair, second: SpellPair): number {
@@ -31,14 +28,15 @@ function bySkillLine(first: [number, SpellPair[]], second: [number, SpellPair[]]
 }
 
 export function recipeSpellsBySkillLine(recipes: Recipe[], abilities: WagoRow[]): Map<number, SpellPair[]> {
-  const spells = abilitySpells(abilities);
+  const byId = abilitiesById(abilities);
   const groups = new Map<number, SpellPair[]>();
   for (const recipe of recipes) {
-    const skillLine = skillLineOfProfession(recipe.profession);
-    const spell = spells.get(recipe.id);
-    if (skillLine === null || spell === undefined) {
+    const ability = byId.get(recipe.id);
+    if (ability === undefined || Number(ability.Spell) <= 0 || professionOfSkillLine(Number(ability.SkillLine)) === null) {
       continue;
     }
+    const skillLine = Number(ability.SkillLine);
+    const spell = Number(ability.Spell);
     const pairs = groups.get(skillLine) || [];
     pairs.push([spell, recipe.id]);
     groups.set(skillLine, pairs);
