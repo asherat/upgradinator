@@ -81,6 +81,7 @@ export interface ItemSource {
   price?: number;
   count?: number;
   dungeon?: string;
+  holder?: string;
   [field: string]: unknown;
 }
 
@@ -142,6 +143,7 @@ export interface Snapshot {
   render?: string | null;
   money?: number | null;
   perks?: Record<string, number>;
+  weaponSpells?: number[];
 }
 
 type GearFor = "main" | "off";
@@ -264,6 +266,14 @@ export interface GameRules {
   statLabels: Record<string, string>;
   unknownIconId: number;
   favorVendorIds: number[];
+  weaponSkills: WeaponSkill[];
+}
+
+export interface WeaponSkill {
+  spellId: number;
+  name: string;
+  hands: "oneHand" | "twoHand" | "ranged";
+  subclass: string;
 }
 
 export interface TalentHit {

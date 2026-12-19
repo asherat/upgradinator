@@ -212,6 +212,30 @@ test("gear links from the bags, bank and mailbox reach the inventory as each cop
   assert.deepEqual(inventory?.characters["Test Hero"].gearBonusIds?.["7431"], [[12757], [12758]]);
 });
 
+test("the bags' and bank's unbound gear links and the trained weapon spells are read from a 0.9.0 save; an older save has neither", function readsUnboundGearAndWeapons() {
+  resetPlanner(CATALOG);
+  const lines = [
+    "[\"bags\"] = {",
+    "[7431] = 1,",
+    "},",
+    "[\"bagUnboundLinks\"] = {",
+    "[7431] = {",
+    "\"|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12758:1:28:5253:::::|h[Twilight Pants of the Owl]|h|r\",",
+    "},",
+    "},",
+    "[\"weaponSpells\"] = {",
+    "198,",
+    "227,",
+    "},"
+  ];
+  const character = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", lines)]))[0];
+  assert.deepEqual(addonInventory([character])?.characters["Test Hero"].unboundGear, { bags: { 7431: [[12758]] }, bank: {} });
+  assert.deepEqual(addonSnapshot(character).weaponSpells, [198, 227]);
+  const older = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", ["[\"bags\"] = {", "[7431] = 1,", "},"])]))[0];
+  assert.equal(addonInventory([older])?.characters["Test Hero"].unboundGear, undefined);
+  assert.equal(addonSnapshot(older).weaponSpells, undefined);
+});
+
 test("a character without the PvP rule gets the normal ruleset", function aCharacterWithoutThePvp() {
   resetPlanner(CATALOG);
   const character = parseAddonSave(savedFile([heroRecord("Test", "false")]))[0];

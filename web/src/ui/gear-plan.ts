@@ -8,7 +8,7 @@ import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapsho
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
 import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
-import { reachNote } from "./upgrade-card.ts";
+import { reachNote, weaponTrainingText } from "./upgrade-card.ts";
 
 export type PlanKind = "owned" | "quest" | "drop" | "vendor" | "craft" | "auction" | "unknown";
 
@@ -21,6 +21,7 @@ export interface PlanEntry {
   source: ItemSource | null;
   price: number | null;
   offPathNote: string;
+  trainingNote: string;
 }
 
 export interface PlanGroup {
@@ -491,7 +492,7 @@ export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[
       }
       const place = placement(item, snapshot, character);
       const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
-      group.entries.push({ key: entryKey(slotKey, item), slotKey: slotKey, slotLabel: slotDefinition.label, item: item, kind: place.kind, source: place.source, price: entryPrice(place.kind, item, place.source, snapshot), offPathNote: offPathPlanNote(item, snapshot, character) });
+      group.entries.push({ key: entryKey(slotKey, item), slotKey: slotKey, slotLabel: slotDefinition.label, item: item, kind: place.kind, source: place.source, price: entryPrice(place.kind, item, place.source, snapshot), offPathNote: offPathPlanNote(item, snapshot, character), trainingNote: weaponTrainingText(item, snapshot) });
       groups.set(place.key, group);
     }
   }

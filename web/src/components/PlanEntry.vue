@@ -29,6 +29,7 @@ function remove(): void {
       <button type="button" class="cart-remove" :aria-label="view.removeLabel" @click="remove">×</button>
     </div>
     <div v-if="entry.offPathNote" class="option-off-path-note">{{ entry.offPathNote }}</div>
+    <div v-if="entry.trainingNote" class="option-off-path-note">{{ entry.trainingNote }}</div>
     <QuestSteps v-if="view.quest" :quest-id="view.quest.questId" :quest-name="view.quest.name" :snapshot="snapshot" />
     <ul v-else-if="view.sourceLine" class="sources"><SourceLine :source="view.sourceLine" /></ul>
     <div v-if="view.price !== null" class="plan-entry-price">{{ view.priceLabel }}<MoneyAmount :copper="view.price" /></div>

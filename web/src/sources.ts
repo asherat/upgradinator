@@ -3,7 +3,7 @@ import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel
 import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestItem, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
-import type { Supply } from "./crafting-plan.ts";
+import type { Supply, UnboundGear } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
 import { QUESTIE } from "./questie.ts";
@@ -524,6 +524,7 @@ export function sourcesForCharacter(item: Item, snapshot: Snapshot, character: C
 
 const OWNED_PLACES: ("bags" | "bank" | "mail")[] = ["bags", "bank", "mail"];
 const OWNED_PLACE_NAMES: Record<string, string> = { bags: "bags", bank: "bank", mail: "mailbox" };
+const ALT_GEAR_PLACES: ("bags" | "bank")[] = ["bags", "bank"];
 
 function inventoryInScope(snapshot: Snapshot, folder: FolderData) {
   if (folder.inventory === null) {
@@ -550,21 +551,61 @@ function ownHolders(snapshot: Snapshot, character: Character, folder: FolderData
   });
 }
 
+function altHolders(snapshot: Snapshot, character: Character, folder: FolderData) {
+  const ownName = character.displayName || "";
+  return inventoryInScope(snapshot, folder).filter(function isAltWithBoundInfo(holder) {
+    return holder.name !== ownName && holder.unboundGear !== undefined;
+  });
+}
+
+function addSuffixes(suffixes: RandomSuffix[], item: Item, copies: number[][]): void {
+  for (const bonusIds of copies) {
+    for (const suffix of suffixesOfBonusIds(item, bonusIds)) {
+      if (suffixes.indexOf(suffix) === -1) {
+        suffixes.push(suffix);
+      }
+    }
+  }
+}
+
+function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number[][] {
+  const copies: number[][] = [];
+  for (const holder of altHolders(snapshot, character, folder)) {
+    const unbound = holder.unboundGear as UnboundGear;
+    for (const place of ALT_GEAR_PLACES) {
+      for (const bonusIds of unbound[place][item.id] || []) {
+        copies.push(bonusIds);
+      }
+    }
+  }
+  return copies;
+}
+
 export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): RandomSuffix[] {
   const suffixes: RandomSuffix[] = [];
   if (!item.randomSuffixes) {
     return suffixes;
   }
   for (const holder of ownHolders(snapshot, character, folder)) {
-    for (const bonusIds of (holder.gearBonusIds || {})[item.id] || []) {
-      for (const suffix of suffixesOfBonusIds(item, bonusIds)) {
-        if (suffixes.indexOf(suffix) === -1) {
-          suffixes.push(suffix);
-        }
+    addSuffixes(suffixes, item, (holder.gearBonusIds || {})[item.id] || []);
+  }
+  if (suffixes.length === 0) {
+    addSuffixes(suffixes, item, altUnboundCopies(item, snapshot, character, folder));
+  }
+  return suffixes;
+}
+
+function altGearSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
+  const sources: ItemSource[] = [];
+  for (const holder of altHolders(snapshot, character, folder)) {
+    const unbound = holder.unboundGear as UnboundGear;
+    for (const place of ALT_GEAR_PLACES) {
+      if (unbound[place][item.id]) {
+        sources.push({ type: "owned", place: OWNED_PLACE_NAMES[place], holder: holder.name });
       }
     }
   }
-  return suffixes;
+  return sources;
 }
 
 function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
@@ -576,7 +617,10 @@ function ownedSources(item: Item, snapshot: Snapshot, character: Character, fold
       }
     }
   }
-  return sources;
+  if (sources.length > 0) {
+    return sources;
+  }
+  return altGearSources(item, snapshot, character, folder);
 }
 
 interface QuestContext {

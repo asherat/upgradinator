@@ -1,6 +1,6 @@
 import "../legacy.ts";
 import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
-import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, slotBaseline, slotShare, specPreset, weaponDamageWeight } from "../scoring.ts";
+import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, slotBaseline, slotShare, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
 import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText } from "../sources.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
@@ -100,6 +100,9 @@ export function describeSource(source: ItemSource): string {
   }
   if (source.type === "craft") {
     return "Crafted: " + String(source.profession);
+  }
+  if (source.type === "owned" && source.holder) {
+    return "On " + source.holder + ", in the " + String(source.place) + ": mail it";
   }
   if (source.type === "owned") {
     return "You have it, in your " + String(source.place);
@@ -369,6 +372,14 @@ function professionNeedText(profession: string, level: number): string {
     return "Needs " + profession + " " + level;
   }
   return "Needs " + profession;
+}
+
+export function weaponTrainingText(item: Item, snapshot: Snapshot): string {
+  const skill = untrainedWeaponSkill(item, snapshot);
+  if (skill === null) {
+    return "";
+  }
+  return "Train " + skill.name + " first";
 }
 
 export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Snapshot): string {

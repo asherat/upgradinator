@@ -1,10 +1,11 @@
-local ADDON_VERSION = "0.8.0"
+local ADDON_VERSION = "0.9.0"
 local DATA_VERSION = 1
 local REFRESH_DELAY_SECONDS = 5
 local CHANGE_DELAY_SECONDS = 2
 local TALENT_DELAY_SECONDS = 5
 local NOT_GEAR = { [""] = true, INVTYPE_NON_EQUIP_IGNORE = true, INVTYPE_BAG = true, INVTYPE_QUIVER = true }
 local LEGACY_TREE_ID = 1188
+local WEAPON_SPELL_IDS = { 196, 197, 198, 199, 200, 201, 202, 227, 264, 266, 1180, 2567, 5009, 5011, 15590 }
 local SECOND_COLUMN_FROM_X = 4000
 local THIRD_COLUMN_FROM_X = 8000
 local FIRST_SAVE_MESSAGE = "|cff33ff99Upgradinator|r saved %s. /reload or log out, then press Refresh on the website."
@@ -501,18 +502,34 @@ local function addLink(links, itemId, link)
   links[itemId] = list
 end
 
-local function addContainerLinks(links, bag)
+local function anyCopy()
+  return true
+end
+
+local function unboundCopy(info)
+  return info.isBound == false
+end
+
+local function addMatchingLinks(links, bag, matches)
   local slots = containerSlots(bag)
   if not (C_Container and C_Container.GetContainerItemInfo) then
     return slots
   end
   for slot = 1, slots do
     local info = C_Container.GetContainerItemInfo(bag, slot)
-    if info and info.itemID and info.hyperlink and isGear(info.itemID) then
+    if info and info.itemID and info.hyperlink and matches(info) and isGear(info.itemID) then
       addLink(links, info.itemID, info.hyperlink)
     end
   end
   return slots
+end
+
+local function addContainerLinks(links, bag)
+  return addMatchingLinks(links, bag, anyCopy)
+end
+
+local function addUnboundLinks(links, bag)
+  return addMatchingLinks(links, bag, unboundCopy)
 end
 
 local function bagIndices()
@@ -552,6 +569,10 @@ local function bagLinks()
   return readContainers(bagIndices(), addContainerLinks)
 end
 
+local function bagUnboundLinks()
+  return readContainers(bagIndices(), addUnboundLinks)
+end
+
 local function bank()
   if not bankOpen then
     return nil
@@ -564,6 +585,26 @@ local function bankLinks()
     return nil
   end
   return readContainers(bankIndices(), addContainerLinks)
+end
+
+local function bankUnboundLinks()
+  if not bankOpen then
+    return nil
+  end
+  return readContainers(bankIndices(), addUnboundLinks)
+end
+
+local function weaponSpells()
+  local known = {}
+  for _, spellId in ipairs(WEAPON_SPELL_IDS) do
+    if IsPlayerSpell(spellId) == true then
+      known[#known + 1] = spellId
+    end
+  end
+  if #known == 0 then
+    return nil
+  end
+  return known
 end
 
 local function mail()
@@ -729,6 +770,8 @@ local function refreshAll()
   update("equipmentDetails", equipmentDetails)
   update("bags", bags)
   update("bagLinks", bagLinks)
+  update("bagUnboundLinks", bagUnboundLinks)
+  update("weaponSpells", weaponSpells)
   update("talents", talents)
   update("legacy", legacyPerks)
   update("professions", professions)
@@ -779,11 +822,13 @@ end
 local function updateBags()
   update("bags", bags)
   update("bagLinks", bagLinks)
+  update("bagUnboundLinks", bagUnboundLinks)
 end
 
 local function updateBank()
   update("bank", bank)
   update("bankLinks", bankLinks)
+  update("bankUnboundLinks", bankUnboundLinks)
 end
 
 local function updateTalents()

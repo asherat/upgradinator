@@ -5,7 +5,7 @@ import type { OptionKind, RowPrice } from "../../web/src/ui/upgrade-card.ts";
 
 const calls = vi.hoisted(function sharedCalls() {
   const skipped: string[] = [];
-  const shared: { picked: boolean; toggled: number; hidden: number; skipped: string[]; goldShort: number | null; prices: RowPrice[] | null; offPath: string } = { picked: false, toggled: 0, hidden: 0, skipped: skipped, goldShort: null, prices: null, offPath: "Requires Warsong Outriders - Exalted (you're Neutral)" };
+  const shared: { picked: boolean; toggled: number; hidden: number; skipped: string[]; goldShort: number | null; prices: RowPrice[] | null; offPath: string; training: string } = { picked: false, toggled: 0, hidden: 0, skipped: skipped, goldShort: null, prices: null, offPath: "Requires Warsong Outriders - Exalted (you're Neutral)", training: "" };
   return shared;
 });
 
@@ -25,7 +25,8 @@ vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
     optionSubtitle: function subtitle() { return "Mace · level 47"; },
     routeBadge: function badge() { return null; },
     rowPrices: function prices() { return calls.prices || [{ key: "auction", label: "AH", copper: 939900, note: "", title: "About 1g 2s per attack power" }]; },
-    auctionOnlyText: function auctionOnly() { return ""; }
+    auctionOnlyText: function auctionOnly() { return ""; },
+    weaponTrainingText: function training() { return calls.training; }
   };
 });
 vi.mock("../../web/src/sources.ts", function sourcesMock() {
@@ -71,6 +72,7 @@ beforeEach(function resetCalls() {
   calls.skipped.length = 0;
   calls.goldShort = null;
   calls.prices = null;
+  calls.training = "";
 });
 
 function itemFixture(): Item {
@@ -167,4 +169,13 @@ test("an upgrade that costs more than you have gets a warning with the amount", 
   const warning = row("best").find(".upgrade-too-expensive");
   expect(warning.attributes("title")).toBe("More than the 33g 68s 31c you have");
   expect(warning.text()).toBe("More than the 33g 68s 31c you have");
+});
+
+test("a weapon of a type the character hasn't trained stays suggested and says to train it first", function trainingNote() {
+  expect(row("best").find(".upgrade-notes").exists()).toBe(false);
+  calls.training = "Train Staves first";
+  const view = row("best");
+  const note = view.find(".upgrade-notes .upgrade-requirement");
+  expect(note.text()).toBe("Train Staves first");
+  expect(view.find(".pick-toggle").attributes("aria-label")).toBe("Add Taran Icebreaker to your plan");
 });
