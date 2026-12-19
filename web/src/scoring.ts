@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { armorTrainingLevel, armorTypeOf, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, Weights } from "./types.ts";
+import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {
   specKey: string;
@@ -451,6 +451,37 @@ function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
     return [];
   }
   return proficiencies.oneHand;
+}
+
+function weaponHands(item: Item): WeaponSkill["hands"] {
+  if (item.slot === "TWOHWEAPON") {
+    return "twoHand";
+  }
+  if (isRangedWeapon(item)) {
+    return "ranged";
+  }
+  return "oneHand";
+}
+
+function weaponSkillOf(item: Item): WeaponSkill | null {
+  if (item.itemClass !== "Weapon") {
+    return null;
+  }
+  const hands = weaponHands(item);
+  for (const skill of rules().weaponSkills) {
+    if (skill.hands === hands && skill.subclass === item.itemSubclass) {
+      return skill;
+    }
+  }
+  return null;
+}
+
+export function untrainedWeaponSkill(item: Item, snapshot: Snapshot): WeaponSkill | null {
+  const skill = weaponSkillOf(item);
+  if (skill === null || snapshot.weaponSpells === undefined || snapshot.weaponSpells.indexOf(skill.spellId) !== -1) {
+    return null;
+  }
+  return skill;
 }
 
 export function canUseItem(item: Item, snapshot: Snapshot, folder: FolderData): boolean {

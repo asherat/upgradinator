@@ -212,6 +212,44 @@ test("gear links are saved per item from the bags, and from the bank and the mai
   wow.close();
 });
 
+test("gear that isn't bound is saved apart from the bags and the bank, so alts' tradeable gear can count; the mailbox gives no bound flag", async function unboundGearIsSaved() {
+  const wow = await playedCharacter();
+  const pants = SUFFIX_PANTS_LINK.replace(/"/g, "\\\"");
+  const otherPants = SUFFIX_PANTS_OTHER_LINK.replace(/"/g, "\\\"");
+  await wow.run([
+    "player.equipLocations[7431] = \"INVTYPE_LEGS\"",
+    "player.equipLocations[100] = \"INVTYPE_HEAD\"",
+    "player.containerSlots[0] = 16",
+    "player.containers[0] = { [1] = { itemID = 7431, stackCount = 1, isBound = false, hyperlink = \"" + pants + "\" }, [2] = { itemID = 100, stackCount = 1, isBound = true, hyperlink = \"helm\" }, [3] = { itemID = 2589, stackCount = 20, isBound = false, hyperlink = \"cloth\" } }",
+    "player.containerSlots[-1] = 28",
+    "player.containers[-1] = { [1] = { itemID = 7431, stackCount = 1, isBound = false, hyperlink = \"" + otherPants + "\" }, [2] = { itemID = 100, stackCount = 1, isBound = true, hyperlink = \"helm\" } }",
+    "fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)"
+  ].join("; "));
+  assert.equal(await savedField(wow, "saved.bagUnboundLinks[7431][1]"), SUFFIX_PANTS_LINK);
+  assert.equal(await savedField(wow, "saved.bagUnboundLinks[100] == nil and saved.bagUnboundLinks[2589] == nil"), true, "bound gear and materials aren't kept");
+  assert.equal(await savedField(wow, "saved.bagLinks[100][1]"), "helm", "every gear link is still saved for the character's own suffixes");
+  assert.equal(await savedField(wow, "saved.bankUnboundLinks == nil"), true);
+  await wow.run("fireEvent(\"BANKFRAME_OPENED\")");
+  assert.equal(await savedField(wow, "saved.bankUnboundLinks[7431][1]"), SUFFIX_PANTS_OTHER_LINK);
+  assert.equal(await savedField(wow, "saved.bankUnboundLinks[100] == nil"), true);
+  const characters = parseAddonSave(String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")")).replace(/\n/g, "\r\n"));
+  assert.ok(isLuaTable(characters[0].record.bagUnboundLinks));
+  assert.ok(isLuaTable(characters[0].record.bankUnboundLinks));
+  wow.close();
+});
+
+test("the weapon types a character has trained are saved by their proficiency spells after the loading screen, and a read that finds none keeps the last", async function weaponSpellsAreSaved() {
+  const wow = await playedCharacter();
+  await wow.run("trainedWeapons = { [198] = true, [227] = true, [1180] = true }; IsPlayerSpell = function(spellId) return trainedWeapons[spellId] == true end");
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "198,227,1180");
+  await wow.run("trainedWeapons = {}; fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "198,227,1180");
+  const characters = parseAddonSave(String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")")).replace(/\n/g, "\r\n"));
+  assert.ok(isLuaTable(characters[0].record.weaponSpells));
+  wow.close();
+});
+
 test("the character's race ID is saved with its race name", async function raceIdIsSaved() {
   const wow = await playedCharacter();
   await wow.run("player.race = \"Windshaper Skyborne\"; player.raceFile = \"Skyborne\"; player.raceId = 96; fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");

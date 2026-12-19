@@ -6,7 +6,7 @@ import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffi
 import { itemById, suffixesOfBonusIds } from "./sources.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
-import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
+import type { Inventory, InventoryCharacter, UnboundGear } from "./crafting-plan.ts";
 import type { FileContents } from "./wow-folder.ts";
 import type { Equipment, Item, QuestLogEntry, Snapshot, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints } from "./types.ts";
 
@@ -26,7 +26,7 @@ const EQUIP_LOCATION_PREFIX = "INVTYPE_";
 const EQUIP_LOCATION_SLOTS: Record<string, string> = { INVTYPE_2HWEAPON: "TWOHWEAPON" };
 const PORTRAIT_HOST = "https://render.worldofwarcraft.com/forever-eu";
 const ADDON_VERSION_PATTERN = /\["addonVersion"\]\s*=\s*"([^"]*)"/;
-export const NEWEST_ADDON_VERSION = "0.8.0";
+export const NEWEST_ADDON_VERSION = "0.9.0";
 const PERKS_BY_NODE: Record<string, string> = { "110286": "Bartering", "110290": "Working Overtime" };
 const CLASS_NAMES: Record<string, string> = { DRUID: "Druid", HUNTER: "Hunter", MAGE: "Mage", PALADIN: "Paladin", PRIEST: "Priest", ROGUE: "Rogue", SHAMAN: "Shaman", WARLOCK: "Warlock", WARRIOR: "Warrior" };
 const PORTRAIT_FOLDERS = 256;
@@ -489,8 +489,16 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     completedQuestIds: numbersOf(record.completedQuestIds),
     questLog: questLogOf(record.questLog),
     money: moneyOf(record.money),
-    perks: character.perks || {}
+    perks: character.perks || {},
+    weaponSpells: weaponSpellsOf(record.weaponSpells)
   };
+}
+
+function weaponSpellsOf(value: LuaValue | undefined): number[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return numbersOf(value);
 }
 
 function itemCountsOf(value: LuaValue | undefined): Record<string, number> {
@@ -520,17 +528,34 @@ function addLinkBonusIds(bonusIds: Record<string, number[][]>, itemId: string, l
   bonusIds[itemId] = copies;
 }
 
+function addFieldBonusIds(bonusIds: Record<string, number[][]>, value: LuaValue | undefined): void {
+  const links = tableOf(value);
+  for (const itemId of Object.keys(links)) {
+    for (const link of Object.values(tableOf(links[itemId]))) {
+      addLinkBonusIds(bonusIds, itemId, link);
+    }
+  }
+}
+
 function gearBonusIdsOf(record: LuaTable): Record<string, number[][]> {
   const bonusIds: Record<string, number[][]> = {};
   for (const field of GEAR_LINK_FIELDS) {
-    const links = tableOf(record[field]);
-    for (const itemId of Object.keys(links)) {
-      for (const link of Object.values(tableOf(links[itemId]))) {
-        addLinkBonusIds(bonusIds, itemId, link);
-      }
-    }
+    addFieldBonusIds(bonusIds, record[field]);
   }
   return bonusIds;
+}
+
+function linkBonusIdsOf(value: LuaValue | undefined): Record<string, number[][]> {
+  const bonusIds: Record<string, number[][]> = {};
+  addFieldBonusIds(bonusIds, value);
+  return bonusIds;
+}
+
+function unboundGearOf(record: LuaTable): UnboundGear | undefined {
+  if (record.bagUnboundLinks === undefined && record.bankUnboundLinks === undefined) {
+    return undefined;
+  }
+  return { bags: linkBonusIdsOf(record.bagUnboundLinks), bank: linkBonusIdsOf(record.bankUnboundLinks) };
 }
 
 function inventoryProfessions(value: LuaValue | undefined): InventoryCharacter["professions"] {
@@ -555,6 +580,7 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     bank: itemCountsOf(record.bank),
     mail: itemCountsOf(record.mail),
     gearBonusIds: gearBonusIdsOf(record),
+    unboundGear: unboundGearOf(record),
     money: numberOf(record.money),
     professions: inventoryProfessions(record.professions),
     classKey: textOf(identity.classFile),

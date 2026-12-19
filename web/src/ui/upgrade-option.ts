@@ -7,7 +7,7 @@ import type { Candidate, Character, Item, ItemSource, SlotDefinition, Snapshot }
 import type { IconName } from "./icons.ts";
 import { isPicked } from "./gear-plan.ts";
 import { skipDungeon } from "./not-interested.ts";
-import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, reachProblemText, routeBadge, rowPrices, setBreakText } from "./upgrade-card.ts";
+import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
 import type { GainView, OptionKind, RowPrice, Tooltip } from "./upgrade-card.ts";
 import { isCountedDungeon } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
@@ -51,6 +51,7 @@ interface RouteBadge {
 interface OptionNotes {
   offPath: string;
   reputation: string;
+  training: string;
   setBreak: string;
   badge: RouteBadge | null;
 }
@@ -160,12 +161,13 @@ function optionNotes(kind: OptionKind, candidate: Candidate, snapshot: Snapshot,
   const problem = optionReachProblem(kind, candidate.item, snapshot, character);
   const offPath = reachProblemText(problem, candidate.item, snapshot, character);
   const reputation = missingReputationText(candidate.item, snapshot, problem);
+  const training = weaponTrainingText(candidate.item, snapshot);
   const setBreak = setBreakText(candidate.item, slotDefinition, snapshot, character);
   const badge = routeBadge(candidate, snapshot.factionType);
-  if (!offPath && !reputation && !setBreak && !badge) {
+  if (!offPath && !reputation && !training && !setBreak && !badge) {
     return null;
   }
-  return { offPath: offPath, reputation: reputation, setBreak: setBreak, badge: badge };
+  return { offPath: offPath, reputation: reputation, training: training, setBreak: setBreak, badge: badge };
 }
 
 export function upgradeOptionView(kind: OptionKind, candidate: Candidate, character: Character, snapshot: Snapshot, slotDefinition: SlotDefinition): UpgradeOptionView {

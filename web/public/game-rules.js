@@ -201,6 +201,24 @@ window.GAME_RULES = {
 
   unknownIconId: 134400,
 
+  weaponSkills: [
+    { spellId: 196, name: "One-Handed Axes", hands: "oneHand", subclass: "Axe" },
+    { spellId: 197, name: "Two-Handed Axes", hands: "twoHand", subclass: "Axe" },
+    { spellId: 198, name: "One-Handed Maces", hands: "oneHand", subclass: "Mace" },
+    { spellId: 199, name: "Two-Handed Maces", hands: "twoHand", subclass: "Mace" },
+    { spellId: 200, name: "Polearms", hands: "twoHand", subclass: "Polearm" },
+    { spellId: 201, name: "One-Handed Swords", hands: "oneHand", subclass: "Sword" },
+    { spellId: 202, name: "Two-Handed Swords", hands: "twoHand", subclass: "Sword" },
+    { spellId: 227, name: "Staves", hands: "twoHand", subclass: "Staff" },
+    { spellId: 1180, name: "Daggers", hands: "oneHand", subclass: "Dagger" },
+    { spellId: 15590, name: "Fist Weapons", hands: "oneHand", subclass: "Fist Weapon" },
+    { spellId: 264, name: "Bows", hands: "ranged", subclass: "Bow" },
+    { spellId: 266, name: "Guns", hands: "ranged", subclass: "Gun" },
+    { spellId: 5011, name: "Crossbows", hands: "ranged", subclass: "Crossbow" },
+    { spellId: 2567, name: "Thrown", hands: "ranged", subclass: "Thrown" },
+    { spellId: 5009, name: "Wands", hands: "ranged", subclass: "Wand" }
+  ],
+
   favorVendorIds: [248196, 248197, 248198, 248199, 248200, 248201, 248202, 256729, 256730, 256731, 256732, 256733, 256734, 256735],
 
   qualityOrder: ["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]

@@ -55,10 +55,16 @@ export interface InventoryCharacter {
   bank: Record<string, number>;
   mail: Record<string, number>;
   gearBonusIds?: Record<string, number[][]>;
+  unboundGear?: UnboundGear;
   money: number;
   professions: InventoryProfession[];
   classKey: string;
   writtenAt: number;
+}
+
+export interface UnboundGear {
+  bags: Record<string, number[][]>;
+  bank: Record<string, number[][]>;
 }
 
 export interface Inventory {
