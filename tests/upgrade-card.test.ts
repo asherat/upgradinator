@@ -224,6 +224,7 @@ test("the route badge names a dungeon that counts anywhere in grey, or the path 
   resetPlanner();
   const helm = sampleItem({ id: 15 });
   assert.equal(routeBadge(candidateOf(helm), "HORDE"), null);
+  assert.deepEqual(routeBadge(candidateOf(helm, { inQuestLog: true }), "HORDE"), { className: "route-badge tier-grey", text: "In your quest log" });
   assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 60, anywhere: true } }), "HORDE"), { className: "route-badge tier-grey", text: "Dungeon: Zul'Farrak, from level 44" });
   assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 46 } }), "HORDE"), { className: "route-badge tier-orange", text: "On your path: Zul'Farrak (44–46)" });
   assert.deepEqual(routeBadge(candidateOf(helm, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 46 } }), "ALLIANCE"), { className: "route-badge tier-yellow", text: "On your path: Zul'Farrak (44–46)" });

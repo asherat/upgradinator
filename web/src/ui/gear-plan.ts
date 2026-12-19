@@ -6,7 +6,7 @@ import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSourc
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
+import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, questLogQuests, reachProblem } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
 import { reachNote } from "./upgrade-card.ts";
 
@@ -418,10 +418,22 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
+  const ordered = questLogFirst(sources, snapshot);
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || questOrDropPlacement(sources, snapshot, character) || otherPlacement();
+    return pathPlacement(item, snapshot, character) || questLogPlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
   }
-  return questOrDropPlacement(freeSources(sources, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || questOrDropPlacement(sources, snapshot, character) || otherPlacement();
+  return questOrDropPlacement(freeSources(ordered, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
+}
+
+function questLogFirst(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
+  const carried = questLogQuests(sources, snapshot);
+  return carried.concat(sources.filter(function isNotCarried(source) {
+    return carried.indexOf(source) === -1;
+  }));
+}
+
+function questLogPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
+  return questOrDropPlacement(freeSources(questLogQuests(sources, snapshot), snapshot), snapshot, character);
 }
 
 function freeSources(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
