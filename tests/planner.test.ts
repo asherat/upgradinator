@@ -97,6 +97,10 @@ test("questing halves expertise and caps hit at mobs your level, and a PvP realm
   snapshot.ruleset = "PvP";
   const stamina = characterWeights(character, snapshot).STAMINA;
   assert.ok(Math.abs(stamina - cat.AGILITY * 0.6) < 0.001);
+  snapshot.ruleset = "RP-PvP";
+  assert.ok(Math.abs(characterWeights(character, snapshot).STAMINA - cat.AGILITY * 0.6) < 0.001);
+  snapshot.ruleset = "RP";
+  assert.equal(characterWeights(character, snapshot).STAMINA, questing.STAMINA);
 });
 
 test("dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
