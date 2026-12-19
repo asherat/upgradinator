@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { sampleItem } from "./helpers/fixtures.ts";
+import { sampleItem, tsmPrices } from "./helpers/fixtures.ts";
 import { placeUpgradeCounts } from "../web/src/upgrades.ts";
+import { resetSourceCaches } from "../web/src/sources.ts";
+import { QUESTIE } from "../web/src/questie.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { zoneChoicesView } from "../web/src/ui/route-views.ts";
 import type { GuideZone, Item, ItemSource } from "../web/src/types.ts";
 
@@ -27,7 +30,7 @@ test("each suggested zone counts the gear slots its quests and drops would upgra
   ];
   const { character, snapshot, state } = resetPlanner(items);
   snapshot.level = 15;
-  const counts = placeUpgradeCounts([WESTFALL, REDRIDGE], 15, snapshot, character, state);
+  const counts = placeUpgradeCounts([WESTFALL, REDRIDGE], 15, snapshot, character, 10, state);
   assert.equal(counts.Westfall, 2, "boots usable only at 30 come too late for a zone that ends at 20");
   assert.equal(counts["Redridge Mountains"], 1);
 });
@@ -35,7 +38,7 @@ test("each suggested zone counts the gear slots its quests and drops would upgra
 test("a zone with nothing for you counts nothing, and its line shows no count", function zeroIsHidden() {
   const { character, snapshot, state } = resetPlanner([gear(1, "HEAD", 16, questIn("Westfall", 101, 16))]);
   snapshot.level = 15;
-  const counts = placeUpgradeCounts([WESTFALL, REDRIDGE], 15, snapshot, character, state);
+  const counts = placeUpgradeCounts([WESTFALL, REDRIDGE], 15, snapshot, character, 10, state);
   assert.equal(counts["Redridge Mountains"] || 0, 0);
   state.zoneUpgradeCounts = counts;
   const panel = { suggestions: { ready: [WESTFALL, REDRIDGE], later: [] }, dungeons: false } as unknown as Parameters<typeof zoneChoicesView>[0];
@@ -51,7 +54,7 @@ test("rings and trinkets count up to their two slots, not one per item", functio
   ];
   const { character, snapshot, state } = resetPlanner(rings);
   snapshot.level = 15;
-  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, state).Westfall, 2);
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2);
 });
 
 test("a gear item you already wear or have isn't counted", function wornAndOwnedLeftOut() {
@@ -59,14 +62,14 @@ test("a gear item you already wear or have isn't counted", function wornAndOwned
   const { character, snapshot, state } = resetPlanner([helmet]);
   snapshot.level = 15;
   snapshot.equipment = { HEAD: helmet };
-  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, state).Westfall || 0, 0);
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall || 0, 0);
 });
 
 test("a dungeon's drop counts only for that dungeon, not for every suggested zone", function dungeonDropStaysInItsDungeon() {
   const items = [gear(1, "HEAD", 18, { type: "drop", npcId: 9, npc: "Edwin VanCleef", zone: "The Deadmines" })];
   const { character, snapshot, state } = resetPlanner(items);
   snapshot.level = 17;
-  const counts = placeUpgradeCounts([WESTFALL, DEADMINES], 17, snapshot, character, state);
+  const counts = placeUpgradeCounts([WESTFALL, DEADMINES], 17, snapshot, character, 10, state);
   assert.equal(counts.Westfall || 0, 0);
   assert.equal(counts["The Deadmines"], 1);
 });
@@ -78,6 +81,28 @@ test("in Dungeons mode a suggested dungeon counts its own drops, never a zone's 
   ];
   const { character, snapshot, state } = resetPlanner(items, { playstyle: "dungeons" });
   snapshot.level = 17;
-  const counts = placeUpgradeCounts([DEADMINES], 17, snapshot, character, state);
+  const counts = placeUpgradeCounts([DEADMINES], 17, snapshot, character, 10, state);
   assert.equal(counts["The Deadmines"], 1);
+});
+
+test("a suggestion's count follows the upgrade list as if that zone were your next leg: look-ahead, gold limit and the 2.5% bar for a free upgrade on the way", function countsLikeTheList() {
+  const items = [
+    gear(1, "HEAD", 16, questIn("Westfall", 101, 16)),
+    gear(2, "CHEST", 20, questIn("Westfall", 102, 20)),
+    sampleItem({ id: 3, slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 16, requiredLevel: 16, stats: { AGILITY: 103 }, sources: [questIn("Westfall", 103, 16)] })
+  ];
+  const { character, snapshot, state } = resetPlanner(items, { maxGoldPerUpgrade: 1 });
+  snapshot.level = 15;
+  snapshot.equipment.NECK = sampleItem({ id: 9, slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 3, state).Westfall, 2, "the chest usable at 20 is past a 3-level look-ahead; the neck clears 2.5% as a free upgrade on the way");
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 3);
+  window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-101-10", encodeBase64({ 3: [[5000, ""]] })),
+    tocLine("Quest-101-8", encodeBase64(["Bring 2 Arcane Crystals."])),
+    tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
+  ]), [], {}, []);
+  state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
+  resetSourceCaches();
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2, "the helm's quest asks for 16g of crystals, over the 1g limit");
 });
