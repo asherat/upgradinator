@@ -15,9 +15,9 @@ import { combinedPart, mergeSameCraftSteps, planSteps } from "../web/src/profess
 import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profession-material-tree.ts";
 import type { MaterialNode } from "../web/src/profession-material-tree.ts";
 import { mailPostage } from "../web/src/profession-tallies.ts";
-import { lessonCostToday, salesPartOf } from "../web/src/profession-stages.ts";
+import { lessonCostToday, remainingNetCost, salesPartOf } from "../web/src/profession-stages.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
-import type { CrafterContext, PrepPart, StepPart } from "../web/src/profession-plan.ts";
+import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src/profession-plan.ts";
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { startGuidePage } from "../web/src/ui/profession-page.ts";
@@ -1853,6 +1853,13 @@ test("a step's price is what its material tree buys: a step ticked after the sav
   assert.equal(stage.steps[1].step.cost, 50);
 });
 
+test("a step ticked after a save made part-way through it takes from your bags only what was left at that save", function ticksRestOfStep() {
+  const character = setUp(Object.assign({}, BOLTS_THEN_SHIRTS_WITH_LINEN, { inventory: heroHolding({ [LINEN]: 13, [BOLT]: 5 }, 1000) }));
+  const saved = savedPlan(BOLTS_THEN_LINEN_SHIRTS, { doneSteps: [0], doneStepsAt: { 0: 2000 } });
+  assert.deepEqual(buysOf(stageRows(saved, 6, character)[0]), []);
+  assert.deepEqual(buysOf(stageRows(saved, 1, character)[0]), [[LINEN, "5×", 50]]);
+});
+
 test("a step's price is what its material tree buys: a finished step's parts count as made only while your bags still hold them", function pricesFinishedPartsByBags() {
   function shirtStep(bolts: number): (number | string | (number | string)[][])[] {
     const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { inventory: heroHolding({ [BOLT]: bolts }, 1000) }));
@@ -2199,6 +2206,50 @@ test("steps of one recipe in a row merge into one, keeping each step's notes apa
   const merged = mergeSameCraftSteps(planSteps(savedPlan(guide), heroContext(), currentSupply()).steps);
   assert.deepEqual(merged.map(function stepOf(planned) { return [planned.indexes, planned.step.from, planned.step.to, planned.step.crafts, planned.parts.length, planned.plans.length]; }), [[[0, 1], 70, 75, 5, 2, 2]]);
   assert.deepEqual(stepMaterials(merged[0]).map(materialOf), [[LINEN, 5, false]]);
+});
+
+function linenFrom100To115(levels: RecipeLevels, crafts: number): SavedGuide {
+  window.FOREVER_RECIPE_LEVELS = { 1: levels };
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 100, to: 115, crafts: crafts, cost: crafts * 10, color: "yellow", reagents: [[LINEN, 1]], makes: 1 });
+  return savedPlan(guideOf({ from: 100, to: 115, steps: [step] }));
+}
+
+function heroAt(skill: number): CrafterContext {
+  return Object.assign(heroContext(), { skill: skill });
+}
+
+function partOf(planned: PlannedStep): (number | boolean)[] {
+  return [planned.from, planned.step.from, planned.step.to, planned.step.crafts, planned.done];
+}
+
+test("a step you're part-way through plans only the crafts left from your skill, by the chance at each point left", function plansRestOfStep() {
+  setUp(LINEN_FROM_70_TO_80);
+  const saved = linenFrom100To115([1, 100, 120, 140], 19);
+  const partway = planSteps(saved, heroAt(108), currentSupply()).steps[0];
+  assert.deepEqual(partOf(partway), [108, 108, 115, 10, false]);
+  assert.deepEqual(stepMaterials(partway).map(materialOf), [[LINEN, 10, false]]);
+  assert.deepEqual(partOf(planSteps(saved, heroAt(100), currentSupply()).steps[0]), [100, 100, 115, 19, false]);
+  assert.equal(saved.guide.steps[0].crafts, 19);
+});
+
+test("an orange step part-way through has one craft left for each point left", function plansRestOfOrangeStep() {
+  setUp(LINEN_FROM_70_TO_80);
+  const saved = linenFrom100To115([1, 200, 220, 240], 15);
+  assert.deepEqual(partOf(planSteps(saved, heroAt(108), currentSupply()).steps[0]), [108, 108, 115, 7, false]);
+});
+
+test("a step part-way through buys only what's left but keeps its whole cost in the totals, as a finished step does", function keepsWholeStepCost() {
+  const character = setUp(LINEN_FROM_70_TO_80);
+  const saved = linenFrom100To115([1, 100, 120, 140], 19);
+  assert.deepEqual(stageRows(saved, 108, character)[0].toBuy, [{ itemId: LINEN, quantity: 10, fromVendor: false }]);
+  assert.equal(planTotals(saved, 100, character).total, 19 * 10);
+  assert.equal(planTotals(saved, 108, character).total, 19 * 10);
+});
+
+test("the new-plan hint counts a step part-way through by the same crafts left", function hintCountsRestOfStep() {
+  setUp(LINEN_FROM_70_TO_80);
+  const saved = linenFrom100To115([1, 100, 120, 140], 19);
+  assert.equal(remainingNetCost(saved, heroAt(108), currentSupply(), 108), 10 * 10);
 });
 
 test("a row made of several steps says once how many to keep for each later step, uses and cooldowns added up", function combinesStepParts() {

@@ -3,11 +3,13 @@ import type { CrafterLookup, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import type { MoneyBack } from "./money-back.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
-import type { CraftCheck } from "./profession-recipes.ts";
+import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { TICKED_PREP, planStepMaterials, stepCraftCheck } from "./profession-step-materials.ts";
-import type { MadeForStep } from "./profession-step-materials.ts";
+import type { MadeForStep, StepPlans, StepProgress } from "./profession-step-materials.ts";
+
+const CRAFTS_TOLERANCE = 0.0001;
 
 export interface CrafterContext {
   name: string;
@@ -81,9 +83,8 @@ export interface PlannedStep {
   moneyBack: StepMoneyBack | null;
 }
 
-export interface PlannedSteps {
+export interface PlannedSteps extends StepPlans {
   steps: PlannedStep[];
-  plans: Plan[][];
 }
 
 interface CraftedComponent {
@@ -289,47 +290,98 @@ function noteKeptProducts(stepsPlanned: PlannedStep[], consumer: PlannedStep, pl
   });
 }
 
-function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill: number | null): PlannedStep {
+function craftsForPoint(levels: RecipeLevels | null, skill: number, chanceBonus: number): number {
+  if (levels === null) {
+    return 1;
+  }
+  const chance = skillUpChance(levels, skill, chanceBonus);
+  if (chance <= 0) {
+    return 1;
+  }
+  return 1 / chance;
+}
+
+function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus: number): number {
+  const levels = recipeLevels(recipeId);
+  let crafts = 0;
+  for (let skill = from; skill < to; skill += 1) {
+    crafts += craftsForPoint(levels, skill, chanceBonus);
+  }
+  return crafts;
+}
+
+export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
+  if (skill === null || skill <= step.from || skill >= step.to) {
+    return step;
+  }
+  const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
+  const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - CRAFTS_TOLERANCE)));
+  return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share });
+}
+
+function partDone(step: GuideStep, left: GuideStep): GuideStep | null {
+  if (left === step) {
+    return null;
+  }
+  return Object.assign({}, step, { to: left.from, crafts: step.crafts - left.crafts, cost: step.cost - left.cost, tools: [], extraCrafts: [] });
+}
+
+function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill: number | null, chanceBonus: number): PlannedStep {
+  const done = isStepDone(saved, step, index, skill);
+  let left = step;
+  if (!done) {
+    left = partLeft(step, skill, chanceBonus);
+  }
   return {
     index: index,
     indexes: [index],
-    step: step,
-    from: step.from,
-    done: isStepDone(saved, step, index, skill),
+    step: left,
+    from: left.from,
+    done: done,
     prep: [],
     firstCrafts: [],
-    parts: [{ kept: [], used: [], cooldowns: stepCooldowns(saved.guide.profession, step, []) }],
+    parts: [{ kept: [], used: [], cooldowns: stepCooldowns(saved.guide.profession, left, []) }],
     plans: [],
     moneyBack: null
   };
 }
 
-export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], made: MadeForStep[], finished: boolean[]): Plan[][] {
+export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], progress: StepProgress): StepPlans {
   const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
   const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters };
-  return planStepMaterials(steps, craftCheck, options, made, finished, supply);
+  return planStepMaterials(steps, craftCheck, options, progress, supply);
 }
 
 export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedSteps {
   const profession = saved.guide.profession;
+  const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
   const steps = saved.guide.steps.map(function stepOf(step, index) {
-    return unplannedStep(saved, step, index, context.skill);
+    return unplannedStep(saved, step, index, context.skill, chanceBonus);
   });
   const finished = steps.map(function isFinished(entry) {
     return isShownBySave(saved, entry, context);
   });
-  const plans = planMaterials(saved, context, supply, saved.guide.steps, madeForSteps(saved, finished, context.inventoryAt || 0), finished);
-  const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
+  const planning = saved.guide.steps.map(function planningStep(step, index) {
+    if (finished[index]) {
+      return step;
+    }
+    return partLeft(step, context.skill, chanceBonus);
+  });
+  const doneParts = saved.guide.steps.map(function donePartOf(step, index) {
+    return partDone(step, planning[index]);
+  });
+  const planned = planMaterials(saved, context, supply, planning, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts });
   steps.forEach(function attach(entry, index) {
     if (entry.done) {
       return;
     }
-    splitOffComponents(entry, tickedComponents(saved, entry.index).concat(craftedComponents(plans[index], profession)), chanceBonus, context);
-    entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, plans[index]);
-    noteKeptProducts(steps, entry, plans[index]);
-    entry.plans = plans[index];
+    const plans = planned.plans[index];
+    splitOffComponents(entry, tickedComponents(saved, entry.index).concat(craftedComponents(plans, profession)), chanceBonus, context);
+    entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, plans);
+    noteKeptProducts(steps, entry, plans);
+    entry.plans = plans;
   });
-  return { steps: steps, plans: plans };
+  return { steps: steps, plans: planned.plans, doneParts: planned.doneParts };
 }
 
 function keptKey(entry: KeptFor): string {

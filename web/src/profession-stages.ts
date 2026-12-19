@@ -5,11 +5,12 @@ import type { SavedGuide } from "./types.ts";
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { MoneyBack } from "./money-back.ts";
-import { SKILL_RANKS, rankCost, rankFeesFor, skillRankAt } from "./profession-recipes.ts";
+import { SKILL_RANKS, rankCost, rankFeesFor, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 import { itemsCraftedForSkill } from "./profession-step-materials.ts";
-import { mergeSameCraftSteps, planMaterials, planSteps } from "./profession-plan.ts";
+import type { StepPlans } from "./profession-step-materials.ts";
+import { mergeSameCraftSteps, partLeft, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
@@ -125,11 +126,12 @@ function heldValueTaken(plans: Plan[], supply: Supply): number {
   return value;
 }
 
-function stepsToday(saved: SavedGuide, supply: Supply, steps: GuideStep[], plans: Plan[][]): StepToday[] {
-  const backs = stepMoneyBacks(steps, plans, supply, Boolean(saved.guide.countsAuctionSales));
-  return plans.map(function todayOf(stepPlans, index): StepToday {
-    const totals = aggregatePlans(stepPlans);
-    let cost: number | null = totals.total + heldValueTaken(stepPlans, supply);
+function stepsToday(saved: SavedGuide, supply: Supply, steps: GuideStep[], planned: StepPlans): StepToday[] {
+  const backs = stepMoneyBacks(steps, planned.plans.concat(planned.doneParts), supply, Boolean(saved.guide.countsAuctionSales));
+  return planned.plans.map(function todayOf(stepPlans, index): StepToday {
+    const plans = stepPlans.concat(planned.doneParts[index] || []);
+    const totals = aggregatePlans(plans);
+    let cost: number | null = totals.total + heldValueTaken(plans, supply);
     if (totals.missing) {
       cost = null;
     }
@@ -151,32 +153,15 @@ function pricedToday(steps: PlannedStep[], todays: StepToday[]): PlannedStep[] {
   });
 }
 
-function remainingShare(step: GuideStep, fromSkill: number): number {
-  if (step.to <= fromSkill) {
-    return 0;
-  }
-  if (step.from >= fromSkill) {
-    return 1;
-  }
-  return (step.to - fromSkill) / (step.to - step.from);
-}
-
-function remainingPart(step: GuideStep, fromSkill: number): GuideStep {
-  const share = remainingShare(step, fromSkill);
-  if (share === 1) {
-    return step;
-  }
-  return Object.assign({}, step, { from: fromSkill, crafts: Math.ceil(step.crafts * share), cost: step.cost * share });
-}
-
 export function remainingNetCost(saved: SavedGuide, context: CrafterContext, supply: Supply, fromSkill: number): number {
   const guide = saved.guide;
+  const chanceBonus = workingOvertimeBonus(guide.workingOvertimeRank);
   const remaining = guide.steps.filter(function isLeft(step) {
     return step.to > fromSkill;
-  }).map(function partLeft(step) {
-    return remainingPart(step, fromSkill);
+  }).map(function partLeftOf(step) {
+    return partLeft(step, fromSkill, chanceBonus);
   });
-  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, [], []));
+  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, { made: [], finished: [], doneParts: [] }));
   let total = 0;
   remaining.forEach(function addRemaining(step, index) {
     const today = todays[index];
@@ -375,7 +360,7 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {
   const guide = saved.guide;
   const planned = planSteps(saved, context, supply);
-  const steps = pricedToday(planned.steps, stepsToday(saved, supply, guide.steps, planned.plans));
+  const steps = pricedToday(planned.steps, stepsToday(saved, supply, guide.steps, planned));
   const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   const stages: PlannedStage[] = [];
   let runningTotal = 0;

@@ -16,6 +16,17 @@ export interface MadeForStep {
 
 export type StepCraftCheck = (recipe: Recipe, step: GuideStep) => boolean;
 
+export interface StepProgress {
+  made: MadeForStep[];
+  finished: boolean[];
+  doneParts: (GuideStep | null)[];
+}
+
+export interface StepPlans {
+  plans: Plan[][];
+  doneParts: Plan[][];
+}
+
 function stepEntries(step: GuideStep): CraftingEntry[] {
   const entries: CraftingEntry[] = step.reagents.map(function entryOf(reagent) {
     return { itemId: reagent[0], quantity: reagent[1] * step.crafts };
@@ -152,21 +163,34 @@ function planFinishedStep(finished: StockPool, step: GuideStep, position: number
   return plans;
 }
 
-function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, made: MadeForStep[], finished: boolean[], supply: Supply): Plan[][] {
+function donePartPlans(products: StockPool, progress: StepProgress, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
+  const part = progress.doneParts[position];
+  if (part === undefined || part === null) {
+    return [];
+  }
+  return planFinishedStep(products, part, position, overrides, options, supply);
+}
+
+function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, progress: StepProgress, supply: Supply): StepPlans {
   const pool = createStockPool(options.crafterName, options.ignoredCharacters, supply);
   const products: StockPool = new Map();
-  return steps.map(function planned(step, position) {
-    if (finished[position] === true) {
-      return planFinishedStep(products, step, position, overrides[position], options, supply);
+  const planned: StepPlans = { plans: [], doneParts: [] };
+  steps.forEach(function plan(step, position) {
+    if (progress.finished[position] === true) {
+      planned.plans.push(planFinishedStep(products, step, position, overrides[position], options, supply));
+      planned.doneParts.push([]);
+      return;
     }
-    addMadeForStep(pool, made, position);
+    planned.doneParts.push(donePartPlans(products, progress, position, overrides[position], options, supply));
+    addMadeForStep(pool, progress.made, position);
     const plans = planEntries(stepEntries(step), stepStock(pool, step), overrides[position], options, supply);
-    dropMadeForStep(pool, made, position);
+    dropMadeForStep(pool, progress.made, position);
     countFinishedProducts(plans, products);
     keepProducts(pool, step, position);
     keepSpareParts(pool, plans, String(position));
-    return plans;
+    planned.plans.push(plans);
   });
+  return planned;
 }
 
 function buyInstead(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCheck, overrides: Record<string, PlanMode>[], supply: Supply): boolean {
@@ -190,22 +214,27 @@ export function itemsCraftedForSkill(step: GuideStep): number[] {
   }));
 }
 
-export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, made: MadeForStep[], finished: boolean[], supply: Supply): Plan[][] {
+export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, progress: StepProgress, supply: Supply): StepPlans {
   const overrides = steps.map(function craftedForPoints(step, position): Record<string, PlanMode> {
     const modes: Record<string, PlanMode> = {};
     for (const itemId of itemsCraftedForSkill(step)) {
-      if (!isMadeForStep(made, position, itemId)) {
+      if (!isMadeForStep(progress.made, position, itemId)) {
         modes[itemId] = "craft";
       }
     }
     return modes;
   });
-  let planned = planSteps(steps, overrides, options, made, finished, supply);
+  const doneSteps = steps.map(function donePartOrStep(step, position) {
+    return progress.doneParts[position] || step;
+  });
+  let planned = planSteps(steps, overrides, options, progress, supply);
   for (let round = 0; round < MAX_RECIPE_DEPTH; round += 1) {
-    if (!buyInstead(planned, steps, canCraft, overrides, supply)) {
+    const stepsChanged = buyInstead(planned.plans, steps, canCraft, overrides, supply);
+    const donePartsChanged = buyInstead(planned.doneParts, doneSteps, canCraft, overrides, supply);
+    if (!stepsChanged && !donePartsChanged) {
       break;
     }
-    planned = planSteps(steps, overrides, options, made, finished, supply);
+    planned = planSteps(steps, overrides, options, progress, supply);
   }
   return planned;
 }
