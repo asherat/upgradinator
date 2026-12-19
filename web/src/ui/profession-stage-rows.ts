@@ -303,14 +303,22 @@ function crafterFields(name: string, groups: ChecklistGroup[], steps: StepRow[],
   return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(groups, steps) };
 }
 
-function unpaidTraining(requirements: RequirementRow[], heldBookCost: number): number {
-  let total = 0;
-  for (const row of requirements) {
-    if (row.key === TRAINING_REQUIREMENT && !row.met) {
-      total += row.cost - heldBookCost;
-    }
+function isDoneStep(step: StepRow): boolean {
+  return step.done;
+}
+
+function addUnpaidTraining(total: number, row: RequirementRow): number {
+  if (row.key !== TRAINING_REQUIREMENT || row.met) {
+    return total;
   }
-  return total;
+  return total + row.cost;
+}
+
+function unpaidTraining(requirements: RequirementRow[], steps: StepRow[]): number {
+  if (steps.some(isDoneStep)) {
+    return 0;
+  }
+  return requirements.reduce(addUnpaidTraining, 0);
 }
 
 function addUnpaidLesson(total: number, row: LearnRow): number {
@@ -324,8 +332,8 @@ function addUnpaidLessons(total: number, step: StepRow): number {
   return step.learn.reduce(addUnpaidLesson, total);
 }
 
-function unpaidFees(requirements: RequirementRow[], steps: StepRow[], heldBookCost: number): number {
-  return unpaidTraining(requirements, heldBookCost) + steps.reduce(addUnpaidLessons, 0);
+function unpaidFees(requirements: RequirementRow[], steps: StepRow[]): number {
+  return unpaidTraining(requirements, steps) + steps.reduce(addUnpaidLessons, 0);
 }
 
 function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {
@@ -357,7 +365,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
     stageHeading(guide, planned, training),
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
-    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, planned.heldBookCost))
+    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps))
   );
 }
 
