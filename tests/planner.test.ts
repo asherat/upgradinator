@@ -471,6 +471,26 @@ test("the quicker option prefers an easy source you can use now", function prefe
   assert.equal(quickerOption(questHelm, [questHelm, dropBest], snapshot, character, state), null);
 });
 
+test("the quicker option takes only sources that count, and while questing no elite or dungeon quest", function quickerTakesCountedEasyQuests() {
+  const { character, snapshot, state } = resetPlanner(null, { playstyle: "questing" });
+  const dropBest = candidateOf(sampleItem({ id: 62, name: "Boss Helm" }), { availableLevel: 43, gain: 30 });
+  const eliteHelm = candidateOf(sampleItem({ id: 63, name: "Elite Helm", sources: [Object.assign(questSource(701, "Elite Quest", "Tanaris"), { elite: true })] }), { availableLevel: 43, gain: 20 });
+  const dungeonHelm = candidateOf(sampleItem({ id: 64, name: "Dungeon Quest Helm", sources: [questSource(702, "Dungeon Quest", "Zul'Farrak")] }), { availableLevel: 43, gain: 15 });
+  const listedEliteHelm = candidateOf(sampleItem({ id: 66, name: "Listed Elite Helm", sources: [questSource(704, "Listed Elite Quest", "Tanaris")] }), { availableLevel: 43, gain: 18 });
+  const questHelm = candidateOf(sampleItem({ id: 65, name: "Quest Helm", sources: [questSource(703, "Helm Quest", "Tanaris")] }), { availableLevel: 43, gain: 10 });
+  const vendorHelm = candidateOf(sampleItem({ id: 67, name: "Vendor Helm", sources: [{ type: "vendor", npc: "Helm Seller", zone: "Tanaris" }] }), { availableLevel: 43, gain: 5 });
+  window.FOREVER_ELITE_QUEST_IDS = [704];
+  const candidates = [dropBest, eliteHelm, listedEliteHelm, dungeonHelm, questHelm, vendorHelm];
+  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Quest Helm");
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
+  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Vendor Helm", "a quest off the path doesn't count");
+  character.route = { startLevel: null, legs: [] };
+  character.playstyle = "dungeons";
+  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Dungeon Quest Helm", "outdoor quests don't count in Dungeons mode");
+  character.skippedDungeons = ["Zul'Farrak"];
+  assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Vendor Helm", "a skipped dungeon's quest doesn't count");
+});
+
 test("one quest reward can't fill both ring slots", function oneRewardFillsOneRing() {
   const bigRing = sampleItem({ id: 70, name: "Big Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 10 }, sources: [questSource(900, "Ring Quest", "Tanaris")] });
   const smallRing = sampleItem({ id: 71, name: "Small Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 5 }, sources: [questSource(901, "Other Quest", "Tanaris")] });
@@ -733,6 +753,25 @@ test("a free upgrade on your leveling path shows as 'On your way' when the other
   character.route = { startLevel: null, legs: [] };
   resetSourceCaches();
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
+});
+
+test("a drop from a rare creature is never 'On your way' and needs the normal 5% bar", function rareDropsArentOnYourWay() {
+  const rarePendant = sampleItem({ id: 136, name: "Rare Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 44, usableLevel: 44, stats: { AGILITY: 103 }, sources: [{ type: "drop", npcId: 8, npc: "Rare Beast", zone: "Stranglethorn Vale", rank: 4 }] });
+  const bigPendant = sampleItem({ id: 137, name: "Big Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 40, usableLevel: 40, stats: { AGILITY: 120 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([rarePendant, bigPendant]);
+  state.tsm = tsmPrices({ prices: { 136: tsmPrice(50000, 50000, 3), 137: tsmPrice(50000, 50000, 3) } });
+  snapshot.equipment.NECK = sampleItem({ id: 138, slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
+  const neck = slotOf("NECK");
+  assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant"]);
+  assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
+  rarePendant.stats = { AGILITY: 110 };
+  resetSourceCaches();
+  assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant", "Rare Pendant"]);
+  assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
+  rarePendant.sources = [{ type: "drop", npcId: 8, npc: "Rare Beast", zone: "Stranglethorn Vale", rank: 1 }];
+  resetSourceCaches();
+  assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay?.item.name, "Rare Pendant", "an elite that isn't rare is still on your way");
 });
 
 test("item and finished-quest lookups follow a new item list or quest list without a reset", function lookupsFollowInputs() {
