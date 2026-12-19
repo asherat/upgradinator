@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/globals.ts";
-import { raceBits } from "../tools/build-race-bits.ts";
+import { missingRaces, raceBits } from "../tools/build-race-bits.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 
 test("each playable race gets its game-file bit as a mask value, and races without one are left out", function racesGetTheirBits() {
@@ -26,4 +26,11 @@ test("a quest's race mask is read with the race bits from the game files", funct
   } finally {
     window.FOREVER_RACE_BITS = saved;
   }
+});
+
+test("the builder names the core races a game-file table lacks, so a renamed column never ships without race filtering", function namesMissingRaces() {
+  const all = { 1: 1, 2: 2, 3: 4, 4: 8, 5: 16, 6: 32, 7: 64, 8: 128, 95: 4294967296, 96: 8589934592 };
+  assert.deepEqual(missingRaces(all), []);
+  assert.deepEqual(missingRaces({}), ["1", "2", "3", "4", "5", "6", "7", "8", "95", "96"]);
+  assert.deepEqual(missingRaces({ 1: 1, 2: 2, 3: 4, 4: 8, 5: 16, 6: 32, 7: 64, 8: 128, 95: 4294967296 }), ["96"]);
 });
