@@ -412,13 +412,10 @@ export function itemWithSuffix(item: Item, suffix: RandomSuffix): Item {
   return Object.assign({}, item, { name: item.name + " " + suffix.name, stats: stats, suffix: suffix });
 }
 
-export function bestSuffixVariant(item: Item, weights: Weights, slotKey: string): Item {
-  if (!item.randomSuffixes) {
-    return item;
-  }
-  let best = item;
-  let bestScore = itemScore(item, weights, slotKey);
-  for (const suffix of item.randomSuffixes) {
+function bestVariantAmong(start: Item, item: Item, suffixes: RandomSuffix[], weights: Weights, slotKey: string): Item {
+  let best = start;
+  let bestScore = itemScore(start, weights, slotKey);
+  for (const suffix of suffixes) {
     const variant = itemWithSuffix(item, suffix);
     const score = itemScore(variant, weights, slotKey);
     if (score > bestScore) {
@@ -427,6 +424,20 @@ export function bestSuffixVariant(item: Item, weights: Weights, slotKey: string)
     }
   }
   return best;
+}
+
+export function bestSuffixVariant(item: Item, weights: Weights, slotKey: string): Item {
+  if (!item.randomSuffixes) {
+    return item;
+  }
+  return bestVariantAmong(item, item, item.randomSuffixes, weights, slotKey);
+}
+
+export function bestOwnedSuffixVariant(item: Item, ownedSuffixes: RandomSuffix[], weights: Weights, slotKey: string): Item {
+  if (ownedSuffixes.length === 0) {
+    return bestSuffixVariant(item, weights, slotKey);
+  }
+  return bestVariantAmong(itemWithSuffix(item, ownedSuffixes[0]), item, ownedSuffixes.slice(1), weights, slotKey);
 }
 
 function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
@@ -626,9 +637,9 @@ export function slotsForItem(item: Item, snapshot: Snapshot): SlotDefinition[] {
   });
 }
 
-export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights): SlotGain[] {
+export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights, ownedSuffixes: RandomSuffix[]): SlotGain[] {
   return slotsForItem(item, snapshot).map(function gainInSlot(slotDefinition): SlotGain {
-    const variant = bestSuffixVariant(item, weights, slotDefinition.key);
+    const variant = bestOwnedSuffixVariant(item, ownedSuffixes, weights, slotDefinition.key);
     const baseline = slotBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights);
     return { slotDefinition: slotDefinition, gain: gainOverBaseline(slotDefinition, snapshot, variant, weights, baseline), baseline: baseline };
   });

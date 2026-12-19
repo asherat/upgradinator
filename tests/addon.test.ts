@@ -175,6 +175,43 @@ test("gear the planner's item data lacks gets the stats the addon read in game",
   assert.deepEqual(worn(snapshot, "FEET").stats, { INTELLECT: 4, SPIRIT: 4 });
 });
 
+function withLines(record: string[], afterPrefix: string, lines: string[]): string[] {
+  const index = record.findIndex(function startsWithPrefix(line) {
+    return line.startsWith(afterPrefix);
+  });
+  return record.slice(0, index + 1).concat(lines, record.slice(index + 1));
+}
+
+test("the saved race ID reaches the snapshot, and a save without one has none", function readsTheRaceId() {
+  resetPlanner(CATALOG);
+  const withRace = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"raceName\"]", ["[\"raceId\"] = 96,"])]))[0];
+  assert.equal(addonSnapshot(withRace).raceId, 96);
+  const withoutRace = parseAddonSave(savedFile([heroRecord("Test", "true")]))[0];
+  assert.equal(addonSnapshot(withoutRace).raceId, undefined);
+});
+
+test("gear links from the bags, bank and mailbox reach the inventory as each copy's bonus IDs", function readsGearLinks() {
+  resetPlanner(CATALOG);
+  const links = [
+    "[\"bags\"] = {",
+    "[7431] = 1,",
+    "},",
+    "[\"bagLinks\"] = {",
+    "[7431] = {",
+    "\"|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12757:1:28:5253:::::|h[Twilight Pants of Fiery Wrath]|h|r\",",
+    "},",
+    "},",
+    "[\"mailLinks\"] = {",
+    "[7431] = {",
+    "\"|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12758:1:28:5253:::::|h[Twilight Pants of the Owl]|h|r\",",
+    "},",
+    "},"
+  ];
+  const character = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", links)]))[0];
+  const inventory = addonInventory([character]);
+  assert.deepEqual(inventory?.characters["Test Hero"].gearBonusIds?.["7431"], [[12757], [12758]]);
+});
+
 test("a character without the PvP rule gets the normal ruleset", function aCharacterWithoutThePvp() {
   resetPlanner(CATALOG);
   const character = parseAddonSave(savedFile([heroRecord("Test", "false")]))[0];

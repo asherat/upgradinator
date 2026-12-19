@@ -3,7 +3,7 @@ import "./legacy.ts";
 import { isLuaTable, parseLuaValue } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
 import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
-import { itemById } from "./sources.ts";
+import { itemById, suffixesOfBonusIds } from "./sources.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
@@ -26,7 +26,7 @@ const EQUIP_LOCATION_PREFIX = "INVTYPE_";
 const EQUIP_LOCATION_SLOTS: Record<string, string> = { INVTYPE_2HWEAPON: "TWOHWEAPON" };
 const PORTRAIT_HOST = "https://render.worldofwarcraft.com/forever-eu";
 const ADDON_VERSION_PATTERN = /\["addonVersion"\]\s*=\s*"([^"]*)"/;
-export const NEWEST_ADDON_VERSION = "0.7.0";
+export const NEWEST_ADDON_VERSION = "0.8.0";
 const PERKS_BY_NODE: Record<string, string> = { "110286": "Bartering", "110290": "Working Overtime" };
 const CLASS_NAMES: Record<string, string> = { DRUID: "Druid", HUNTER: "Hunter", MAGE: "Mage", PALADIN: "Paladin", PRIEST: "Priest", ROGUE: "Rogue", SHAMAN: "Shaman", WARLOCK: "Warlock", WARRIOR: "Warrior" };
 const PORTRAIT_FOLDERS = 256;
@@ -244,12 +244,11 @@ export function parseItemLink(link: string): ItemLink | null {
 }
 
 function withLinkSuffix(item: Item, bonusIds: number[]): Item {
-  for (const suffix of item.randomSuffixes || []) {
-    if (bonusIds.indexOf(suffix.bonusId) !== -1) {
-      return itemWithSuffix(item, suffix);
-    }
+  const suffix = suffixesOfBonusIds(item, bonusIds)[0];
+  if (suffix === undefined) {
+    return Object.assign({}, item);
   }
-  return Object.assign({}, item);
+  return itemWithSuffix(item, suffix);
 }
 
 function unknownItem(link: ItemLink): Item {
@@ -421,6 +420,14 @@ function questLogOf(value: LuaValue | undefined): QuestLogEntry[] {
   return quests;
 }
 
+function raceIdOf(identity: LuaTable): number | undefined {
+  const raceId = numberOf(identity.raceId);
+  if (raceId > 0) {
+    return raceId;
+  }
+  return undefined;
+}
+
 function rulesetName(gameRules: LuaTable): string {
   if (gameRules.roleplay === true && gameRules.pvp === true) {
     return window.GAME_RULES.rpPvpRuleset;
@@ -468,6 +475,7 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     level: numberOf(record.level),
     className: className,
     raceName: textOf(identity.raceName),
+    raceId: raceIdOf(identity),
     faction: factionOf(identity),
     factionType: textOf(identity.factionGroup).toUpperCase(),
     ruleset: rulesetName(tableOf(record.gameRules)),
@@ -497,6 +505,34 @@ function itemCountsOf(value: LuaValue | undefined): Record<string, number> {
   return counts;
 }
 
+const GEAR_LINK_FIELDS = ["bagLinks", "bankLinks", "mailLinks"];
+
+function addLinkBonusIds(bonusIds: Record<string, number[][]>, itemId: string, link: LuaValue): void {
+  if (typeof link !== "string") {
+    return;
+  }
+  const parsed = parseItemLink(link);
+  if (parsed === null) {
+    return;
+  }
+  const copies = bonusIds[itemId] || [];
+  copies.push(parsed.bonusIds);
+  bonusIds[itemId] = copies;
+}
+
+function gearBonusIdsOf(record: LuaTable): Record<string, number[][]> {
+  const bonusIds: Record<string, number[][]> = {};
+  for (const field of GEAR_LINK_FIELDS) {
+    const links = tableOf(record[field]);
+    for (const itemId of Object.keys(links)) {
+      for (const link of Object.values(tableOf(links[itemId]))) {
+        addLinkBonusIds(bonusIds, itemId, link);
+      }
+    }
+  }
+  return bonusIds;
+}
+
 function inventoryProfessions(value: LuaValue | undefined): InventoryCharacter["professions"] {
   return listOf(value).map(function inventoryProfession(entry) {
     const profession = tableOf(entry);
@@ -518,6 +554,7 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     bags: itemCountsOf(record.bags),
     bank: itemCountsOf(record.bank),
     mail: itemCountsOf(record.mail),
+    gearBonusIds: gearBonusIdsOf(record),
     money: numberOf(record.money),
     professions: inventoryProfessions(record.professions),
     classKey: textOf(identity.classFile),

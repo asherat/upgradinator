@@ -81,6 +81,7 @@ const REPUTATION_TIER_FLOORS = [-42000, -6000, -3000, 0, 3000, 9000, 21000, 4200
 const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
 const HORDE_RACE_MASK = 2 + 16 + 32 + 128;
+const RACE_MASK_BY_ID: Record<string, number> = { 1: 1, 2: 2, 3: 4, 4: 8, 5: 16, 6: 32, 7: 64, 8: 128, 9: 256, 10: 512, 11: 1024, 22: 2097152, 24: 8388608, 25: 16777216, 26: 33554432, 95: 4294967296, 96: 8589934592 };
 const MAX_DROP_SOURCES = 3;
 const ITEM_NAME_FIELD = 1;
 const WORLD_DROP_THRESHOLD = 12;
@@ -368,7 +369,8 @@ function npcInfo(reader: QuestieReader, zones: Zones, npcId: number): NpcInfo {
 
 function questInfo(reader: QuestieReader, zones: Zones, questId: number): QuestieQuest {
   const row = entityScalars(reader, "Quest", questId);
-  const races = asNumber(row[QUEST_FIELDS.requiredRaces]) % 256;
+  const raceMask = asNumber(row[QUEST_FIELDS.requiredRaces]);
+  const races = raceMask % 256;
   let faction: string | null = null;
   if (races & ALLIANCE_RACE_MASK && !(races & HORDE_RACE_MASK)) {
     faction = "ALLIANCE";
@@ -384,6 +386,7 @@ function questInfo(reader: QuestieReader, zones: Zones, questId: number): Questi
     zone: zoneName(zones, row[QUEST_FIELDS.zone]),
     faction: faction,
     classes: asNumber(row[QUEST_FIELDS.requiredClasses]),
+    races: raceMask,
     exclusiveTo: asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.exclusiveTo)),
     requiredSkill: questSkill(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.requiredSkill))),
     requiredReputation: questReputation(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.requiredMinRep)))
@@ -790,6 +793,17 @@ function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[]
   return availableStepsAfter(steps, completed, completed);
 }
 
+function allowsRace(races: number, raceId: number | undefined): boolean {
+  if (!races || raceId === undefined) {
+    return true;
+  }
+  const bit = RACE_MASK_BY_ID[String(raceId)];
+  if (bit === undefined) {
+    return true;
+  }
+  return Math.floor(races / bit) % 2 === 1;
+}
+
 function questById(details: QuestieDetails, questId: number): QuestieQuest {
   return details.quests[questId] || questInfo(details.reader, details.zones, questId);
 }
@@ -808,6 +822,7 @@ export const QUESTIE = {
   availableSteps: availableSteps,
   availableStepsAfter: availableStepsAfter,
   isPartnerDone: isPartnerDone,
+  allowsRace: allowsRace,
   questById: questById,
   questPrerequisites: questPrerequisitesOf,
   questStarterFor: questStarterFor,
