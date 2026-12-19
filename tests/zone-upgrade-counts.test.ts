@@ -62,6 +62,15 @@ test("a gear item you already wear or have isn't counted", function wornAndOwned
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, state).Westfall || 0, 0);
 });
 
+test("a dungeon's drop counts only for that dungeon, not for every suggested zone", function dungeonDropStaysInItsDungeon() {
+  const items = [gear(1, "HEAD", 18, { type: "drop", npcId: 9, npc: "Edwin VanCleef", zone: "The Deadmines" })];
+  const { character, snapshot, state } = resetPlanner(items);
+  snapshot.level = 17;
+  const counts = placeUpgradeCounts([WESTFALL, DEADMINES], 17, snapshot, character, state);
+  assert.equal(counts.Westfall || 0, 0);
+  assert.equal(counts["The Deadmines"], 1);
+});
+
 test("in Dungeons mode a suggested dungeon counts its own drops, never a zone's quests", function dungeonCountsItsDrops() {
   const items = [
     gear(1, "HEAD", 18, { type: "drop", npcId: 9, npc: "Edwin VanCleef", zone: "The Deadmines" }),
