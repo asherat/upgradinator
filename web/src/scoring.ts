@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { armorTrainingLevel, armorTypeOf, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, Weights } from "./types.ts";
+import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {
   specKey: string;
@@ -441,16 +441,41 @@ export function bestOwnedSuffixVariant(item: Item, ownedSuffixes: RandomSuffix[]
 }
 
 function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
-  if (item.slot === "TWOHWEAPON") {
-    return proficiencies.twoHand;
-  }
-  if (isRangedWeapon(item)) {
-    return proficiencies.ranged;
-  }
   if (item.slot === "WEAPONOFFHAND" && !proficiencies.dualWield) {
     return [];
   }
-  return proficiencies.oneHand;
+  return proficiencies[weaponHands(item)];
+}
+
+function weaponHands(item: Item): WeaponSkill["hands"] {
+  if (item.slot === "TWOHWEAPON") {
+    return "twoHand";
+  }
+  if (isRangedWeapon(item)) {
+    return "ranged";
+  }
+  return "oneHand";
+}
+
+function weaponSkillOf(item: Item): WeaponSkill | null {
+  if (item.itemClass !== "Weapon") {
+    return null;
+  }
+  const hands = weaponHands(item);
+  for (const skill of rules().weaponSkills) {
+    if (skill.hands === hands && skill.subclass === item.itemSubclass) {
+      return skill;
+    }
+  }
+  return null;
+}
+
+export function untrainedWeaponSkill(item: Item, snapshot: Snapshot): WeaponSkill | null {
+  const skill = weaponSkillOf(item);
+  if (skill === null || snapshot.weaponSpells === undefined || snapshot.weaponSpells.indexOf(skill.spellId) !== -1) {
+    return null;
+  }
+  return skill;
 }
 
 export function canUseItem(item: Item, snapshot: Snapshot, folder: FolderData): boolean {
@@ -518,7 +543,23 @@ export interface WornItem {
   item: Item;
 }
 
-function replacedSlotKeys(slotDefinition: SlotDefinition, twoHanded: boolean): string[] {
+export function pairKeys(slotKey: string): string[] {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (slotDefinition === null || !slotDefinition.pairedWith) {
+    return [slotKey];
+  }
+  return [slotKey, slotDefinition.pairedWith];
+}
+
+export function beatsWornItem(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (slotDefinition === null) {
+    return false;
+  }
+  return exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
+}
+
+export function replacedSlotKeys(slotDefinition: SlotDefinition, twoHanded: boolean): string[] {
   if (slotDefinition.key === "MAIN_HAND" && twoHanded) {
     return ["MAIN_HAND", "OFF_HAND"];
   }

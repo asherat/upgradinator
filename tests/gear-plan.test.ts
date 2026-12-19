@@ -20,7 +20,7 @@ function optionsOf(slotKey: string, best: Item, quicker: Item | null): UpgradeOp
 }
 
 function entryPricedAt(price: number | null): PlanEntry {
-  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, offPathNote: "" };
+  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, offPathNote: "", trainingNote: "" };
 }
 
 function snapshotWithMoney(money: number | null | undefined): Snapshot {

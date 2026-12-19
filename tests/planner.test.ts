@@ -12,7 +12,7 @@ import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { planGroups, togglePick } from "../web/src/ui/gear-plan.ts";
-import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel } from "../web/src/ui/upgrade-card.ts";
+import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel, weaponTrainingText } from "../web/src/ui/upgrade-card.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
@@ -371,6 +371,38 @@ test("while questing, a quest of your own class counts wherever you level, from 
   assert.equal(isOffPath(cityCloak, snapshot, character, state), true);
   character.playstyle = "dungeons";
   assert.equal(isOffPath(classCloak, snapshot, character, state), true);
+});
+
+test("a quest you already carry counts whatever the path says, in Dungeons mode too, and its pick goes under the quest's zone", function carriedQuestCountsOffPath() {
+  const boots = sampleItem({ id: 185, name: "Marsh Boots", slot: "FEET", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(905, "Marsh Errand", "Wetlands")] });
+  const { character, snapshot, state } = resetPlanner([boots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  const feet = slotOf("FEET");
+  assert.equal(isOffPath(boots, snapshot, character, state), true);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
+  snapshot.questLog = [{ questId: 905, complete: false }];
+  resetSourceCaches();
+  assert.deepEqual(routeAvailability(boots, snapshot, character, state), { level: 40, leg: null, inQuestLog: true });
+  assert.equal(isOffPath(boots, snapshot, character, state), false);
+  assert.equal(reachProblem(boots, snapshot, character, state), null);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(function brief(candidate) { return [candidate.item.name, candidate.routeLeg, candidate.inQuestLog]; }), [["Marsh Boots", null, true]]);
+  togglePick("FEET", boots);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Wetlands"]);
+  character.playstyle = "dungeons";
+  assert.equal(isOffPath(boots, snapshot, character, state), false, "in Dungeons mode a carried quest isn't 'not from a dungeon'");
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Marsh Boots"]);
+  snapshot.questLog = [];
+  resetSourceCaches();
+  assert.equal(isOffPath(boots, snapshot, character, state), true, "once it leaves the log it's off the path again");
+});
+
+test("a carried quest's reward still has to be usable within the look-ahead, and a quest on your path keeps its path badge", function carriedQuestKeepsOtherRules() {
+  const lateBoots = sampleItem({ id: 186, name: "Late Marsh Boots", slot: "FEET", usableLevel: 50, requiredLevel: 50, stats: { AGILITY: 10 }, sources: [questSource(906, "Late Errand", "Wetlands")] });
+  const sandBoots = sampleItem({ id: 187, name: "Sand Boots", slot: "FEET", usableLevel: 44, requiredLevel: 44, stats: { AGILITY: 9 }, sources: [questSource(907, "Sand Errand", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([lateBoots, sandBoots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  snapshot.questLog = [{ questId: 906, complete: false }, { questId: 907, complete: false }];
+  resetSourceCaches();
+  const ranked = rankedCandidatesForSlot(slotOf("FEET"), snapshot, character, LOOKAHEAD_LEVELS, state);
+  assert.deepEqual(ranked.map(function brief(candidate) { return [candidate.item.name, String(candidate.routeLeg && candidate.routeLeg.zone), Boolean(candidate.inQuestLog)]; }), [["Sand Boots", "Tanaris", false]]);
 });
 
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
@@ -906,7 +938,7 @@ test("a drop in a path zone counts as free on your path only if you can use it b
   assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, state), true);
 });
 
-test("gear in the character's own bags counts as a free source; gear on your other characters doesn't", function ownBagsCountAsFreeSource() {
+test("gear in the character's own bags counts as a free source; gear on your other characters doesn't while their save can't say it isn't bound", function ownBagsCountAsFreeSource() {
   const bagHelm = sampleItem({ id: 140, name: "Bag Helm", slot: "HEAD", stats: { AGILITY: 20 }, sources: [] });
   const altBoots = sampleItem({ id: 141, name: "Alt Boots", slot: "FEET", binding: "ON_EQUIP", stats: { AGILITY: 20 }, sources: [] });
   const boundGloves = sampleItem({ id: 142, name: "Bound Gloves", slot: "HAND", binding: "ON_ACQUIRE", stats: { AGILITY: 20 }, sources: [] });
@@ -930,6 +962,60 @@ test("gear in the character's own bags counts as a free source; gear on your oth
   assert.ok(head);
   assert.equal(head.best.item.name, "Bag Helm");
   assert.equal(head.best.availableLevel, 40);
+});
+
+test("gear an alt on your side holds unbound in its bags or bank counts as free, \"mail it\"; bound copies, the other faction and the mailbox don't, and your own copy wins", function altUnboundGearCounts() {
+  const altBoots = sampleItem({ id: 141, name: "Alt Boots", slot: "FEET", binding: "ON_EQUIP", stats: { AGILITY: 20 }, sources: [] });
+  const boundGloves = sampleItem({ id: 142, name: "Bound Gloves", slot: "HAND", stats: { AGILITY: 20 }, sources: [] });
+  const allianceBelt = sampleItem({ id: 143, name: "Alliance Belt", slot: "WAIST", stats: { AGILITY: 20 }, sources: [] });
+  const bagHelm = sampleItem({ id: 144, name: "Shared Helm", slot: "HEAD", stats: { AGILITY: 20 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([altBoots, boundGloves, allianceBelt, bagHelm]);
+  snapshot.faction = "Horde";
+  state.inventory = inventoryOf([
+    inventoryCharacter("Test Hero", { bags: { 144: 1 } }),
+    inventoryCharacter("Bank Alt", { bank: { 141: 1, 142: 1 }, mail: { 143: 1 }, unboundGear: { bags: { 144: [[]] }, bank: { 141: [[]] } } }),
+    inventoryCharacter("Ally Twink", { faction: "Alliance", bags: { 143: 1 }, unboundGear: { bags: { 143: [[]] }, bank: {} } })
+  ]);
+  function owned(item: Item): ItemSource[] {
+    return sourcesForCharacter(item, snapshot, character, state).filter(isOwnedSource);
+  }
+  assert.deepEqual(owned(altBoots).map(describeSource), ["On Bank Alt, in the bank: mail it"]);
+  assert.equal(cheapestCost(altBoots, snapshot, character, state), 0);
+  assert.deepEqual(owned(boundGloves), [], "a bound copy isn't saved as unbound");
+  assert.deepEqual(owned(allianceBelt), [], "an alt on the other faction can't mail it");
+  assert.deepEqual(owned(bagHelm).map(describeSource), ["You have it, in your bags"], "your own copy wins");
+  togglePick("FEET", altBoots);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["You have it"]);
+  assert.equal(describeSource(groups[0].entries[0].source as ItemSource), "On Bank Alt, in the bank: mail it");
+});
+
+test("a random-suffix item on an alt is scored as the suffix that copy has", function scoresAltSuffix() {
+  const suffixes: RandomSuffix[] = [
+    { bonusId: 12758, name: "of the Monkey", stats: { AGILITY: 13, STAMINA: 13 } },
+    { bonusId: 12759, name: "of the Tiger", stats: { AGILITY: 13, STRENGTH: 13 } },
+    { bonusId: 12760, name: "of the Owl", stats: { INTELLECT: 3, SPIRIT: 3 } }
+  ];
+  const pants = sampleItem({ id: 7431, name: "Twilight Pants", slot: "LEGS", binding: "ON_EQUIP", stats: {}, randomSuffixes: suffixes, sources: [] });
+  const { character, snapshot, state } = resetPlanner([pants]);
+  snapshot.faction = "Horde";
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { bank: { 7431: 1 }, unboundGear: { bags: {}, bank: { 7431: [[12760]] } } })]);
+  const legs = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
+  assert.ok(legs);
+  assert.equal(legs.best.item.name, "Twilight Pants of the Owl");
+});
+
+test("a weapon of a type the character hasn't trained is marked \"Train <type> first\" on its row and in the plan; a save without trained types marks nothing", function marksUntrainedWeapons() {
+  const staff = sampleItem({ id: 150, name: "Gnarled Ash Staff", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Staff", stats: { AGILITY: 20 }, sources: [] });
+  const mace = sampleItem({ id: 151, name: "Oak Mallet", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { AGILITY: 20 }, sources: [] });
+  const { character, snapshot } = resetPlanner([staff, mace]);
+  assert.equal(weaponTrainingText(staff, snapshot), "", "a save without trained types marks nothing");
+  snapshot.weaponSpells = [198];
+  assert.equal(weaponTrainingText(staff, snapshot), "Train Staves first");
+  assert.equal(weaponTrainingText(mace, snapshot), "", "One-Handed Maces is trained");
+  assert.equal(weaponTrainingText(sampleItem({ id: 152, slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace" }), snapshot), "Train Two-Handed Maces first");
+  togglePick("MAIN_HAND", staff);
+  assert.equal(planGroups(character, snapshot)[0].entries[0].trainingNote, "Train Staves first");
 });
 
 test("a random-suffix item you have is scored as the best suffix you have, and with no saved link as its best suffix", function scoresOwnedSuffix() {

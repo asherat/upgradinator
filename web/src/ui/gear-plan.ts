@@ -1,14 +1,14 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
-import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
+import { activeSpec, beatsWornItem, itemWithSuffix, pairKeys, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
+import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, questLogQuests, reachProblem } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
-import { reachNote } from "./upgrade-card.ts";
+import { reachNote, weaponTrainingText } from "./upgrade-card.ts";
 
 export type PlanKind = "owned" | "quest" | "drop" | "vendor" | "craft" | "auction" | "unknown";
 
@@ -21,6 +21,7 @@ export interface PlanEntry {
   source: ItemSource | null;
   price: number | null;
   offPathNote: string;
+  trainingNote: string;
 }
 
 export interface PlanGroup {
@@ -137,14 +138,6 @@ function pickOf(item: Item): PlanPick {
     return { itemId: item.id, suffixName: item.suffix.name };
   }
   return { itemId: item.id };
-}
-
-function pairKeys(slotKey: string): string[] {
-  const slotDefinition = slotDefinitionByKey(slotKey);
-  if (slotDefinition === null || !slotDefinition.pairedWith) {
-    return [slotKey];
-  }
-  return [slotKey, slotDefinition.pairedWith];
 }
 
 function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
@@ -418,10 +411,22 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
+  const ordered = questLogFirst(sources, snapshot);
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || questOrDropPlacement(sources, snapshot, character) || otherPlacement();
+    return pathPlacement(item, snapshot, character) || questLogPlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
   }
-  return questOrDropPlacement(freeSources(sources, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || questOrDropPlacement(sources, snapshot, character) || otherPlacement();
+  return questOrDropPlacement(freeSources(ordered, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
+}
+
+function questLogFirst(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
+  const carried = questLogQuests(sources, snapshot);
+  return carried.concat(sources.filter(function isNotCarried(source) {
+    return carried.indexOf(source) === -1;
+  }));
+}
+
+function questLogPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
+  return questOrDropPlacement(freeSources(questLogQuests(sources, snapshot), snapshot), snapshot, character);
 }
 
 function freeSources(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
@@ -491,7 +496,7 @@ export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[
       }
       const place = placement(item, snapshot, character);
       const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
-      group.entries.push({ key: entryKey(slotKey, item), slotKey: slotKey, slotLabel: slotDefinition.label, item: item, kind: place.kind, source: place.source, price: entryPrice(place.kind, item, place.source, snapshot), offPathNote: offPathPlanNote(item, snapshot, character) });
+      group.entries.push({ key: entryKey(slotKey, item), slotKey: slotKey, slotLabel: slotDefinition.label, item: item, kind: place.kind, source: place.source, price: entryPrice(place.kind, item, place.source, snapshot), offPathNote: offPathPlanNote(item, snapshot, character), trainingNote: weaponTrainingText(item, snapshot) });
       groups.set(place.key, group);
     }
   }
@@ -549,14 +554,6 @@ export function gearPlanView(): GearPlanView | null {
       return { key: group.key, title: group.title, entries: group.entries, showsCraftAll: group.key === "craft", craftAll: craftAll };
     })
   };
-}
-
-function beatsWornItem(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): boolean {
-  const slotDefinition = slotDefinitionByKey(slotKey);
-  if (slotDefinition === null) {
-    return false;
-  }
-  return exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
 }
 
 function keptSlot(slotKey: string, item: Item, equipped: Set<number>, weights: Weights, snapshot: Snapshot): string | null {

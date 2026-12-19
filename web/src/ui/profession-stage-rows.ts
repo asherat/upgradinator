@@ -13,7 +13,7 @@ import { moneyWhenShort } from "../prices.ts";
 import { placesText } from "./inventory-text.ts";
 import { selectedCharacter, snapshotOf, state } from "../state.ts";
 import type { Character, PlanPath, SavedGuide } from "../types.ts";
-import { recipeSource, trainerSource } from "./recipe-sources.ts";
+import { heldBookSource, recipeSource, trainerSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
@@ -208,11 +208,14 @@ function trainingLine(rank: SkillRank, guide: Guide, trainedTo: number): string 
   return "First train " + rank.name + " (from skill " + rank.trainFrom + ", level " + rank.characterLevel + ")";
 }
 
-function trainersFor(rank: SkillRank, guide: Guide, trainedTo: number): RecipeSourceView | null {
-  if (!needsRankTraining(rank, guide.from, trainedTo)) {
+function trainersFor(planned: PlannedStage, guide: Guide, context: CrafterContext): RecipeSourceView | null {
+  if (!needsRankTraining(planned.rank, guide.from, context.trainedTo)) {
     return null;
   }
-  return trainerSource(guide.profession, rank.name);
+  if (planned.heldBook !== null) {
+    return heldBookSource(planned.heldBook, context.name);
+  }
+  return trainerSource(guide.profession, planned.rank.name);
 }
 
 function isFromPattern(lesson: PlannedLesson): lesson is PatternLesson {
@@ -379,7 +382,7 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
 
 function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number, stillCrafted: Set<number>, materials: MaterialRow[], altParts: AltPart[]): StageRow {
   const guide = saved.guide;
-  const trainers = trainersFor(planned.rank, guide, context.trainedTo);
+  const trainers = trainersFor(planned, guide, context);
   const training = trainingLine(planned.rank, guide, context.trainedTo);
   const lessons = patternLessonRows(guide, planned);
   const steps = stageStepRows(saved, planned, context);

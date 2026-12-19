@@ -4,7 +4,7 @@ import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, charact
 import type { SlotGain } from "./scoring.ts";
 import { CREATURE_RANK } from "./questie.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, sourcesForCharacter, unmetNeed } from "./sources.ts";
-import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
+import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, QuestLogEntry, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
@@ -23,6 +23,7 @@ export interface SlotRanking {
 interface Availability {
   level: number;
   leg: RouteLeg | null;
+  inQuestLog?: boolean;
 }
 
 interface PathSource {
@@ -69,8 +70,9 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const onPath = bestSourceOnPath(sources.filter(isQuestOrDrop), usableLevel, context.pathLegs, context.countsLeg);
-  if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
-    return { level: usableLevel, leg: legOf(onPath) };
+  const carried = onPath === null && questLogQuests(sources, context.snapshot).length > 0;
+  if (carried || sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
+    return withQuestLog({ level: usableLevel, leg: legOf(onPath) }, carried);
   }
   const classQuestLevel = ownClassQuestLevel(sources, usableLevel, context);
   if (onPath === null) {
@@ -83,6 +85,24 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
     return { level: classQuestLevel, leg: onPath.leg };
   }
   return { level: onPath.level, leg: onPath.leg };
+}
+
+function withQuestLog(availability: Availability, carried: boolean): Availability {
+  if (carried) {
+    availability.inQuestLog = true;
+  }
+  return availability;
+}
+
+export function questLogQuests(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
+  const carried = new Set((snapshot.questLog || []).map(questIdOfEntry));
+  return sources.filter(function isCarried(source) {
+    return source.type === "quest" && source.questId !== undefined && carried.has(source.questId);
+  });
+}
+
+function questIdOfEntry(entry: QuestLogEntry): number {
+  return entry.questId;
 }
 
 export function ownClassQuests(sources: ItemSource[], snapshot: Snapshot, character: Character): ItemSource[] {
@@ -372,7 +392,11 @@ function placedCandidate(search: SlotSearch, item: Item, upgrade: ValuedUpgrade)
   if (available.level > search.maximumLevel) {
     return "beyond-look-ahead";
   }
-  return { item: upgrade.variant, availableLevel: available.level, routeLeg: available.leg, gain: oneDecimal(upgrade.gain) };
+  const candidate: Candidate = { item: upgrade.variant, availableLevel: available.level, routeLeg: available.leg, gain: oneDecimal(upgrade.gain) };
+  if (available.inQuestLog) {
+    candidate.inQuestLog = true;
+  }
+  return candidate;
 }
 
 function rankedCandidate(search: SlotSearch, item: Item): Candidate | Rejection {
@@ -547,7 +571,7 @@ function isEasyQuest(source: ItemSource, usableLevel: number, context: PathConte
   if (!countsOnlyPathSources(context.character)) {
     return true;
   }
-  return bestSourceOnPath([source], usableLevel, context.pathLegs, context.countsLeg) !== null || ownClassQuests([source], context.snapshot, context.character).length > 0;
+  return bestSourceOnPath([source], usableLevel, context.pathLegs, context.countsLeg) !== null || ownClassQuests([source], context.snapshot, context.character).length > 0 || questLogQuests([source], context.snapshot).length > 0;
 }
 
 function isEasyIn(source: ItemSource, usableLevel: number, context: PathContext): boolean {
