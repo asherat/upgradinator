@@ -700,7 +700,7 @@ function countsInSomeSlot(item: Item, gains: SlotGain[], context: PathContext): 
 
 function upgradesAnySpec(item: Item, scales: SpecScale[], context: PathContext): boolean {
   for (const scale of scales) {
-    if (suitsSpec(item, scale.specKey, context.snapshot, context.folder) && countsInSomeSlot(item, gainsInEverySlot(item, context.snapshot, scale.weights), context)) {
+    if (suitsSpec(item, scale.specKey, context.snapshot, context.folder) && countsInSomeSlot(item, gainsInEverySlot(item, context.snapshot, scale.weights, ownedSuffixes(item, context.snapshot, context.character, context.folder)), context)) {
       return true;
     }
   }

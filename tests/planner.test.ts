@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
-import { activeSpec, bestArmorType, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, canTakeQuest, cheapestCost, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
@@ -70,6 +70,16 @@ test("a random-suffix item is scored as its best suffix", function scoresBestSuf
   const best = bestSuffixVariant(helmet, { AGILITY: 2, STRENGTH: 2 }, "HEAD");
   assert.equal(best.name, "Sample of the Tiger");
   assert.equal(best.suffix?.bonusId, 2);
+});
+
+test("a random-suffix item you own is scored as the best suffix you own, else as its best suffix", function scoresOwnedSuffix() {
+  resetPlanner();
+  const owl = { bonusId: 1, name: "of the Owl", stats: { INTELLECT: 13, SPIRIT: 13 } };
+  const tiger = { bonusId: 2, name: "of the Tiger", stats: { AGILITY: 13, STRENGTH: 13 } };
+  const helmet = sampleItem({ randomSuffixes: [owl, tiger] });
+  const weights = { AGILITY: 2, STRENGTH: 2 };
+  assert.equal(bestOwnedSuffixVariant(helmet, [owl], weights, "HEAD").name, "Sample of the Owl");
+  assert.equal(bestOwnedSuffixVariant(helmet, [], weights, "HEAD").name, "Sample of the Tiger");
 });
 
 test("every spec preset weighs the stat its gain badge counts in at exactly 1", function everyPresetWeighsItsUnit() {

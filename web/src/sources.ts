@@ -535,12 +535,17 @@ function inventoryInScope(snapshot: Snapshot, folder: FolderData) {
   });
 }
 
-function addOwnedSuffixes(suffixes: RandomSuffix[], item: Item, bonusIds: number[]): void {
-  for (const suffix of item.randomSuffixes || []) {
-    if (bonusIds.indexOf(suffix.bonusId) !== -1 && suffixes.indexOf(suffix) === -1) {
-      suffixes.push(suffix);
-    }
-  }
+export function suffixesOfBonusIds(item: Item, bonusIds: number[]): RandomSuffix[] {
+  return (item.randomSuffixes || []).filter(function isInLink(suffix) {
+    return bonusIds.indexOf(suffix.bonusId) !== -1;
+  });
+}
+
+function ownHolders(snapshot: Snapshot, character: Character, folder: FolderData) {
+  const ownName = character.displayName || "";
+  return inventoryInScope(snapshot, folder).filter(function isOwn(holder) {
+    return holder.name === ownName;
+  });
 }
 
 export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): RandomSuffix[] {
@@ -548,25 +553,21 @@ export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Charact
   if (!item.randomSuffixes) {
     return suffixes;
   }
-  const ownName = character.displayName || "";
-  for (const holder of inventoryInScope(snapshot, folder)) {
-    if (holder.name !== ownName) {
-      continue;
-    }
+  for (const holder of ownHolders(snapshot, character, folder)) {
     for (const bonusIds of (holder.gearBonusIds || {})[item.id] || []) {
-      addOwnedSuffixes(suffixes, item, bonusIds);
+      for (const suffix of suffixesOfBonusIds(item, bonusIds)) {
+        if (suffixes.indexOf(suffix) === -1) {
+          suffixes.push(suffix);
+        }
+      }
     }
   }
   return suffixes;
 }
 
 function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
-  const ownName = character.displayName || "";
   const sources: ItemSource[] = [];
-  for (const holder of inventoryInScope(snapshot, folder)) {
-    if (holder.name !== ownName) {
-      continue;
-    }
+  for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of OWNED_PLACES) {
       if (holder[place][item.id]) {
         sources.push({ type: "owned", place: OWNED_PLACE_NAMES[place] });
