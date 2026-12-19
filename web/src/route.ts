@@ -3,6 +3,7 @@ import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, ItemSource,
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 
 export const MAX_CHARACTER_LEVEL = 60;
+export const LEVELS_PAST_LEG_END = 1;
 const LATER_ZONE_WINDOW = 5;
 const DEFAULT_DUNGEON_SPAN = 4;
 const dungeonAreaIndex = keyedCache<GuideDungeon[], string>();
@@ -473,7 +474,22 @@ export function removeLeg(character: Character, index: number): void {
 }
 
 function isFinishedLeg(leg: RouteLeg, snapshot: Snapshot): boolean {
-  return leg.toLevel < snapshot.level || snapshot.level >= MAX_CHARACTER_LEVEL;
+  return leg.toLevel + LEVELS_PAST_LEG_END < snapshot.level;
+}
+
+function isPathEndReached(legs: RouteLeg[], snapshot: Snapshot): boolean {
+  return legs[legs.length - 1].toLevel <= snapshot.level || snapshot.level >= MAX_CHARACTER_LEVEL;
+}
+
+function finishedLegCount(legs: RouteLeg[], snapshot: Snapshot): number {
+  if (isPathEndReached(legs, snapshot)) {
+    return legs.length;
+  }
+  let finished = 0;
+  while (finished < legs.length && isFinishedLeg(legs[finished], snapshot)) {
+    finished += 1;
+  }
+  return finished;
 }
 
 function legZoneName(leg: RouteLeg): string {
@@ -485,10 +501,7 @@ export function dropFinishedZones(character: Character, snapshot: Snapshot): str
     return [];
   }
   const legs = routeLegs(character, snapshot);
-  let finished = 0;
-  while (finished < legs.length && isFinishedLeg(legs[finished], snapshot)) {
-    finished += 1;
-  }
+  const finished = finishedLegCount(legs, snapshot);
   if (finished === 0) {
     return [];
   }

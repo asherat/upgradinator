@@ -1003,14 +1003,14 @@ test("at level 60 the finished path drops away, so quest rewards in every zone c
   assert.equal(isOffPath(ring, snapshot, character, state), false);
 });
 
-test("a zone stays on the path at the level you finish it, so its rewards don't turn red while you turn them in", function keepsZoneForItsLastLevel() {
-  const helm = sampleItem({ id: 181, usableLevel: 45, stats: { AGILITY: 10 }, sources: [questSource(901, "Last Errand", "Tanaris")] });
+test("a zone stays on the path while its rewards count, so a reward usable a level past its end doesn't turn red while you turn it in", function keepsZoneWhileRewardsCount() {
+  const helm = sampleItem({ id: 181, usableLevel: 46, stats: { AGILITY: 10 }, sources: [questSource(901, "Last Errand", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([helm]);
   character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 45 }, { zone: "Feralas", toLevel: 48 }] };
-  snapshot.level = 45;
+  snapshot.level = 46;
   dropFinishedZones(character, snapshot);
   assert.equal(isOffPath(helm, snapshot, character, state), false);
-  snapshot.level = 46;
+  snapshot.level = 47;
   dropFinishedZones(character, snapshot);
   assert.equal(isOffPath(helm, snapshot, character, state), true);
 });

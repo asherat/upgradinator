@@ -250,21 +250,29 @@ test("removing the last zone leaves no empty levels behind", function leavesNoTr
   assert.deepEqual(Array.from(legs, function zoneOf(leg) { return leg.zone; }), ["Riverglades", "Tanaris"]);
 });
 
-test("zones you've finished drop off the path a level after their end, which then starts where the last one ended", function dropsFinishedZones() {
+test("zones you've finished drop off the path once their rewards stop counting, a level past their end, and the path then starts where the last one ended", function dropsFinishedZones() {
   const { character, snapshot } = freshRoute();
   character.route = { startLevel: 42, legs: [{ zone: null, toLevel: 44, removedZones: ["Riverglades"] }, { zone: "Stranglethorn Vale", toLevel: 45 }, { zone: "Tanaris", toLevel: 48 }, { zone: "Un'Goro Crater", toLevel: 53 }] };
   assert.deepEqual(dropFinishedZones(character, snapshot), []);
-  snapshot.level = 45;
-  assert.deepEqual(dropFinishedZones(character, snapshot), [], "you may still be turning in its quests at its last level");
   snapshot.level = 46;
+  assert.deepEqual(dropFinishedZones(character, snapshot), [], "its rewards still count a level past its end");
+  snapshot.level = 47;
   assert.deepEqual(dropFinishedZones(character, snapshot), ["Stranglethorn Vale"]);
   assert.deepEqual(routeLegs(character, snapshot).map(function rangeOf(leg) { return [leg.zone, leg.fromLevel, leg.toLevel]; }), [["Tanaris", 45, 48], ["Un'Goro Crater", 48, 53]]);
-  snapshot.level = 48;
+  snapshot.level = 49;
   assert.deepEqual(dropFinishedZones(character, snapshot), []);
   snapshot.level = 60;
   assert.deepEqual(dropFinishedZones(character, snapshot), ["Tanaris", "Un'Goro Crater"]);
   assert.equal(isRouteActive(character), false);
   assert.equal(character.route.startLevel, null);
+});
+
+test("a path whose last zone you've reached the end of clears at once, so rewards in every zone count again", function clearsPathAtItsEnd() {
+  const { character, snapshot } = freshRoute();
+  character.route = { startLevel: 42, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }, { zone: "Tanaris", toLevel: 48 }] };
+  snapshot.level = 48;
+  assert.deepEqual(dropFinishedZones(character, snapshot), ["Stranglethorn Vale", "Tanaris"]);
+  assert.equal(isRouteActive(character), false);
 });
 
 test("the dungeon of an area follows a new dungeon list", function dungeonAreasFollowList() {
