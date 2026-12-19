@@ -313,6 +313,19 @@ test("in Dungeons mode with a path, only the dungeons on it count", function dun
   assert.equal(isOffPath(keepCollar, snapshot, character, state), false);
 });
 
+test("while questing, a quest of your own class counts wherever you level, from its level; another class's, a city's, or one in Dungeons mode doesn't", function ownClassQuestsCountAnywhere() {
+  const classCloak = sampleItem({ id: 182, name: "Grove Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [{ type: "quest", questId: 902, quest: "Grove Lesson", zone: "Druid", level: 44 }] });
+  const otherClassCloak = sampleItem({ id: 183, name: "Shield Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 9 }, sources: [questSource(903, "Shield Lesson", "Warrior")] });
+  const cityCloak = sampleItem({ id: 184, name: "City Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 8 }, sources: [questSource(904, "City Errand", "Orgrimmar")] });
+  const { character, snapshot, state } = resetPlanner([classCloak, otherClassCloak, cityCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  assert.deepEqual(routeAvailability(classCloak, snapshot, character, state), { level: 44, leg: null });
+  assert.equal(isOffPath(classCloak, snapshot, character, state), false);
+  assert.equal(isOffPath(otherClassCloak, snapshot, character, state), true);
+  assert.equal(isOffPath(cityCloak, snapshot, character, state), true);
+  character.playstyle = "dungeons";
+  assert.equal(isOffPath(classCloak, snapshot, character, state), true);
+});
+
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
   const item = sampleItem({ id: 41, usableLevel: 50, sources: [questSource(501, "Return", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([item]);
@@ -1125,6 +1138,18 @@ test("at level 60 the finished path drops away, so quest rewards in every zone c
   dropFinishedZones(character, snapshot);
   assert.equal(isRouteActive(character), false);
   assert.equal(isOffPath(ring, snapshot, character, state), false);
+});
+
+test("a zone stays on the path while its rewards count, so a reward usable a level past its end doesn't turn red while you turn it in", function keepsZoneWhileRewardsCount() {
+  const helm = sampleItem({ id: 181, usableLevel: 46, stats: { AGILITY: 10 }, sources: [questSource(901, "Last Errand", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 45 }, { zone: "Feralas", toLevel: 48 }] };
+  snapshot.level = 46;
+  dropFinishedZones(character, snapshot);
+  assert.equal(isOffPath(helm, snapshot, character, state), false);
+  snapshot.level = 47;
+  dropFinishedZones(character, snapshot);
+  assert.equal(isOffPath(helm, snapshot, character, state), true);
 });
 
 test("a quest counts as elite as soon as the elite list changes, without resetting the caches", function eliteListFollowed() {

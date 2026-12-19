@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { activeRouteLegs, dungeonByName, isRouteActive, legsForSource } from "./route.ts";
+import { activeRouteLegs, dungeonByName, isRouteActive, legsForSource, LEVELS_PAST_LEG_END } from "./route.ts";
 import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter, unmetNeed } from "./sources.ts";
@@ -67,10 +67,37 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
     return { level: usableLevel, leg: legOf(onPath) };
   }
+  const classQuestLevel = ownClassQuestLevel(sources, usableLevel, context);
   if (onPath === null) {
-    return null;
+    if (classQuestLevel === null) {
+      return null;
+    }
+    return { level: classQuestLevel, leg: null };
+  }
+  if (classQuestLevel !== null && classQuestLevel < onPath.level) {
+    return { level: classQuestLevel, leg: onPath.leg };
   }
   return { level: onPath.level, leg: onPath.leg };
+}
+
+export function ownClassQuests(sources: ItemSource[], snapshot: Snapshot, character: Character): ItemSource[] {
+  if (levelsInDungeons(character)) {
+    return [];
+  }
+  return sources.filter(function isOwnClassQuest(source) {
+    return source.type === "quest" && source.zone === snapshot.className;
+  });
+}
+
+function ownClassQuestLevel(sources: ItemSource[], usableLevel: number, context: PathContext): number | null {
+  let earliest: number | null = null;
+  for (const source of ownClassQuests(sources, context.snapshot, context.character)) {
+    const level = Math.max(usableLevel, source.level || 0);
+    if (earliest === null || level < earliest) {
+      earliest = level;
+    }
+  }
+  return earliest;
 }
 
 function legOf(onPath: PathSource | null): RouteLeg | null {
@@ -95,7 +122,7 @@ function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: 
     }
     for (const leg of legsForSource(pathLegs, source).filter(countsLeg)) {
       const level = Math.max(usableLevel, leg.fromLevel, source.level || 0);
-      if (level > leg.toLevel + 1) {
+      if (level > leg.toLevel + LEVELS_PAST_LEG_END) {
         continue;
       }
       if (best === null || isBetterSourceOnPath(level, leg, best)) {
