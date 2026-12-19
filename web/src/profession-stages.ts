@@ -5,7 +5,7 @@ import type { SavedGuide } from "./types.ts";
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { MoneyBack } from "./money-back.ts";
-import { SKILL_RANKS, rankBookCost, rankBookOf, rankCost, rankFeesFor, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
+import { SKILL_RANKS, rankCost, rankFeesFor, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 import { itemsCraftedForSkill } from "./profession-step-materials.ts";
@@ -26,7 +26,6 @@ export interface PlannedStage {
   lessons: PlannedLesson[];
   cost: number;
   trainingCost: number;
-  heldBookCost: number;
   moneyBack: number;
   salesBack: number;
   runningTotal: number;
@@ -252,7 +251,6 @@ function pricedLesson(lesson: GuideLesson, heldBy: Holding | null, supply: Suppl
 interface StageMoney {
   cost: number;
   trainingCost: number;
-  heldBookCost: number;
   moneyBack: number;
   runningTotal: number;
 }
@@ -360,7 +358,6 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
     lessons: lessons,
     cost: money.cost,
     trainingCost: money.trainingCost,
-    heldBookCost: money.heldBookCost,
     moneyBack: money.moneyBack,
     salesBack: stageSteps.reduce(addStepSalesBack, 0),
     runningTotal: money.runningTotal,
@@ -370,14 +367,6 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
     tallies: characterTallies(plans, crafterName, totals.shopping, mailedPatternsOf(lessons, crafterName)),
     vendorTips: vendorTipsOf(stageSteps, supply)
   };
-}
-
-function heldBookCost(saved: SavedGuide, rank: SkillRank, context: CrafterContext, pool: StockPool, supply: Supply): number {
-  const book = rankBookOf(saved.guide.profession, rank.name);
-  if (book === null || !pool.has(book)) {
-    return 0;
-  }
-  return rankBookCost(saved.guide.profession, rank, saved.guide.from, context.trainedTo, supply);
 }
 
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {
@@ -397,7 +386,7 @@ export function planStages(saved: SavedGuide, context: CrafterContext, supply: S
     const cost = stageCost(stageSteps, lessons, training);
     const moneyBack = stageSteps.reduce(addStepMoneyBack, 0);
     runningTotal += cost - moneyBack;
-    stages.push(plannedStage(rank, stageSteps, lessons, { cost: cost, trainingCost: training, heldBookCost: heldBookCost(saved, rank, context, pool, supply), moneyBack: moneyBack, runningTotal: runningTotal }, context.name, supply));
+    stages.push(plannedStage(rank, stageSteps, lessons, { cost: cost, trainingCost: training, moneyBack: moneyBack, runningTotal: runningTotal }, context.name, supply));
   }
   return stages;
 }

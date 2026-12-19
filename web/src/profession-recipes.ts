@@ -184,13 +184,6 @@ export function needsRankTraining(rank: SkillRank, planFrom: number, trainedTo: 
   return rank !== SKILL_RANKS[0] && planFrom <= rank.from && trainedTo < rank.to;
 }
 
-export function rankBookCost(profession: string, rank: SkillRank, planFrom: number, trainedTo: number, supply: Supply): number {
-  if (!needsRankTraining(rank, planFrom, trainedTo)) {
-    return 0;
-  }
-  return rankBookPrice(profession, rank.name, supply);
-}
-
 export function rankCost(profession: string, rank: SkillRank, planFrom: number, trainedTo: number, supply: Supply): number {
   if (!needsRankTraining(rank, planFrom, trainedTo)) {
     return 0;
