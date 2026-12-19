@@ -485,7 +485,7 @@ function craftPrice(craftSource: CraftSource, snapshot: Snapshot): RowPrice {
   return { key: "craft", label: "Craft", copper: cost.total, note: "", title: "What its materials cost" };
 }
 
-export function rowPrices(item: Item, craftSource: CraftSource | null, snapshot: Snapshot, gain: number, unit: string): RowPrice[] {
+export function rowPrices(item: Item, craftSource: CraftSource | null, snapshot: Snapshot, gain: number, unit: string, questMaterials: number | null): RowPrice[] {
   const prices: RowPrice[] = [];
   if (state.tsm === null) {
     return prices;
@@ -496,6 +496,9 @@ export function rowPrices(item: Item, craftSource: CraftSource | null, snapshot:
   }
   if (craftSource !== null) {
     prices.push(craftPrice(craftSource, snapshot));
+  }
+  if (questMaterials !== null) {
+    prices.push({ key: "quest", label: "Mats", copper: questMaterials, note: "", title: "What the items the quest asks for cost" });
   }
   return prices;
 }

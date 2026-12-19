@@ -32,6 +32,7 @@ vi.mock("../../web/src/sources.ts", function sourcesMock() {
 
   return {
     firstCraftSource: function craft() { return null; },
+    questMaterialsPrice: function mats() { return null; },
     skippableDungeons: function dungeons() { return ["Zul'Farrak"]; },
     unskippedSources: function sources() { return []; }
   };
@@ -110,6 +111,14 @@ test("each price keeps label and amount on one line, with a note like any suffix
   expect(prices[0].find(".upgrade-price-note").text()).toBe("any suffix");
   expect(prices[0].find(".upgrade-price-amount .upgrade-price-note").exists()).toBe(false);
   expect(prices[1].find(".upgrade-price-note").exists()).toBe(false);
+});
+
+test("what a quest's items cost shows as a Mats price beside the others", function questMaterialsPriceRow() {
+  calls.prices = [{ key: "quest", label: "Mats", copper: 12000, note: "", title: "What the items the quest asks for cost" }];
+  const price = row("best").find(".upgrade-price");
+  expect(price.find(".upgrade-price-amount").text()).toBe("Mats");
+  expect(price.find(".upgrade-price-amount money-amount-stub").attributes("copper")).toBe("12000");
+  expect(price.attributes("title")).toBe("What the items the quest asks for cost");
 });
 
 test("a quicker option says so", function quickerRow() {

@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
-import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
+import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestItem, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
@@ -27,6 +27,7 @@ const sourceCache = keyedCache<CharacterSources>();
 const itemIndex = keyedCache<Item>();
 const eliteQuestIndex = keyedCache<boolean>();
 const questBlockCache = keyedCache<QuestBlock>();
+const questItemIndex = keyedCache<QuestItem[]>();
 
 export function resetSourceCaches(): void {
   forgetEntries(completedQuestIndex);
@@ -34,6 +35,7 @@ export function resetSourceCaches(): void {
   forgetEntries(itemIndex);
   forgetEntries(eliteQuestIndex);
   forgetEntries(questBlockCache);
+  forgetEntries(questItemIndex);
 }
 
 export function itemById(itemId: number): Item | null {
@@ -891,7 +893,55 @@ function isCraftSource(source: ItemSource): source is CraftSource {
   return source.type === "craft";
 }
 
+function questItemsOf(questId: number, folder: FolderData): QuestItem[] {
+  if (!isQuestieConnected(folder.questie)) {
+    return [];
+  }
+  const questie = folder.questie as QuestieDetails;
+  const entries = entriesFor(questItemIndex, [questie]);
+  let items = entries.get(questId);
+  if (items === undefined) {
+    items = QUESTIE.questRequiredItems(questie, questId);
+    entries.set(questId, items);
+  }
+  return items;
+}
+
+function questMaterialsCost(source: ItemSource, snapshot: Snapshot, folder: FolderData): number {
+  if (source.questId === undefined) {
+    return 0;
+  }
+  const supply = materialSupply(snapshot, folder);
+  let total = 0;
+  for (const required of questItemsOf(source.questId, folder)) {
+    const price = marketCost(required.itemId, supply);
+    if (price !== null) {
+      total += price * required.count;
+    }
+  }
+  return total;
+}
+
+export function questMaterialsPrice(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number | null {
+  let cheapest: number | null = null;
+  for (const source of obtainableSources(item, snapshot, character, folder)) {
+    if (source.type === "quest") {
+      const cost = questMaterialsCost(source, snapshot, folder);
+      if (cheapest === null || cost < cheapest) {
+        cheapest = cost;
+      }
+    }
+  }
+  if (cheapest === null || cheapest === 0) {
+    return null;
+  }
+  return cheapest;
+}
+
 export function sourceCost(source: ItemSource, snapshot: Snapshot, folder: FolderData): number | null {
+  if (source.type === "quest") {
+    return questMaterialsCost(source, snapshot, folder);
+  }
   if (source.type === "vendor") {
     if (source.price === undefined) {
       return null;

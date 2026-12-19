@@ -1,4 +1,4 @@
-import type { BossDrops, ItemSource, QuestieData, QuestieItemDetail, QuestieQuest, QuestSpawnSets, QuestSpawns } from "./types.ts";
+import type { BossDrops, ItemSource, QuestItem, QuestieData, QuestieItemDetail, QuestieQuest, QuestSpawnSets, QuestSpawns } from "./types.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 
 type CborValue = number | string | boolean | null | CborValue[] | CborMap;
@@ -76,7 +76,7 @@ const ITEM_FIELDS = { npcDrops: 2, objectDrops: 3, questRewards: 6, vendors: 14 
 export const CREATURE_RANK = { elite: 1, rareElite: 2, boss: 3, rare: 4 };
 const NPC_FIELDS = { name: 1, minLevel: 4, maxLevel: 5, rank: 6, spawns: 7, zone: 9, factionTemplate: 12, friendlyTo: 13, title: 14 };
 const OBJECT_FIELDS = { name: 1, spawns: 4, zone: 5 };
-const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, exclusiveTo: 16, zone: 17, requiredSkill: 18, requiredMinRep: 19 };
+const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectivesText: 8, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, exclusiveTo: 16, zone: 17, requiredSkill: 18, requiredMinRep: 19 };
 const REPUTATION_TIER_FLOORS = [-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000];
 const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
@@ -84,6 +84,8 @@ const HORDE_RACE_MASK = 2 + 16 + 32 + 128;
 const RACE_MASK_BY_ID: Record<string, number> = { 1: 1, 2: 2, 3: 4, 4: 8, 5: 16, 6: 32, 7: 64, 8: 128, 9: 256, 10: 512, 11: 1024, 22: 2097152, 24: 8388608, 25: 16777216, 26: 33554432, 95: 4294967296, 96: 8589934592 };
 const MAX_DROP_SOURCES = 3;
 const ITEM_NAME_FIELD = 1;
+const ITEM_OBJECTIVES = 3;
+const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 const WORLD_DROP_THRESHOLD = 12;
 const utf8Decoder = new TextDecoder("utf-8");
 
@@ -617,10 +619,71 @@ function objectSpawns(objectId: number): QuestSpawns {
   return { creatureIds: [], objectIds: [objectId] };
 }
 
+function namePattern(itemName: string): string {
+  const escaped = itemName.toLowerCase().replace(REGEX_SPECIALS, "\\$&");
+  if (escaped.endsWith("y")) {
+    return escaped.slice(0, -1) + "(?:y|ies)";
+  }
+  return escaped + "(?:e?s)?";
+}
+
+function amountOf(word: string): number {
+  const amount = Number(word);
+  if (Number.isInteger(amount) && amount > 0) {
+    return amount;
+  }
+  return 1;
+}
+
+export function objectiveItemCount(text: string, itemName: string): number | null {
+  if (itemName === "") {
+    return null;
+  }
+  const lower = text.toLowerCase();
+  const name = namePattern(itemName);
+  const counted = new RegExp("(\\d+|an?|some|the)\\s+(?:[a-z]+\\s+of\\s+)?" + name + "(?![a-z])").exec(lower);
+  if (counted !== null) {
+    return amountOf(counted[1]);
+  }
+  if (new RegExp("(?<![a-z])" + name + "(?![a-z])").test(lower)) {
+    return 1;
+  }
+  return null;
+}
+
+function texts(values: CborValue[]): string[] {
+  const found: string[] = [];
+  for (const value of values) {
+    if (typeof value === "string") {
+      found.push(value);
+    }
+  }
+  return found;
+}
+
+function questRequiredItems(details: QuestieDetails, questId: number): QuestItem[] {
+  const itemIds = firstIdsOf(entityFields(details.reader, "Quest", questId, QUEST_FIELDS.objectives)[ITEM_OBJECTIVES]);
+  if (itemIds.length === 0) {
+    return [];
+  }
+  const text = texts(entityTable(details.reader, "Quest", questId, QUEST_FIELDS.objectivesText)).join(" ");
+  const items: QuestItem[] = [];
+  for (const itemId of itemIds) {
+    if (asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.npcDrops)).length > 0) {
+      continue;
+    }
+    const count = objectiveItemCount(text, asText(entityScalars(details.reader, "Item", itemId)[ITEM_NAME_FIELD], ""));
+    if (count !== null) {
+      items.push({ itemId: itemId, count: count });
+    }
+  }
+  return items;
+}
+
 function questObjectiveSpawns(details: QuestieDetails, questId: number): QuestSpawns[] {
   const objectives = entityFields(details.reader, "Quest", questId, QUEST_FIELDS.objectives);
   const spawns = firstIdsOf(objectives[1]).map(creatureSpawns).concat(firstIdsOf(objectives[2]).map(objectSpawns));
-  for (const itemId of firstIdsOf(objectives[3])) {
+  for (const itemId of firstIdsOf(objectives[ITEM_OBJECTIVES])) {
     spawns.push({ creatureIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.npcDrops)), objectIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.objectDrops)) });
   }
   return spawns;
@@ -825,6 +888,7 @@ export const QUESTIE = {
   allowsRace: allowsRace,
   questById: questById,
   questPrerequisites: questPrerequisitesOf,
+  questRequiredItems: questRequiredItems,
   questStarterFor: questStarterFor,
   trainersById: trainersById,
   parseDungeonEntrances: parseDungeonEntrances,
