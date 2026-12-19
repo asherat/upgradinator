@@ -392,6 +392,10 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
   );
 }
 
+function isPlannedStepDone(planned: PlannedStep): boolean {
+  return planned.done;
+}
+
 export function stageRows(saved: SavedGuide, skill: number | null, character: Character | null): StageRow[] {
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
@@ -399,7 +403,7 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const stages = planStages(saved, context, planSupply());
   const stillCrafted = recipesStillCrafted(stages);
   const alts = stages.map(function altsOf(planned): StageAlts {
-    return { rankName: planned.rank.name, tallies: planned.tallies, materials: stageMaterialRows(saved, planned), vendorTips: planned.vendorTips };
+    return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isPlannedStepDone), tallies: planned.tallies, materials: stageMaterialRows(saved, planned), vendorTips: planned.vendorTips };
   });
   const parts = altPartsByStage(alts, context.name);
   stages.forEach(function addRow(planned, index) {

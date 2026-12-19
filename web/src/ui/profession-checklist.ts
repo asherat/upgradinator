@@ -115,6 +115,7 @@ export interface AltPart {
 
 export interface StageAlts {
   rankName: string;
+  stepsDone: boolean;
   tallies: CharacterTally[];
   materials: MaterialRow[];
   vendorTips: VendorTip[];
@@ -449,13 +450,20 @@ function groupOrder(parts: AltPart[], ownName: string): number {
 
 function firstStages(stages: StageAlts[], ownName: string): Map<string, number> {
   const first = new Map<string, number>();
+  const firstStillToDo = new Map<string, number>();
   stages.forEach(function noteAlts(stage, index) {
     for (const tally of stage.tallies) {
       if (tally.name !== ownName && !first.has(tally.name)) {
         first.set(tally.name, index);
       }
+      if (tally.name !== ownName && !stage.stepsDone && !firstStillToDo.has(tally.name)) {
+        firstStillToDo.set(tally.name, index);
+      }
     }
   });
+  for (const [name, index] of firstStillToDo) {
+    first.set(name, index);
+  }
   return first;
 }
 

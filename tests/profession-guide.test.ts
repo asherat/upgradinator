@@ -1133,11 +1133,21 @@ function senderTally(name: string, recipient: string): CharacterTally {
 
 test("an alt that mails another alt comes no later than the alt it mails, and every part keeps its own stage's name", function altMailsBeforeItsRecipient() {
   const stages: StageAlts[] = [
-    { rankName: "Apprentice", tallies: [senderTally("Hero", "Hero"), senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
-    { rankName: "Journeyman", tallies: [senderTally("Hero", "Hero"), senderTally("Abe", "Bea"), senderTally("Cy", "Hero")], materials: [], vendorTips: [] }
+    { rankName: "Apprentice", stepsDone: false, tallies: [senderTally("Hero", "Hero"), senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
+    { rankName: "Journeyman", stepsDone: false, tallies: [senderTally("Hero", "Hero"), senderTally("Abe", "Bea"), senderTally("Cy", "Hero")], materials: [], vendorTips: [] }
   ];
   assert.deepEqual(Array.from(altStageIndexes(stages, "Hero").entries()), [["Bea", 0], ["Abe", 0], ["Cy", 1]]);
   assert.deepEqual(altPartsByStage(stages, "Hero").map(function partsOf(parts) { return parts.map(function described(part) { return part.tally.name + "@" + part.rankName; }); }), [["Bea@Apprentice", "Abe@Journeyman"], ["Cy@Journeyman"]]);
+});
+
+test("an alt's group goes to the first stage that needs it and still has a step to do, so a finished stage keeps no later work", function altSkipsFinishedStages() {
+  const stages: StageAlts[] = [
+    { rankName: "Apprentice", stepsDone: true, tallies: [senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
+    { rankName: "Journeyman", stepsDone: false, tallies: [senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
+    { rankName: "Expert", stepsDone: true, tallies: [senderTally("Cy", "Hero")], materials: [], vendorTips: [] }
+  ];
+  assert.deepEqual(Array.from(altStageIndexes(stages, "Hero").entries()), [["Bea", 1], ["Cy", 2]], "an alt only needed in finished stages stays in its first");
+  assert.deepEqual(altPartsByStage(stages, "Hero").map(function partsOf(parts) { return parts.map(function described(part) { return part.tally.name + "@" + part.rankName; }); }), [[], ["Bea@Apprentice", "Bea@Journeyman"], ["Cy@Expert"]]);
 });
 
 test("lists what to collect from each other character once, summed over the stages", function listsWhatToCollect() {
