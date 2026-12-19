@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
-import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType } from "./types.ts";
+import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
@@ -192,8 +192,78 @@ function isQuestReputationWithinReach(quest: QuestieQuest, snapshot: Snapshot): 
   return reputationTier(snapshot, quest.requiredReputation.factionId) >= quest.requiredReputation.tier - REPUTATION_TIERS_WITHIN_REACH;
 }
 
-export function canTakeQuest(quest: QuestieQuest, snapshot: Snapshot): boolean {
-  return questSuitsCharacter(quest, snapshot) && !QUESTIE.isLockedOut(quest, completedQuests(snapshot)) && hasQuestSkill(quest, snapshot) && isQuestReputationWithinReach(quest, snapshot);
+function isQuestOpen(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): boolean {
+  const completed = completedQuests(snapshot);
+  return !completed.has(quest.id) && questSuitsCharacter(quest, snapshot) && !QUESTIE.isLockedOut(questie, quest, completed);
+}
+
+export function canTakeQuest(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): boolean {
+  return isQuestOpen(quest, snapshot, questie) && hasQuestSkill(quest, snapshot) && isQuestReputationWithinReach(quest, snapshot);
+}
+
+export function takeableSteps(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot): ChainStep[] {
+  if (questie === null) {
+    return [];
+  }
+  return QUESTIE.availableSteps(steps, completedQuests(snapshot)).filter(function isTakeable(step) {
+    return canTakeQuest(step, snapshot, questie);
+  });
+}
+
+function questNeed(quest: QuestieQuest, snapshot: Snapshot): UnmetNeed | null {
+  if (quest.requiredSkill !== null && !hasQuestSkill(quest, snapshot)) {
+    return { kind: "profession", profession: quest.requiredSkill.profession, level: quest.requiredSkill.level };
+  }
+  if (quest.requiredReputation !== null && !isQuestReputationWithinReach(quest, snapshot)) {
+    return { kind: "quest-reputation", factionId: quest.requiredReputation.factionId, tier: quest.requiredReputation.tier };
+  }
+  return null;
+}
+
+function rewardQuests(item: Item, questie: QuestieDetails): QuestieQuest[] {
+  const quests: QuestieQuest[] = [];
+  const detail = questie.items[item.id];
+  if (detail) {
+    quests.push(...detail.quests);
+  }
+  for (const source of item.sources || []) {
+    if (source.type === "quest" && source.questId !== undefined && questie.quests[source.questId]) {
+      quests.push(questie.quests[source.questId]);
+    }
+  }
+  return quests;
+}
+
+function unmetQuestNeed(item: Item, snapshot: Snapshot, questie: QuestieDetails | null): UnmetNeed | null {
+  if (questie === null) {
+    return null;
+  }
+  for (const quest of rewardQuests(item, questie)) {
+    const need = questNeed(quest, snapshot);
+    if (need !== null && isQuestOpen(quest, snapshot, questie)) {
+      return need;
+    }
+  }
+  return null;
+}
+
+function factionName(factionId: number): string | null {
+  const reputations = window.FOREVER_REPUTATIONS || {};
+  for (const name of Object.keys(reputations)) {
+    if (reputations[name].id === factionId) {
+      return name;
+    }
+  }
+  return null;
+}
+
+export function reputationNeedText(factionId: number, tier: number, snapshot: Snapshot): string {
+  const current = REPUTATION_TIER_NAMES[reputationTier(snapshot, factionId)];
+  const name = factionName(factionId);
+  if (name === null) {
+    return "Requires " + REPUTATION_TIER_NAMES[tier] + " reputation (you're " + current + ")";
+  }
+  return "Requires " + name + " - " + REPUTATION_TIER_NAMES[tier] + " (you're " + current + ")";
 }
 
 export function isQuestieConnected(questie: QuestieDetails | null): boolean {
@@ -219,10 +289,10 @@ export function completedStepCount(steps: ChainStep[], completed: Set<number>): 
   return count;
 }
 
-function questieQuestsForCharacter(detail: QuestieItemDetail, snapshot: Snapshot): QuestieQuest[] {
+function questieQuestsForCharacter(detail: QuestieItemDetail, snapshot: Snapshot, questie: QuestieDetails): QuestieQuest[] {
   const quests: QuestieQuest[] = [];
   for (const quest of detail.quests) {
-    if (!completedQuests(snapshot).has(quest.id) && canTakeQuest(quest, snapshot)) {
+    if (canTakeQuest(quest, snapshot, questie)) {
       quests.push(quest);
     }
   }
@@ -294,11 +364,11 @@ function itemRequiredLevel(item: Item, snapshot: Snapshot, folder: FolderData): 
     return usableLevel;
   }
   const detail = questieDetail(item, folder);
-  if (detail === null) {
+  if (detail === null || folder.questie === null) {
     return usableLevel;
   }
   let lowestQuestLevel = 0;
-  for (const quest of questieQuestsForCharacter(detail, snapshot)) {
+  for (const quest of questieQuestsForCharacter(detail, snapshot, folder.questie)) {
     const pickUpLevel = questPickUpLevel(quest);
     if (pickUpLevel > 0 && (lowestQuestLevel === 0 || pickUpLevel < lowestQuestLevel)) {
       lowestQuestLevel = pickUpLevel;
@@ -329,7 +399,7 @@ function isQuestForCharacter(questId: number | undefined, snapshot: Snapshot, fo
     return false;
   }
   const quest = questieQuest(questId, folder);
-  return quest === null || canTakeQuest(quest, snapshot);
+  return quest === null || folder.questie === null || canTakeQuest(quest, snapshot, folder.questie);
 }
 
 function sourceInputs(snapshot: Snapshot, character: Character, folder: FolderData): unknown[] {
@@ -387,12 +457,12 @@ interface QuestContext {
   otherFactionQuestIds: Set<number>;
 }
 
-function questContext(detail: QuestieItemDetail | null, snapshot: Snapshot): QuestContext {
+function questContext(detail: QuestieItemDetail | null, snapshot: Snapshot, questie: QuestieDetails | null): QuestContext {
   const context: QuestContext = { questieQuests: new Map(), otherFactionQuestIds: new Set() };
-  if (detail === null) {
+  if (detail === null || questie === null) {
     return context;
   }
-  for (const quest of questieQuestsForCharacter(detail, snapshot)) {
+  for (const quest of questieQuestsForCharacter(detail, snapshot, questie)) {
     context.questieQuests.set(quest.id, quest);
   }
   for (const quest of detail.quests) {
@@ -530,7 +600,7 @@ function withDungeonParts(sources: ItemSource[], folder: FolderData): ItemSource
 
 function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
   const detail = questieDetail(item, folder);
-  const context = questContext(detail, snapshot);
+  const context = questContext(detail, snapshot, folder.questie);
   const listedQuestIds = new Set<number>();
   let sources = ownedSources(item, snapshot, character, folder).concat(itemDataSources(item, snapshot, context, listedQuestIds, folder));
   if (detail !== null) {
@@ -675,13 +745,13 @@ function canCraftForSelf(item: Item, source: CraftSource, snapshot: Snapshot): b
   return !isBoundWhenGot(item) || professionOf(snapshot, source.profession) !== null;
 }
 
-export function missingCraftProfession(item: Item, snapshot: Snapshot): string | null {
+export function unmetNeed(item: Item, snapshot: Snapshot, folder: FolderData): UnmetNeed | null {
   for (const source of item.sources || []) {
     if (isCraftSource(source) && !canCraftForSelf(item, source, snapshot)) {
-      return source.profession;
+      return { kind: "profession", profession: source.profession, level: 0 };
     }
   }
-  return null;
+  return unmetQuestNeed(item, snapshot, folder.questie);
 }
 
 export function isBuyableOnAuctionHouse(item: Item, character: Character, folder: FolderData): boolean {

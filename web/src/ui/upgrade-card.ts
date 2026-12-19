@@ -2,7 +2,7 @@ import "../legacy.ts";
 import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
 import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, slotBaseline, slotShare, specPreset, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
-import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationRequirementText } from "../sources.ts";
+import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText } from "../sources.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
@@ -364,6 +364,13 @@ export function missingReputationText(item: Item, snapshot: Snapshot, problem: R
   return reputationRequirementText(item, snapshot, state);
 }
 
+function professionNeedText(profession: string, level: number): string {
+  if (level > 1) {
+    return "Needs " + profession + " " + level;
+  }
+  return "Needs " + profession;
+}
+
 export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Snapshot): string {
   if (problem === null) {
     return "";
@@ -375,7 +382,10 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
     return "Only from " + problem.dungeons.join(" and ") + ", which you skipped";
   }
   if (problem.kind === "profession") {
-    return "Needs " + problem.profession;
+    return professionNeedText(problem.profession, problem.level);
+  }
+  if (problem.kind === "quest-reputation") {
+    return reputationNeedText(problem.factionId, problem.tier, snapshot);
   }
   if (problem.kind === "no-source") {
     return "No longer obtainable";

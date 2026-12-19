@@ -892,7 +892,7 @@ test("a bind-on-pickup craft counts only for a character with its profession, an
   const { character, snapshot, state } = resetPlanner([cap]);
   assert.deepEqual(obtainableSources(cap, snapshot, character, state), []);
   assert.equal(hasKnownSource(cap, snapshot, character, state), false);
-  assert.deepEqual(reachProblem(cap, snapshot, character, state), { kind: "profession", profession: "Tailoring" });
+  assert.deepEqual(reachProblem(cap, snapshot, character, state), { kind: "profession", profession: "Tailoring", level: 0 });
   assert.deepEqual(offPathCandidates(slotOf("HEAD"), snapshot, character, [cap], state).map(candidateName), ["Stitched Cap"]);
   assert.equal(offPathText(cap, snapshot, character), "Needs Tailoring");
   snapshot.professions = [{ name: "Tailoring", skillPoints: 1 }];
@@ -932,16 +932,55 @@ test("a quest reward counts only when the character can take the quest: not lock
   assert.deepEqual(rewardSources(honored), ["quest"]);
 });
 
-test("a quest the item data lists counts only when Questie says the character can take it", function checksListedQuests() {
+test("a quest the item data lists counts only when Questie says the character can take it, and a pick of its reward says what it needs", function checksListedQuests() {
   const helm = sampleItem({ id: 174, name: "Gated Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 }, sources: [questSource(904, "Revered Quest", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([helm]);
+  window.FOREVER_REPUTATIONS = { "Bloodsail Buccaneers": { id: 87, side: null } };
   state.questie = questieDetails({ quests: { 904: questQuest({ id: 904, requiredReputation: { factionId: 87, tier: 6 } }) } });
   resetSourceCaches();
   assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state), []);
-  assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "no-source" });
+  assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "quest-reputation", factionId: 87, tier: 6 });
+  assert.equal(offPathText(helm, snapshot, character), "Requires Bloodsail Buccaneers - Revered (you're Neutral)");
+  window.FOREVER_REPUTATIONS = undefined;
+  assert.equal(offPathText(helm, snapshot, character), "Requires Revered reputation (you're Neutral)");
   snapshot.reputations = { 87: 5 };
   resetSourceCaches();
   assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state).map(sourceType), ["quest"]);
+});
+
+test("a pick of a quest reward that needs more profession skill says which skill, and one locked out for good is gone", function namesQuestSkillNeeds() {
+  const helm = sampleItem({ id: 175, name: "Gated Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  state.questie = questieDetails({ items: { 175: questieItem([], { quests: [questQuest({ id: 905, requiredSkill: { profession: "Tailoring", level: 230 }, exclusiveTo: [906] })] }) } });
+  snapshot.professions = [{ name: "Tailoring", skillPoints: 200 }];
+  resetSourceCaches();
+  assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "profession", profession: "Tailoring", level: 230 });
+  assert.equal(offPathText(helm, snapshot, character), "Needs Tailoring 230");
+  snapshot.completedQuestIds = [906];
+  resetSourceCaches();
+  assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
+});
+
+test("a quest whose only way in is locked out by a finished either-or quest gives nothing", function skipsQuestsBehindLockedPrerequisites() {
+  const helm = sampleItem({ id: 176, name: "Chain Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  const toc = buildToc([
+    tocLine("Quest-910-S", encodeBase64({ 1: "Through Force", 5: 40, 17: 17 })),
+    tocLine("Quest-910-16", encodeBase64([911])),
+    tocLine("Quest-911-S", encodeBase64({ 1: "Through Stealth", 5: 40, 17: 17 })),
+    tocLine("Quest-911-16", encodeBase64([910])),
+    tocLine("Quest-912-S", encodeBase64({ 1: "After Force", 5: 42, 17: 17 })),
+    tocLine("Quest-912-12", encodeBase64([910])),
+    tocLine("Item-176-S", encodeBase64({ 1: "Chain Helm" })),
+    tocLine("Item-176-6", encodeBase64([912]))
+  ]);
+  state.questie = QUESTIE.buildDetails(toc, [176], { 17: "The Barrens" }, [910, 911, 912]);
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(helm, snapshot, character, state).map(sourceType), ["quest"]);
+  snapshot.completedQuestIds = [911];
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(helm, snapshot, character, state), []);
+  assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
 });
 
 test("a pick that can be sold on the auction house is never marked as gone, listed today or not, and whatever the gold limit", function keepsAuctionPicksUnmarked() {

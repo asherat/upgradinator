@@ -748,13 +748,49 @@ function isStepUnlocked(step: ChainStep, completed: Set<number>, stepIds: Set<nu
   return !anyInChain;
 }
 
-function isLockedOut(quest: QuestieQuest, completed: Set<number>): boolean {
-  for (const questId of quest.exclusiveTo) {
+function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
+  for (const questId of exclusiveTo) {
     if (completed.has(questId)) {
       return true;
     }
   }
   return false;
+}
+
+function isQuestLocked(reader: QuestieReader, questId: number, completed: Set<number>, known: Map<number, boolean>): boolean {
+  if (completed.has(questId)) {
+    return false;
+  }
+  const seen = known.get(questId);
+  if (seen !== undefined) {
+    return seen;
+  }
+  known.set(questId, false);
+  const locked = isPartnerDone(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.exclusiveTo)), completed) || hasLockedPrerequisite(reader, questId, completed, known);
+  known.set(questId, locked);
+  return locked;
+}
+
+function hasLockedPrerequisite(reader: QuestieReader, questId: number, completed: Set<number>, known: Map<number, boolean>): boolean {
+  for (const prerequisite of asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestGroup))) {
+    if (isQuestLocked(reader, prerequisite, completed, known)) {
+      return true;
+    }
+  }
+  const eitherOr = asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestSingle));
+  if (eitherOr.length === 0) {
+    return false;
+  }
+  for (const prerequisite of eitherOr) {
+    if (!isQuestLocked(reader, prerequisite, completed, known)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isLockedOut(details: QuestieDetails, quest: QuestieQuest, completed: Set<number>): boolean {
+  return isPartnerDone(quest.exclusiveTo, completed) || hasLockedPrerequisite(details.reader, quest.id, completed, new Map());
 }
 
 function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
@@ -764,7 +800,7 @@ function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[]
   }
   const available: ChainStep[] = [];
   for (const step of steps) {
-    if (!completed.has(step.id) && !isLockedOut(step, completed) && isStepUnlocked(step, completed, stepIds)) {
+    if (!completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed) && isStepUnlocked(step, completed, stepIds)) {
       available.push(step);
     }
   }

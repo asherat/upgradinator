@@ -250,6 +250,23 @@ test("a lone quest or a finished chain keeps the quest's own name and link and s
   assert.equal(finished.moreText, "");
 });
 
+test("a chain offers only the steps the character can take, and is never done while its quest isn't", function offersOnlyTakeableSteps() {
+  const { snapshot } = resetPlanner();
+  const details = questDatabase([
+    questLine(1, { 1: "Tailor's Way", 5: 40, 17: 17 }),
+    tocLine("Quest-1-18", encodeBase64([197, 230])),
+    questLine(2, { 1: "Plain Way", 5: 40, 17: 17 }),
+    questLine(9, { 1: "Reward Quest", 5: 42, 17: 17 }),
+    tocLine("Quest-9-13", encodeBase64([1, 2]))
+  ]);
+  const view = questStepsView(details, 9, "Reward Quest", snapshot);
+  assert.equal(view.nextStep?.step.name, "Plain Way");
+  assert.deepEqual(view.otherSteps, []);
+  const stuck = questStepsView(questDatabase([questLine(9, { 1: "Reward Quest", 5: 42, 17: 17 }), tocLine("Quest-9-18", encodeBase64([197, 230]))]), 9, "Reward Quest", snapshot);
+  assert.equal(stuck.nextStep, null);
+  assert.equal(stuck.isChainDone, false);
+});
+
 test("a leg shows its zone's tier, marks the leg you are on or past, and a zone outside the guide reads as tier C without a map", function showsLegState() {
   useTestGuide();
   const sunfield = leg("Sunfield", 42, 46);

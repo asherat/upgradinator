@@ -21,6 +21,7 @@ declare global {
     FOREVER_CRAFT_PRODUCTS?: Record<string, [number, number, number, string]>;
     FOREVER_TRAINING_COSTS?: TrainingCosts;
     FOREVER_VENDOR_REPUTATIONS?: { items: Record<string, number>; templates: Record<string, [number, string]> };
+    FOREVER_REPUTATIONS?: Record<string, { id: number; side: string | null }>;
     FOREVER_DUNGEONS: GuideDungeon[];
     ZONE_GUIDE: ZoneGuide;
     FOREVER_MAPS: { zones: Record<string, MapZone>; continents: Record<string, { uiMapId: number }> };
