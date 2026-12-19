@@ -306,11 +306,11 @@ export function canTakeQuest(quest: QuestieQuest, snapshot: Snapshot, questie: Q
   return openQuestBlock(quest, snapshot, questie) === null;
 }
 
-export function takeableStepsAfter(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot, taken: Set<number>): ChainStep[] {
+export function takeableStepsAfter(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot, unlocked: Set<number>): ChainStep[] {
   if (questie === null) {
     return [];
   }
-  return QUESTIE.availableSteps(steps, taken).filter(function isTakeable(step) {
+  return QUESTIE.availableStepsAfter(steps, completedQuests(snapshot), unlocked).filter(function isTakeable(step) {
     return canTakeQuest(step, snapshot, questie);
   });
 }

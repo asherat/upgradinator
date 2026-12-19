@@ -69,7 +69,7 @@ function questProgress(snapshot: Snapshot): QuestProgress {
 }
 
 function isStillToPickUp(quest: QuestieQuest, progress: QuestProgress): boolean {
-  return !progress.completed.has(quest.id) && !progress.carried.has(quest.id) && !QUESTIE.isPartnerDone(quest.exclusiveTo, progress.carried);
+  return !progress.completed.has(quest.id) && !progress.carried.has(quest.id);
 }
 
 export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapshot: Snapshot, questie: QuestieDetails | null): QuestsFirst {

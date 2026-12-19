@@ -771,18 +771,22 @@ function isStepUnlocked(step: ChainStep, completed: Set<number>, stepsById: Map<
   return !anyInChain;
 }
 
-function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
+function availableStepsAfter(steps: ChainStep[], completed: Set<number>, unlocked: Set<number>): ChainStep[] {
   const stepsById = new Map<number, ChainStep>();
   for (const step of steps) {
     stepsById.set(step.id, step);
   }
   const available: ChainStep[] = [];
   for (const step of steps) {
-    if (!completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed) && isStepUnlocked(step, completed, stepsById)) {
+    if (!completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed) && isStepUnlocked(step, unlocked, stepsById)) {
       available.push(step);
     }
   }
   return available;
+}
+
+function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
+  return availableStepsAfter(steps, completed, completed);
 }
 
 function questById(details: QuestieDetails, questId: number): QuestieQuest {
@@ -801,6 +805,7 @@ export const QUESTIE = {
   questChain: questChain,
   questSpawnSets: questSpawnSets,
   availableSteps: availableSteps,
+  availableStepsAfter: availableStepsAfter,
   isPartnerDone: isPartnerDone,
   questById: questById,
   questPrerequisites: questPrerequisitesOf,
