@@ -58,7 +58,10 @@ export async function refreshFolderData(): Promise<void> {
   }
 }
 
+const folderPick = { isRunning: false };
+
 export async function pickFolderAndRead(): Promise<void> {
+  folderPick.isRunning = true;
   try {
     const refusal = await pickWowFolder();
     if (refusal === null) {
@@ -70,6 +73,8 @@ export async function pickFolderAndRead(): Promise<void> {
     if ((error as Error).name !== "AbortError") {
       setStatus((error as Error).message, "error");
     }
+  } finally {
+    folderPick.isRunning = false;
   }
 }
 
@@ -81,14 +86,14 @@ export async function connectFolder(): Promise<void> {
   await pickFolderAndRead();
 }
 
-const returnCheck = { isRunning: false };
+const returnCheck: { current: Promise<void> | null } = { current: null };
 
 function canStartRead(): boolean {
-  return !isReading.value && !isFolderBeingRead() && state.wowFolderConnected && !state.folderNeedsPermission;
+  return !isReading.value && !isFolderBeingRead() && !folderPick.isRunning && state.wowFolderConnected && !state.folderNeedsPermission;
 }
 
 function isWorthCheckingOnReturn(): boolean {
-  return document.visibilityState === "visible" && !returnCheck.isRunning && canStartRead() && !folderPage.showsSetup();
+  return document.visibilityState === "visible" && returnCheck.current === null && canStartRead() && !folderPage.showsSetup();
 }
 
 async function refreshIfSaveChanged(): Promise<void> {
@@ -98,15 +103,20 @@ async function refreshIfSaveChanged(): Promise<void> {
 }
 
 function finishReturnCheck(): void {
-  returnCheck.isRunning = false;
+  returnCheck.current = null;
 }
 
 function checkOnReturn(): void {
   if (!isWorthCheckingOnReturn()) {
     return;
   }
-  returnCheck.isRunning = true;
-  refreshIfSaveChanged().catch(reportFolderError).finally(finishReturnCheck);
+  returnCheck.current = refreshIfSaveChanged().catch(reportFolderError).finally(finishReturnCheck);
+}
+
+async function returnCheckDone(): Promise<void> {
+  if (returnCheck.current !== null) {
+    await returnCheck.current;
+  }
 }
 
 export function refreshOnReturn(): void {
@@ -115,6 +125,7 @@ export function refreshOnReturn(): void {
 }
 
 export async function disconnectFolder(): Promise<void> {
+  await returnCheckDone();
   await folderReadsDone();
   await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
   forgetFolderData();

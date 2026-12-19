@@ -40,7 +40,7 @@ export function folderPriceScope(): { ruleset: string; faction: string } {
   return pageScope.currentPriceScope();
 }
 
-const folderReads = { running: new Set<Promise<void>>(), addonSaveTime: 0 };
+const folderReads = { running: new Set<Promise<void>>(), addonSaveTime: 0, retriedSaveTime: 0 };
 
 function newestModifiedAt(files: { modifiedAt: number }[]): number {
   let newest = 0;
@@ -210,6 +210,7 @@ async function readAddonThenPrices(places: FolderPlaces): Promise<void> {
 
 export function forgetFolderData(): void {
   folderReads.addonSaveTime = 0;
+  folderReads.retriedSaveTime = 0;
   state.wowFolderConnected = false;
   state.folderNeedsPermission = false;
   state.folderCheck = null;
@@ -231,6 +232,17 @@ export async function folderReadsDone(): Promise<void> {
   await Promise.allSettled(Array.from(folderReads.running));
 }
 
+function isNewSave(newest: number): boolean {
+  if (newest > folderReads.addonSaveTime) {
+    return true;
+  }
+  if (!state.unreadableSave || newest !== folderReads.addonSaveTime || folderReads.retriedSaveTime === newest) {
+    return false;
+  }
+  folderReads.retriedSaveTime = newest;
+  return true;
+}
+
 function noteFolderNeedsPermission(): void {
   state.wowFolderConnected = false;
   state.folderNeedsPermission = true;
@@ -245,7 +257,7 @@ export async function hasNewerAddonSave(): Promise<boolean> {
     noteFolderNeedsPermission();
     return false;
   }
-  return (await WOW_FOLDER.newestSaveTime(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE)) > folderReads.addonSaveTime;
+  return isNewSave(await WOW_FOLDER.newestSaveTime(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE));
 }
 
 export async function readWowFolder(askPermission: boolean): Promise<void> {

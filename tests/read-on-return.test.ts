@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { readWowFolder } from "../web/src/folder-data.ts";
-import { disconnectFolder, refreshOnReturn } from "../web/src/ui/folder-actions.ts";
+import { disconnectFolder, pickFolderAndRead, refreshOnReturn } from "../web/src/ui/folder-actions.ts";
 import { useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 
@@ -203,7 +203,7 @@ test("a check that ends after a Disconnect or another read started reads nothing
   forgetPage();
 });
 
-test("a save that can't be read isn't read again on every return until it changes", async function lockedSave() {
+test("a save that couldn't be read is tried once more on a return, then not again until it changes", async function lockedSave() {
   resetPlanner();
   const saved = save(100);
   saved.locked = true;
@@ -215,12 +215,73 @@ test("a save that can't be read isn't read again on every return until it change
   refreshOnReturn();
   page.listeners.visibilitychange();
   await settled();
-  assert.equal(saved.reads, 1);
+  assert.equal(saved.reads, 2, "WoW may have finished writing it within the same file time");
+  page.listeners.visibilitychange();
+  await settled();
+  assert.equal(saved.reads, 2, "a save that stays locked isn't read on every return");
   saved.locked = false;
   saved.lastModified = 200;
   page.listeners.visibilitychange();
   await settled();
-  assert.equal(saved.reads, 2);
+  assert.equal(saved.reads, 3);
+  forgetPage();
+});
+
+test("no return check runs while a folder is being picked", async function noCheckWhilePicking() {
+  resetPlanner();
+  const saved = save(100);
+  const root = gameWithSaves({ MAINACCOUNT: saved });
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.storeHandle = async function stored() {
+    return undefined;
+  };
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  let choose: (folder: FileSystemDirectoryHandle) => void = function notYet() {
+    return undefined;
+  };
+  window.showDirectoryPicker = function picker() {
+    return new Promise(function waitForChoice(resolve) {
+      choose = resolve;
+    });
+  } as typeof window.showDirectoryPicker;
+  const picking = pickFolderAndRead();
+  saved.lastModified = 200;
+  page.listeners["window focus"]();
+  await settled();
+  assert.equal(saved.reads, 1);
+  choose(root as unknown as FileSystemDirectoryHandle);
+  await picking;
+  assert.equal(saved.reads, 2, "only the picked folder is read");
+  forgetPage();
+});
+
+test("Disconnect waits for a return check, so it can't bring back the Allow notice", async function disconnectWaitsForCheck() {
+  const { state } = resetPlanner();
+  const root = gameWithSaves({ MAINACCOUNT: save(100) });
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.forgetHandle = async function forgotten() {
+    return undefined;
+  };
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  root.permission = "prompt";
+  WOW_FOLDER.loadHandle = async function slowFolder() {
+    await settled();
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  page.listeners.visibilitychange();
+  await disconnectFolder();
+  await settled();
+  await settled();
+  assert.equal(state.wowFolderConnected, false);
+  assert.equal(state.folderNeedsPermission, false);
   forgetPage();
 });
 
