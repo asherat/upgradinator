@@ -25,7 +25,7 @@ function questSource(questId: number, quest: string, zone: string): ItemSource {
 }
 
 function questQuest(overrides: Partial<QuestieQuest>): QuestieQuest {
-  return Object.assign({ id: 1, name: "Quest", questLevel: 1, requiredLevel: 1, zone: "Badlands", faction: null, classes: 0 }, overrides);
+  return Object.assign({ id: 1, name: "Quest", questLevel: 1, requiredLevel: 1, zone: "Badlands", faction: null, classes: 0, exclusiveTo: [], requiredSkill: null, requiredReputation: null }, overrides);
 }
 
 function candidateName(candidate: Candidate): string {
@@ -881,6 +881,67 @@ test("a pick with no way left to get it, like a finished quest's bound reward, i
   assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "no-source" });
   assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state).map(candidateName), ["Quest Helm"]);
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
+});
+
+function tailoringCraft(): CraftSource {
+  return { type: "craft", recipeId: 3001, profession: "Tailoring", recipe: "Stitched Cap", reagents: [] };
+}
+
+test("a bind-on-pickup craft counts only for a character with its profession, and a pick of one says which", function countsBoundCraftsForCrafters() {
+  const cap = sampleItem({ id: 171, name: "Stitched Cap", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 }, sources: [tailoringCraft()] });
+  const { character, snapshot, state } = resetPlanner([cap]);
+  assert.deepEqual(obtainableSources(cap, snapshot, character, state), []);
+  assert.equal(hasKnownSource(cap, snapshot, character, state), false);
+  assert.deepEqual(reachProblem(cap, snapshot, character, state), { kind: "profession", profession: "Tailoring" });
+  assert.deepEqual(offPathCandidates(slotOf("HEAD"), snapshot, character, [cap], state).map(candidateName), ["Stitched Cap"]);
+  assert.equal(offPathText(cap, snapshot, character), "Needs Tailoring");
+  snapshot.professions = [{ name: "Tailoring", skillPoints: 1 }];
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(cap, snapshot, character, state).map(sourceType), ["craft"]);
+  assert.equal(reachProblem(cap, snapshot, character, state), null);
+});
+
+test("a bind-on-equip craft counts for every character, since someone else can make it", function countsTradableCraftsForEveryone() {
+  const cap = sampleItem({ id: 172, name: "Stitched Cap", slot: "HEAD", binding: "ON_EQUIP", stats: { AGILITY: 15 }, sources: [tailoringCraft()] });
+  const { character, snapshot, state } = resetPlanner([cap]);
+  assert.deepEqual(obtainableSources(cap, snapshot, character, state).map(sourceType), ["craft"]);
+});
+
+test("a quest reward counts only when the character can take the quest: not locked out, with the profession skill and the reputation within one standing", function countsQuestsTheCharacterCanTake() {
+  const helm = sampleItem({ id: 173, name: "Gated Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  function rewardSources(quest: QuestieQuest): string[] {
+    state.questie = questieDetails({ items: { 173: questieItem([], { quests: [quest] }) } });
+    resetSourceCaches();
+    return obtainableSources(helm, snapshot, character, state).map(sourceType);
+  }
+  assert.deepEqual(rewardSources(questQuest({ id: 900 })), ["quest"]);
+  assert.deepEqual(rewardSources(questQuest({ id: 900, exclusiveTo: [901] })), ["quest"]);
+  snapshot.completedQuestIds = [901];
+  assert.deepEqual(rewardSources(questQuest({ id: 900, exclusiveTo: [901] })), []);
+  const tailoring = questQuest({ id: 902, requiredSkill: { profession: "Tailoring", level: 230 } });
+  assert.deepEqual(rewardSources(tailoring), []);
+  snapshot.professions = [{ name: "Tailoring", skillPoints: 200 }];
+  assert.deepEqual(rewardSources(tailoring), []);
+  snapshot.professions = [{ name: "Tailoring", skillPoints: 230 }];
+  assert.deepEqual(rewardSources(tailoring), ["quest"]);
+  const honored = questQuest({ id: 903, requiredReputation: { factionId: 87, tier: 5 } });
+  snapshot.reputations = { 87: 3 };
+  assert.deepEqual(rewardSources(honored), []);
+  snapshot.reputations = { 87: 4 };
+  assert.deepEqual(rewardSources(honored), ["quest"]);
+});
+
+test("a quest the item data lists counts only when Questie says the character can take it", function checksListedQuests() {
+  const helm = sampleItem({ id: 174, name: "Gated Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 }, sources: [questSource(904, "Revered Quest", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  state.questie = questieDetails({ quests: { 904: questQuest({ id: 904, requiredReputation: { factionId: 87, tier: 6 } }) } });
+  resetSourceCaches();
+  assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state), []);
+  assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "no-source" });
+  snapshot.reputations = { 87: 5 };
+  resetSourceCaches();
+  assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
 test("a pick that can be sold on the auction house is never marked as gone, listed today or not, and whatever the gold limit", function keepsAuctionPicksUnmarked() {

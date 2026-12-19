@@ -104,6 +104,51 @@ test("reads quest level, faction and class restrictions", function readsQuestLev
   assert.equal(details.quests[999], undefined);
 });
 
+test("reads the quests a quest locks out, the profession skill it needs and the reputation standing it needs", function readsQuestRequirements() {
+  const toc = buildToc([
+    tocLine("Quest-600-S", encodeBase64({ 1: "Gated Quest", 4: 40, 5: 45, 17: 17 })),
+    tocLine("Quest-600-16", encodeBase64([601])),
+    tocLine("Quest-600-18", encodeBase64([197, 230])),
+    tocLine("Quest-600-19", encodeBase64([87, 9000])),
+    tocLine("Quest-601-S", encodeBase64({ 1: "Open Quest", 4: 40, 5: 45, 17: 17 })),
+    tocLine("Quest-602-S", encodeBase64({ 1: "Odd Quest", 4: 40, 5: 45, 17: 17 })),
+    tocLine("Quest-602-18", encodeBase64([762, 75])),
+    tocLine("Quest-602-19", encodeBase64([92, 1500])),
+    tocLine("Quest-603-S", encodeBase64({ 1: "Exalted Quest", 4: 40, 5: 45, 17: 17 })),
+    tocLine("Quest-603-19", encodeBase64([93, 42999]))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, [600, 601, 602, 603]);
+  assert.deepEqual(details.quests[600].exclusiveTo, [601]);
+  assert.deepEqual(details.quests[600].requiredSkill, { profession: "Tailoring", level: 230 });
+  assert.deepEqual(details.quests[600].requiredReputation, { factionId: 87, tier: 5 });
+  assert.deepEqual(details.quests[601].exclusiveTo, []);
+  assert.equal(details.quests[601].requiredSkill, null);
+  assert.equal(details.quests[601].requiredReputation, null);
+  assert.equal(details.quests[602].requiredSkill, null);
+  assert.deepEqual(details.quests[602].requiredReputation, { factionId: 92, tier: 3 });
+  assert.deepEqual(details.quests[603].requiredReputation, { factionId: 93, tier: 7 });
+});
+
+test("a quest locked out by its finished either-or partner is not offered", function skipsLockedOutQuests() {
+  const toc = buildToc([
+    tocLine("Quest-1-S", encodeBase64({ 1: "Through Force", 5: 22, 17: 17 })),
+    tocLine("Quest-1-16", encodeBase64([2])),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Through Stealth", 5: 20, 17: 17 })),
+    tocLine("Quest-2-16", encodeBase64([1])),
+    tocLine("Quest-3-S", encodeBase64({ 1: "Escape", 5: 24, 17: 17 })),
+    tocLine("Quest-3-13", encodeBase64([1, 2]))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, []);
+  const chain = questie.questChain(details, 3);
+  function stepNames(steps: ChainStep[]): string[] {
+    return steps.map(function stepName(step) {
+      return step.name;
+    });
+  }
+  assert.deepEqual(stepNames(questie.availableSteps(chain, new Set())), ["Through Force", "Through Stealth"]);
+  assert.deepEqual(stepNames(questie.availableSteps(chain, new Set([2]))), ["Escape"]);
+});
+
 test("joins values split into numbered chunks", function joinsValuesSplitIntoNumbered() {
   const encoded = encodeBase64({ 1: "A fairly long item name used to test chunking" });
   const half = Math.floor(encoded.length / 2);

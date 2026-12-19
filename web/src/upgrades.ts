@@ -2,14 +2,14 @@ import "./legacy.ts";
 import { activeRouteLegs, dungeonByName, isRouteActive, legsForSource } from "./route.ts";
 import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
-import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
+import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, missingCraftProfession, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
 const QUICKER_PASSES: QuickerPass[] = ["easy-now", "easy-soon", "own-profession", "usable-now"];
 
-export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
+export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | { kind: "profession"; profession: string } | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
 
 export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "hidden" | "unusable" | "unsuited-armor" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
 
@@ -161,6 +161,14 @@ export function isOffPath(item: Item, snapshot: Snapshot, character: Character, 
   return countsOnlyPathSources(character) && routeAvailability(item, snapshot, character, folder) === null;
 }
 
+function noSourceProblem(item: Item, snapshot: Snapshot): ReachProblem {
+  const profession = missingCraftProfession(item, snapshot);
+  if (profession !== null) {
+    return { kind: "profession", profession: profession };
+  }
+  return { kind: "no-source" };
+}
+
 export function reachProblem(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ReachProblem | null {
   if (!isReputationWithinReach(item, snapshot, folder)) {
     return { kind: "reputation" };
@@ -170,7 +178,7 @@ export function reachProblem(item: Item, snapshot: Snapshot, character: Characte
     return { kind: "skipped", dungeons: skipped };
   }
   if (hasNoSourceLeft(item, snapshot, character, folder)) {
-    return { kind: "no-source" };
+    return noSourceProblem(item, snapshot);
   }
   if (isOffPath(item, snapshot, character, folder) && !isRouteActive(character)) {
     return { kind: "not-dungeon" };

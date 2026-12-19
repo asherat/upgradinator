@@ -374,6 +374,9 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
   if (problem.kind === "skipped") {
     return "Only from " + problem.dungeons.join(" and ") + ", which you skipped";
   }
+  if (problem.kind === "profession") {
+    return "Needs " + problem.profession;
+  }
   if (problem.kind === "no-source") {
     return "No longer obtainable";
   }

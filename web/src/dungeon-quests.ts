@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { QUESTIE } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonByName, dungeonPartsForArea, questParts } from "./route.ts";
-import { characterChainSteps, completedQuests, completedStepCount, questPickUpLevel, questSuitsCharacter } from "./sources.ts";
+import { canTakeQuest, characterChainSteps, completedQuests, completedStepCount, questPickUpLevel } from "./sources.ts";
 import type { GuideDungeon, Snapshot } from "./types.ts";
 
 const MOST_STEPS_LEFT = 3;
@@ -24,7 +24,7 @@ function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Sna
     return null;
   }
   const next = QUESTIE.availableSteps(steps, completed)[0];
-  if (next === undefined || next.starter === null || !next.starter.zone || dungeon.areas.indexOf(next.starter.zone) !== -1) {
+  if (next === undefined || !canTakeQuest(next, snapshot) || next.starter === null || !next.starter.zone || dungeon.areas.indexOf(next.starter.zone) !== -1) {
     return null;
   }
   return { stepId: next.id, zone: next.starter.zone };
@@ -54,7 +54,7 @@ export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapsh
   const countedSteps = new Set<number>();
   for (const questId of dungeon.questIds) {
     const quest = questie.quests[questId];
-    if (quest === undefined || completed.has(questId) || !questSuitsCharacter(quest, snapshot) || questPickUpLevel(quest) > toLevel || !isPickedUpBeforePart(questie, questId, dungeon, parts)) {
+    if (quest === undefined || completed.has(questId) || !canTakeQuest(quest, snapshot) || questPickUpLevel(quest) > toLevel || !isPickedUpBeforePart(questie, questId, dungeon, parts)) {
       continue;
     }
     const next = nextStepOutside(questie, questId, snapshot, dungeon);

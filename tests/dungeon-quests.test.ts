@@ -49,6 +49,16 @@ test("a dungeon on the path counts the quests to pick up outside before going, a
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 52, done, questDatabase()), { count: 2, places: ["The Barrens"] });
 });
 
+test("a dungeon quest the character can't take yet, for want of reputation, isn't counted", function skipsQuestsTheCharacterCantTake() {
+  const { snapshot } = resetPlanner();
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];
+  const lines = [...giver(10, "Outside Giver", 17), ...quest(1, { 1: "Revered Quest", 4: 40, 5: 44, 17: 1176 }, 10), tocLine("Quest-1-19", encodeBase64([87, 21000]))];
+  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [1]);
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database), { count: 0, places: [] });
+  const honored = Object.assign({}, snapshot, { reputations: { 87: 5 } });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, honored, database), { count: 1, places: ["The Barrens"] });
+});
+
 test("without Questie or for an unknown dungeon there are no quests to show", function needsQuestie() {
   const { snapshot } = resetPlanner();
   window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];

@@ -284,6 +284,9 @@ export interface QuestieQuest {
   zone: string;
   faction: string | null;
   classes: number;
+  exclusiveTo: number[];
+  requiredSkill: { profession: string; level: number } | null;
+  requiredReputation: { factionId: number; tier: number } | null;
 }
 
 export interface QuestieItemDetail {
