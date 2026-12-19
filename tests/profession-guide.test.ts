@@ -27,7 +27,7 @@ import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { groupSummary } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
-import type { CharacterTaking } from "../web/src/ui/profession-stage-rows.ts";
+import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
 import { currentPriceScope, currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
@@ -871,6 +871,68 @@ test("counts trainer fees: each new trainer recipe, and each rank trained during
   assert.equal(stages[0].steps[0].learn[0].learnable, "learnable from 1");
 });
 
+test("trainer fees not paid yet count in what's still to buy: a rank not trained yet and a trainer recipe not learned", function countsUnpaidFees() {
+  const character = setUp(Object.assign({ trainingCosts: { recipes: { 1: 25 }, ranks: { Tailoring: { Journeyman: 500 } } } }, LINEN_FROM_70_TO_80));
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide);
+  function shopCost(stage: StageRow): number {
+    const shop = stage.groups.find(function isShop(group) { return group.isShop; });
+    assert.ok(shop);
+    return groupSummary(shop).cost;
+  }
+  const stages = stageRows(saved, null, character);
+  assert.deepEqual(stages.map(function stillToBuyOf(stage) { return stage.stillToBuy - shopCost(stage); }), [25, 500]);
+  assert.deepEqual(stages.map(function costOf(stage) { return stage.cost; }), [5 * 10 + 25, 5 * 10 + 500]);
+  toggleTask(saved, stages[0].steps[0].learn[0].tickKey);
+  assert.equal(stageRows(saved, null, character)[0].stillToBuy - shopCost(stageRows(saved, null, character)[0]), 0);
+  const trained = stageRows(saved, 76, character)[1];
+  assert.equal(trained.stillToBuy, shopCost(trained));
+});
+
+test("still to buy leaves out a trainer recipe you know or no step left crafts, and a rank once a step of it is ticked", function leavesOutPaidFees() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, {
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    trainingCosts: { recipes: { 1: 25, 2: 40 }, ranks: { Tailoring: { Journeyman: 500 } } }
+  }));
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const first = guide.steps[0];
+  assert.deepEqual([first.from, first.to], [70, 75]);
+  guide.steps = [Object.assign({}, first, { to: 73, crafts: 3, cost: 30 }), Object.assign({}, first, { recipeId: 2, itemId: 101, from: 73, crafts: 2, cost: 20 })].concat(guide.steps.slice(1));
+  guide.lessons = [{ recipeId: 1, itemId: 100, learnAt: 70, teachingItemId: null, cost: 25 }, { recipeId: 2, itemId: 101, learnAt: 70, teachingItemId: null, cost: 40 }];
+  const saved = savedPlan(guide);
+  function unpaid(stage: StageRow): number {
+    const shop = stage.groups.find(function isShop(group) { return group.isShop; });
+    if (shop === undefined) {
+      return stage.stillToBuy;
+    }
+    return stage.stillToBuy - groupSummary(shop).cost;
+  }
+  assert.deepEqual(stageRows(saved, null, character).map(unpaid), [25 + 40, 500]);
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 70, recipeIds: [1] }];
+  assert.equal(unpaid(stageRows(saved, null, character)[0]), 40);
+  assert.equal(unpaid(stageRows(saved, 76, character)[0]), 0);
+  toggleSteps(saved, stageRows(saved, null, character)[1].steps[0].indexes);
+  assert.equal(unpaid(stageRows(saved, null, character)[1]), 0);
+});
+
+test("a trainer recipe you haven't learned still counts in what's still to buy while a step not done crafts it", function countsLessonStillNeeded() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { trainingCosts: { recipes: { 1: 25 }, ranks: {} } }));
+  const guide = buildGuide("Tailoring", 70, 75, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const whole = guide.steps[0];
+  guide.steps = [Object.assign({}, whole, { to: 72, crafts: 2, cost: 20 }), Object.assign({}, whole, { recipeId: 2, from: 72, to: 73, crafts: 1, cost: 10 }), Object.assign({}, whole, { from: 73, crafts: 2, cost: 20 })];
+  guide.lessons = [{ recipeId: 1, itemId: 100, learnAt: 70, teachingItemId: null, cost: 25 }];
+  const saved = savedPlan(guide, { doneSteps: [0] });
+  assert.equal(stageRows(saved, null, character)[0].steps[0].learn[0].done, false);
+  const stage = stageRows(saved, null, character)[0];
+  const shop = stage.groups.find(function isShop(group) { return group.isShop; });
+  assert.ok(shop);
+  assert.equal(stage.stillToBuy - groupSummary(shop).cost, 25);
+});
+
 test("a rank learned from a book costs the book, and its stage says to learn it from its skill, with no level", function countsRankBook() {
   const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, {
     prices: { [LINEN]: auction(10), [RANK_BOOK]: auction(300) },
@@ -1336,6 +1398,25 @@ const SHIRTS_FROM_BOLTS: ProfessionData = {
   levels: { 1: [1, 100, 120, 140] },
   prices: { [LINEN]: auction(10), [BOLT]: auction(100) }
 };
+
+test("a trainer recipe the plan learns only for a part counts in what's still to buy while a step not done crafts that part", function countsPartLesson() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_BOLTS, {
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 5: [1, 100, 120, 140] },
+    trainingCosts: { recipes: { 5: 30 }, ranks: {} }
+  }));
+  const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  guide.steps = guide.steps.map(function onlyShirts(step) { return Object.assign({}, step, { recipeId: 1, itemId: 100 }); });
+  guide.lessons = [{ recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: null, cost: 30 }];
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(stage.steps[0].materialTree.map(function rowOf(row) { return [row.itemId, row.fixedSource]; }), [[BOLT, "Made in the step above"]]);
+  const shop = stage.groups.find(function isShop(group) { return group.isShop; });
+  assert.ok(shop);
+  assert.equal(stage.stillToBuy - groupSummary(shop).cost, 30);
+});
 
 test("crafts a cheaper material first and buys its materials instead", function craftsCheaperMaterial() {
   const character = setUp(SHIRTS_FROM_BOLTS);
