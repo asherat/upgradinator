@@ -183,6 +183,43 @@ test("bags are saved after the loading screen and when they change; the bank and
   wow.close();
 });
 
+const SUFFIX_PANTS_LINK = "|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12757:1:28:5253:::::|h[Twilight Pants of Fiery Wrath]|h|r";
+const SUFFIX_PANTS_OTHER_LINK = "|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12758:1:28:5253:::::|h[Twilight Pants of the Owl]|h|r";
+
+test("gear links are saved per item from the bags, and from the bank and the mailbox while they're open; other items get no link", async function gearLinksAreSaved() {
+  const wow = await playedCharacter();
+  await wow.run([
+    "player.equipLocations[7431] = \"INVTYPE_LEGS\"",
+    "player.equipLocations[4500] = \"INVTYPE_BAG\"",
+    "player.containerSlots[0] = 16",
+    "player.containers[0] = { [1] = { itemID = 7431, stackCount = 1, hyperlink = \"" + SUFFIX_PANTS_LINK.replace(/"/g, "\\\"") + "\" }, [2] = { itemID = 2589, stackCount = 20, hyperlink = \"cloth\" }, [3] = { itemID = 4500, stackCount = 1, hyperlink = \"bag\" }, [4] = { itemID = 7431, stackCount = 1, hyperlink = \"" + SUFFIX_PANTS_LINK.replace(/"/g, "\\\"") + "\" } }",
+    "player.containerSlots[-1] = 28",
+    "player.containers[-1] = { [1] = { itemID = 7431, stackCount = 1, hyperlink = \"" + SUFFIX_PANTS_OTHER_LINK.replace(/"/g, "\\\"") + "\" } }",
+    "player.inbox = { { { itemID = 7431, count = 1, link = \"" + SUFFIX_PANTS_OTHER_LINK.replace(/"/g, "\\\"") + "\" }, { itemID = 2589, count = 5, link = \"cloth\" } } }",
+    "fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)"
+  ].join("; "));
+  assert.equal(await savedField(wow, "#saved.bagLinks[7431]"), 1);
+  assert.equal(await savedField(wow, "saved.bagLinks[7431][1]"), SUFFIX_PANTS_LINK);
+  assert.equal(await savedField(wow, "saved.bagLinks[2589] == nil and saved.bagLinks[4500] == nil"), true);
+  assert.equal(await savedField(wow, "saved.bankLinks == nil and saved.mailLinks == nil"), true);
+  await wow.run("fireEvent(\"BANKFRAME_OPENED\"); fireEvent(\"MAIL_SHOW\"); fireEvent(\"MAIL_INBOX_UPDATE\")");
+  assert.equal(await savedField(wow, "saved.bankLinks[7431][1]"), SUFFIX_PANTS_OTHER_LINK);
+  assert.equal(await savedField(wow, "saved.mailLinks[7431][1]"), SUFFIX_PANTS_OTHER_LINK);
+  assert.equal(await savedField(wow, "saved.mailLinks[2589] == nil"), true);
+  const characters = parseAddonSave(String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")")).replace(/\n/g, "\r\n"));
+  const bagLinks = characters[0].record.bagLinks;
+  assert.ok(isLuaTable(bagLinks));
+  wow.close();
+});
+
+test("the character's race ID is saved with its race name", async function raceIdIsSaved() {
+  const wow = await playedCharacter();
+  await wow.run("player.race = \"Windshaper Skyborne\"; player.raceFile = \"Skyborne\"; player.raceId = 96; fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.equal(await savedField(wow, "saved.character.raceId"), 96);
+  assert.equal(await savedField(wow, "saved.character.raceName"), "Windshaper Skyborne");
+  wow.close();
+});
+
 test("a mail sent with items is kept once the game confirms it, a failed one isn't, and sends older than 30 days drop off", async function keepsSentMail() {
   const wow = await playedCharacter();
   await wow.run("fireEvent(\"PLAYER_LOGIN\")");

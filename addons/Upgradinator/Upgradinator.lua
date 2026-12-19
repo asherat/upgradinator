@@ -1,8 +1,9 @@
-local ADDON_VERSION = "0.7.0"
+local ADDON_VERSION = "0.8.0"
 local DATA_VERSION = 1
 local REFRESH_DELAY_SECONDS = 5
 local CHANGE_DELAY_SECONDS = 2
 local TALENT_DELAY_SECONDS = 5
+local NOT_GEAR = { [""] = true, INVTYPE_NON_EQUIP_IGNORE = true, INVTYPE_BAG = true, INVTYPE_QUIVER = true }
 local LEGACY_TREE_ID = 1188
 local SECOND_COLUMN_FROM_X = 4000
 local THIRD_COLUMN_FROM_X = 8000
@@ -89,13 +90,15 @@ local function identity()
   local firstName, surname = UnitName("player")
   local className, classFile = UnitClass("player")
   local factionGroup, factionName = UnitFactionGroup("player")
+  local raceName, _, raceId = UnitRace("player")
   return {
     name = firstName,
     surname = surname or "",
     guid = UnitGUID("player"),
     className = className,
     classFile = classFile,
-    raceName = UnitRace("player"),
+    raceName = raceName,
+    raceId = raceId,
     factionGroup = factionGroup,
     factionName = factionName
   }
@@ -479,32 +482,88 @@ local function addContainer(counts, bag)
   return slots
 end
 
-local function bags()
-  local counts = {}
-  local slots = 0
+local function isGear(itemId)
+  if not (C_Item and C_Item.GetItemInfoInstant) then
+    return false
+  end
+  local _, _, _, equipLocation = C_Item.GetItemInfoInstant(itemId)
+  return type(equipLocation) == "string" and not NOT_GEAR[equipLocation]
+end
+
+local function addLink(links, itemId, link)
+  local list = links[itemId] or {}
+  for _, known in ipairs(list) do
+    if known == link then
+      return
+    end
+  end
+  list[#list + 1] = link
+  links[itemId] = list
+end
+
+local function addContainerLinks(links, bag)
+  local slots = containerSlots(bag)
+  if not (C_Container and C_Container.GetContainerItemInfo) then
+    return slots
+  end
+  for slot = 1, slots do
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if info and info.itemID and info.hyperlink and isGear(info.itemID) then
+      addLink(links, info.itemID, info.hyperlink)
+    end
+  end
+  return slots
+end
+
+local function bagIndices()
+  local indices = {}
   for bag = 0, lastBagIndex() do
-    slots = slots + addContainer(counts, bag)
+    indices[#indices + 1] = bag
+  end
+  return indices
+end
+
+local function bankIndices()
+  local indices = { BANK_CONTAINER or -1 }
+  local firstBankBag = lastBagIndex() + 1
+  for bag = firstBankBag, firstBankBag + (NUM_BANKBAGSLOTS or 6) - 1 do
+    indices[#indices + 1] = bag
+  end
+  return indices
+end
+
+local function readContainers(indices, addFrom)
+  local found = {}
+  local slots = 0
+  for _, bag in ipairs(indices) do
+    slots = slots + addFrom(found, bag)
   end
   if slots == 0 then
     return nil
   end
-  return counts
+  return found
+end
+
+local function bags()
+  return readContainers(bagIndices(), addContainer)
+end
+
+local function bagLinks()
+  return readContainers(bagIndices(), addContainerLinks)
 end
 
 local function bank()
   if not bankOpen then
     return nil
   end
-  local counts = {}
-  local slots = addContainer(counts, BANK_CONTAINER or -1)
-  local firstBankBag = lastBagIndex() + 1
-  for bag = firstBankBag, firstBankBag + (NUM_BANKBAGSLOTS or 6) - 1 do
-    slots = slots + addContainer(counts, bag)
-  end
-  if slots == 0 then
+  return readContainers(bankIndices(), addContainer)
+end
+
+local function bankLinks()
+  if not bankOpen then
     return nil
   end
-  return counts
+  return readContainers(bankIndices(), addContainerLinks)
 end
 
 local function mail()
@@ -521,6 +580,23 @@ local function mail()
     end
   end
   return counts
+end
+
+local function mailLinks()
+  if not mailOpen then
+    return nil
+  end
+  local links = {}
+  for index = 1, GetInboxNumItems() do
+    for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
+      local _, itemId = GetInboxItem(index, attachment)
+      local link = itemId and GetInboxItemLink and GetInboxItemLink(index, attachment)
+      if link and isGear(itemId) then
+        addLink(links, itemId, link)
+      end
+    end
+  end
+  return links
 end
 
 local function mailReadTime()
@@ -652,6 +728,7 @@ local function refreshAll()
   update("equipmentIcons", equipmentIcons)
   update("equipmentDetails", equipmentDetails)
   update("bags", bags)
+  update("bagLinks", bagLinks)
   update("talents", talents)
   update("legacy", legacyPerks)
   update("professions", professions)
@@ -697,6 +774,16 @@ local function scheduleReputationsUpdate()
   end
   reputationsScheduled = true
   C_Timer.After(CHANGE_DELAY_SECONDS, runReputationsUpdate)
+end
+
+local function updateBags()
+  update("bags", bags)
+  update("bagLinks", bagLinks)
+end
+
+local function updateBank()
+  update("bank", bank)
+  update("bankLinks", bankLinks)
 end
 
 local function updateTalents()
@@ -782,19 +869,20 @@ local function onEvent(_, event, ...)
   elseif event == "TRADE_SKILL_LIST_UPDATE" then
     pcall(recordOpenProfession)
   elseif event == "BAG_UPDATE_DELAYED" then
-    update("bags", bags)
-    update("bank", bank)
+    updateBags()
+    updateBank()
   elseif event == "BANKFRAME_OPENED" then
     bankOpen = true
-    update("bank", bank)
+    updateBank()
   elseif event == "PLAYERBANKSLOTS_CHANGED" then
-    update("bank", bank)
+    updateBank()
   elseif event == "BANKFRAME_CLOSED" then
     bankOpen = false
   elseif event == "MAIL_SHOW" then
     mailOpen = true
   elseif event == "MAIL_INBOX_UPDATE" then
     update("mail", mail)
+    update("mailLinks", mailLinks)
     update("mailReadAt", mailReadTime)
   elseif event == "MAIL_CLOSED" then
     mailOpen = false

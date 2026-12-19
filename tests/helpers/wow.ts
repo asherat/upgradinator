@@ -128,6 +128,10 @@ function C_Item.IsItemDataCachedByID(itemId)
   return cachedItems[itemId] == true
 end
 
+function C_Item.GetItemInfoInstant(itemId)
+  return itemId, "", "", player.equipLocations[itemId] or ""
+end
+
 function C_Item.RequestLoadItemDataByID(itemId)
   local answer = itemTooltips[itemId]
   if answer == nil then
@@ -158,9 +162,9 @@ end
 
 player = {
   name = "Testa", surname = "Hero", guid = "Player-6942-005DF8DC", className = "Druid", classFile = "DRUID",
-  race = "Tauren", faction = "Horde", level = 44, money = 123456, pvp = true,
+  race = "Tauren", raceFile = "Tauren", raceId = 6, faction = "Horde", level = 44, money = 123456, pvp = true,
   links = {}, icons = {}, completedQuests = {}, questLog = {}, completeQuests = {}, factions = {},
-  containerSlots = {}, containers = {}, inbox = {}, sendSlots = {}, openProfession = nil, recipes = {}
+  containerSlots = {}, containers = {}, inbox = {}, sendSlots = {}, openProfession = nil, recipes = {}, equipLocations = {}
 }
 
 function hooksecurefunc(owner, name, hook)
@@ -220,6 +224,15 @@ function GetInboxItem(index, attachment)
   return nil
 end
 
+function GetInboxItemLink(index, attachment)
+  local letter = player.inbox[index]
+  local item = letter and letter[attachment]
+  if item then
+    return item.link
+  end
+  return nil
+end
+
 C_TradeSkillUI = {}
 
 function C_TradeSkillUI.GetBaseProfessionInfo()
@@ -261,7 +274,7 @@ function UnitGUID()
 end
 
 function UnitRace()
-  return player.race
+  return player.race, player.raceFile, player.raceId
 end
 
 function UnitLevel()
