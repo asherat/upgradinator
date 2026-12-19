@@ -841,6 +841,22 @@ test("a pick whose path quest asks for items you buy goes where you would buy it
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris (43–48)"]);
 });
 
+test("without a path, a pick whose quest asks for items you buy goes where you would buy it; a free quest still goes under its zone, and so does one nothing else gives", function placesQuestWithMaterialsWithoutPath() {
+  const boots = sampleItem({ id: 144, name: "Dune Boots", slot: "FEET", sources: [questSource(912, "Dune Quest", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([boots]);
+  state.questie = questWithMaterials(912, 5002);
+  state.tsm = tsmPrices({ prices: { 144: tsmPrice(30000, 30000, 4), 5002: tsmPrice(80000, 0, 0) } });
+  resetSourceCaches();
+  togglePick("FEET", boots);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Buy on the auction house"]);
+  state.tsm = tsmPrices({ prices: { 5002: tsmPrice(80000, 0, 0) } });
+  resetSourceCaches();
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris"], "with no other way the quest still places it");
+  state.tsm = tsmPrices({ prices: { 144: tsmPrice(30000, 30000, 4) } });
+  resetSourceCaches();
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris"], "with nothing to buy the quest is free again");
+});
+
 test("a drop from a rare creature is never 'On your way' and needs the normal 5% bar", function rareDropsArentOnYourWay() {
   const rarePendant = sampleItem({ id: 136, name: "Rare Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 44, usableLevel: 44, stats: { AGILITY: 103 }, sources: [{ type: "drop", npcId: 8, npc: "Rare Beast", zone: "Stranglethorn Vale", rank: 4 }] });
   const bigPendant = sampleItem({ id: 137, name: "Big Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 40, usableLevel: 40, stats: { AGILITY: 120 }, sources: [] });

@@ -2,7 +2,7 @@ import { ref } from "vue";
 import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
 import { activeSpec, exactSlotGain, itemWithSuffix, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
-import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
+import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
@@ -432,7 +432,13 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   if (countsOnlyPathSources(character)) {
     return pathPlacement(item, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
   }
-  return freePlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || otherPlacement();
+  return freePlacement(freeSources(sources, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || freePlacement(sources, snapshot, character) || otherPlacement();
+}
+
+function freeSources(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
+  return sources.filter(function isFree(source) {
+    return isFreeSource(source, snapshot, state);
+  });
 }
 
 function classQuestPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
