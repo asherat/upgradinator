@@ -182,6 +182,40 @@ export function mailPostage(items: Map<string, CountedItem>): Postage {
   return { stacks: stacks, mails: Math.ceil(stacks / ATTACHMENTS_PER_MAIL), cost: stacks * POSTAGE_PER_STACK };
 }
 
+function addCountedItems(total: Map<string, CountedItem>, added: Map<string, CountedItem>): void {
+  for (const [key, item] of added) {
+    const known = total.get(key) || { count: 0, parts: {} };
+    total.set(key, { count: known.count + item.count, parts: addPlaceCounts(known.parts, item.parts) });
+  }
+}
+
+function addCraftedItems(total: Map<string, CraftedItem>, added: Map<string, CraftedItem>): void {
+  for (const [key, item] of added) {
+    const known = total.get(key) || { crafts: 0, made: 0, uses: new Map<string, number>() };
+    const uses = new Map(known.uses);
+    for (const [use, count] of item.uses) {
+      uses.set(use, (uses.get(use) || 0) + count);
+    }
+    total.set(key, { crafts: known.crafts + item.crafts, made: known.made + item.made, uses: uses });
+  }
+}
+
+export function summedTally(tallies: CharacterTally[]): CharacterTally {
+  const summed: CharacterTally = { name: tallies[0].name, receives: new Map(), crafts: new Map(), sends: new Map(), bank: new Map(), bags: new Map() };
+  for (const tally of tallies) {
+    addCountedItems(summed.receives, tally.receives);
+    addCountedItems(summed.bank, tally.bank);
+    addCountedItems(summed.bags, tally.bags);
+    addCraftedItems(summed.crafts, tally.crafts);
+    for (const [recipient, items] of tally.sends) {
+      const known = summed.sends.get(recipient) || new Map<string, CountedItem>();
+      addCountedItems(known, items);
+      summed.sends.set(recipient, known);
+    }
+  }
+  return summed;
+}
+
 export function summedAltCrafts(lists: AltCraft[][]): AltCraft[] {
   const summed = new Map<string, AltCraft>();
   for (const list of lists) {
