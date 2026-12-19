@@ -13,7 +13,11 @@ export function canReadFolders(): boolean {
   return typeof window.showDirectoryPicker === "function";
 }
 
-export async function pickWowFolder(): Promise<FolderRefusal | null> {
+async function nothingToWaitFor(): Promise<void> {
+  return undefined;
+}
+
+export async function pickWowFolder(waitBeforeStoring: () => Promise<void> = nothingToWaitFor): Promise<FolderRefusal | null> {
   if (!window.showDirectoryPicker) {
     return "no-picker";
   }
@@ -22,6 +26,7 @@ export async function pickWowFolder(): Promise<FolderRefusal | null> {
     state.folderCheck = { isGameFolder: false, addons: [] };
     return "wrong-folder";
   }
+  await waitBeforeStoring();
   await WOW_FOLDER.storeHandle(WOW_FOLDER.folderKey, folder);
   return null;
 }

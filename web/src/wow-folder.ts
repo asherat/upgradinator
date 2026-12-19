@@ -19,6 +19,11 @@ export interface AccountFile extends FileContents {
   account: string;
 }
 
+export interface AccountSaveTime {
+  account: string;
+  modifiedAt: number;
+}
+
 function openHandleDatabase(): Promise<IDBDatabase> {
   return new Promise(function executeOpen(resolve, reject) {
     const request = indexedDB.open(HANDLE_DATABASE_NAME, HANDLE_DATABASE_VERSION);
@@ -45,6 +50,9 @@ async function storeHandle(key: string, handle: FileSystemHandle): Promise<void>
     transaction.onerror = function storeFailed() {
       reject(transaction.error);
     };
+    transaction.onabort = function storeAborted() {
+      reject(transaction.error);
+    };
   });
 }
 
@@ -63,11 +71,17 @@ async function loadHandle(key: string): Promise<FileSystemDirectoryHandle | File
 
 async function forgetHandle(key: string): Promise<void> {
   const database = await openHandleDatabase();
-  return new Promise(function executeDelete(resolve) {
+  return new Promise(function executeDelete(resolve, reject) {
     const transaction = database.transaction(HANDLE_STORE_NAME, "readwrite");
     transaction.objectStore(HANDLE_STORE_NAME).delete(key);
     transaction.oncomplete = function deleteSucceeded() {
       resolve();
+    };
+    transaction.onerror = function deleteFailed() {
+      reject(transaction.error);
+    };
+    transaction.onabort = function deleteAborted() {
+      reject(transaction.error);
     };
   });
 }
@@ -146,22 +160,34 @@ async function contentsOf(file: File | null): Promise<FileContents | null> {
   return { text: text, modifiedAt: file.lastModified };
 }
 
-async function readSave(directory: FileSystemDirectoryHandle, fileName: string): Promise<FileContents | null> {
-  let fileHandle: FileSystemFileHandle;
+interface AccountSave {
+  account: string;
+  handle: FileSystemFileHandle;
+}
+
+async function saveHandle(directory: FileSystemDirectoryHandle, fileName: string): Promise<FileSystemFileHandle | null> {
   try {
-    fileHandle = await directory.getFileHandle(fileName);
+    return await directory.getFileHandle(fileName);
   } catch {
     return null;
   }
+}
+
+async function readSave(fileHandle: FileSystemFileHandle): Promise<FileContents> {
+  let file: File;
   try {
-    const file = await fileHandle.getFile();
-    return { text: await file.text(), modifiedAt: file.lastModified };
+    file = await fileHandle.getFile();
   } catch {
     return { text: "", modifiedAt: 0 };
   }
+  try {
+    return { text: await file.text(), modifiedAt: file.lastModified };
+  } catch {
+    return { text: "", modifiedAt: file.lastModified };
+  }
 }
 
-export async function readSavedVariablesFiles(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountFile[]> {
+async function accountSaves(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountSave[]> {
   const game = await gameDirectory(rootHandle);
   if (game === null) {
     return [];
@@ -170,7 +196,7 @@ export async function readSavedVariablesFiles(rootHandle: FileSystemDirectoryHan
   if (accounts === null) {
     return [];
   }
-  const files: AccountFile[] = [];
+  const saves: AccountSave[] = [];
   for await (const entry of accounts.values()) {
     if (entry.kind !== "directory") {
       continue;
@@ -179,12 +205,37 @@ export async function readSavedVariablesFiles(rootHandle: FileSystemDirectoryHan
     if (savedVariables === null) {
       continue;
     }
-    const contents = await readSave(savedVariables, fileName);
-    if (contents !== null) {
-      files.push({ account: entry.name, text: contents.text, modifiedAt: contents.modifiedAt });
+    const handle = await saveHandle(savedVariables, fileName);
+    if (handle !== null) {
+      saves.push({ account: entry.name, handle: handle });
     }
   }
+  return saves;
+}
+
+export async function readSavedVariablesFiles(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountFile[]> {
+  const files: AccountFile[] = [];
+  for (const saved of await accountSaves(rootHandle, fileName)) {
+    const contents = await readSave(saved.handle);
+    files.push({ account: saved.account, text: contents.text, modifiedAt: contents.modifiedAt });
+  }
   return files;
+}
+
+async function saveTime(fileHandle: FileSystemFileHandle): Promise<number> {
+  try {
+    return (await fileHandle.getFile()).lastModified;
+  } catch {
+    return 0;
+  }
+}
+
+async function saveTimes(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountSaveTime[]> {
+  const times: AccountSaveTime[] = [];
+  for (const saved of await accountSaves(rootHandle, fileName)) {
+    times.push({ account: saved.account, modifiedAt: await saveTime(saved.handle) });
+  }
+  return times;
 }
 
 async function openAddonFile(addons: FileSystemDirectoryHandle | null, addonName: string, fileName: string): Promise<File | null> {
@@ -243,6 +294,7 @@ export const WOW_FOLDER = {
   textOf: textOf,
   readAddonFile: readAddonFile,
   readSavedVariablesFiles: readSavedVariablesFiles,
+  saveTimes: saveTimes,
   isGameFolder: isGameFolder,
   installedAddons: installedAddons
 };
