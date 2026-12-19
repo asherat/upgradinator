@@ -40,6 +40,16 @@ export function folderPriceScope(): { ruleset: string; faction: string } {
   return pageScope.currentPriceScope();
 }
 
+const folderReads = { running: 0, addonSaveTime: 0 };
+
+function newestModifiedAt(files: { modifiedAt: number }[]): number {
+  let newest = 0;
+  for (const file of files) {
+    newest = Math.max(newest, file.modifiedAt);
+  }
+  return newest;
+}
+
 async function readQuestieFile(places: FolderPlaces): Promise<void> {
   const addons = await places.addons;
   const questieFile = await WOW_FOLDER.openAddonFile(addons, QUESTIE.addonName, QUESTIE.fileName);
@@ -98,6 +108,7 @@ function noteAddonVersion(): void {
 
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   const files = await WOW_FOLDER.readSavedVariablesFiles(places.root, ADDON_SAVED_VARIABLES_FILE);
+  folderReads.addonSaveTime = newestModifiedAt(files);
   const reading = readAddonSaves(files);
   let characters = reading.characters;
   state.unreadableSave = reading.unreadable > 0;
@@ -198,6 +209,7 @@ async function readAddonThenPrices(places: FolderPlaces): Promise<void> {
 }
 
 export function forgetFolderData(): void {
+  folderReads.addonSaveTime = 0;
   state.wowFolderConnected = false;
   state.folderNeedsPermission = false;
   state.folderCheck = null;
@@ -211,7 +223,28 @@ export function forgetFolderData(): void {
   state.addonVersion = null;
 }
 
+export function isFolderBeingRead(): boolean {
+  return folderReads.running > 0;
+}
+
+export async function hasNewerAddonSave(): Promise<boolean> {
+  const folder = await WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey);
+  if (folder === null || !(await WOW_FOLDER.ensureReadPermission(folder, false))) {
+    return false;
+  }
+  return (await WOW_FOLDER.newestSaveTime(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE)) > folderReads.addonSaveTime;
+}
+
 export async function readWowFolder(askPermission: boolean): Promise<void> {
+  folderReads.running += 1;
+  try {
+    await readFolderOnce(askPermission);
+  } finally {
+    folderReads.running -= 1;
+  }
+}
+
+async function readFolderOnce(askPermission: boolean): Promise<void> {
   const folder = await WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey);
   if (folder === null) {
     forgetFolderData();

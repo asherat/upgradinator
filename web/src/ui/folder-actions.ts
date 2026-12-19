@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { forgetFolderData, readWowFolder } from "../folder-data.ts";
+import { forgetFolderData, hasNewerAddonSave, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
 import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
@@ -79,6 +79,38 @@ export async function connectFolder(): Promise<void> {
     return;
   }
   await pickFolderAndRead();
+}
+
+const returnCheck = { isRunning: false };
+
+function isWorthCheckingOnReturn(): boolean {
+  if (document.visibilityState !== "visible" || returnCheck.isRunning || isReading.value || isFolderBeingRead()) {
+    return false;
+  }
+  return state.wowFolderConnected && !state.folderNeedsPermission && !folderPage.showsSetup();
+}
+
+async function refreshIfSaveChanged(): Promise<void> {
+  if (await hasNewerAddonSave()) {
+    await refreshFolderData();
+  }
+}
+
+function finishReturnCheck(): void {
+  returnCheck.isRunning = false;
+}
+
+function checkOnReturn(): void {
+  if (!isWorthCheckingOnReturn()) {
+    return;
+  }
+  returnCheck.isRunning = true;
+  refreshIfSaveChanged().catch(reportFolderError).finally(finishReturnCheck);
+}
+
+export function refreshOnReturn(): void {
+  document.addEventListener("visibilitychange", checkOnReturn);
+  window.addEventListener("focus", checkOnReturn);
 }
 
 export async function disconnectFolder(): Promise<void> {
