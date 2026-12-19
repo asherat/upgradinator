@@ -2,6 +2,10 @@ import type { TakingLine } from "../crafting-plan.ts";
 
 const PLACE_LABELS: Record<string, string> = { bags: "bags", bank: "bank", mail: "mailbox" };
 
+export function placeLabel(place: string): string {
+  return PLACE_LABELS[place];
+}
+
 export function placesText(placeCounts: Record<string, number>): string {
   const places: string[] = [];
   for (const place of Object.keys(placeCounts)) {

@@ -963,6 +963,43 @@ test("a rank learned from a book costs the book, and its stage says to learn it 
   assert.equal(stages[1].cost, 5 * 10 + 800);
 });
 
+function rankBookPlan(inventory: Inventory | null, fields?: Partial<SavedGuide>): StageRow[] {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, {
+    prices: { [LINEN]: auction(10), [RANK_BOOK]: auction(300) },
+    trainingCosts: { recipes: { 1: 25 }, ranks: { Tailoring: { Journeyman: 500 } }, rankBooks: { Tailoring: { Journeyman: RANK_BOOK } } },
+    inventory: inventory || undefined
+  }));
+  window.FOREVER_CRAFTING_ITEMS[RANK_BOOK] = { name: "Journeyman Sewing", quality: "COMMON", icon: 8, vendorPrice: 0 };
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  return stageRows(savedPlan(guide, fields), null, character);
+}
+
+function trainingRow(stage: StageRow): [number, string] {
+  const row = stage.requirements[0];
+  return [row.cost, String(row.source?.text)];
+}
+
+test("a rank book you hold costs what it would sell for, isn't still to buy, and its stage says where it is", function heldRankBook() {
+  const notHeld = rankBookPlan(null)[1];
+  const inBank = rankBookPlan(inventoryOf([inventoryCharacter("Test Hero", { bank: { [RANK_BOOK]: 1 } })]))[1];
+  assert.deepEqual(trainingRow(inBank), [500, "Journeyman Sewing — in your bank"]);
+  assert.equal(inBank.cost, 5 * 10 + 500 + heldValueOf(RANK_BOOK, currentSupply()));
+  assert.equal(notHeld.stillToBuy - inBank.stillToBuy, 300);
+  assert.equal(notHeld.requirements[0].cost, 800);
+  assert.notEqual(trainingRow(notHeld)[1], "Journeyman Sewing — in your bank");
+});
+
+test("a rank book on an alt is mailed to the crafter and costs nothing to buy, unless that alt is left out of the plan", function rankBookOnAlt() {
+  const onAlt = rankBookPlan(alt({ [RANK_BOOK]: 1 }));
+  assert.deepEqual(trainingRow(onAlt[1]), [500, "Journeyman Sewing — Alt mails it to you"]);
+  const altGroup = onAlt.flatMap(function groupsOf(stage) { return stage.groups; }).find(function isAlt(group) { return group.name === "Alt"; });
+  assert.ok(altGroup);
+  assert.ok(altGroup.lines.some(function mailsBook(line) { return line.label.startsWith("Mail to") && line.items.some(function isBook(item) { return item.itemId === RANK_BOOK; }); }));
+  const leftOut = rankBookPlan(alt({ [RANK_BOOK]: 1 }), { ignoredCharacters: ["Alt"] })[1];
+  assert.equal(leftOut.requirements[0].cost, 800);
+  assert.notEqual(trainingRow(leftOut)[1], "Journeyman Sewing — Alt mails it to you");
+});
+
 test("numbers the checklist on from one stage to the next", function numbersChecklistOn() {
   const character = setUp(LINEN_FROM_70_TO_80);
   const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
