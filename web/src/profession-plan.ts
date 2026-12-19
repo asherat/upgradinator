@@ -1,5 +1,5 @@
 import { MADE_EARLIER, collectNodes } from "./crafting-plan.ts";
-import type { CrafterLookup, Plan, Recipe, Supply } from "./crafting-plan.ts";
+import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import type { MoneyBack } from "./money-back.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
@@ -130,11 +130,11 @@ function prepTicksOf(saved: SavedGuide, stepIndex: number): PrepTick[] {
   });
 }
 
-function tickedComponents(saved: SavedGuide, stepIndex: number): CraftedComponent[] {
+function tickedComponents(saved: SavedGuide, stepIndex: number, madeAfter: number): CraftedComponent[] {
   const components: CraftedComponent[] = [];
   for (const tick of prepTicksOf(saved, stepIndex)) {
     const recipe = anyRecipeById(tick.recipeId);
-    if (recipe !== null) {
+    if (recipe !== null && isAfterInventory(tick.at, madeAfter)) {
       components.push({ itemId: tick.itemId, recipe: recipe, count: tick.count, givesSkill: recipe.profession === saved.guide.profession && !isToolItem(tick.itemId), ticked: true });
     }
   }
@@ -231,6 +231,13 @@ function splitOffComponents(planned: PlannedStep, components: CraftedComponent[]
   planned.from = skill;
 }
 
+function prepTicksCountedAfter(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): number {
+  if (planned.step.from === saved.guide.steps[planned.index].from) {
+    return 0;
+  }
+  return context.inventoryAt || 0;
+}
+
 function stepCooldowns(profession: string, step: GuideStep, plans: Plan[]): Cooldowns {
   const cooldowns: Cooldowns = { crafts: 0, waiting: 0, longest: 0 };
   const recipe = recipeById(profession, step.recipeId);
@@ -268,13 +275,23 @@ function spareItemOf(producer: PlannedStep, itemId: number): number | null {
   return itemId;
 }
 
+function producerOf(stepsPlanned: PlannedStep[], taken: Holding): PlannedStep | null {
+  if (taken.character === MADE_EARLIER && taken.place !== TICKED_PREP) {
+    return stepsPlanned[Number(taken.place)];
+  }
+  if (taken.madeInStep !== undefined && !stepsPlanned[taken.madeInStep].done) {
+    return stepsPlanned[taken.madeInStep];
+  }
+  return null;
+}
+
 function noteKeptProducts(stepsPlanned: PlannedStep[], consumer: PlannedStep, plans: Plan[]): void {
   const kept = new Map<PlannedStep, Map<number, number>>();
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
       for (const taken of node.taken) {
-        if (taken.character === MADE_EARLIER && taken.place !== TICKED_PREP) {
-          const producer = stepsPlanned[Number(taken.place)];
+        const producer = producerOf(stepsPlanned, taken);
+        if (producer !== null) {
           addCount(consumer.parts[0].used, node.itemId, taken.count);
           const counts = kept.get(producer) || new Map<number, number>();
           counts.set(node.itemId, (counts.get(node.itemId) || 0) + taken.count);
@@ -310,11 +327,19 @@ function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus:
   return crafts;
 }
 
+function partsGivePoints(step: GuideStep, ownCrafts: number): boolean {
+  return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(ownCrafts + CRAFTS_TOLERANCE);
+}
+
 export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
   if (skill === null || skill <= step.from || skill >= step.to) {
     return step;
   }
-  const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
+  const ownCrafts = expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
+  if (partsGivePoints(step, ownCrafts)) {
+    return step;
+  }
+  const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / ownCrafts;
   const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - CRAFTS_TOLERANCE)));
   return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share });
 }
@@ -330,7 +355,7 @@ function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill:
   const done = isStepDone(saved, step, index, skill);
   let left = step;
   if (!done) {
-    left = partLeft(step, skill, chanceBonus);
+    left = Object.assign({}, partLeft(step, skill, chanceBonus), { cost: step.cost });
   }
   return {
     index: index,
@@ -376,7 +401,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
       return;
     }
     const plans = planned.plans[index];
-    splitOffComponents(entry, tickedComponents(saved, entry.index).concat(craftedComponents(plans, profession)), chanceBonus, context);
+    splitOffComponents(entry, tickedComponents(saved, entry.index, prepTicksCountedAfter(saved, entry, context)).concat(craftedComponents(plans, profession)), chanceBonus, context);
     entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, plans);
     noteKeptProducts(steps, entry, plans);
     entry.plans = plans;

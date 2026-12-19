@@ -2246,6 +2246,38 @@ test("a step part-way through buys only what's left but keeps its whole cost in 
   assert.equal(planTotals(saved, 108, character).total, 19 * 10);
 });
 
+test("a step whose parts give points first stays whole part-way through, since the parts come before its crafts", function keepsBundleStepWhole() {
+  setUp(SHIRTS_FROM_OWN_BOLTS);
+  const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const steps = planSteps(savedPlan(guide), heroAt(6), currentSupply()).steps;
+  assert.deepEqual(steps.map(function stepOf(planned) { return [planned.from, planned.step.crafts, planned.prep.map(prepOf)]; }), [[6, 5, [[BOLT, 5, 1, 6, false]]]]);
+});
+
+test("a step part-way through leaves out components ticked before the save: your skill already has their points", function dropsOldPrepTicks() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { recipes: LINEN_FROM_70_TO_80.recipes.concat([{ id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] }]) }));
+  const saved = linenFrom100To115([1, 100, 120, 140], 19);
+  saved.donePrep = [{ step: 0, itemId: BOLT, recipeId: 5, count: 2, at: 500 }, { step: 0, itemId: BOLT, recipeId: 5, count: 1, at: 2000 }];
+  function firstCrafts(skill: number): number[] {
+    const context = Object.assign(heroAt(skill), { inventoryAt: 1000 });
+    return planSteps(saved, context, currentSupply()).steps[0].firstCrafts.map(function countOf(craft) { return craft.crafts; });
+  }
+  assert.deepEqual(firstCrafts(100), [2, 1]);
+  assert.deepEqual(firstCrafts(108), [1]);
+});
+
+test("a step part-way through with a material nobody prices still shows the whole step's saved cost", function fallsBackToWholeCost() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { prices: {} }));
+  const saved = linenFrom100To115([1, 100, 120, 140], 19);
+  assert.equal(stageRows(saved, 108, character)[0].steps[0].step.cost, 19 * 10);
+  assert.equal(planTotals(saved, 108, character).total, 19 * 10);
+});
+
+test("a step part-way through says to keep what later steps need, counting what it made before the save", function keepsMadeBeforeSave() {
+  setUp(Object.assign({}, BOLTS_THEN_SHIRTS_WITH_LINEN, { inventory: heroHolding({ [LINEN]: 20, [BOLT]: 5 }, 1000) }));
+  const steps = planSteps(savedPlan(BOLTS_THEN_LINEN_SHIRTS), heroAt(6), planSupply()).steps;
+  assert.deepEqual([steps[0].step.crafts, steps[0].parts[0].kept.map(function countOf(entry) { return entry.count; })], [4, [5]]);
+});
+
 test("the new-plan hint counts a step part-way through by the same crafts left", function hintCountsRestOfStep() {
   setUp(LINEN_FROM_70_TO_80);
   const saved = linenFrom100To115([1, 100, 120, 140], 19);
