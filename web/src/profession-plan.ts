@@ -93,6 +93,7 @@ interface CraftedComponent {
   count: number;
   givesSkill: boolean;
   ticked: boolean;
+  madeBeforeSave: boolean;
 }
 
 function isStepDone(saved: SavedGuide, step: GuideStep, index: number, skill: number | null): boolean {
@@ -134,8 +135,8 @@ function tickedComponents(saved: SavedGuide, stepIndex: number, madeAfter: numbe
   const components: CraftedComponent[] = [];
   for (const tick of prepTicksOf(saved, stepIndex)) {
     const recipe = anyRecipeById(tick.recipeId);
-    if (recipe !== null && isAfterInventory(tick.at, madeAfter)) {
-      components.push({ itemId: tick.itemId, recipe: recipe, count: tick.count, givesSkill: recipe.profession === saved.guide.profession && !isToolItem(tick.itemId), ticked: true });
+    if (recipe !== null) {
+      components.push({ itemId: tick.itemId, recipe: recipe, count: tick.count, givesSkill: recipe.profession === saved.guide.profession && !isToolItem(tick.itemId), ticked: true, madeBeforeSave: !isAfterInventory(tick.at, madeAfter) });
     }
   }
   return components;
@@ -147,7 +148,7 @@ function craftedComponents(plans: Plan[], profession: string): CraftedComponent[
     const isForATool = isToolItem(plan.entry.itemId);
     for (const node of collectNodes(plan.root, []).reverse()) {
       if (node.recipe !== null && node.craftCount > 0) {
-        const component = components.get(node.itemId) || { itemId: node.itemId, recipe: node.recipe, count: 0, givesSkill: false, ticked: false };
+        const component = components.get(node.itemId) || { itemId: node.itemId, recipe: node.recipe, count: 0, givesSkill: false, ticked: false, madeBeforeSave: false };
         component.count += node.craftCount;
         component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool);
         components.set(node.itemId, component);
@@ -218,6 +219,10 @@ function prepTickOf(planned: PlannedStep, component: CraftedComponent): PrepTick
 function splitOffComponents(planned: PlannedStep, components: CraftedComponent[], chanceBonus: number, context: CrafterContext): void {
   let skill = planned.step.from;
   for (const component of components) {
+    if (component.madeBeforeSave) {
+      planned.firstCrafts.push({ itemId: component.itemId, crafts: component.count, made: component.count * component.recipe.quantity, mayGivePoints: false, ticked: true, tick: prepTickOf(planned, component) });
+      continue;
+    }
     const reached = skillAfterSureComponent(component, skill, planned.step, chanceBonus);
     if (reached > skill) {
       planned.prep.push({ itemId: component.itemId, recipe: component.recipe, count: component.count, from: skill, to: reached, ticked: component.ticked, tick: prepTickOf(planned, component) });
@@ -275,22 +280,22 @@ function spareItemOf(producer: PlannedStep, itemId: number): number | null {
   return itemId;
 }
 
-function producerOf(stepsPlanned: PlannedStep[], taken: Holding): PlannedStep | null {
+function producerOf(stepsPlanned: PlannedStep[], finished: boolean[], taken: Holding): PlannedStep | null {
   if (taken.character === MADE_EARLIER && taken.place !== TICKED_PREP) {
     return stepsPlanned[Number(taken.place)];
   }
-  if (taken.madeInStep !== undefined && !stepsPlanned[taken.madeInStep].done) {
+  if (taken.madeInStep !== undefined && !finished[taken.madeInStep]) {
     return stepsPlanned[taken.madeInStep];
   }
   return null;
 }
 
-function noteKeptProducts(stepsPlanned: PlannedStep[], consumer: PlannedStep, plans: Plan[]): void {
+function noteKeptProducts(stepsPlanned: PlannedStep[], finished: boolean[], consumer: PlannedStep, plans: Plan[]): void {
   const kept = new Map<PlannedStep, Map<number, number>>();
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
       for (const taken of node.taken) {
-        const producer = producerOf(stepsPlanned, taken);
+        const producer = producerOf(stepsPlanned, finished, taken);
         if (producer !== null) {
           addCount(consumer.parts[0].used, node.itemId, taken.count);
           const counts = kept.get(producer) || new Map<number, number>();
@@ -327,19 +332,15 @@ function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus:
   return crafts;
 }
 
-function partsGivePoints(step: GuideStep, ownCrafts: number): boolean {
-  return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(ownCrafts + CRAFTS_TOLERANCE);
+export function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
+  return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + CRAFTS_TOLERANCE);
 }
 
 export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
-  if (skill === null || skill <= step.from || skill >= step.to) {
+  if (skill === null || skill <= step.from || skill >= step.to || partsGivePoints(step, chanceBonus)) {
     return step;
   }
-  const ownCrafts = expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
-  if (partsGivePoints(step, ownCrafts)) {
-    return step;
-  }
-  const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / ownCrafts;
+  const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
   const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - CRAFTS_TOLERANCE)));
   return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share });
 }
@@ -403,7 +404,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     const plans = planned.plans[index];
     splitOffComponents(entry, tickedComponents(saved, entry.index, prepTicksCountedAfter(saved, entry, context)).concat(craftedComponents(plans, profession)), chanceBonus, context);
     entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, plans);
-    noteKeptProducts(steps, entry, plans);
+    noteKeptProducts(steps, finished, entry, plans);
     entry.plans = plans;
   });
   return { steps: steps, plans: planned.plans, doneParts: planned.doneParts };

@@ -10,7 +10,7 @@ import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 import { itemsCraftedForSkill } from "./profession-step-materials.ts";
 import type { StepPlans } from "./profession-step-materials.ts";
-import { mergeSameCraftSteps, partLeft, planMaterials, planSteps } from "./profession-plan.ts";
+import { mergeSameCraftSteps, partLeft, partsGivePoints, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
@@ -153,13 +153,25 @@ function pricedToday(steps: PlannedStep[], todays: StepToday[]): PlannedStep[] {
   });
 }
 
+function pointsLeft(step: GuideStep, fromSkill: number): GuideStep {
+  const share = (step.to - fromSkill) / (step.to - step.from);
+  return Object.assign({}, step, { from: fromSkill, crafts: Math.ceil(step.crafts * share), cost: step.cost * share });
+}
+
+function remainingPart(step: GuideStep, fromSkill: number, chanceBonus: number): GuideStep {
+  if (step.from < fromSkill && partsGivePoints(step, chanceBonus)) {
+    return pointsLeft(step, fromSkill);
+  }
+  return partLeft(step, fromSkill, chanceBonus);
+}
+
 export function remainingNetCost(saved: SavedGuide, context: CrafterContext, supply: Supply, fromSkill: number): number {
   const guide = saved.guide;
   const chanceBonus = workingOvertimeBonus(guide.workingOvertimeRank);
   const remaining = guide.steps.filter(function isLeft(step) {
     return step.to > fromSkill;
   }).map(function partLeftOf(step) {
-    return partLeft(step, fromSkill, chanceBonus);
+    return remainingPart(step, fromSkill, chanceBonus);
   });
   const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, { made: [], finished: [], doneParts: [] }));
   let total = 0;
