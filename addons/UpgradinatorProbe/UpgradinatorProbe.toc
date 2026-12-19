@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Upgradinator Probe
 ## Notes: Checks which game data the Forever client lets an addon read. Saves it when you log out or /reload.
-## Version: 0.8.0
+## Version: 0.9.0
 ## SavedVariables: UpgradinatorProbeDB
 
 UpgradinatorProbe.lua
