@@ -104,10 +104,10 @@ test("reads a saved-variables file from every account that has one", async funct
   assert.deepEqual(await readSavedVariablesFiles(asHandle(folder("Desktop", {})), "TradeSkillMaster.lua"), []);
 });
 
-test("a saved-variables file that can't be read while WoW writes it comes back empty, so the reader can tell", async function keepsUnreadableSave() {
+test("a saved-variables file that can't be read while WoW writes it comes back empty with its file time, so the reader can tell and a return check doesn't read it again", async function keepsUnreadableSave() {
   const writing: FakeFile = { kind: "file", text: "half written", unreadable: true };
   const game = folder("_forever_", { WTF: folder("WTF", { Account: folder("Account", { "1#1": folder("1#1", { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": writing }) }) }) }) });
-  assert.deepEqual(await readSavedVariablesFiles(asHandle(game), "Upgradinator.lua"), [{ account: "1#1", text: "", modifiedAt: 0 }]);
+  assert.deepEqual(await readSavedVariablesFiles(asHandle(game), "Upgradinator.lua"), [{ account: "1#1", text: "", modifiedAt: 1700000000000 }]);
 });
 
 test("a WoW folder is the game folder, the _forever_ folder or one holding Interface or WTF, but never another game version's folder", async function recognisesGameFolders() {

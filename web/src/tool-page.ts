@@ -17,6 +17,7 @@ import { reportFolderError } from "./ui/folder-error.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
 import { followOtherTabs } from "./ui/other-tabs.ts";
+import { refreshOnReturn } from "./ui/folder-actions.ts";
 import SettingsDialog from "./components/SettingsDialog.vue";
 
 function questieItemIds(): number[] {
@@ -58,5 +59,6 @@ export function startToolPage(toolPage: ToolPage): void {
   createApp(AddonNotice).mount("#addon-notice");
   createApp(SettingsDialog).mount("#settings-root");
   followOtherTabs();
+  refreshOnReturn();
   readWowFolder(false).then(folderRead).catch(reportFolderError);
 }

@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { forgetFolderData, readWowFolder } from "../folder-data.ts";
+import { folderReadsDone, forgetFolderData, hasChangedAddonSave, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
 import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
@@ -58,10 +58,31 @@ export async function refreshFolderData(): Promise<void> {
   }
 }
 
+const folderWork: { picks: number; disconnect: Promise<void> | null; returnCheck: Promise<void> | null } = { picks: 0, disconnect: null, returnCheck: null };
+
+async function disconnectDone(): Promise<void> {
+  if (folderWork.disconnect !== null) {
+    await folderWork.disconnect;
+  }
+}
+
+async function returnCheckDone(): Promise<void> {
+  if (folderWork.returnCheck !== null) {
+    await folderWork.returnCheck;
+  }
+}
+
+async function otherFolderWorkDone(): Promise<void> {
+  await returnCheckDone();
+  await folderReadsDone();
+}
+
 export async function pickFolderAndRead(): Promise<void> {
+  folderWork.picks += 1;
   try {
-    const refusal = await pickWowFolder();
+    const refusal = await pickWowFolder(disconnectDone);
     if (refusal === null) {
+      await otherFolderWorkDone();
       await refreshFolderData();
     } else if (!folderPage.showsSetup()) {
       setStatus(FOLDER_REFUSALS[refusal], "error");
@@ -70,6 +91,8 @@ export async function pickFolderAndRead(): Promise<void> {
     if ((error as Error).name !== "AbortError") {
       setStatus((error as Error).message, "error");
     }
+  } finally {
+    folderWork.picks -= 1;
   }
 }
 
@@ -81,9 +104,62 @@ export async function connectFolder(): Promise<void> {
   await pickFolderAndRead();
 }
 
-export async function disconnectFolder(): Promise<void> {
-  await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
+function canStartRead(): boolean {
+  if (isReading.value || isFolderBeingRead() || folderWork.picks > 0 || folderWork.disconnect !== null) {
+    return false;
+  }
+  return state.wowFolderConnected && !state.folderNeedsPermission;
+}
+
+function isWorthCheckingOnReturn(): boolean {
+  return document.visibilityState === "visible" && folderWork.returnCheck === null && canStartRead() && !folderPage.showsSetup();
+}
+
+async function refreshIfSaveChanged(): Promise<void> {
+  if (await hasChangedAddonSave() && canStartRead()) {
+    await refreshFolderData();
+  }
+}
+
+function finishReturnCheck(): void {
+  folderWork.returnCheck = null;
+}
+
+function checkOnReturn(): void {
+  if (!isWorthCheckingOnReturn()) {
+    return;
+  }
+  folderWork.returnCheck = refreshIfSaveChanged().catch(reportFolderError).finally(finishReturnCheck);
+}
+
+export function refreshOnReturn(): void {
+  document.addEventListener("visibilitychange", checkOnReturn);
+  window.addEventListener("focus", checkOnReturn);
+}
+
+async function disconnectAfterOtherWork(): Promise<void> {
+  await returnCheckDone();
+  try {
+    await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
+  } finally {
+    await folderReadsDone();
+  }
   forgetFolderData();
   setStatus("WoW folder disconnected.", "info");
   redrawPage();
+}
+
+function reportDisconnectFailed(): void {
+  setStatus("Could not disconnect the WoW folder.", "error");
+}
+
+function finishDisconnect(): void {
+  folderWork.disconnect = null;
+}
+
+export function disconnectFolder(): Promise<void> {
+  if (folderWork.disconnect === null) {
+    folderWork.disconnect = disconnectAfterOtherWork().catch(reportDisconnectFailed).finally(finishDisconnect);
+  }
+  return folderWork.disconnect;
 }

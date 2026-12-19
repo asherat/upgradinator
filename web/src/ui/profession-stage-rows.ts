@@ -4,7 +4,7 @@ import { toolCategory } from "../profession-tools.ts";
 import type { Guide, GuideLesson } from "../profession-guide.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import type { ShoppingLine, TakingLine } from "../crafting-plan.ts";
-import { planStages } from "../profession-stages.ts";
+import { planStages, recipesStillCrafted } from "../profession-stages.ts";
 import type { PlannedLesson, PlannedStage } from "../profession-stages.ts";
 import { summedAltCrafts, summedTaking } from "../profession-tallies.ts";
 import type { AltCraft } from "../profession-tallies.ts";
@@ -16,7 +16,7 @@ import { recipeSource, trainerSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
-import { checklistDone, checklistGroups, crafterTitle, craftsNote, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
+import { TRAINING_REQUIREMENT, checklistDone, checklistGroups, crafterTitle, craftsNote, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote } from "./profession-checklist.ts";
 import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
@@ -303,7 +303,49 @@ function crafterFields(name: string, groups: ChecklistGroup[], steps: StepRow[],
   return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(groups, steps) };
 }
 
-function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[]): StageShopping {
+function isDoneStep(step: StepRow): boolean {
+  return step.done;
+}
+
+function addUnpaidTraining(total: number, row: RequirementRow): number {
+  if (row.key !== TRAINING_REQUIREMENT || row.met) {
+    return total;
+  }
+  return total + row.cost;
+}
+
+function unpaidTraining(requirements: RequirementRow[], steps: StepRow[]): number {
+  if (steps.some(isDoneStep)) {
+    return 0;
+  }
+  return requirements.reduce(addUnpaidTraining, 0);
+}
+
+function neededLessonFees(row: LearnRow, stillCrafted: Set<number>): number {
+  let total = 0;
+  for (const lesson of row.unpaid) {
+    if (stillCrafted.has(lesson.recipeId)) {
+      total += lesson.cost;
+    }
+  }
+  return total;
+}
+
+function unpaidLessonFees(steps: StepRow[], stillCrafted: Set<number>): number {
+  let total = 0;
+  for (const step of steps) {
+    for (const row of step.learn) {
+      total += neededLessonFees(row, stillCrafted);
+    }
+  }
+  return total;
+}
+
+function unpaidFees(requirements: RequirementRow[], steps: StepRow[], stillCrafted: Set<number>): number {
+  return unpaidTraining(requirements, steps) + unpaidLessonFees(steps, stillCrafted);
+}
+
+function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {
   const allBought = materials.length > 0 && materials.every(isBoughtRow);
   return {
     materials: materials,
@@ -312,14 +354,14 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
     altCrafts: planned.altCrafts,
     allBought: allBought,
     tickAllLabel: tickAllLabel(allBought),
-    stillToBuy: materials.reduce(addUnboughtCost, 0) + unpaidPostage(groups) + unboughtPatterns(groups),
+    stillToBuy: materials.reduce(addUnboughtCost, 0) + unpaidPostage(groups) + unboughtPatterns(groups) + fees,
     exportName: guide.profession + " " + planned.rank.name,
     toBuy: materials.filter(isNotBoughtRow).map(exportLine),
     hasToBuy: !allBought && materials.length > 0
   };
 }
 
-function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number): StageRow {
+function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterContext, firstNumber: number, stillCrafted: Set<number>): StageRow {
   const guide = saved.guide;
   const trainers = trainersFor(planned.rank, guide, context.trainedTo);
   const training = trainingLine(planned.rank, guide, context.trainedTo);
@@ -332,7 +374,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
     stageHeading(guide, planned, training),
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
-    stageShopping(guide, planned, materials, groups)
+    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, stillCrafted))
   );
 }
 
@@ -340,8 +382,10 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
   let nextNumber = 1;
-  for (const planned of planStages(saved, context, planSupply())) {
-    const row = stageRow(saved, planned, context, nextNumber);
+  const stages = planStages(saved, context, planSupply());
+  const stillCrafted = recipesStillCrafted(stages);
+  for (const planned of stages) {
+    const row = stageRow(saved, planned, context, nextNumber, stillCrafted);
     nextNumber = row.craftNumber + 1;
     rows.push(row);
   }
