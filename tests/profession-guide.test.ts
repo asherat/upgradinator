@@ -15,6 +15,7 @@ import { combinedPart, mergeSameCraftSteps, planSteps } from "../web/src/profess
 import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profession-material-tree.ts";
 import type { MaterialNode } from "../web/src/profession-material-tree.ts";
 import { mailPostage } from "../web/src/profession-tallies.ts";
+import type { CharacterTally } from "../web/src/profession-tallies.ts";
 import { lessonCostToday, remainingNetCost, salesPartOf } from "../web/src/profession-stages.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
 import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src/profession-plan.ts";
@@ -24,8 +25,8 @@ import { startGuidePage } from "../web/src/ui/profession-page.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
-import { groupSummary } from "../web/src/ui/profession-checklist.ts";
-import type { ChecklistGroup, ChecklistItem } from "../web/src/ui/profession-checklist.ts";
+import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
+import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
@@ -1104,6 +1105,39 @@ test("uses what your characters have before buying, in stage order", function us
   assert.deepEqual(stages[1].materials.map(function row(entry) { return [entry.itemId, entry.quantity, entry.cost]; }), [[LINEN, "3×", 30]]);
   assert.equal(stages[1].taking[0].count, 2);
   assert.equal(costStillToBuy(stages), 30 + 2 * 30);
+});
+
+test("an alt needed in two stages logs in once: its group and the crafter's collecting come in the first stage, with both stages' lines", function altLogsInOnce() {
+  const character = setUp(Object.assign({ inventory: alt({ [LINEN]: 7 }) }, LINEN_FROM_70_TO_80));
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide);
+  const stages = stageRows(saved, null, character);
+  assert.deepEqual(stages.map(function keyOf(stage) { return stage.key; }), ["Apprentice", "Journeyman"]);
+  assert.deepEqual(describeGroups(stages[0].groups), [
+    [1, "Alt", "log in, mail for the whole plan", [["Mail to Test Hero (your crafter)", "postage for 1 stack", [["5×", LINEN, "in bags"]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["2×", LINEN, "in bags"]]]], []],
+    [2, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt", "", [["5×", LINEN]]], ["Collect the mail from Alt", "", [["2×", LINEN]]]], []]
+  ]);
+  assert.deepEqual(describeGroups(stages[1].groups), [[4, "Test Hero · auction house", "", [["Buy", "on the auction house", [["3×", LINEN]]]], []]]);
+  assert.deepEqual(stages.map(function costOf(stage) { return [stage.cost, stage.stillToBuy]; }), [[0, 2 * 30], [30, 30]]);
+  assert.equal(costStillToBuy(stages), 30 + 2 * 30);
+  saved.doneTasks = [taskKey("Journeyman", ["mail", "Alt", "Test Hero"]), taskKey("Journeyman", ["collect", "Test Hero", "Alt"])];
+  const ticked = stageRows(saved, null, character);
+  assert.deepEqual(ticked[0].groups.map(function doneOf(group) { return group.lines.map(function lineDone(line) { return line.done; }); }), [[false, true], [false, true]], "a line ticked in its old stage stays ticked");
+  assert.equal(ticked[0].stillToBuy, 30);
+});
+
+function senderTally(name: string, recipient: string): CharacterTally {
+  const sends = new Map([[recipient, new Map([[String(LINEN), { count: 1, parts: { bags: 1 } }]])]]);
+  return { name: name, receives: new Map(), crafts: new Map(), sends: sends, bank: new Map(), bags: new Map() };
+}
+
+test("an alt that mails another alt comes no later than the alt it mails, and every part keeps its own stage's name", function altMailsBeforeItsRecipient() {
+  const stages: StageAlts[] = [
+    { rankName: "Apprentice", tallies: [senderTally("Hero", "Hero"), senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
+    { rankName: "Journeyman", tallies: [senderTally("Hero", "Hero"), senderTally("Abe", "Bea"), senderTally("Cy", "Hero")], materials: [], vendorTips: [] }
+  ];
+  assert.deepEqual(Array.from(altStageIndexes(stages, "Hero").entries()), [["Bea", 0], ["Abe", 0], ["Cy", 1]]);
+  assert.deepEqual(altPartsByStage(stages, "Hero").map(function partsOf(parts) { return parts.map(function described(part) { return part.tally.name + "@" + part.rankName; }); }), [["Bea@Apprentice", "Abe@Journeyman"], ["Cy@Journeyman"]]);
 });
 
 test("lists what to collect from each other character once, summed over the stages", function listsWhatToCollect() {
