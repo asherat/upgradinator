@@ -473,7 +473,7 @@ export function removeLeg(character: Character, index: number): void {
 }
 
 function isFinishedLeg(leg: RouteLeg, snapshot: Snapshot): boolean {
-  return leg.toLevel <= snapshot.level;
+  return leg.toLevel < snapshot.level || snapshot.level >= MAX_CHARACTER_LEVEL;
 }
 
 function legZoneName(leg: RouteLeg): string {

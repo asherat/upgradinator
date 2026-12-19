@@ -67,10 +67,34 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
     return { level: usableLevel, leg: legOf(onPath) };
   }
+  const classQuestLevel = ownClassQuestLevel(sources, usableLevel, context);
   if (onPath === null) {
-    return null;
+    if (classQuestLevel === null) {
+      return null;
+    }
+    return { level: classQuestLevel, leg: null };
+  }
+  if (classQuestLevel !== null && classQuestLevel < onPath.level) {
+    return { level: classQuestLevel, leg: onPath.leg };
   }
   return { level: onPath.level, leg: onPath.leg };
+}
+
+function ownClassQuestLevel(sources: ItemSource[], usableLevel: number, context: PathContext): number | null {
+  if (levelsInDungeons(context.character)) {
+    return null;
+  }
+  let earliest: number | null = null;
+  for (const source of sources) {
+    if (source.type !== "quest" || source.zone !== context.snapshot.className) {
+      continue;
+    }
+    const level = Math.max(usableLevel, source.level || 0);
+    if (earliest === null || level < earliest) {
+      earliest = level;
+    }
+  }
+  return earliest;
 }
 
 function legOf(onPath: PathSource | null): RouteLeg | null {
