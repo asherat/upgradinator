@@ -12,17 +12,25 @@ export interface QuestsFirst {
   places: string[];
 }
 
+interface QuestProgress {
+  completed: Set<number>;
+  carried: Set<number>;
+  unlocked: Set<number>;
+}
+
 interface StepOutside {
   stepId: number;
   zone: string;
 }
 
-function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon, taken: Set<number>): StepOutside | null {
+function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon, progress: QuestProgress): StepOutside | null {
   const steps = characterChainSteps(questie, questId, snapshot);
-  if (steps.length - completedStepCount(steps, taken) > MOST_STEPS_LEFT) {
+  if (steps.length - completedStepCount(steps, progress.completed) > MOST_STEPS_LEFT) {
     return null;
   }
-  const next = takeableStepsAfter(questie, steps, snapshot, taken)[0];
+  const next = takeableStepsAfter(questie, steps, snapshot, progress.unlocked).filter(function isNotCarried(step) {
+    return !progress.carried.has(step.id);
+  })[0];
   if (next === undefined || next.starter === null || !next.starter.zone || dungeon.areas.indexOf(next.starter.zone) !== -1) {
     return null;
   }
@@ -42,8 +50,16 @@ function placesByCount(counts: Map<string, number>): string[] {
   });
 }
 
-function takenQuestIds(completed: Set<number>, snapshot: Snapshot): Set<number> {
-  return new Set(Array.from(completed).concat(snapshot.questLogIds || []));
+function questProgress(snapshot: Snapshot, dungeon: GuideDungeon): QuestProgress {
+  const completed = completedQuests(snapshot);
+  const progress: QuestProgress = { completed: completed, carried: new Set(), unlocked: new Set(completed) };
+  for (const entry of snapshot.questLog || []) {
+    progress.carried.add(entry.questId);
+    if (entry.complete || dungeon.questIds.indexOf(entry.questId) === -1) {
+      progress.unlocked.add(entry.questId);
+    }
+  }
+  return progress;
 }
 
 export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapshot: Snapshot, questie: QuestieDetails | null): QuestsFirst {
@@ -51,17 +67,16 @@ export function questsBeforeDungeon(dungeonName: string, toLevel: number, snapsh
   if (dungeon === null || questie === null) {
     return { count: 0, places: [] };
   }
-  const completed = completedQuests(snapshot);
-  const taken = takenQuestIds(completed, snapshot);
+  const progress = questProgress(snapshot, dungeon);
   const parts = dungeonPartsForArea(dungeon.instance);
   const counts = new Map<string, number>();
   const countedSteps = new Set<number>();
   for (const questId of dungeon.questIds) {
     const quest = questie.quests[questId];
-    if (quest === undefined || taken.has(questId) || !canTakeQuest(quest, snapshot, questie) || questPickUpLevel(quest) > toLevel || !isPickedUpBeforePart(questie, questId, dungeon, parts)) {
+    if (quest === undefined || progress.completed.has(questId) || progress.carried.has(questId) || !canTakeQuest(quest, snapshot, questie) || questPickUpLevel(quest) > toLevel || !isPickedUpBeforePart(questie, questId, dungeon, parts)) {
       continue;
     }
-    const next = nextStepOutside(questie, questId, snapshot, dungeon, taken);
+    const next = nextStepOutside(questie, questId, snapshot, dungeon, progress);
     if (next !== null && !countedSteps.has(next.stepId)) {
       countedSteps.add(next.stepId);
       counts.set(next.zone, (counts.get(next.zone) || 0) + 1);

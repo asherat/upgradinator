@@ -120,7 +120,7 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, maxSkillPoints: 225, recipeIds: [2149, 2152] }]);
   assert.deepEqual(snapshot.reputations, { 76: 5 });
   assert.deepEqual(snapshot.completedQuestIds, [2, 25]);
-  assert.deepEqual(snapshot.questLogIds, [624, 609]);
+  assert.deepEqual(snapshot.questLog, [{ questId: 624, complete: true }, { questId: 609, complete: false }]);
   assert.equal(CATALOG[0].name, "Buccaneer's Boots");
 });
 
