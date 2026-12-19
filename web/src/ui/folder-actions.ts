@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { forgetFolderData, hasNewerAddonSave, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
+import { folderReadsDone, forgetFolderData, hasNewerAddonSave, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
 import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
@@ -115,6 +115,7 @@ export function refreshOnReturn(): void {
 }
 
 export async function disconnectFolder(): Promise<void> {
+  await folderReadsDone();
   await WOW_FOLDER.forgetHandle(WOW_FOLDER.folderKey);
   forgetFolderData();
   setStatus("WoW folder disconnected.", "info");

@@ -40,7 +40,7 @@ export function folderPriceScope(): { ruleset: string; faction: string } {
   return pageScope.currentPriceScope();
 }
 
-const folderReads = { running: 0, addonSaveTime: 0 };
+const folderReads = { running: new Set<Promise<void>>(), addonSaveTime: 0 };
 
 function newestModifiedAt(files: { modifiedAt: number }[]): number {
   let newest = 0;
@@ -224,23 +224,37 @@ export function forgetFolderData(): void {
 }
 
 export function isFolderBeingRead(): boolean {
-  return folderReads.running > 0;
+  return folderReads.running.size > 0;
+}
+
+export async function folderReadsDone(): Promise<void> {
+  await Promise.allSettled(Array.from(folderReads.running));
+}
+
+function noteFolderNeedsPermission(): void {
+  state.wowFolderConnected = false;
+  state.folderNeedsPermission = true;
 }
 
 export async function hasNewerAddonSave(): Promise<boolean> {
   const folder = await WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey);
-  if (folder === null || !(await WOW_FOLDER.ensureReadPermission(folder, false))) {
+  if (folder === null) {
+    return false;
+  }
+  if (!(await WOW_FOLDER.ensureReadPermission(folder, false))) {
+    noteFolderNeedsPermission();
     return false;
   }
   return (await WOW_FOLDER.newestSaveTime(folder as FileSystemDirectoryHandle, ADDON_SAVED_VARIABLES_FILE)) > folderReads.addonSaveTime;
 }
 
 export async function readWowFolder(askPermission: boolean): Promise<void> {
-  folderReads.running += 1;
+  const reading = readFolderOnce(askPermission);
+  folderReads.running.add(reading);
   try {
-    await readFolderOnce(askPermission);
+    await reading;
   } finally {
-    folderReads.running -= 1;
+    folderReads.running.delete(reading);
   }
 }
 
@@ -251,8 +265,7 @@ async function readFolderOnce(askPermission: boolean): Promise<void> {
     return;
   }
   if (!(await WOW_FOLDER.ensureReadPermission(folder, askPermission))) {
-    state.wowFolderConnected = false;
-    state.folderNeedsPermission = true;
+    noteFolderNeedsPermission();
     return;
   }
   const directory = folder as FileSystemDirectoryHandle;

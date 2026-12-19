@@ -160,11 +160,16 @@ async function saveHandle(directory: FileSystemDirectoryHandle, fileName: string
 }
 
 async function readSave(fileHandle: FileSystemFileHandle): Promise<FileContents> {
+  let file: File;
   try {
-    const file = await fileHandle.getFile();
-    return { text: await file.text(), modifiedAt: file.lastModified };
+    file = await fileHandle.getFile();
   } catch {
     return { text: "", modifiedAt: 0 };
+  }
+  try {
+    return { text: await file.text(), modifiedAt: file.lastModified };
+  } catch {
+    return { text: "", modifiedAt: file.lastModified };
   }
 }
 

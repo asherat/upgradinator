@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { readWowFolder } from "../web/src/folder-data.ts";
-import { refreshOnReturn } from "../web/src/ui/folder-actions.ts";
+import { disconnectFolder, refreshOnReturn } from "../web/src/ui/folder-actions.ts";
 import { useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 
@@ -10,6 +10,7 @@ interface FakeSave {
   kind: "file";
   lastModified: number;
   reads: number;
+  locked: boolean;
 }
 
 interface FakeFolder {
@@ -31,7 +32,7 @@ function notFound(): Error {
 }
 
 function save(lastModified: number): FakeSave {
-  return { kind: "file", lastModified: lastModified, reads: 0 };
+  return { kind: "file", lastModified: lastModified, reads: 0, locked: false };
 }
 
 function folder(name: string, children: Record<string, FakeSave | FakeFolder>): FakeFolder {
@@ -65,6 +66,9 @@ function folder(name: string, children: Record<string, FakeSave | FakeFolder>): 
             lastModified: child.lastModified,
             text: async function text() {
               child.reads += 1;
+              if (child.locked) {
+                throw new Error("locked");
+              }
               return "UpgradinatorDB = {\r\n}\r\n";
             }
           };
@@ -166,14 +170,12 @@ test("coming back to the tab reads the folder again only when the addon saved si
   await settled();
   assert.equal(saved.reads, 2, "a folder Chrome wants permission for again isn't read");
   assert.equal(root.permissionRequests, 0, "and Chrome isn't asked");
-  root.permission = "granted";
-  state.folderNeedsPermission = true;
+  assert.equal(state.folderNeedsPermission, true, "the page shows its Allow notice instead");
   page.listeners.visibilitychange();
   await settled();
   assert.equal(saved.reads, 2, "nor while the page says permission is needed");
-  state.folderNeedsPermission = false;
-  page.listeners.visibilitychange();
-  await settled();
+  root.permission = "granted";
+  await readWowFolder(true);
   assert.equal(saved.reads, 3);
   forgetPage();
 });
@@ -198,6 +200,43 @@ test("a check that ends after a Disconnect or another read started reads nothing
   await manualRead;
   await settled();
   assert.equal(saved.reads, 2, "only the read already running reads the save");
+  forgetPage();
+});
+
+test("a save that can't be read isn't read again on every return until it changes", async function lockedSave() {
+  resetPlanner();
+  const saved = save(100);
+  saved.locked = true;
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return gameWithSaves({ MAINACCOUNT: saved }) as unknown as FileSystemDirectoryHandle;
+  };
+  const page = listeningPage();
+  await readWowFolder(false);
+  refreshOnReturn();
+  page.listeners.visibilitychange();
+  await settled();
+  assert.equal(saved.reads, 1);
+  saved.locked = false;
+  saved.lastModified = 200;
+  page.listeners.visibilitychange();
+  await settled();
+  assert.equal(saved.reads, 2);
+  forgetPage();
+});
+
+test("Disconnect waits for a read still running, so it can't bring the folder back", async function disconnectWaits() {
+  const { state } = resetPlanner();
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return gameWithSaves({ MAINACCOUNT: save(100) }) as unknown as FileSystemDirectoryHandle;
+  };
+  WOW_FOLDER.forgetHandle = async function forgotten() {
+    return undefined;
+  };
+  listeningPage();
+  const reading = readWowFolder(false);
+  await Promise.all([reading, disconnectFolder()]);
+  assert.equal(state.wowFolderConnected, false);
+  assert.equal(state.folderCheck, null);
   forgetPage();
 });
 
