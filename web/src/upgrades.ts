@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { activeRouteLegs, isRouteActive, legsForSource } from "./route.ts";
+import { activeRouteLegs, dungeonByName, isRouteActive, legsForSource } from "./route.ts";
 import { activeSpec, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasEasySource, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "./sources.ts";
@@ -35,6 +35,7 @@ interface PathContext {
   folder: FolderData;
   routeActive: boolean;
   pathLegs: RouteLeg[];
+  countsLeg: (leg: RouteLeg) => boolean;
 }
 
 interface SpecScale {
@@ -51,7 +52,8 @@ export function countsOnlyPathSources(character: Character): boolean {
 }
 
 function pathContext(snapshot: Snapshot, character: Character, folder: FolderData): PathContext {
-  return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), pathLegs: activeRouteLegs(character, snapshot) };
+  const pathLegs = activeRouteLegs(character, snapshot);
+  return { snapshot: snapshot, character: character, folder: folder, routeActive: isRouteActive(character), pathLegs: pathLegs, countsLeg: countedLegs(character, pathLegs) };
 }
 
 function isAnywhereSource(source: ItemSource): boolean {
@@ -61,7 +63,7 @@ function isAnywhereSource(source: ItemSource): boolean {
 function availabilityOnPath(item: Item, context: PathContext): Availability | null {
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
-  const onPath = bestSourceOnPath(sources.filter(isFreeSource), usableLevel, context.pathLegs, countedLegs(context.character));
+  const onPath = bestSourceOnPath(sources.filter(isFreeSource), usableLevel, context.pathLegs, context.countsLeg);
   if (sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
     return { level: usableLevel, leg: legOf(onPath) };
   }
@@ -117,7 +119,8 @@ export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Char
   if (!countsOnlyPathSources(character)) {
     return null;
   }
-  return freeSourceOnPathOf(item, pathContext(snapshot, character, folder), countedLegs(character));
+  const context = pathContext(snapshot, character, folder);
+  return freeSourceOnPathOf(item, context, context.countsLeg);
 }
 
 function isFreeSource(source: ItemSource): boolean {
@@ -132,11 +135,26 @@ function isPathLeg(leg: RouteLeg): boolean {
   return !leg.anywhere;
 }
 
-function countedLegs(character: Character): (leg: RouteLeg) => boolean {
-  if (isRouteActive(character) && levelsInDungeons(character)) {
-    return isPathLeg;
+function isDungeonLeg(leg: RouteLeg): boolean {
+  return leg.zone !== null && dungeonByName(leg.zone) !== null;
+}
+
+function countsEveryDungeon(character: Character, pathLegs: RouteLeg[]): boolean {
+  return !levelsInDungeons(character) || !pathLegs.some(isDungeonLeg);
+}
+
+function countedLegs(character: Character, pathLegs: RouteLeg[]): (leg: RouteLeg) => boolean {
+  if (countsEveryDungeon(character, pathLegs)) {
+    return isAnyLeg;
   }
-  return isAnyLeg;
+  return isPathLeg;
+}
+
+export function isCountedDungeon(dungeonName: string, snapshot: Snapshot, character: Character): boolean {
+  const pathLegs = activeRouteLegs(character, snapshot);
+  return countsEveryDungeon(character, pathLegs) || pathLegs.some(function isThisDungeon(leg) {
+    return leg.zone === dungeonName;
+  });
 }
 
 export function isOffPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {

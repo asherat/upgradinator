@@ -383,25 +383,25 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
   return "Not on your path";
 }
 
-function offPathZoneText(item: Item, snapshot: Snapshot, character: Character): string | null {
-  const zone = freeSourcePlace(item, snapshot, character);
-  if (zone === null) {
+function offPathPlaceText(item: Item, snapshot: Snapshot, character: Character): string | null {
+  const place = freeSourcePlace(item, snapshot, character);
+  if (place === null) {
     return null;
   }
-  const isZoneOnPath = routeLegs(character, snapshot).some(function isThisZone(leg) {
-    return leg.zone === zone;
+  const isPlaceOnPath = routeLegs(character, snapshot).some(function isThisPlace(leg) {
+    return leg.zone === place;
   });
-  if (isZoneOnPath) {
-    return "You leave " + zone + " before you can get it";
+  if (isPlaceOnPath) {
+    return "You leave " + place + " before you can get it";
   }
-  return zone + " isn't on your path";
+  return place + " isn't on your path";
 }
 
 export function reachProblemText(problem: ReachProblem | null, item: Item, snapshot: Snapshot, character: Character): string {
   if (problem !== null && problem.kind === "off-path") {
-    const zoneText = offPathZoneText(item, snapshot, character);
-    if (zoneText !== null) {
-      return zoneText;
+    const placeText = offPathPlaceText(item, snapshot, character);
+    if (placeText !== null) {
+      return placeText;
     }
   }
   return reachNote(problem, item, snapshot);
