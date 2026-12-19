@@ -256,6 +256,8 @@ export interface GameRules {
   playstyles: Record<string, Playstyle>;
   defaultPlaystyle: string;
   pvpRuleset: string;
+  rpRuleset: string;
+  rpPvpRuleset: string;
   normalRuleset: string;
   specPresets: Record<string, { unit: string; speed: AttackSpeed; weights: Weights }>;
   statLabels: Record<string, string>;

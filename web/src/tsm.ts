@@ -118,11 +118,42 @@ function parseTsmAppData(text: string): TsmPriceSet[] {
   return sets;
 }
 
+const ROLEPLAY_SPELLINGS: Record<string, string[]> = { rp: ["rp", "roleplay"], rppvp: ["rppvp", "roleplaypvp"] };
+
+function lettersOf(text: string): string {
+  return text.toLowerCase().replace(/[^a-z]/g, "");
+}
+
+function isOtherSpellingOf(scope: string, rulesetName: string, factionName: string): boolean {
+  const spellings = ROLEPLAY_SPELLINGS[lettersOf(rulesetName)] || [];
+  const dash = scope.lastIndexOf("-");
+  if (dash === -1 || scope.slice(dash + 1).toLowerCase() !== factionName.toLowerCase()) {
+    return false;
+  }
+  return spellings.indexOf(lettersOf(scope.slice(0, dash))) !== -1;
+}
+
+function localScopes(sets: TsmPriceSet[]): string[] {
+  const scopes: string[] = [];
+  for (const set of sets) {
+    if (LOCAL_SETS.indexOf(set.setName) !== -1 && scopes.indexOf(set.scope) === -1) {
+      scopes.push(set.scope);
+    }
+  }
+  return scopes;
+}
+
 function scopeForCharacter(sets: TsmPriceSet[], rulesetName: string, factionName: string): string | null {
   const wanted = (rulesetName + "-" + factionName).toLowerCase();
-  for (const set of sets) {
-    if (LOCAL_SETS.indexOf(set.setName) !== -1 && set.scope.toLowerCase() === wanted) {
-      return set.scope;
+  const scopes = localScopes(sets);
+  for (const scope of scopes) {
+    if (scope.toLowerCase() === wanted) {
+      return scope;
+    }
+  }
+  for (const scope of scopes) {
+    if (isOtherSpellingOf(scope, rulesetName, factionName)) {
+      return scope;
     }
   }
   return null;

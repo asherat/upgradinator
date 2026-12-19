@@ -21,6 +21,23 @@ test("reads base-32 prices for the character's ruleset and faction", function re
   assert.equal(result.prices[4304].marketValueRecent, 4200);
 });
 
+function priceSet(scope: string, minBuyout: number): string {
+  return 'select(2, ...).LoadData("AUCTIONDB_NON_COMMODITY_DATA","' + scope + '",[[return {downloadTime=1795695716,fields={"itemString","minBuyout","numAuctions","marketValueRecent"},data={{4304,' + toBase32(minBuyout) + ',1,1}}}]]) --<x>';
+}
+
+test("a roleplay character takes its own ruleset's prices, whatever TSM calls it, and never another house's", function roleplayTakesItsOwnPrices() {
+  const houses = [priceSet("Normal-Horde", 100), priceSet("PvP-Horde", 200), priceSet("Roleplay-Horde", 300), priceSet("Roleplay PvP-Horde", 400)].join("\r\n");
+  assert.equal(tsm.readPrices(houses, "RP", "Horde").prices[4304].minBuyout, 300);
+  assert.equal(tsm.readPrices(houses, "RP-PvP", "Horde").prices[4304].minBuyout, 400);
+  assert.equal(tsm.readPrices(houses, "PvP", "Horde").prices[4304].minBuyout, 200);
+  assert.equal(tsm.readPrices(houses, "Normal", "Horde").prices[4304].minBuyout, 100);
+  const exact = [priceSet("RP-Horde", 500), priceSet("Roleplay-Horde", 300)].join("\r\n");
+  assert.equal(tsm.readPrices(exact, "RP", "Horde").prices[4304].minBuyout, 500);
+  const withoutRoleplay = [priceSet("Normal-Horde", 100), priceSet("PvP-Horde", 200), priceSet("Roleplay-Alliance", 300)].join("\r\n");
+  assert.equal(tsm.readPrices(withoutRoleplay, "RP", "Horde").scope, null);
+  assert.equal(tsm.readPrices(withoutRoleplay, "RP-PvP", "Horde").scope, null);
+});
+
 test("leaves out region averages, which mix every ruleset and faction", function leavesOutRegionAveragesWhich() {
   const result = tsm.readPrices(appData, "PvP", "Horde");
   assert.equal(result.prices[4304].regionMarketValue, undefined);
