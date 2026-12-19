@@ -136,6 +136,7 @@ export interface Snapshot {
   professions: { name: string; skillPoints?: number; maxSkillPoints?: number; recipeIds?: number[] }[];
   reputations: Record<string, number>;
   raceName?: string;
+  raceId?: number;
   faction?: string;
   lastLogout?: number;
   render?: string | null;
@@ -293,6 +294,7 @@ export interface QuestieQuest {
   zone: string;
   faction: string | null;
   classes: number;
+  races: number;
   exclusiveTo: number[];
   requiredSkill: { profession: string; level: number } | null;
   requiredReputation: { factionId: number; tier: number } | null;

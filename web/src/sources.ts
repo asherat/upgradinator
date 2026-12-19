@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
-import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
+import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
@@ -177,7 +177,7 @@ function isForClass(classes: number, snapshot: Snapshot): boolean {
 }
 
 function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): boolean {
-  return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot);
+  return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot) && QUESTIE.allowsRace(quest.races, snapshot.raceId);
 }
 
 function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
@@ -533,6 +533,31 @@ function inventoryInScope(snapshot: Snapshot, folder: FolderData) {
   }).filter(function isSameRealmAndFaction(character) {
     return character.ruleset === snapshot.ruleset && character.faction === snapshot.faction;
   });
+}
+
+function addOwnedSuffixes(suffixes: RandomSuffix[], item: Item, bonusIds: number[]): void {
+  for (const suffix of item.randomSuffixes || []) {
+    if (bonusIds.indexOf(suffix.bonusId) !== -1 && suffixes.indexOf(suffix) === -1) {
+      suffixes.push(suffix);
+    }
+  }
+}
+
+export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): RandomSuffix[] {
+  const suffixes: RandomSuffix[] = [];
+  if (!item.randomSuffixes) {
+    return suffixes;
+  }
+  const ownName = character.displayName || "";
+  for (const holder of inventoryInScope(snapshot, folder)) {
+    if (holder.name !== ownName) {
+      continue;
+    }
+    for (const bonusIds of (holder.gearBonusIds || {})[item.id] || []) {
+      addOwnedSuffixes(suffixes, item, bonusIds);
+    }
+  }
+  return suffixes;
 }
 
 function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
