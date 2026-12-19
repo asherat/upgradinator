@@ -915,7 +915,6 @@ export function isEasySource(source: ItemSource, snapshot: Snapshot, character: 
   return false;
 }
 
-
 function dungeonEntryLevel(source: ItemSource): number {
   const dungeon = dungeonOfSource(source);
   if (dungeon === null) {
