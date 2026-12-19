@@ -73,6 +73,7 @@ const KEY_PREFIX = "## X-";
 const CHUNK_PATTERN = /^~(\d+)~$/;
 const ENTITY_PREFIXES = ["Item-", "Npc-", "Object-", "Quest-"];
 const ITEM_FIELDS = { npcDrops: 2, objectDrops: 3, questRewards: 6, vendors: 14 };
+export const CREATURE_RANK = { elite: 1, rareElite: 2, boss: 3, rare: 4 };
 const NPC_FIELDS = { name: 1, minLevel: 4, maxLevel: 5, rank: 6, spawns: 7, zone: 9, factionTemplate: 12, friendlyTo: 13, title: 14 };
 const OBJECT_FIELDS = { name: 1, spawns: 4, zone: 5 };
 const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, exclusiveTo: 16, zone: 17, requiredSkill: 18, requiredMinRep: 19 };

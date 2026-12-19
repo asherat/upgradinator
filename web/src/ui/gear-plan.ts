@@ -168,6 +168,10 @@ export function isPicked(character: Character, slotKey: string, item: Item): boo
   return holdsPick(characterPlan(character), slotKey, item);
 }
 
+function addPick(plan: Record<string, PlanPick[]>, slotKey: string, pick: PlanPick): void {
+  setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pick]));
+}
+
 function setSlotPicks(plan: Record<string, PlanPick[]>, slotKey: string, picks: PlanPick[]): void {
   if (picks.length === 0) {
     delete plan[slotKey];
@@ -211,7 +215,7 @@ export function addBestUpgrades(): void {
     for (const part of optionParts(options)) {
       const slotKey = part.slotDefinition.key;
       if (!isPicked(character, slotKey, part.best.item)) {
-        setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pickOf(part.best.item)]));
+        addPick(plan, slotKey, pickOf(part.best.item));
       }
     }
   }
@@ -560,6 +564,13 @@ function beatsWornItem(slotKey: string, item: Item, weights: Weights, snapshot: 
   return exactSlotGain(slotDefinition, snapshot, item, weights) > 0;
 }
 
+function keptSlot(slotKey: string, item: Item, equipped: Set<number>, weights: Weights, snapshot: Snapshot): string | null {
+  if (equipped.has(item.id)) {
+    return null;
+  }
+  return upgradedSlot(slotKey, item, weights, snapshot);
+}
+
 function upgradedSlot(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): string | null {
   for (const key of pairKeys(slotKey)) {
     if (beatsWornItem(key, item, weights, snapshot)) {
@@ -572,6 +583,7 @@ function upgradedSlot(slotKey: string, item: Item, weights: Weights, snapshot: S
 interface MovedPick {
   slotKey: string;
   pick: PlanPick;
+  item: Item;
 }
 
 function addRemovedName(removedNames: string[], item: Item): void {
@@ -582,14 +594,10 @@ function addRemovedName(removedNames: string[], item: Item): void {
 
 function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[], removedNames: string[]): void {
   for (const move of moved) {
-    const item = pickedItem(move.pick);
-    if (item === null) {
-      continue;
-    }
-    if (holdsPick(plan, move.slotKey, item)) {
-      addRemovedName(removedNames, item);
+    if (holdsPick(plan, move.slotKey, move.item)) {
+      addRemovedName(removedNames, move.item);
     } else {
-      setSlotPicks(plan, move.slotKey, slotPicks(plan, move.slotKey).concat([move.pick]));
+      addPick(plan, move.slotKey, move.pick);
     }
   }
 }
@@ -609,14 +617,11 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
         if (item === null) {
           continue;
         }
-        let slot: string | null = null;
-        if (!equipped.has(item.id)) {
-          slot = upgradedSlot(slotKey, item, weights, snapshot);
-        }
+        const slot = keptSlot(slotKey, item, equipped, weights, snapshot);
         if (slot === slotKey) {
           kept.push(pick);
         } else if (slot !== null) {
-          moved.push({ slotKey: slot, pick: pick });
+          moved.push({ slotKey: slot, pick: pick, item: item });
         } else {
           addRemovedName(removedNames, item);
         }
