@@ -493,11 +493,13 @@ function requirementRow(key: string, text: string, met: boolean, source: RecipeS
   return { key: key, text: text, met: false, mark: "○", classes: "guide-requirement", source: source, cost: cost };
 }
 
+export const TRAINING_REQUIREMENT = "training";
+
 export function requirementRows(requirements: StageRequirements): RequirementRow[] {
   const skill = requirements.skill;
   const rows: RequirementRow[] = [];
   if (requirements.training) {
-    rows.push(requirementRow("training", requirements.training, skill !== null && skill > requirements.from, requirements.trainers, requirements.trainingCost));
+    rows.push(requirementRow(TRAINING_REQUIREMENT, requirements.training, skill !== null && skill > requirements.from, requirements.trainers, requirements.trainingCost));
   }
   for (const tool of requirements.tools) {
     let text = tool.name;

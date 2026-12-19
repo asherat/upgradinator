@@ -16,7 +16,7 @@ import { recipeSource, trainerSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
-import { checklistDone, checklistGroups, crafterTitle, craftsNote, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
+import { TRAINING_REQUIREMENT, checklistDone, checklistGroups, crafterTitle, craftsNote, isAuctionRow, isVendorRow, requirementRows, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote } from "./profession-checklist.ts";
 import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
@@ -303,7 +303,29 @@ function crafterFields(name: string, groups: ChecklistGroup[], steps: StepRow[],
   return { craftNumber: firstNumber + groups.length, craftLook: characterLook(name), craftName: crafterTitle(name), progress: progressText(groups, steps) };
 }
 
-function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[]): StageShopping {
+function addUnpaidTraining(total: number, row: RequirementRow): number {
+  if (row.key !== TRAINING_REQUIREMENT || row.met) {
+    return total;
+  }
+  return total + row.cost;
+}
+
+function addUnpaidLesson(total: number, row: LearnRow): number {
+  if (row.done) {
+    return total;
+  }
+  return total + row.cost;
+}
+
+function addUnpaidLessons(total: number, step: StepRow): number {
+  return step.learn.reduce(addUnpaidLesson, total);
+}
+
+function unpaidFees(requirements: RequirementRow[], steps: StepRow[]): number {
+  return requirements.reduce(addUnpaidTraining, 0) + steps.reduce(addUnpaidLessons, 0);
+}
+
+function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {
   const allBought = materials.length > 0 && materials.every(isBoughtRow);
   return {
     materials: materials,
@@ -312,7 +334,7 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
     altCrafts: planned.altCrafts,
     allBought: allBought,
     tickAllLabel: tickAllLabel(allBought),
-    stillToBuy: materials.reduce(addUnboughtCost, 0) + unpaidPostage(groups) + unboughtPatterns(groups),
+    stillToBuy: materials.reduce(addUnboughtCost, 0) + unpaidPostage(groups) + unboughtPatterns(groups) + fees,
     exportName: guide.profession + " " + planned.rank.name,
     toBuy: materials.filter(isNotBoughtRow).map(exportLine),
     hasToBuy: !allBought && materials.length > 0
@@ -332,7 +354,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
     stageHeading(guide, planned, training),
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
-    stageShopping(guide, planned, materials, groups)
+    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps))
   );
 }
 

@@ -27,7 +27,7 @@ import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { groupSummary } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
-import type { CharacterTaking } from "../web/src/ui/profession-stage-rows.ts";
+import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
 import { currentPriceScope, currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
@@ -869,6 +869,24 @@ test("counts trainer fees: each new trainer recipe, and each rank trained during
   assert.deepEqual(stages[0].requirements, []);
   assert.deepEqual(stages[0].steps[0].learn.map(function rowOf(row) { return [row.range, row.cost, row.done]; }), [["at 70", 25, false]]);
   assert.equal(stages[0].steps[0].learn[0].learnable, "learnable from 1");
+});
+
+test("trainer fees not paid yet count in what's still to buy: a rank not trained yet and a trainer recipe not learned", function countsUnpaidFees() {
+  const character = setUp(Object.assign({ trainingCosts: { recipes: { 1: 25 }, ranks: { Tailoring: { Journeyman: 500 } } } }, LINEN_FROM_70_TO_80));
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const saved = savedPlan(guide);
+  function shopCost(stage: StageRow): number {
+    const shop = stage.groups.find(function isShop(group) { return group.isShop; });
+    assert.ok(shop);
+    return groupSummary(shop).cost;
+  }
+  const stages = stageRows(saved, null, character);
+  assert.deepEqual(stages.map(function stillToBuyOf(stage) { return stage.stillToBuy - shopCost(stage); }), [25, 500]);
+  assert.deepEqual(stages.map(function costOf(stage) { return stage.cost; }), [5 * 10 + 25, 5 * 10 + 500]);
+  toggleTask(saved, stages[0].steps[0].learn[0].tickKey);
+  assert.equal(stageRows(saved, null, character)[0].stillToBuy - shopCost(stageRows(saved, null, character)[0]), 0);
+  const trained = stageRows(saved, 76, character)[1];
+  assert.equal(trained.stillToBuy, shopCost(trained));
 });
 
 test("a rank learned from a book costs the book, and its stage says to learn it from its skill, with no level", function countsRankBook() {
