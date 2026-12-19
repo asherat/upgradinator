@@ -1,10 +1,10 @@
 import "./legacy.ts";
-import { activeRouteLegs, dungeonByName, isRouteActive, legsForSource, LEVELS_PAST_LEG_END } from "./route.ts";
-import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
+import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteActive, legsForSource, LEVELS_PAST_LEG_END, MAX_CHARACTER_LEVEL, pathSuggestions, routeEndLevel } from "./route.ts";
+import { activeSpec, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain } from "./scoring.ts";
 import { CREATURE_RANK } from "./questie.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, sourcesForCharacter, unmetNeed } from "./sources.ts";
-import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
+import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
@@ -375,6 +375,137 @@ export function rankedCandidatesForSlot(slotDefinition: SlotDefinition, snapshot
   }
   candidates.sort(compareCandidates);
   return candidates;
+}
+
+interface PlaceSlotGroup {
+  size: number;
+  itemIds: Set<number>;
+}
+
+type PlaceUpgrades = Map<string, Map<string, PlaceSlotGroup>>;
+
+function placeLeg(place: GuideZone, fromLevel: number): RouteLeg {
+  const start = Math.max(fromLevel, earliestStart(place));
+  return { zone: place.name, fromLevel: start, toLevel: defaultLegEnd(place, start) };
+}
+
+function countedSlotSearches(snapshot: Snapshot, character: Character, folder: FolderData): SlotSearch[] {
+  const searches: SlotSearch[] = [];
+  for (const slotDefinition of window.GAME_RULES.equipmentSlots) {
+    if (!slotDefinition.cosmetic && !isOffHandBehindTwoHander(slotDefinition, snapshot)) {
+      searches.push(slotSearch(slotDefinition, snapshot, character, 0, folder));
+    }
+  }
+  return searches;
+}
+
+function isOwnedSource(source: ItemSource): boolean {
+  return source.type === "owned";
+}
+
+function freeSourcesNotOwned(item: Item, search: SlotSearch): ItemSource[] {
+  const sources = obtainableSources(item, search.snapshot, search.character, search.folder);
+  if (sources.some(isOwnedSource)) {
+    return [];
+  }
+  return sources.filter(isFreeSource);
+}
+
+function legsWithSource(item: Item, sources: ItemSource[], legs: RouteLeg[], search: SlotSearch): RouteLeg[] {
+  const usableLevel = itemUsableLevel(item, search.snapshot, search.folder);
+  return legs.filter(function hasSourceInLeg(leg) {
+    return bestSourceOnPath(sources, usableLevel, [leg], isAnyLeg) !== null;
+  });
+}
+
+function isWorthwhileUpgradeIn(search: SlotSearch, item: Item): boolean {
+  if (wearRejection(search, item) !== null) {
+    return false;
+  }
+  const variant = bestSuffixVariant(item, search.weights, search.slotDefinition.key);
+  const baseline = wornBaseline(search, variant);
+  return isWorthwhileGain(gainOverBaseline(search.slotDefinition, search.snapshot, variant, search.weights, baseline), baseline);
+}
+
+function slotGroupKey(slotDefinition: SlotDefinition): string {
+  if (!slotDefinition.pairedWith) {
+    return slotDefinition.key;
+  }
+  return [slotDefinition.key, slotDefinition.pairedWith].sort().join("+");
+}
+
+function addPlaceUpgrade(found: PlaceUpgrades, placeName: string, slotDefinition: SlotDefinition, itemId: number): void {
+  const groups = found.get(placeName) || new Map<string, PlaceSlotGroup>();
+  const key = slotGroupKey(slotDefinition);
+  let size = 1;
+  if (slotDefinition.pairedWith) {
+    size = 2;
+  }
+  const group = groups.get(key) || { size: size, itemIds: new Set<number>() };
+  group.itemIds.add(itemId);
+  groups.set(key, group);
+  found.set(placeName, groups);
+}
+
+function searchesForItem(searches: SlotSearch[], item: Item): SlotSearch[] {
+  return searches.filter(function takesItem(search) {
+    return search.itemTypes.indexOf(item.slot) !== -1;
+  });
+}
+
+function addItemUpgrades(found: PlaceUpgrades, item: Item, searches: SlotSearch[], legs: RouteLeg[]): void {
+  const matching = searchesForItem(searches, item);
+  if (matching.length === 0) {
+    return;
+  }
+  const sources = freeSourcesNotOwned(item, matching[0]);
+  if (sources.length === 0) {
+    return;
+  }
+  const itemLegs = legsWithSource(item, sources, legs, matching[0]);
+  if (itemLegs.length === 0) {
+    return;
+  }
+  for (const search of matching) {
+    if (isWorthwhileUpgradeIn(search, item)) {
+      for (const leg of itemLegs) {
+        addPlaceUpgrade(found, String(leg.zone), search.slotDefinition, item.id);
+      }
+    }
+  }
+}
+
+function slotCount(groups: Map<string, PlaceSlotGroup>): number {
+  let count = 0;
+  for (const group of groups.values()) {
+    count += Math.min(group.size, group.itemIds.size);
+  }
+  return count;
+}
+
+export function placeUpgradeCounts(places: GuideZone[], fromLevel: number, snapshot: Snapshot, character: Character, folder: FolderData): Record<string, number> {
+  const legs = places.map(function legOfPlace(place) {
+    return placeLeg(place, fromLevel);
+  });
+  const searches = countedSlotSearches(snapshot, character, folder);
+  const found: PlaceUpgrades = new Map();
+  for (const item of window.FOREVER_ITEMS) {
+    addItemUpgrades(found, item, searches, legs);
+  }
+  const counts: Record<string, number> = {};
+  for (const [placeName, groups] of found) {
+    counts[placeName] = slotCount(groups);
+  }
+  return counts;
+}
+
+export function suggestionUpgradeCounts(snapshot: Snapshot, character: Character, folder: FolderData): Record<string, number> {
+  const endLevel = routeEndLevel(character, snapshot);
+  if (endLevel >= MAX_CHARACTER_LEVEL) {
+    return {};
+  }
+  const suggestions = pathSuggestions(character, snapshot, levelsInDungeons(character));
+  return placeUpgradeCounts(suggestions.ready.concat(suggestions.later), endLevel, snapshot, character, folder);
 }
 
 function isUsableNow(candidate: Candidate, snapshot: Snapshot): boolean {

@@ -336,7 +336,16 @@ export function nextZoneSuggestions(level: number, factionType: string, previous
   return { ready: ready, later: later };
 }
 
-function defaultLegEnd(zone: GuideZone, fromLevel: number): number {
+export function pathSuggestions(character: Character, snapshot: Snapshot, dungeons: boolean): { ready: GuideZone[]; later: GuideZone[] } {
+  const legs = routeLegs(character, snapshot);
+  let previousZone: string | null = null;
+  if (legs.length > 0) {
+    previousZone = legs[legs.length - 1].zone;
+  }
+  return nextZoneSuggestions(routeEndLevel(character, snapshot), snapshot.factionType, previousZone, dungeons);
+}
+
+export function defaultLegEnd(zone: GuideZone, fromLevel: number): number {
   return Math.min(MAX_CHARACTER_LEVEL, Math.max(fromLevel + 1, zone.maxLevel));
 }
 

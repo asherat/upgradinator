@@ -1284,6 +1284,13 @@ legend {
   font-size: var(--text-sm);
 }
 
+.zone-upgrades {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .route-gap {
   display: grid;
   gap: 6px;
