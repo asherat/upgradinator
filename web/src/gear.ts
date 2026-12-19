@@ -6,7 +6,7 @@ import { dropFinishedZones } from "./route.ts";
 import { gearQuestieItemIds, gearQuestieQuestIds, itemsInGame } from "./sources.ts";
 import { restoreAddonCharacters } from "./addon.ts";
 import { loadState, saveSettings, selectedPlayer, selectedPlayerScope, setStatus, state } from "./state.ts";
-import { rankEverySlot } from "./upgrades.ts";
+import { rankEverySlot, suggestionUpgradeCounts } from "./upgrades.ts";
 
 export function render(): void {
   const player = selectedPlayer();
@@ -22,6 +22,7 @@ export function render(): void {
   const ranking = rankEverySlot(snapshot, character, lookaheadLevels, state);
   state.upgradesBySlot = ranking.optionsBySlot;
   state.upgradeOptions = ranking.allOptions;
+  state.zoneUpgradeCounts = suggestionUpgradeCounts(snapshot, character, state);
 }
 
 function leaveOutItemsNotInGame(): void {

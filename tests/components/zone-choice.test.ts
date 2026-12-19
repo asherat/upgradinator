@@ -23,8 +23,8 @@ beforeEach(function setMaps() {
   window.FOREVER_DUNGEONS = [{ name: "Scholomance", minLevel: 57, areas: ["Scholomance"], questIds: [] }];
 });
 
-function choice(zone: GuideZone, label: string) {
-  return mount(ZoneChoice, { props: { zone: zone, label: label }, global: { stubs: { TierBadge: true } } });
+function choice(zone: GuideZone, label: string, upgrades = 0) {
+  return mount(ZoneChoice, { props: { zone: zone, label: label, upgrades: upgrades }, global: { stubs: { TierBadge: true } } });
 }
 
 test("a zone suggestion is one line with its tier, name and levels, and its note and dungeons show with its map", function zoneLine() {
@@ -52,12 +52,19 @@ test("a dungeon suggestion shows its tier, and its entrance on the map of the zo
   window.FOREVER_DUNGEONS = [{ name: "Scholomance", minLevel: 57, areas: ["Scholomance"], questIds: [] }];
   window.ZONE_GUIDE = { tierOrder: ["S", "A", "B", "C", "D"], zones: [PLAGUELANDS] };
   const scholomance: GuideZone = { name: "Scholomance", tier: "B", minLevel: 57, maxLevel: 60, faction: "both", note: "Most of its quests need outdoor chains first.", isDungeon: true };
-  const row = mount(ZoneChoice, { props: { zone: scholomance, label: "57–60" } });
+  const row = mount(ZoneChoice, { props: { zone: scholomance, label: "57–60", upgrades: 0 } });
   expect(row.find(".tier-badge").text()).toBe("B");
   expect(row.find(".zone-choice-name").text()).toBe("Scholomance");
   expect(row.attributes("data-map-zone")).toBe("Western Plaguelands");
   expect(row.attributes("data-map-caption")).toBe("Scholomance is in Western Plaguelands (entrance not mapped yet) · Most of its quests need outdoor chains first.");
-  const untiered = mount(ZoneChoice, { props: { zone: Object.assign({}, scholomance, { tier: "", note: "" }), label: "57–60" } });
+  const untiered = mount(ZoneChoice, { props: { zone: Object.assign({}, scholomance, { tier: "", note: "" }), label: "57–60", upgrades: 0 } });
   expect(untiered.find(".tier-badge").exists()).toBe(false);
   expect(untiered.attributes("data-map-caption")).toBe("Scholomance is in Western Plaguelands (entrance not mapped yet)");
+});
+
+test("a zone with upgrades for you ends its line with their count, and one without shows none", function zoneUpgradeCount() {
+  const counted = choice(PLAGUELANDS, "51–58", 3);
+  expect(counted.find(".zone-upgrades").text()).toBe("3↑3 slots with an upgrade here");
+  expect(counted.find(".zone-upgrades").attributes("title")).toBe("3 slots with an upgrade here");
+  expect(choice(HYJAL, "starts at 55").find(".zone-upgrades").exists()).toBe(false);
 });

@@ -32,9 +32,9 @@ const zones = computed(function zoneChoices() {
     <template v-else>
       <h3 class="route-question">{{ view.question }}</h3>
       <div class="zone-choices">
-        <ZoneChoice v-for="choice in zones.ready" :key="choice.zone.name" :zone="choice.zone" :label="choice.label" />
+        <ZoneChoice v-for="choice in zones.ready" :key="choice.zone.name" :zone="choice.zone" :label="choice.label" :upgrades="choice.upgrades" />
         <div v-if="zones.later.length" class="zone-separator">{{ zones.separatorText }}</div>
-        <ZoneChoice v-for="choice in zones.later" :key="choice.zone.name" :zone="choice.zone" :label="choice.label" />
+        <ZoneChoice v-for="choice in zones.later" :key="choice.zone.name" :zone="choice.zone" :label="choice.label" :upgrades="choice.upgrades" />
       </div>
       <button v-if="zones.showsToggle" type="button" class="link" @click="toggleAllZones">{{ zones.toggleText }}</button>
     </template>
