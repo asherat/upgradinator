@@ -1,7 +1,7 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
 import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestieItemDetail, QuestieQuest, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
-import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isBlackMarketVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
+import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
@@ -658,7 +658,7 @@ function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Sn
     if (source.type === "vendor" && typeof friendlyTo === "string" && friendlyTo.indexOf(ownLetter) === -1) {
       continue;
     }
-    if (source.type === "vendor" && isBlackMarketVendor(source)) {
+    if (source.type === "vendor" && !isGoldVendor(source)) {
       continue;
     }
     if (source.type === "vendor" && item.vendorPrice) {

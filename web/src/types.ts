@@ -260,6 +260,7 @@ export interface GameRules {
   specPresets: Record<string, { unit: string; speed: AttackSpeed; weights: Weights }>;
   statLabels: Record<string, string>;
   unknownIconId: number;
+  favorVendorIds: number[];
 }
 
 export interface TalentHit {

@@ -371,6 +371,21 @@ const BANDAGES: ProfessionData = {
   trainingCosts: { recipes: { 2: 300 }, ranks: {} }
 };
 
+test("a pattern only a trade-camp vendor sells costs Merchant's Favor, so a plan can't buy it with gold", function skipsFavorPatterns() {
+  setUp({
+    recipes: [{ id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN }],
+    levels: { 3: [1, 10, 20, 30] },
+    prices: { [LINEN]: auction(10) },
+    trainingCosts: { recipes: {}, ranks: {} }
+  });
+  window.FOREVER_CRAFTING_ITEMS[PATTERN] = { name: "Pattern: Fancy Wool", quality: "UNCOMMON", icon: 3, vendorPrice: 1625, bindOnPickup: true };
+  const recipe = window.FOREVER_RECIPES[0];
+  state.questie = questieDetails({ items: { [PATTERN]: questieItem([{ type: "vendor", npcId: 248196, friendlyTo: "AH" }, { type: "vendor", npcId: 256729, friendlyTo: "AH" }]) } });
+  assert.equal(learnCost(recipe, currentSupply()), null);
+  state.questie = questieDetails({ items: { [PATTERN]: questieItem([{ type: "vendor", npcId: 3005, friendlyTo: "AH" }]) } });
+  assert.equal(learnCost(recipe, currentSupply()), 1625);
+});
+
 test("a recipe only a quest teaches, or one Forever doesn't have, can't be learned; one Wowhead says nothing about counts as a trainer's", function tellsHowRecipesAreLearned() {
   const notFromTrainers = [1, 2];
   setUp({

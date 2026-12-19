@@ -114,8 +114,16 @@ export function unitCost(tsm: TsmPrices | null, itemId: number): number | null {
 
 const BLACK_MARKET = /Black Market/i;
 
-export function isBlackMarketVendor(source: { [field: string]: unknown }): boolean {
+function isBlackMarketVendor(source: { [field: string]: unknown }): boolean {
   return typeof source.title === "string" && BLACK_MARKET.test(source.title);
+}
+
+function isFavorVendor(source: { [field: string]: unknown }): boolean {
+  return window.GAME_RULES.favorVendorIds.indexOf(Number(source.npcId)) !== -1;
+}
+
+export function isGoldVendor(source: { [field: string]: unknown }): boolean {
+  return !isBlackMarketVendor(source) && !isFavorVendor(source);
 }
 
 export function factionLetterOf(factionType: string): string {
@@ -135,7 +143,7 @@ export function isVendorSoldFor(questie: QuestieDetails | null, itemId: number, 
     return false;
   }
   for (const source of questie.items[itemId].sources) {
-    if (isVendorSourceFor(source, factionLetter) && !isBlackMarketVendor(source)) {
+    if (isVendorSourceFor(source, factionLetter) && isGoldVendor(source)) {
       return true;
     }
   }
