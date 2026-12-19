@@ -369,6 +369,29 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
   };
 }
 
+function addCraftedRecipes(recipeIds: Set<number>, planned: PlannedStep): void {
+  recipeIds.add(planned.step.recipeId);
+  for (const plan of planned.plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      if (node.recipe !== null && node.craftCount > 0) {
+        recipeIds.add(node.recipe.id);
+      }
+    }
+  }
+}
+
+export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
+  const recipeIds = new Set<number>();
+  for (const stage of stages) {
+    for (const planned of stage.steps) {
+      if (!planned.done) {
+        addCraftedRecipes(recipeIds, planned);
+      }
+    }
+  }
+  return recipeIds;
+}
+
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {
   const guide = saved.guide;
   const planned = planSteps(saved, context, supply);

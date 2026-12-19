@@ -39,21 +39,28 @@ function openHandleDatabase(): Promise<IDBDatabase> {
   });
 }
 
-async function storeHandle(key: string, handle: FileSystemHandle): Promise<void> {
-  const database = await openHandleDatabase();
-  return new Promise(function executeStore(resolve, reject) {
-    const transaction = database.transaction(HANDLE_STORE_NAME, "readwrite");
-    transaction.objectStore(HANDLE_STORE_NAME).put(handle, key);
-    transaction.oncomplete = function storeSucceeded() {
+function writeDone(database: IDBDatabase, transaction: IDBTransaction): Promise<void> {
+  return new Promise(function executeWrite(resolve, reject) {
+    transaction.oncomplete = function writeSucceeded() {
+      database.close();
       resolve();
     };
-    transaction.onerror = function storeFailed() {
+    transaction.onerror = function writeFailed() {
+      database.close();
       reject(transaction.error);
     };
-    transaction.onabort = function storeAborted() {
+    transaction.onabort = function writeAborted() {
+      database.close();
       reject(transaction.error);
     };
   });
+}
+
+async function storeHandle(key: string, handle: FileSystemHandle): Promise<void> {
+  const database = await openHandleDatabase();
+  const transaction = database.transaction(HANDLE_STORE_NAME, "readwrite");
+  transaction.objectStore(HANDLE_STORE_NAME).put(handle, key);
+  return writeDone(database, transaction);
 }
 
 async function loadHandle(key: string): Promise<FileSystemDirectoryHandle | FileSystemFileHandle | null> {
@@ -61,9 +68,11 @@ async function loadHandle(key: string): Promise<FileSystemDirectoryHandle | File
   return new Promise(function executeLoad(resolve, reject) {
     const request = database.transaction(HANDLE_STORE_NAME).objectStore(HANDLE_STORE_NAME).get(key);
     request.onsuccess = function loadSucceeded() {
+      database.close();
       resolve(request.result || null);
     };
     request.onerror = function loadFailed() {
+      database.close();
       reject(request.error);
     };
   });
@@ -71,19 +80,9 @@ async function loadHandle(key: string): Promise<FileSystemDirectoryHandle | File
 
 async function forgetHandle(key: string): Promise<void> {
   const database = await openHandleDatabase();
-  return new Promise(function executeDelete(resolve, reject) {
-    const transaction = database.transaction(HANDLE_STORE_NAME, "readwrite");
-    transaction.objectStore(HANDLE_STORE_NAME).delete(key);
-    transaction.oncomplete = function deleteSucceeded() {
-      resolve();
-    };
-    transaction.onerror = function deleteFailed() {
-      reject(transaction.error);
-    };
-    transaction.onabort = function deleteAborted() {
-      reject(transaction.error);
-    };
-  });
+  const transaction = database.transaction(HANDLE_STORE_NAME, "readwrite");
+  transaction.objectStore(HANDLE_STORE_NAME).delete(key);
+  return writeDone(database, transaction);
 }
 
 async function ensureReadPermission(handle: FileSystemHandle, askPermission: boolean): Promise<boolean> {
@@ -173,18 +172,20 @@ async function saveHandle(directory: FileSystemDirectoryHandle, fileName: string
   }
 }
 
-async function readSave(fileHandle: FileSystemFileHandle): Promise<FileContents> {
-  let file: File;
+async function fileOf(fileHandle: FileSystemFileHandle): Promise<File | null> {
   try {
-    file = await fileHandle.getFile();
+    return await fileHandle.getFile();
   } catch {
+    return null;
+  }
+}
+
+async function readSave(fileHandle: FileSystemFileHandle): Promise<FileContents> {
+  const file = await fileOf(fileHandle);
+  if (file === null) {
     return { text: "", modifiedAt: 0 };
   }
-  try {
-    return { text: await file.text(), modifiedAt: file.lastModified };
-  } catch {
-    return { text: "", modifiedAt: file.lastModified };
-  }
+  return { text: (await textOf(file)) || "", modifiedAt: file.lastModified };
 }
 
 async function accountSaves(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountSave[]> {
@@ -223,11 +224,11 @@ export async function readSavedVariablesFiles(rootHandle: FileSystemDirectoryHan
 }
 
 async function saveTime(fileHandle: FileSystemFileHandle): Promise<number> {
-  try {
-    return (await fileHandle.getFile()).lastModified;
-  } catch {
+  const file = await fileOf(fileHandle);
+  if (file === null) {
     return 0;
   }
+  return file.lastModified;
 }
 
 async function saveTimes(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountSaveTime[]> {

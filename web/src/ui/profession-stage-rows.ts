@@ -2,9 +2,9 @@ import { needsRankTraining, rankBookOf, recipeById, stepName } from "../professi
 import type { SkillRank } from "../profession-recipes.ts";
 import { toolCategory } from "../profession-tools.ts";
 import type { Guide, GuideLesson } from "../profession-guide.ts";
-import { collectNodes, craftingItem } from "../crafting-plan.ts";
+import { craftingItem } from "../crafting-plan.ts";
 import type { ShoppingLine, TakingLine } from "../crafting-plan.ts";
-import { planStages } from "../profession-stages.ts";
+import { planStages, recipesStillCrafted } from "../profession-stages.ts";
 import type { PlannedLesson, PlannedStage } from "../profession-stages.ts";
 import { summedAltCrafts, summedTaking } from "../profession-tallies.ts";
 import type { AltCraft } from "../profession-tallies.ts";
@@ -343,29 +343,6 @@ function unpaidLessonFees(steps: StepRow[], stillCrafted: Set<number>): number {
 
 function unpaidFees(requirements: RequirementRow[], steps: StepRow[], stillCrafted: Set<number>): number {
   return unpaidTraining(requirements, steps) + unpaidLessonFees(steps, stillCrafted);
-}
-
-function addCraftedRecipes(recipeIds: Set<number>, planned: PlannedStep): void {
-  recipeIds.add(planned.step.recipeId);
-  for (const plan of planned.plans) {
-    for (const node of collectNodes(plan.root, [])) {
-      if (node.recipe !== null && node.craftCount > 0) {
-        recipeIds.add(node.recipe.id);
-      }
-    }
-  }
-}
-
-function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
-  const recipeIds = new Set<number>();
-  for (const stage of stages) {
-    for (const planned of stage.steps) {
-      if (!planned.done) {
-        addCraftedRecipes(recipeIds, planned);
-      }
-    }
-  }
-  return recipeIds;
 }
 
 function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {

@@ -13,11 +13,7 @@ export function canReadFolders(): boolean {
   return typeof window.showDirectoryPicker === "function";
 }
 
-async function nothingToWaitFor(): Promise<void> {
-  return undefined;
-}
-
-export async function pickWowFolder(waitBeforeStoring: () => Promise<void> = nothingToWaitFor): Promise<FolderRefusal | null> {
+export async function pickWowFolder(waitBeforeStoring: () => Promise<void>): Promise<FolderRefusal | null> {
   if (!window.showDirectoryPicker) {
     return "no-picker";
   }
