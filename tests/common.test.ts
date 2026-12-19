@@ -52,6 +52,13 @@ test("an Agent of the Black Market doesn't count as a vendor", function skipsThe
   assert.equal(isVendorSoldFor(questie, 249399, "H"), false);
 });
 
+test("a trade-camp vendor sells for Merchant's Favor, so it isn't a gold vendor", function skipsFavorVendors() {
+  resetPlanner();
+  const questie = questieDetails({ items: { 250381: questieItem([{ type: "vendor", friendlyTo: "H", npcId: 248196, title: "Alchemist" }]), 2321: questieItem([{ type: "vendor", friendlyTo: "H", npcId: 3015, title: "Trade Supplies" }]) } });
+  assert.equal(isVendorSoldFor(questie, 250381, "H"), false);
+  assert.equal(isVendorSoldFor(questie, 2321, "H"), true);
+});
+
 test("prices an item at its cheapest listing, or at its market value when nothing is listed", function pricesAnItem() {
   const tsm = tsmPrices({ prices: { 2589: { minBuyout: 120, numAuctions: 4, marketValue: 150 }, 2592: { marketValue: 300 } } });
   assert.deepEqual(priceFor(tsm, 2589), { buyNow: 120, listed: 4, usual: 150 });

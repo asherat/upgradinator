@@ -170,6 +170,14 @@ test("the gold limit ignores AH prices when nothing is listed", function ignores
   assert.equal(isWithinGoldLimit(cheapestCost(vendorItem, snapshot, character, state), character), false);
 });
 
+test("gear a trade-camp vendor sells for Merchant's Favor has no gold vendor source", function skipsFavorVendorGear() {
+  const tabard = sampleItem({ id: 9, vendorPrice: 500 });
+  const { character, snapshot, state } = resetPlanner([tabard]);
+  state.questie = questieDetails({ items: { 9: questieItem([{ type: "vendor", npcId: 256729, npc: "Camp Vendor", friendlyTo: "A" }, { type: "vendor", npcId: 248196, npc: "Camp Vendor", friendlyTo: "H" }]) } });
+  assert.deepEqual(sourcesForCharacter(tabard, snapshot, character, state).map(sourceType), []);
+  assert.equal(cheapestCost(tabard, snapshot, character, state), null);
+});
+
 test("a listed item costs its cheapest listing, not its usual price", function costsCheapestListing() {
   const blade = sampleItem({ id: 8 });
   const { character, snapshot, state } = resetPlanner([blade]);
