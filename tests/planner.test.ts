@@ -13,6 +13,7 @@ import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel } from "../web/src/ui/upgrade-card.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
+import type { QuestieDetails } from "../web/src/questie.ts";
 
 const LOOKAHEAD_LEVELS = 3;
 
@@ -961,25 +962,49 @@ test("a pick of a quest reward that needs more profession skill says which skill
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
 });
 
-test("a quest whose only way in is locked out by a finished either-or quest gives nothing", function skipsQuestsBehindLockedPrerequisites() {
-  const helm = sampleItem({ id: 176, name: "Chain Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
-  const { character, snapshot, state } = resetPlanner([helm]);
+function chainHelmQuestie(lines: string[]): QuestieDetails {
   const toc = buildToc([
     tocLine("Quest-910-S", encodeBase64({ 1: "Through Force", 5: 40, 17: 17 })),
     tocLine("Quest-910-16", encodeBase64([911])),
     tocLine("Quest-911-S", encodeBase64({ 1: "Through Stealth", 5: 40, 17: 17 })),
     tocLine("Quest-911-16", encodeBase64([910])),
     tocLine("Quest-912-S", encodeBase64({ 1: "After Force", 5: 42, 17: 17 })),
-    tocLine("Quest-912-12", encodeBase64([910])),
     tocLine("Item-176-S", encodeBase64({ 1: "Chain Helm" })),
     tocLine("Item-176-6", encodeBase64([912]))
-  ]);
-  state.questie = QUESTIE.buildDetails(toc, [176], { 17: "The Barrens" }, [910, 911, 912]);
+  ].concat(lines));
+  return QUESTIE.buildDetails(toc, [176], { 17: "The Barrens" }, [910, 911, 912]);
+}
+
+test("a quest's ways in follow Questie: a needed quest whose either-or partner is done counts as done, an either-or step that is locked out closes it", function followsQuestieWaysIn() {
+  const helm = sampleItem({ id: 176, name: "Chain Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  snapshot.completedQuestIds = [911];
+  state.questie = chainHelmQuestie([tocLine("Quest-912-12", encodeBase64([910]))]);
   resetSourceCaches();
   assert.deepEqual(obtainableSources(helm, snapshot, character, state).map(sourceType), ["quest"]);
-  snapshot.completedQuestIds = [911];
+  state.questie = chainHelmQuestie([tocLine("Quest-912-13", encodeBase64([910]))]);
   resetSourceCaches();
   assert.deepEqual(obtainableSources(helm, snapshot, character, state), []);
+  assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
+});
+
+test("a quest whose way in needs a profession skill gives nothing yet, and a pick of its reward says which skill", function checksWaysInForNeeds() {
+  const helm = sampleItem({ id: 176, name: "Chain Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  state.questie = chainHelmQuestie([tocLine("Quest-912-13", encodeBase64([910])), tocLine("Quest-910-18", encodeBase64([197, 230]))]);
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(helm, snapshot, character, state), []);
+  assert.equal(offPathText(helm, snapshot, character), "Needs Tailoring 230");
+  snapshot.professions = [{ name: "Tailoring", skillPoints: 230 }];
+  resetSourceCaches();
+  assert.deepEqual(obtainableSources(helm, snapshot, character, state).map(sourceType), ["quest"]);
+});
+
+test("a pick whose only quest is the other faction's is gone, whatever that quest needs", function ignoresOtherFactionQuestNeeds() {
+  const helm = sampleItem({ id: 177, name: "Faction Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 }, sources: [Object.assign(questSource(913, "Alliance Quest", "Tanaris"), { faction: "ALLIANCE" })] });
+  const { character, snapshot, state } = resetPlanner([helm]);
+  state.questie = questieDetails({ quests: { 913: questQuest({ id: 913, requiredReputation: { factionId: 72, tier: 5 } }) } });
+  resetSourceCaches();
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
 });
 

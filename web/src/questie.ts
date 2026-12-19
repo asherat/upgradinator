@@ -725,13 +725,23 @@ function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, ques
   return { version: index.version, items: items, quests: quests, reader: reader, zones: zones };
 }
 
-function isPrerequisiteMet(questId: number, completed: Set<number>, stepIds: Set<number>): boolean {
-  return completed.has(questId) || !stepIds.has(questId);
+function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
+  for (const questId of exclusiveTo) {
+    if (completed.has(questId)) {
+      return true;
+    }
+  }
+  return false;
 }
 
-function isStepUnlocked(step: ChainStep, completed: Set<number>, stepIds: Set<number>): boolean {
+function isGroupPrerequisiteMet(questId: number, completed: Set<number>, stepsById: Map<number, ChainStep>): boolean {
+  const step = stepsById.get(questId);
+  return completed.has(questId) || step === undefined || isPartnerDone(step.exclusiveTo, completed);
+}
+
+function isStepUnlocked(step: ChainStep, completed: Set<number>, stepsById: Map<number, ChainStep>): boolean {
   for (const questId of step.requiresAll) {
-    if (!isPrerequisiteMet(questId, completed, stepIds)) {
+    if (!isGroupPrerequisiteMet(questId, completed, stepsById)) {
       return false;
     }
   }
@@ -743,68 +753,34 @@ function isStepUnlocked(step: ChainStep, completed: Set<number>, stepIds: Set<nu
     if (completed.has(questId)) {
       return true;
     }
-    anyInChain = anyInChain || stepIds.has(questId);
+    anyInChain = anyInChain || stepsById.has(questId);
   }
   return !anyInChain;
 }
 
-function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
-  for (const questId of exclusiveTo) {
-    if (completed.has(questId)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isQuestLocked(reader: QuestieReader, questId: number, completed: Set<number>, known: Map<number, boolean>): boolean {
-  if (completed.has(questId)) {
-    return false;
-  }
-  const seen = known.get(questId);
-  if (seen !== undefined) {
-    return seen;
-  }
-  known.set(questId, false);
-  const locked = isPartnerDone(asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.exclusiveTo)), completed) || hasLockedPrerequisite(reader, questId, completed, known);
-  known.set(questId, locked);
-  return locked;
-}
-
-function hasLockedPrerequisite(reader: QuestieReader, questId: number, completed: Set<number>, known: Map<number, boolean>): boolean {
-  for (const prerequisite of asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestGroup))) {
-    if (isQuestLocked(reader, prerequisite, completed, known)) {
-      return true;
-    }
-  }
-  const eitherOr = asNumbers(entityTable(reader, "Quest", questId, QUEST_FIELDS.preQuestSingle));
-  if (eitherOr.length === 0) {
-    return false;
-  }
-  for (const prerequisite of eitherOr) {
-    if (!isQuestLocked(reader, prerequisite, completed, known)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isLockedOut(details: QuestieDetails, quest: QuestieQuest, completed: Set<number>): boolean {
-  return isPartnerDone(quest.exclusiveTo, completed) || hasLockedPrerequisite(details.reader, quest.id, completed, new Map());
-}
-
 function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
-  const stepIds = new Set<number>();
+  const stepsById = new Map<number, ChainStep>();
   for (const step of steps) {
-    stepIds.add(step.id);
+    stepsById.set(step.id, step);
   }
   const available: ChainStep[] = [];
   for (const step of steps) {
-    if (!completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed) && isStepUnlocked(step, completed, stepIds)) {
+    if (!completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed) && isStepUnlocked(step, completed, stepsById)) {
       available.push(step);
     }
   }
   return available;
+}
+
+function questById(details: QuestieDetails, questId: number): QuestieQuest {
+  return questInfo(details.reader, details.zones, questId);
+}
+
+function questPrerequisitesOf(details: QuestieDetails, questId: number): { group: number[]; eitherOr: number[] } {
+  return {
+    group: asNumbers(entityTable(details.reader, "Quest", questId, QUEST_FIELDS.preQuestGroup)),
+    eitherOr: asNumbers(entityTable(details.reader, "Quest", questId, QUEST_FIELDS.preQuestSingle))
+  };
 }
 
 export const QUESTIE = {
@@ -815,7 +791,9 @@ export const QUESTIE = {
   questChain: questChain,
   questSpawnSets: questSpawnSets,
   availableSteps: availableSteps,
-  isLockedOut: isLockedOut,
+  isPartnerDone: isPartnerDone,
+  questById: questById,
+  questPrerequisites: questPrerequisitesOf,
   questStarterFor: questStarterFor,
   trainersById: trainersById,
   parseDungeonEntrances: parseDungeonEntrances,

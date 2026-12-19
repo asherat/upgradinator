@@ -149,6 +149,22 @@ test("a quest locked out by its finished either-or partner is not offered", func
   assert.deepEqual(stepNames(questie.availableSteps(chain, new Set([2]))), ["Escape"]);
 });
 
+test("a needed quest counts as done once its either-or partner is done, as Questie counts it", function countsPartnerOfNeededQuest() {
+  const toc = buildToc([
+    tocLine("Quest-1-S", encodeBase64({ 1: "Felhound Shard", 5: 22, 17: 17 })),
+    tocLine("Quest-1-16", encodeBase64([2])),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Infernal Shard", 5: 22, 17: 17 })),
+    tocLine("Quest-2-16", encodeBase64([1])),
+    tocLine("Quest-3-S", encodeBase64({ 1: "Staff Quest", 5: 24, 17: 17 })),
+    tocLine("Quest-3-12", encodeBase64([1]))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, []);
+  const chain = questie.questChain(details, 3);
+  assert.deepEqual(questie.availableSteps(chain, new Set([2])).map(function stepName(step) {
+    return step.name;
+  }), ["Staff Quest"]);
+});
+
 test("joins values split into numbered chunks", function joinsValuesSplitIntoNumbered() {
   const encoded = encodeBase64({ 1: "A fairly long item name used to test chunking" });
   const half = Math.floor(encoded.length / 2);

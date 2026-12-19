@@ -192,22 +192,13 @@ function isQuestReputationWithinReach(quest: QuestieQuest, snapshot: Snapshot): 
   return reputationTier(snapshot, quest.requiredReputation.factionId) >= quest.requiredReputation.tier - REPUTATION_TIERS_WITHIN_REACH;
 }
 
-function isQuestOpen(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): boolean {
-  const completed = completedQuests(snapshot);
-  return !completed.has(quest.id) && questSuitsCharacter(quest, snapshot) && !QUESTIE.isLockedOut(questie, quest, completed);
-}
+type QuestBlock = "locked" | UnmetNeed | null;
 
-export function canTakeQuest(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): boolean {
-  return isQuestOpen(quest, snapshot, questie) && hasQuestSkill(quest, snapshot) && isQuestReputationWithinReach(quest, snapshot);
-}
-
-export function takeableSteps(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot): ChainStep[] {
-  if (questie === null) {
-    return [];
-  }
-  return QUESTIE.availableSteps(steps, completedQuests(snapshot)).filter(function isTakeable(step) {
-    return canTakeQuest(step, snapshot, questie);
-  });
+interface QuestWalk {
+  questie: QuestieDetails;
+  snapshot: Snapshot;
+  completed: Set<number>;
+  known: Map<number, QuestBlock>;
 }
 
 function questNeed(quest: QuestieQuest, snapshot: Snapshot): UnmetNeed | null {
@@ -220,14 +211,102 @@ function questNeed(quest: QuestieQuest, snapshot: Snapshot): UnmetNeed | null {
   return null;
 }
 
-function rewardQuests(item: Item, questie: QuestieDetails): QuestieQuest[] {
+function worseBlock(first: QuestBlock, second: QuestBlock): QuestBlock {
+  if (first === "locked" || second === "locked") {
+    return "locked";
+  }
+  if (first !== null) {
+    return first;
+  }
+  return second;
+}
+
+function prerequisiteBlock(walk: QuestWalk, questId: number): QuestBlock {
+  if (walk.completed.has(questId)) {
+    return null;
+  }
+  const known = walk.known.get(questId);
+  if (known !== undefined) {
+    return known;
+  }
+  walk.known.set(questId, null);
+  const block = questBlock(walk, QUESTIE.questById(walk.questie, questId));
+  walk.known.set(questId, block);
+  return block;
+}
+
+function groupPrerequisiteBlock(walk: QuestWalk, questId: number): QuestBlock {
+  if (questId < 0) {
+    return prerequisiteBlock(walk, -questId);
+  }
+  if (walk.completed.has(questId) || QUESTIE.isPartnerDone(QUESTIE.questById(walk.questie, questId).exclusiveTo, walk.completed)) {
+    return null;
+  }
+  return prerequisiteBlock(walk, questId);
+}
+
+function eitherOrBlock(walk: QuestWalk, questIds: number[]): QuestBlock {
+  if (questIds.length === 0) {
+    return null;
+  }
+  let block: QuestBlock = "locked";
+  for (const questId of questIds) {
+    const option = prerequisiteBlock(walk, questId);
+    if (option === null) {
+      return null;
+    }
+    if (option !== "locked") {
+      block = option;
+    }
+  }
+  return block;
+}
+
+function wayInBlock(walk: QuestWalk, questId: number): QuestBlock {
+  const prerequisites = QUESTIE.questPrerequisites(walk.questie, questId);
+  let block: QuestBlock = null;
+  for (const prerequisite of prerequisites.group) {
+    block = worseBlock(block, groupPrerequisiteBlock(walk, prerequisite));
+  }
+  return worseBlock(block, eitherOrBlock(walk, prerequisites.eitherOr));
+}
+
+function questBlock(walk: QuestWalk, quest: QuestieQuest): QuestBlock {
+  if (QUESTIE.isPartnerDone(quest.exclusiveTo, walk.completed) || !questSuitsCharacter(quest, walk.snapshot)) {
+    return "locked";
+  }
+  return worseBlock(wayInBlock(walk, quest.id), questNeed(quest, walk.snapshot));
+}
+
+function openQuestBlock(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): QuestBlock {
+  const completed = completedQuests(snapshot);
+  if (completed.has(quest.id)) {
+    return "locked";
+  }
+  return questBlock({ questie: questie, snapshot: snapshot, completed: completed, known: new Map() }, quest);
+}
+
+export function canTakeQuest(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): boolean {
+  return openQuestBlock(quest, snapshot, questie) === null;
+}
+
+export function takeableSteps(questie: QuestieDetails | null, steps: ChainStep[], snapshot: Snapshot): ChainStep[] {
+  if (questie === null) {
+    return [];
+  }
+  return QUESTIE.availableSteps(steps, completedQuests(snapshot)).filter(function isTakeable(step) {
+    return canTakeQuest(step, snapshot, questie);
+  });
+}
+
+function rewardQuests(item: Item, snapshot: Snapshot, questie: QuestieDetails): QuestieQuest[] {
   const quests: QuestieQuest[] = [];
   const detail = questie.items[item.id];
   if (detail) {
     quests.push(...detail.quests);
   }
   for (const source of item.sources || []) {
-    if (source.type === "quest" && source.questId !== undefined && questie.quests[source.questId]) {
+    if (source.type === "quest" && source.questId !== undefined && questie.quests[source.questId] && (!source.faction || source.faction === snapshot.factionType)) {
       quests.push(questie.quests[source.questId]);
     }
   }
@@ -238,10 +317,10 @@ function unmetQuestNeed(item: Item, snapshot: Snapshot, questie: QuestieDetails 
   if (questie === null) {
     return null;
   }
-  for (const quest of rewardQuests(item, questie)) {
-    const need = questNeed(quest, snapshot);
-    if (need !== null && isQuestOpen(quest, snapshot, questie)) {
-      return need;
+  for (const quest of rewardQuests(item, snapshot, questie)) {
+    const block = openQuestBlock(quest, snapshot, questie);
+    if (block !== null && block !== "locked") {
+      return block;
     }
   }
   return null;
