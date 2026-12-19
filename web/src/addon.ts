@@ -3,7 +3,7 @@ import "./legacy.ts";
 import { isLuaTable, parseLuaValue } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
 import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
-import { itemById } from "./sources.ts";
+import { itemById, suffixesOfBonusIds } from "./sources.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter } from "./crafting-plan.ts";
@@ -244,12 +244,11 @@ export function parseItemLink(link: string): ItemLink | null {
 }
 
 function withLinkSuffix(item: Item, bonusIds: number[]): Item {
-  for (const suffix of item.randomSuffixes || []) {
-    if (bonusIds.indexOf(suffix.bonusId) !== -1) {
-      return itemWithSuffix(item, suffix);
-    }
+  const suffix = suffixesOfBonusIds(item, bonusIds)[0];
+  if (suffix === undefined) {
+    return Object.assign({}, item);
   }
-  return Object.assign({}, item);
+  return itemWithSuffix(item, suffix);
 }
 
 function unknownItem(link: ItemLink): Item {
