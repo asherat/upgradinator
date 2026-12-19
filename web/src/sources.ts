@@ -892,8 +892,15 @@ export function cheapestCost(item: Item, snapshot: Snapshot, character: Characte
   return cheapest;
 }
 
-export function isEasySource(source: ItemSource, snapshot: Snapshot, character: Character): boolean {
-  if (source.type === "quest" || source.type === "owned") {
+function isGroupQuest(source: ItemSource): boolean {
+  return source.elite === true || dungeonOfSource(source) !== null;
+}
+
+export function isEasySource(source: ItemSource, snapshot: Snapshot, character: Character, inDungeons: boolean): boolean {
+  if (source.type === "quest") {
+    return inDungeons || !isGroupQuest(source);
+  }
+  if (source.type === "owned") {
     return true;
   }
   if (source.type === "vendor") {
@@ -908,15 +915,15 @@ export function isEasySource(source: ItemSource, snapshot: Snapshot, character: 
   return false;
 }
 
-export function hasEasySource(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+export function hasEasySource(item: Item, snapshot: Snapshot, character: Character, folder: FolderData, inDungeons: boolean): boolean {
   if (!meetsReputation(item, snapshot, folder)) {
     return false;
   }
   if (isBuyableOnAuctionHouse(item, character, folder)) {
     return true;
   }
-  for (const source of sourcesForCharacter(item, snapshot, character, folder)) {
-    if (isEasySource(source, snapshot, character)) {
+  for (const source of obtainableSources(item, snapshot, character, folder)) {
+    if (isEasySource(source, snapshot, character, inDungeons)) {
       return true;
     }
   }

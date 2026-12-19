@@ -8,6 +8,7 @@ import type { BlockList, Candidate, Character, FolderData, Item, ItemSource, Pai
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
 const QUICKER_PASSES: QuickerPass[] = ["easy-now", "easy-soon", "own-profession", "usable-now"];
+const RARE_CREATURE_RANKS = [2, 4];
 
 export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | UnmetNeed | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
 
@@ -133,8 +134,8 @@ function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: 
   return best;
 }
 
-function freeSourceOnPathOf(item: Item, context: PathContext, countsLeg: (leg: RouteLeg) => boolean): PathSource | null {
-  const sources = obtainableSources(item, context.snapshot, context.character, context.folder).filter(isFreeSource);
+function freeSourceOnPathOf(item: Item, context: PathContext, countsLeg: (leg: RouteLeg) => boolean, countsSource: (source: ItemSource) => boolean): PathSource | null {
+  const sources = obtainableSources(item, context.snapshot, context.character, context.folder).filter(countsSource);
   return bestSourceOnPath(sources, itemUsableLevel(item, context.snapshot, context.folder), context.pathLegs, countsLeg);
 }
 
@@ -147,11 +148,19 @@ export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Char
     return null;
   }
   const context = pathContext(snapshot, character, folder);
-  return freeSourceOnPathOf(item, context, context.countsLeg);
+  return freeSourceOnPathOf(item, context, context.countsLeg, isFreeSource);
 }
 
 function isFreeSource(source: ItemSource): boolean {
   return source.type === "quest" || source.type === "drop";
+}
+
+function isRareDrop(source: ItemSource): boolean {
+  return source.type === "drop" && RARE_CREATURE_RANKS.indexOf(Number(source.rank)) !== -1;
+}
+
+function isOnTheWaySource(source: ItemSource): boolean {
+  return isFreeSource(source) && !isRareDrop(source);
 }
 
 function isAnyLeg(): boolean {
@@ -232,7 +241,7 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
 }
 
 function isFreeOnPath(item: Item, context: PathContext): boolean {
-  return freeSourceOnPathOf(item, context, isPathLeg) !== null;
+  return freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource) !== null;
 }
 
 function countsAsUpgrade(gain: number, baseline: number, item: Item, context: PathContext): boolean {
@@ -373,10 +382,10 @@ function isUsableNow(candidate: Candidate, snapshot: Snapshot): boolean {
 
 function quickerPassMatches(pass: QuickerPass, candidate: Candidate, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
   if (pass === "easy-now") {
-    return isUsableNow(candidate, snapshot) && hasEasySource(candidate.item, snapshot, character, folder);
+    return isUsableNow(candidate, snapshot) && hasEasySource(candidate.item, snapshot, character, folder, levelsInDungeons(character));
   }
   if (pass === "easy-soon") {
-    return hasEasySource(candidate.item, snapshot, character, folder);
+    return hasEasySource(candidate.item, snapshot, character, folder, levelsInDungeons(character));
   }
   if (pass === "own-profession") {
     return hasOwnProfessionCraft(candidate.item, snapshot, character, folder);
