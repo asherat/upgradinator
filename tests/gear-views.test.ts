@@ -80,7 +80,7 @@ test("the gear plan puts Craft all only under the craft group, adds up the cost 
   assert.equal(view.snapshot, state.snapshots[character.slug]);
   assert.equal(view.hasPicks, true);
   assert.deepEqual(view.groups.map(function brief(group) { return [group.title, group.showsCraftAll, group.craftAll, group.entries.length]; }), [["Craft", true, "crafting.html#items=14:1", 1], ["Tanaris", false, "crafting.html#items=14:1", 1]]);
-  assert.deepEqual(view.cost, { total: 5000, money: 3000, isShort: true, moneyClass: "verdict-bad" });
+  assert.deepEqual(view.cost, { total: 5000, moneyWhenShort: 3000 });
 });
 
 test("the play controls show nothing until the selected character has a save", function playControlsNeedSave() {

@@ -31,9 +31,7 @@ export interface PlanGroup {
 
 export interface PlanCost {
   total: number;
-  money: number | null;
-  isShort: boolean;
-  moneyClass: string;
+  moneyWhenShort: number | null;
 }
 
 function addEntryPrice(total: number, entry: PlanEntry): number {
@@ -52,16 +50,10 @@ export function planCost(groups: PlanGroup[], snapshot: Snapshot): PlanCost | nu
   if (total <= 0) {
     return null;
   }
-  let money: number | null = null;
-  if (typeof snapshot.money === "number") {
-    money = snapshot.money;
+  if (typeof snapshot.money === "number" && total > snapshot.money) {
+    return { total: total, moneyWhenShort: snapshot.money };
   }
-  const isShort = money !== null && total > money;
-  let moneyClass = "muted";
-  if (isShort) {
-    moneyClass = "verdict-bad";
-  }
-  return { total: total, money: money, isShort: isShort, moneyClass: moneyClass };
+  return { total: total, moneyWhenShort: null };
 }
 
 interface Placement {
