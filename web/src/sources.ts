@@ -26,12 +26,14 @@ const completedQuestIndex = keyedCache<Set<number>, Snapshot>();
 const sourceCache = keyedCache<CharacterSources>();
 const itemIndex = keyedCache<Item>();
 const eliteQuestIndex = keyedCache<boolean>();
+const questBlockCache = keyedCache<QuestBlock>();
 
 export function resetSourceCaches(): void {
   forgetEntries(completedQuestIndex);
   forgetEntries(sourceCache);
   forgetEntries(itemIndex);
   forgetEntries(eliteQuestIndex);
+  forgetEntries(questBlockCache);
 }
 
 export function itemById(itemId: number): Item | null {
@@ -138,12 +140,16 @@ export function meetsReputation(item: Item, snapshot: Snapshot, folder: FolderDa
   return reputationTier(snapshot, requirement.factionId) >= requirement.tier;
 }
 
+function isTierWithinReach(snapshot: Snapshot, factionId: number, tier: number): boolean {
+  return reputationTier(snapshot, factionId) >= tier - REPUTATION_TIERS_WITHIN_REACH;
+}
+
 export function isReputationWithinReach(item: Item, snapshot: Snapshot, folder: FolderData): boolean {
   const requirement = itemReputationRequirement(item, snapshot, folder);
   if (requirement === null) {
     return true;
   }
-  return reputationTier(snapshot, requirement.factionId) >= requirement.tier - REPUTATION_TIERS_WITHIN_REACH;
+  return isTierWithinReach(snapshot, requirement.factionId, requirement.tier);
 }
 
 export function reputationRequirementText(item: Item, snapshot: Snapshot, folder: FolderData): string {
@@ -174,22 +180,12 @@ function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): boolean {
   return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot);
 }
 
-function hasQuestSkill(quest: QuestieQuest, snapshot: Snapshot): boolean {
-  if (quest.requiredSkill === null) {
-    return true;
-  }
-  const profession = professionOf(snapshot, quest.requiredSkill.profession);
+function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
+  const profession = professionOf(snapshot, professionName);
   if (profession === null) {
     return false;
   }
-  return profession.skillPoints === undefined || profession.skillPoints >= quest.requiredSkill.level;
-}
-
-function isQuestReputationWithinReach(quest: QuestieQuest, snapshot: Snapshot): boolean {
-  if (quest.requiredReputation === null) {
-    return true;
-  }
-  return reputationTier(snapshot, quest.requiredReputation.factionId) >= quest.requiredReputation.tier - REPUTATION_TIERS_WITHIN_REACH;
+  return profession.skillPoints === undefined || profession.skillPoints >= level;
 }
 
 type QuestBlock = "locked" | UnmetNeed | null;
@@ -202,11 +198,13 @@ interface QuestWalk {
 }
 
 function questNeed(quest: QuestieQuest, snapshot: Snapshot): UnmetNeed | null {
-  if (quest.requiredSkill !== null && !hasQuestSkill(quest, snapshot)) {
-    return { kind: "profession", profession: quest.requiredSkill.profession, level: quest.requiredSkill.level };
+  const skill = quest.requiredSkill;
+  if (skill !== null && !hasSkill(snapshot, skill.profession, skill.level)) {
+    return { kind: "profession", profession: skill.profession, level: skill.level };
   }
-  if (quest.requiredReputation !== null && !isQuestReputationWithinReach(quest, snapshot)) {
-    return { kind: "quest-reputation", factionId: quest.requiredReputation.factionId, tier: quest.requiredReputation.tier };
+  const reputation = quest.requiredReputation;
+  if (reputation !== null && !isTierWithinReach(snapshot, reputation.factionId, reputation.tier)) {
+    return { kind: "quest-reputation", factionId: reputation.factionId, tier: reputation.tier };
   }
   return null;
 }
@@ -245,36 +243,29 @@ function leastBlock(first: QuestBlock, second: QuestBlock): QuestBlock {
   return second;
 }
 
+function anyOfBlock(walk: QuestWalk, questIds: number[]): QuestBlock {
+  let block: QuestBlock = "locked";
+  for (const questId of questIds) {
+    block = leastBlock(block, prerequisiteBlock(walk, questId));
+    if (block === null) {
+      return null;
+    }
+  }
+  return block;
+}
+
 function groupPrerequisiteBlock(walk: QuestWalk, questId: number): QuestBlock {
   if (questId < 0) {
     return prerequisiteBlock(walk, -questId);
   }
-  const prerequisite = QUESTIE.questById(walk.questie, questId);
-  if (walk.completed.has(questId) || QUESTIE.isPartnerDone(prerequisite.exclusiveTo, walk.completed)) {
-    return null;
-  }
-  let block = prerequisiteBlock(walk, questId);
-  for (const partnerId of prerequisite.exclusiveTo) {
-    block = leastBlock(block, prerequisiteBlock(walk, partnerId));
-  }
-  return block;
+  return anyOfBlock(walk, [questId].concat(QUESTIE.questById(walk.questie, questId).exclusiveTo));
 }
 
 function eitherOrBlock(walk: QuestWalk, questIds: number[]): QuestBlock {
   if (questIds.length === 0) {
     return null;
   }
-  let block: QuestBlock = "locked";
-  for (const questId of questIds) {
-    const option = prerequisiteBlock(walk, questId);
-    if (option === null) {
-      return null;
-    }
-    if (option !== "locked") {
-      block = option;
-    }
-  }
-  return block;
+  return anyOfBlock(walk, questIds);
 }
 
 function wayInBlock(walk: QuestWalk, questId: number): QuestBlock {
@@ -293,12 +284,22 @@ function questBlock(walk: QuestWalk, quest: QuestieQuest): QuestBlock {
   return worseBlock(wayInBlock(walk, quest.id), questNeed(quest, walk.snapshot));
 }
 
-function openQuestBlock(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): QuestBlock {
+function walkedQuestBlock(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): QuestBlock {
   const completed = completedQuests(snapshot);
   if (completed.has(quest.id)) {
     return "locked";
   }
   return questBlock({ questie: questie, snapshot: snapshot, completed: completed, known: new Map() }, quest);
+}
+
+function openQuestBlock(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): QuestBlock {
+  const entries = entriesFor(questBlockCache, [snapshot, questie]);
+  let block = entries.get(quest.id);
+  if (block === undefined) {
+    block = walkedQuestBlock(quest, snapshot, questie);
+    entries.set(quest.id, block);
+  }
+  return block;
 }
 
 export function canTakeQuest(quest: QuestieQuest, snapshot: Snapshot, questie: QuestieDetails): boolean {

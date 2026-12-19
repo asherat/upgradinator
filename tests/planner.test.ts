@@ -5,7 +5,7 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
-import { averageMaterialCost, cheapestCost, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { averageMaterialCost, canTakeQuest, cheapestCost, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
@@ -919,6 +919,16 @@ test("a bind-on-equip craft counts for every character, since someone else can m
   const cap = sampleItem({ id: 172, name: "Stitched Cap", slot: "HEAD", binding: "ON_EQUIP", stats: { AGILITY: 15 }, sources: [tailoringCraft()] });
   const { character, snapshot, state } = resetPlanner([cap]);
   assert.deepEqual(obtainableSources(cap, snapshot, character, state).map(sourceType), ["craft"]);
+});
+
+test("whether a quest can be taken is worked out again for a new snapshot", function followsANewSnapshot() {
+  const { snapshot } = resetPlanner([]);
+  const questie = questieDetails({ items: {} });
+  const quest = questQuest({ id: 910, exclusiveTo: [911] });
+  assert.equal(canTakeQuest(quest, snapshot, questie), true);
+  const lockedOut = Object.assign({}, snapshot, { completedQuestIds: [911] });
+  assert.equal(canTakeQuest(quest, lockedOut, questie), false);
+  assert.equal(canTakeQuest(quest, snapshot, questie), true);
 });
 
 test("a quest reward counts only when the character can take the quest: not locked out, with the profession skill and the reputation within one standing", function countsQuestsTheCharacterCanTake() {
