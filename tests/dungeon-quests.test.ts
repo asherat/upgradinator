@@ -113,6 +113,30 @@ test("a carried quest done inside the dungeon unlocks the next step only once it
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, finished, database), { count: 1, places: ["The Barrens"] });
 });
 
+test("a carried quest done in another dungeon opens nothing, and a carried quest closes its exclusive partners", function carriedQuestsElsewhere() {
+  const { snapshot } = resetPlanner();
+  const lines = [
+    ...giver(10, "Town Giver", 17),
+    ...quest(20, { 1: "Other Dungeon Job", 4: 40, 5: 44, 17: 1176 }, 10),
+    ...quest(21, { 1: "City Step", 4: 40, 5: 44, 17: 17 }, 10),
+    tocLine("Quest-21-12", encodeBase64([20])),
+    ...quest(22, { 1: "This Dungeon Job", 4: 40, 5: 44, 17: 1176 }, 10),
+    tocLine("Quest-22-12", encodeBase64([21])),
+    ...quest(30, { 1: "Main Quest", 4: 40, 5: 44, 17: 1176 }, 10),
+    ...quest(31, { 1: "Breadcrumb", 4: 40, 5: 44, 17: 1176 }, 10),
+    tocLine("Quest-31-16", encodeBase64([30]))
+  ];
+  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [20, 22, 30, 31]);
+  window.FOREVER_DUNGEONS = [
+    { name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [22, 30, 31] },
+    { name: "Maraudon", minLevel: 42, areas: ["Maraudon"], questIds: [20] }
+  ];
+  const state = Object.assign({}, snapshot, { questLog: carrying([20, 30]) });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, state, database), { count: 0, places: [] });
+  const finished = Object.assign({}, snapshot, { questLog: [{ questId: 20, complete: true }, { questId: 30, complete: false }] });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, finished, database), { count: 1, places: ["The Barrens"] });
+});
+
 test("a dungeon quest the character can't take yet, for want of reputation, isn't counted", function skipsQuestsTheCharacterCantTake() {
   const { snapshot } = resetPlanner();
   window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];
