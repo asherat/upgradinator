@@ -102,7 +102,7 @@ function trainerFee(recipeId: number): number {
   return trainingCosts().recipes[recipeId] || 0;
 }
 
-function rankFee(profession: string, rankName: string): number {
+export function rankFee(profession: string, rankName: string): number {
   return (trainingCosts().ranks[profession] || {})[rankName] || 0;
 }
 
