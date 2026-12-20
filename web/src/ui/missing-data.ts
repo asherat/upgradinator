@@ -76,14 +76,22 @@ function noPricesNotice(): MissingDataNotice {
 }
 
 export function auctionHouseName(): string {
-  const scope = folderPriceScope();
-  if (scope.ruleset === "" || scope.faction === "") {
+  if (!hasPriceScope()) {
     return "your auction house";
   }
+  const scope = folderPriceScope();
   return "the " + scope.ruleset + " " + scope.faction + " auction house";
 }
 
-function priceScopeNotice(): MissingDataNotice {
+function hasPriceScope(): boolean {
+  const scope = folderPriceScope();
+  return scope.ruleset !== "" && scope.faction !== "";
+}
+
+function priceScopeNotice(): MissingDataNotice | null {
+  if (!hasPriceScope()) {
+    return null;
+  }
   return priceNotice("price-scope", "No prices for " + auctionHouseName() + " yet.", " Add it in the TSM desktop app and let it sync, then press Refresh.");
 }
 
@@ -105,7 +113,7 @@ function isNotice(notice: MissingDataNotice | null): notice is MissingDataNotice
 }
 
 export function missingDataNotices(): MissingDataNotice[] {
-  if (!state.wowFolderConnected) {
+  if (!state.wowFolderConnected || !state.folderRead) {
     return [];
   }
   return [questieNotice(sourceStatus("questie")), pricesNotice(sourceStatus("tsm"))].filter(isNotice);
