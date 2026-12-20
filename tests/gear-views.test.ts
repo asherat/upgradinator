@@ -274,9 +274,9 @@ test("a plan entry shows quest steps for a quest and a source line for owned, dr
   assert.equal(planEntryView(planEntryOf("vendor", { source: drop })).sourceLine, drop);
   assert.equal(planEntryView(planEntryOf("quest", { source: quest })).sourceLine, null);
   assert.equal(planEntryView(planEntryOf("craft", { source: drop })).sourceLine, null);
-  const trained: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "trainer", price: 100, favor: 0, reputation: null } };
+  const trained: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "trainer", price: 100 } };
   assert.equal(planEntryView(planEntryOf("craft", { source: trained })).sourceLine, null);
-  const favorPattern: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "favor", price: 0, favor: 90, reputation: null } };
+  const favorPattern: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "favor", price: 0, favor: 90 } };
   assert.equal(planEntryView(planEntryOf("craft", { source: favorPattern })).sourceLine, favorPattern);
 });
 

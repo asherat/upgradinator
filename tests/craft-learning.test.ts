@@ -87,7 +87,7 @@ test("a pattern a vendor sells for gold makes its craft count, priced with the p
   assert.equal(wayOf(craft), "vendor");
   assert.equal(sourceCost(craft as CraftSource, snapshot, state), 2000);
   assert.equal(describeSource(craft as CraftSource), "Crafted: Leatherworking, pattern from a vendor");
-  assert.deepEqual(rowPrices(boots, craft, snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 2000, note: "", title: "What its materials cost, plus the pattern from a vendor" }]);
+  assert.deepEqual(rowPrices(boots, craft, snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 2000, note: "", title: "What its materials cost, plus learning the recipe" }]);
 });
 
 test("a pattern the trade camp sells for Merchant's Favor makes its craft count, and the row says how much Favor", function favorPattern() {
@@ -99,8 +99,8 @@ test("a pattern the trade camp sells for Merchant's Favor makes its craft count,
   assert.equal(wayOf(craft), "favor");
   assert.equal(sourceCost(craft as CraftSource, snapshot, state), 0, "Favor costs no gold");
   assert.equal(describeSource(craft as CraftSource), "Crafted: Leatherworking, pattern for 90 Merchant's Favor");
-  assert.deepEqual(rowPrices(boots, craft, snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 0, note: "+ 90 Favor", title: "What its materials cost; the pattern costs 90 Merchant's Favor" }]);
-  assert.equal(patternReputationText(boots, snapshot, character), "");
+  assert.deepEqual(rowPrices(boots, craft, snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 0, note: "+ 90 Favor", title: "What its materials cost" }]);
+  assert.equal(patternReputationText(craftOf(boots, snapshot, character), snapshot), "");
 });
 
 test("a Favor pattern that needs Honored counts within one standing and says so; further away, a pick of its craft says what it needs", function favorPatternStanding() {
@@ -115,10 +115,10 @@ test("a Favor pattern that needs Honored counts within one standing and says so;
   snapshot.reputations = { 2587: 4 };
   resetSourceCaches();
   assert.equal(wayOf(craftOf(boots, snapshot, character)), "favor");
-  assert.equal(patternReputationText(boots, snapshot, character), "Pattern: Requires Durotar Supply and Logistics - Honored (you're Friendly)");
+  assert.equal(patternReputationText(craftOf(boots, snapshot, character), snapshot), "Pattern: Requires Durotar Supply and Logistics - Honored (you're Friendly)");
   snapshot.reputations = { 2587: 5 };
   resetSourceCaches();
-  assert.equal(patternReputationText(boots, snapshot, character), "");
+  assert.equal(patternReputationText(craftOf(boots, snapshot, character), snapshot), "");
 });
 
 test("an Alliance character's Favor pattern needs its standing with the Alliance's trade camp", function allianceFavorPattern() {
@@ -165,7 +165,7 @@ test("a trainer's recipe counts with its fee in the craft's price", function tra
   const craft = craftOf(boots, snapshot, character);
   assert.equal(wayOf(craft), "trainer");
   assert.equal(sourceCost(craft as CraftSource, snapshot, state), 450);
-  assert.deepEqual(rowPrices(boots, craft, snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 450, note: "", title: "What its materials cost, plus the trainer's fee" }]);
+  assert.deepEqual(rowPrices(boots, craft, snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 450, note: "", title: "What its materials cost, plus learning the recipe" }]);
 });
 
 test("a pattern a quest gives counts for a quest the character can take, and for a tradable craft any quest of your side", function questPattern() {
