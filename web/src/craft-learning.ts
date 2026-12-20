@@ -10,7 +10,7 @@ export interface FavorItem {
   tier?: number;
 }
 
-type LearnWay = "known" | "trainer" | "vendor" | "auction" | "favor" | "quest";
+type LearnWay = "known" | "held" | "trainer" | "vendor" | "auction" | "favor" | "quest";
 
 export interface CraftLearning {
   way: LearnWay;
@@ -21,6 +21,7 @@ export interface CraftLearning {
 }
 
 export const KNOWN_CRAFT: CraftLearning = { way: "known", price: 0, favor: 0, reputation: null };
+export const HELD_PATTERN: CraftLearning = { way: "held", price: 0, favor: 0, reputation: null };
 
 function favorItemOf(itemId: number): FavorItem | null {
   const favorItems = window.FOREVER_FAVOR_ITEMS || {};

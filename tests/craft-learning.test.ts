@@ -187,3 +187,24 @@ test("a pattern a quest gives counts for a quest the character can take, and for
   state.questie = questieDetails({ items: { [PATTERN]: questieItem([], { quests: [patternQuest({ faction: "ALLIANCE" })] }) } });
   assert.equal(craftOf(tradable, snapshot, character), null);
 });
+
+test("a pattern you hold counts as learnable; on an alt only when it can be mailed or the alt can craft the item for you", function heldPattern() {
+  const bound = tradeBoots("ON_ACQUIRE");
+  const { character, snapshot } = setUpPattern(bound);
+  withLeatherworking(snapshot, []);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [PATTERN]: 1 } })]);
+  const craft = craftOf(bound, snapshot, character);
+  assert.equal(wayOf(craft), "held");
+  assert.equal(describeSource(craft as CraftSource), "Crafted: Leatherworking, you have the pattern");
+  window.FOREVER_CRAFTING_ITEMS = { [PATTERN]: { name: "Pattern: Trade Boots", quality: "UNCOMMON", icon: null, vendorPrice: 2000, bindOnPickup: true } };
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { bags: { [PATTERN]: 1 } })]);
+  assert.equal(craftOf(bound, snapshot, character), null, "a bind-on-pickup pattern on an alt can't reach you, and the alt can't make bound gear for you");
+  const tradable = tradeBoots("ON_EQUIP");
+  window.FOREVER_ITEMS = [tradable];
+  resetSourceCaches();
+  assert.equal(wayOf(craftOf(tradable, snapshot, character)), "held", "the alt can learn it and craft tradable gear for you");
+  window.FOREVER_CRAFTING_ITEMS = { [PATTERN]: { name: "Pattern: Trade Boots", quality: "UNCOMMON", icon: null, vendorPrice: 2000 } };
+  window.FOREVER_ITEMS = [bound];
+  resetSourceCaches();
+  assert.equal(wayOf(craftOf(bound, snapshot, character)), "held", "a pattern that doesn't bind can be mailed to you");
+});

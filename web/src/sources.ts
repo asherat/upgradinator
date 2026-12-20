@@ -2,9 +2,9 @@ import "./legacy.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
 import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestItem, QuestLogEntry, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
-import { craftingAndPatternItemIds, itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
+import { craftingAndPatternItemIds, isBindOnPickup, itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { InventoryCharacter, Supply } from "./crafting-plan.ts";
-import { KNOWN_CRAFT, patternIdOf, recipeLearning } from "./craft-learning.ts";
+import { HELD_PATTERN, KNOWN_CRAFT, patternIdOf, recipeLearning } from "./craft-learning.ts";
 import type { CraftLearning } from "./craft-learning.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
@@ -735,14 +735,14 @@ function withQuestLevel(source: ItemSource, questId: number, context: QuestConte
   return source;
 }
 
-function itemDataSources(item: Item, snapshot: Snapshot, context: QuestContext, listedQuestIds: Set<number>, folder: FolderData): ItemSource[] {
+function itemDataSources(item: Item, snapshot: Snapshot, character: Character, context: QuestContext, listedQuestIds: Set<number>, folder: FolderData): ItemSource[] {
   const sources: ItemSource[] = [];
   for (const source of item.sources || []) {
     if (source.faction && source.faction !== snapshot.factionType) {
       continue;
     }
     if (isCraftSource(source)) {
-      const learning = reachableLearning(item, source, snapshot, folder);
+      const learning = reachableLearning(item, source, snapshot, character.displayName || "", folder);
       if (learning !== null) {
         sources.push(Object.assign({}, source, { learning: learning }));
       }
@@ -833,7 +833,7 @@ function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: C
   const detail = questieDetail(item, folder);
   const context = questContext(detail, snapshot, folder.questie);
   const listedQuestIds = new Set<number>();
-  let sources = ownedSources(item, snapshot, character, folder).concat(itemDataSources(item, snapshot, context, listedQuestIds, folder));
+  let sources = ownedSources(item, snapshot, character, folder).concat(itemDataSources(item, snapshot, character, context, listedQuestIds, folder));
   if (detail !== null) {
     sources = sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
   }
@@ -1018,9 +1018,27 @@ function questLearning(item: Item, source: CraftSource, snapshot: Snapshot, fold
   return null;
 }
 
-function craftLearning(item: Item, source: CraftSource, snapshot: Snapshot, folder: FolderData): CraftLearning | null {
+function holdsItem(holder: InventoryCharacter, itemId: number): boolean {
+  return Boolean(holder.bags[itemId] || holder.bank[itemId] || holder.mail[itemId]);
+}
+
+function holdsPattern(item: Item, source: CraftSource, snapshot: Snapshot, ownName: string, folder: FolderData): boolean {
+  const patternId = patternIdOf(source.profession, source.recipeId);
+  if (patternId === null) {
+    return false;
+  }
+  const othersCount = !isBindOnPickup(patternId) || !isBoundWhenGot(item);
+  return inventoryInScope(snapshot, folder).some(function holdsIt(holder) {
+    return (holder.name === ownName || othersCount) && holdsItem(holder, patternId);
+  });
+}
+
+function craftLearning(item: Item, source: CraftSource, snapshot: Snapshot, ownName: string, folder: FolderData): CraftLearning | null {
   if (knowsCraft(item, source, snapshot, folder)) {
     return KNOWN_CRAFT;
+  }
+  if (holdsPattern(item, source, snapshot, ownName, folder)) {
+    return HELD_PATTERN;
   }
   return recipeLearning(source.profession, source.recipeId, materialSupply(snapshot, folder), snapshot.factionType) || questLearning(item, source, snapshot, folder);
 }
@@ -1029,11 +1047,11 @@ function isLearningWithinReach(learning: CraftLearning, snapshot: Snapshot): boo
   return learning.reputation === null || isTierWithinReach(snapshot, learning.reputation.factionId, learning.reputation.tier);
 }
 
-function reachableLearning(item: Item, source: CraftSource, snapshot: Snapshot, folder: FolderData): CraftLearning | null {
+function reachableLearning(item: Item, source: CraftSource, snapshot: Snapshot, ownName: string, folder: FolderData): CraftLearning | null {
   if (!canCraftForSelf(item, source, snapshot)) {
     return null;
   }
-  const learning = craftLearning(item, source, snapshot, folder);
+  const learning = craftLearning(item, source, snapshot, ownName, folder);
   if (learning === null || !isLearningWithinReach(learning, snapshot)) {
     return null;
   }
@@ -1052,7 +1070,7 @@ function craftNeed(item: Item, source: CraftSource, snapshot: Snapshot, folder: 
   if (!canCraftForSelf(item, source, snapshot)) {
     return { kind: "profession", profession: source.profession, level: 0 };
   }
-  const learning = craftLearning(item, source, snapshot, folder);
+  const learning = craftLearning(item, source, snapshot, "", folder);
   if (learning !== null && learning.reputation !== null && !isLearningWithinReach(learning, snapshot)) {
     return { kind: "source-reputation", factionId: learning.reputation.factionId, tier: learning.reputation.tier };
   }

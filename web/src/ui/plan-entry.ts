@@ -25,7 +25,7 @@ function entryQuest(entry: PlanEntry): EntryQuest | null {
   return { questId: source.questId as number, name: String(source.quest) };
 }
 
-const NAMED_PATTERN_WAYS = ["vendor", "auction", "favor", "quest"];
+const NAMED_PATTERN_WAYS = ["held", "vendor", "auction", "favor", "quest"];
 
 function namesPattern(source: ItemSource | null): boolean {
   const learning = (source as CraftSource | null)?.learning;

@@ -48,3 +48,12 @@ test("the trade camp's Favor prices and standings are read from the probe's vend
   assert.deepEqual(favorItemsOf(saved, [248201]), { 250381: { favor: 45 }, 285291: { favor: 90, tier: 5 } });
   assert.deepEqual(favorItemsOf(saved, []), {});
 });
+
+test("a later vendor reading wins over an earlier one, so reading the camp again after a patch takes the new prices", function newestReadingWins() {
+  const text = probeSave([
+    vendor(248201, [vendorItem(250381, 45, [])]),
+    vendor(248201, [vendorItem(250381, 60, ["Requires Honored with this faction."])])
+  ]);
+  const saved = parseLuaValue(text.slice(text.indexOf("=") + 1));
+  assert.deepEqual(favorItemsOf(saved, [248201]), { 250381: { favor: 60, tier: 5 } });
+});

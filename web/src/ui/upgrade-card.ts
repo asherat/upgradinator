@@ -95,6 +95,9 @@ function patternText(learning: CraftLearning | undefined): string {
   if (learning.way === "quest") {
     return ", pattern from the quest " + learning.quest;
   }
+  if (learning.way === "held") {
+    return ", you have the pattern";
+  }
   return "";
 }
 

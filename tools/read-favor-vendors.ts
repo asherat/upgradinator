@@ -80,7 +80,7 @@ export function favorItemsOf(saved: LuaValue, favorVendorIds: number[]): Record<
   const found: Record<string, FavorItem> = {};
   for (const character of listOf(tableOf(saved).characters)) {
     for (const readingName of VENDOR_READINGS) {
-      for (const reading of listOf(tableOf(character)[readingName])) {
+      for (const reading of listOf(tableOf(character)[readingName]).reverse()) {
         if (isFavorVendor(tableOf(reading), favorVendorIds)) {
           addVendorItems(found, tableOf(reading));
         }
