@@ -29,6 +29,7 @@ The first rule that fails is the answer.
 | Can use | `NO` | Wrong class, armor or weapon type, or the other faction's item |
 | reputation within reach | `NO` | More than one standing above yours |
 | quests already done | a quest ID | Its quest is done; that source is gone |
+| quests QuestieDB lacks | a quest ID | Battle.net lists the quest but QuestieDB doesn't (a test or Season of Discovery quest, or one Forever players haven't met): it counts only once it's in the character's quest log |
 | Sources / Obtainable / known source | `none` / `NO` | No source the planner counts: more than 3 creatures, containers and world drops count only on the auction house |
 | within it (gold limit) | `NO` | Its cheapest way costs more than the gold limit |
 | route availability | `none` | Off the leveling path (only when there is one) |
