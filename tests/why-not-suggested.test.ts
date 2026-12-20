@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { sampleItem } from "./helpers/fixtures.ts";
+import { questieDetails, sampleItem } from "./helpers/fixtures.ts";
 import { chosenItem, inGameLine, matchingItems, whyNotLines } from "../tools/why-not-suggested.ts";
 import type { Item, ItemScan } from "../web/src/types.ts";
 
@@ -48,6 +48,15 @@ test("why-not says when the ring's quest is already done", function saysQuestDon
   assert.match(lineStarting(lines, "Can use"), /quests already done: 30$/);
   assert.equal(lineStarting(lines, "Obtainable"), "Obtainable: none | known source NO | only from skipped dungeons: none");
   assert.match(lineStarting(lines, "  look-ahead 3, FINGER_1"), /not ranked \(no-source\)/);
+});
+
+test("why-not names a quest QuestieDB lacks, which gives no source", function namesQuestsQuestieLacks() {
+  const wanted = ring(3, "Wanted Ring", 8);
+  const { character, snapshot, state } = resetPlanner([wanted]);
+  state.questie = questieDetails({});
+  const lines = whyNotLines(wanted, { character: character, snapshot: snapshot });
+  assert.match(lineStarting(lines, "Can use"), /quests already done: none \| quests QuestieDB lacks: 30$/);
+  assert.equal(lineStarting(lines, "Obtainable"), "Obtainable: none | known source NO | only from skipped dungeons: none");
 });
 
 test("why-not tells an item the scan didn't find from one that can't be had yet", function tellsWhyLeftOut() {

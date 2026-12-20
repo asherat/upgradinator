@@ -101,6 +101,20 @@ function doneQuestsText(item: Item, snapshot: Snapshot, folder: FolderData): str
   return listOrNone(doneIds.map(String), ", ");
 }
 
+function questsQuestieLacksText(item: Item, folder: FolderData): string {
+  if (folder.questie === null) {
+    return "";
+  }
+  const questie = folder.questie;
+  const lacking: string[] = [];
+  for (const source of item.sources || []) {
+    if (source.type === "quest" && source.questId !== undefined && !questie.quests[source.questId]) {
+      lacking.push(String(source.questId));
+    }
+  }
+  return " | quests QuestieDB lacks: " + listOrNone(lacking, ", ");
+}
+
 function goldLimitText(character: Character): string {
   if (character.maxGoldPerUpgrade === undefined || character.maxGoldPerUpgrade === null) {
     return "none";
@@ -238,7 +252,7 @@ export function whyNotLines(item: Item, player: Player): string[] {
   const reputation = reputationRequirementText(item, snapshot, state) || "no requirement";
   return [
     "== " + character.displayName + ", level " + snapshot.level + " " + snapshot.className + " (" + snapshot.factionType + ", " + snapshot.ruleset + ")",
-    "Can use: " + yesNo(canUseItem(item, snapshot, state)) + " | reputation within reach: " + yesNo(isReputationWithinReach(item, snapshot, state)) + " (" + reputation + ") | quests already done: " + doneQuestsText(item, snapshot, state),
+    "Can use: " + yesNo(canUseItem(item, snapshot, state)) + " | reputation within reach: " + yesNo(isReputationWithinReach(item, snapshot, state)) + " (" + reputation + ") | quests already done: " + doneQuestsText(item, snapshot, state) + questsQuestieLacksText(item, state),
     "Sources: " + sourceList(sourcesForCharacter(item, snapshot, character, state)),
     "Obtainable: " + sourceList(obtainableSources(item, snapshot, character, state)) + " | known source " + yesNo(hasKnownSource(item, snapshot, character, state)) + " | only from skipped dungeons: " + listOrNone(onlySkippedDungeons(item, snapshot, character, state), ", "),
     "Cheapest way " + money(cost) + " | gold limit " + goldLimitText(character) + " | within it " + yesNo(isWithinGoldLimit(cost, character)),

@@ -191,11 +191,12 @@ test("a quest that asks for items you can buy costs those items: shown as Mats, 
   const { character, snapshot, state } = resetPlanner([cap], { maxGoldPerUpgrade: 20 });
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
   state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-900-S", encodeBase64({ 1: "The Cap" })),
     tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""], [5001, ""]] })),
     tocLine("Quest-900-8", encodeBase64(["Bring 3 Arcane Crystals and the Sealed Letter."])),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" })),
     tocLine("Item-5001-S", encodeBase64({ 1: "Sealed Letter" }))
-  ]), [], {}, []);
+  ]), [], {}, [900]);
   resetSourceCaches();
   assert.equal(cheapestCost(cap, snapshot, character, state), 0);
   assert.equal(questMaterialsPrice(cap, snapshot, character, state), null);
@@ -860,10 +861,11 @@ test("a free upgrade on your leveling path shows as 'On your way' when the other
 function questWithMaterials(questId: number, itemId: number): QuestieDetails {
   window.FOREVER_CRAFTING_ITEMS = { [itemId]: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
   return QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-" + questId + "-S", encodeBase64({ 1: "Quest " + questId })),
     tocLine("Quest-" + questId + "-10", encodeBase64({ 3: [[itemId, ""]] })),
     tocLine("Quest-" + questId + "-8", encodeBase64(["Bring 2 Arcane Crystals."])),
     tocLine("Item-" + itemId + "-S", encodeBase64({ 1: "Arcane Crystal" }))
-  ]), [], {}, []);
+  ]), [], {}, [questId]);
 }
 
 test("a quest that asks for items you buy isn't 'On your way' and needs the normal 5% bar; a free quest is", function questWithMaterialsIsntFree() {
@@ -1286,6 +1288,22 @@ test("a quest the item data lists counts only when Questie says the character ca
   snapshot.reputations = { 87: 5 };
   resetSourceCaches();
   assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state).map(sourceType), ["quest"]);
+});
+
+test("a quest the item data lists counts only when QuestieDB knows it or it's in the quest log, and without QuestieDB it still counts", function needsQuestieToKnowListedQuests() {
+  const ring = sampleItem({ id: 176, name: "Thimble", slot: "FINGER", itemSubclass: "Miscellaneous", binding: "ON_ACQUIRE", requiredLevel: 1, usableLevel: 1, stats: { STAMINA: 8 }, sources: [questSource(907, "Unseen Quest", "Mulgore")] });
+  const { character, snapshot, state } = resetPlanner([ring]);
+  assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["quest"]);
+  state.questie = questieDetails({});
+  resetSourceCaches();
+  assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state), []);
+  snapshot.questLog = [{ questId: 907, complete: false }];
+  resetSourceCaches();
+  assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["quest"]);
+  snapshot.questLog = [];
+  state.questie = questieDetails({ quests: { 907: questQuest({ id: 907, questLevel: 0, requiredLevel: 0 }) } });
+  resetSourceCaches();
+  assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
 test("a pick of a quest reward that needs more profession skill says which skill, and one locked out for good is gone", function namesQuestSkillNeeds() {

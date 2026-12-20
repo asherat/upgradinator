@@ -556,8 +556,14 @@ function isQuestForCharacter(questId: number | undefined, snapshot: Snapshot, fo
   if (completedQuests(snapshot).has(questId)) {
     return false;
   }
+  if (folder.questie === null) {
+    return true;
+  }
   const quest = questieQuest(questId, folder);
-  return quest === null || folder.questie === null || canTakeQuest(quest, snapshot, folder.questie);
+  if (quest === null) {
+    return carriedQuestIds(snapshot).has(questId);
+  }
+  return canTakeQuest(quest, snapshot, folder.questie);
 }
 
 function sourceInputs(snapshot: Snapshot, character: Character, folder: FolderData): unknown[] {
