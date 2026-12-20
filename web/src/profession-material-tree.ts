@@ -123,7 +123,7 @@ export function stepMaterials(planned: PlannedStep): MaterialNode[] {
   }), madeAboveItemIds(planned));
 }
 
-export function prepMaterials(planned: PlannedStep, itemId: number): MaterialNode[] {
+function prepNodes(planned: PlannedStep, itemId: number): PlanNode[] {
   const children: PlanNode[] = [];
   for (const plan of planned.plans) {
     for (const node of collectNodes(plan.root, [])) {
@@ -132,7 +132,17 @@ export function prepMaterials(planned: PlannedStep, itemId: number): MaterialNod
       }
     }
   }
-  return materialNodes(children, []);
+  return children;
+}
+
+export function prepMaterials(planned: PlannedStep, itemId: number): MaterialNode[] {
+  return materialNodes(prepNodes(planned, itemId), []);
+}
+
+export function stagePrepMaterials(steps: PlannedStep[], itemId: number): MaterialNode[] {
+  return materialNodes(steps.flatMap(function nodesOf(planned) {
+    return prepNodes(planned, itemId);
+  }), []);
 }
 
 export function craftedHere(node: PlanNode): number {
