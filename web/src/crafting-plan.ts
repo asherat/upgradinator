@@ -629,12 +629,15 @@ function craftRemainder(node: PlanNode, remaining: number, recipe: Recipe, depth
   }
 }
 
+function wholeBatchCost(cheapest: CheapestRecipe, quantity: number): number {
+  return cheapest.unitCost * cheapest.recipe.quantity * Math.ceil(quantity / cheapest.recipe.quantity);
+}
+
 function isWholeBatchDearerThanBuying(quantity: number, cheapest: CheapestRecipe | null, offer: Offer | null): boolean {
   if (cheapest === null || offer === null || cheapest.recipe.quantity === 1) {
     return false;
   }
-  const batches = Math.ceil(quantity / cheapest.recipe.quantity);
-  return offer.price * quantity < cheapest.unitCost * cheapest.recipe.quantity * batches;
+  return offer.price * quantity < wholeBatchCost(cheapest, quantity);
 }
 
 function followsChoice(itemId: number, overrides: Record<string, PlanMode>, options: PlanOptions, known: NodeRecipe): boolean {
@@ -657,7 +660,7 @@ function addOfferTotals(node: PlanNode, cheapest: CheapestRecipe | null, market:
   node.vendorTotal = totalFor(market.vendor, node.quantity);
   node.auctionTotal = totalFor(market.auction, node.quantity);
   if (cheapest !== null) {
-    node.craftTotal = cheapest.unitCost * node.quantity;
+    node.craftTotal = wholeBatchCost(cheapest, node.quantity);
   }
 }
 
@@ -744,7 +747,7 @@ function heldCraftTotal(cheapest: CheapestRecipe | null, quantity: number, plann
   if (total === null) {
     return null;
   }
-  return Math.min(total, cheapest.unitCost * quantity);
+  return Math.min(total, wholeBatchCost(cheapest, quantity));
 }
 
 function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity: number, market: ItemMarket): PlanMode {
