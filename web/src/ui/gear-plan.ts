@@ -1,7 +1,8 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
-import { activeSpec, beatsWornItem, itemWithSuffix, pairKeys, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
+import { activeSpec, beatsWornItem, exactSlotGain, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
+import type { WeaponPartners } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questLogQuests, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
@@ -571,16 +572,50 @@ export function gearPlanView(): GearPlanView | null {
   };
 }
 
-function keptSlot(slotKey: string, item: Item, equipped: Set<number>, weights: Weights, snapshot: Snapshot): string | null {
-  if (equipped.has(item.id)) {
-    return null;
+function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string, weights: Weights, snapshot: Snapshot): number | null {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  let best: number | null = null;
+  for (const pick of slotPicks(plan, slotKey)) {
+    const item = pickedItem(pick);
+    if (slotDefinition !== null && item !== null && !isTwoHanded(item)) {
+      const gain = exactSlotGain(slotDefinition, snapshot, item, weights);
+      if (best === null || gain > best) {
+        best = gain;
+      }
+    }
   }
-  return upgradedSlot(slotKey, item, weights, snapshot);
+  return best;
 }
 
-function upgradedSlot(slotKey: string, item: Item, weights: Weights, snapshot: Snapshot): string | null {
+function plannedPartners(plan: Record<string, PlanPick[]>, weights: Weights, snapshot: Snapshot): WeaponPartners {
+  if (!isTwoHanded(snapshot.equipment.MAIN_HAND)) {
+    return NO_WEAPON_PARTNERS;
+  }
+  return { mainHand: Math.max(0, bestOneHandedPickGain(plan, "OFF_HAND", weights, snapshot) || 0), offHand: bestOneHandedPickGain(plan, "MAIN_HAND", weights, snapshot) };
+}
+
+interface PruneContext {
+  equipped: Set<number>;
+  weights: Weights;
+  snapshot: Snapshot;
+  partners: WeaponPartners;
+}
+
+function keptSlot(slotKey: string, item: Item, context: PruneContext): string | null {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (context.equipped.has(item.id) || slotDefinition === null) {
+    return null;
+  }
+  const partnerGain = partnerGainOf(slotDefinition, context.snapshot, item, context.partners);
+  if (partnerGain === null) {
+    return null;
+  }
+  return upgradedSlot(slotKey, item, context, partnerGain);
+}
+
+function upgradedSlot(slotKey: string, item: Item, context: PruneContext, partnerGain: number): string | null {
   for (const key of pairKeys(slotKey)) {
-    if (beatsWornItem(key, item, weights, snapshot)) {
+    if (beatsWornItem(key, item, context.weights, context.snapshot, partnerGain)) {
       return key;
     }
   }
@@ -616,6 +651,7 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
   for (const specKey of Object.keys(plans)) {
     const plan = plans[specKey];
     const weights = weightsForSpec(character, snapshot, specKey);
+    const context: PruneContext = { equipped: equipped, weights: weights, snapshot: snapshot, partners: plannedPartners(plan, weights, snapshot) };
     const moved: MovedPick[] = [];
     for (const slotKey of Object.keys(plan)) {
       const kept: PlanPick[] = [];
@@ -624,7 +660,7 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
         if (item === null) {
           continue;
         }
-        const slot = keptSlot(slotKey, item, equipped, weights, snapshot);
+        const slot = keptSlot(slotKey, item, context);
         if (slot === slotKey) {
           kept.push(pick);
         } else if (slot !== null) {
