@@ -96,6 +96,22 @@ class QuestTest(unittest.TestCase):
         self.assertEqual(build.quest_faction(races, {1: "ALLIANCE", 3: "ALLIANCE"}), "ALLIANCE")
         self.assertIsNone(build.quest_faction({"requirements": {}}, {}))
 
+    @mock.patch.object(build, "fetch_many", return_value={})
+    def test_leaves_out_rewards_of_quests_never_put_in_the_game(self, fetch_many):
+        quests = {
+            5530: {"title": "<NYI> <TXT> Necklace of the Dawn", "rewards": {"items": {"items": [{"item": {"id": 13811}}]}}},
+            7741: {"title": "Praise from the Emerald Circle <NYI> <TXT>", "rewards": {"items": {"items": [{"item": {"id": 19065}}]}}},
+            9000: {"title": "<UNUSED> Good and Evil", "rewards": {"items": {"items": [{"item": {"id": 1}}]}}},
+            9001: {"title": "DNT", "rewards": {"items": {"items": [{"item": {"id": 2}}]}}},
+            9002: {"title": "Old Quest DNT", "rewards": {"items": {"items": [{"item": {"id": 3}}]}}},
+            717: {"title": "Tremors of the Earth", "rewards": {"items": {"items": [{"item": {"id": 4}}]}}},
+        }
+        self.assertEqual(list(build.build_quest_sources(quests, {})), [4])
+
+    def test_keeps_quests_whose_titles_only_look_like_tags(self):
+        for title in ["Tremors of the Earth", "WANTED: \"Hogger\"", "Dntless Courage"]:
+            self.assertFalse(build.is_unreleased_quest(title), title)
+
     def test_item_faction_comes_from_one_sided_quests(self):
         sources = [{"type": "quest", "faction": "HORDE"}, {"type": "quest", "faction": "HORDE"}]
         self.assertEqual(build.item_faction(sample_item(), sources, {}), "HORDE")
@@ -292,6 +308,19 @@ class DungeonNameTest(unittest.TestCase):
         self.assertEqual(build.instance_name("Zul'Farak"), "Zul'Farrak")
         self.assertEqual(build.instance_name("Stormwind Stockades"), "The Stockade")
         self.assertEqual(build.instance_name("Krol'dok Stronghold"), "Krol'dok Stronghold")
+
+    @mock.patch.object(build, "cached_get", side_effect={
+        "quest-area-index": {"areas": [{"name": "Gnomeregan", "id": 133}, {"name": "Gnomeregan", "id": 721}, {"name": "Dun Morogh", "id": 1}]},
+        "quest-area/133": {"quests": [{"id": 2904, "name": "A Fine Mess"}]},
+        "quest-area/721": {"quests": [{"id": 2928, "name": "Gyrodrillmatic Excavationators"}, {"id": 9999, "name": "<NYI> Gnome Test"}]},
+    }.get)
+    @mock.patch.object(build, "wago_table", side_effect={
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "24"}],
+        "LFGDungeons": [{"Name_lang": "Gnomeregan", "TypeID": "0", "Faction": "-1", "ContentTuningID": "1"}],
+        "GroupFinderActivity": [],
+    }.get)
+    def test_reads_the_quests_of_every_area_with_the_dungeons_name(self, wago_table, cached_get):
+        self.assertEqual(build.build_dungeons()[0]["questIds"], [2904, 2928])
 
     @mock.patch.object(build, "cached_get", return_value={"areas": []})
     @mock.patch.object(build, "wago_table", side_effect={
