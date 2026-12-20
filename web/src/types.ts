@@ -1,3 +1,4 @@
+import type { CraftLearning } from "./craft-learning.ts";
 import type { Inventory, MaterialSource } from "./crafting-plan.ts";
 import type { Guide } from "./profession-guide.ts";
 import type { StepRoutes } from "./profession-step-materials.ts";
@@ -270,6 +271,7 @@ export interface GameRules {
   statLabels: Record<string, string>;
   unknownIconId: number;
   favorVendorIds: number[];
+  favorFactionIds: Record<string, number>;
   weaponSkills: WeaponSkill[];
 }
 
@@ -319,7 +321,7 @@ export interface QuestItem {
   count: number;
 }
 
-export type UnmetNeed = { kind: "profession"; profession: string; level: number } | { kind: "quest-reputation"; factionId: number; tier: number };
+export type UnmetNeed = { kind: "profession"; profession: string; level: number } | { kind: "source-reputation"; factionId: number; tier: number } | { kind: "pattern"; itemId: number };
 
 export interface QuestieItemDetail {
   sources: ItemSource[];
@@ -344,6 +346,7 @@ export interface CraftSource extends ItemSource {
   profession: string;
   recipeId: number;
   reagents: { id: number; quantity: number }[];
+  learning?: CraftLearning;
 }
 
 export interface ItemScan {

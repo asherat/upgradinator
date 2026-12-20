@@ -1,5 +1,6 @@
 import type { BossDrops, CountedEffect, GameRules, GuideDungeon, Item, ItemScan, MapZone, ZoneGuide } from "./types.ts";
 import type { Recipe } from "./crafting-plan.ts";
+import type { FavorItem } from "./craft-learning.ts";
 import type { TrainingCosts } from "./profession-recipes.ts";
 import type { Tools } from "./profession-tools.ts";
 
@@ -22,6 +23,7 @@ declare global {
     FOREVER_ITEM_SETS?: { items: Record<string, number>; sets: Record<string, [string, number[]]> };
     FOREVER_CRAFT_PRODUCTS?: Record<string, [number, number, number, string]>;
     FOREVER_TRAINING_COSTS?: TrainingCosts;
+    FOREVER_FAVOR_ITEMS?: Record<string, FavorItem>;
     FOREVER_VENDOR_REPUTATIONS?: { items: Record<string, number>; templates: Record<string, [number, string]> };
     FOREVER_REPUTATIONS?: Record<string, { id: number; side: string | null }>;
     FOREVER_DUNGEONS: GuideDungeon[];

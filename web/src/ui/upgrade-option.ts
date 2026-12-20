@@ -7,7 +7,7 @@ import type { Candidate, Character, Item, ItemSource, SlotDefinition, Snapshot }
 import type { IconName } from "./icons.ts";
 import { isPicked } from "./gear-plan.ts";
 import { skipDungeon } from "./not-interested.ts";
-import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
+import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, patternReputationText, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
 import type { GainView, OptionKind, RowPrice } from "./upgrade-card.ts";
 import type { Tooltip } from "./tooltip.ts";
 import { isCountedDungeon } from "../upgrades.ts";
@@ -161,7 +161,7 @@ function optionDungeonSkippers(item: Item, snapshot: Snapshot, character: Charac
 function optionNotes(kind: OptionKind, candidate: Candidate, snapshot: Snapshot, character: Character, slotDefinition: SlotDefinition): OptionNotes | null {
   const problem = optionReachProblem(kind, candidate.item, snapshot, character);
   const offPath = reachProblemText(problem, candidate.item, snapshot, character);
-  const reputation = missingReputationText(candidate.item, snapshot, problem);
+  const reputation = missingReputationText(candidate.item, snapshot, problem) || patternReputationText(candidate.item, snapshot, character);
   const training = weaponTrainingText(candidate.item, snapshot);
   const setBreak = setBreakText(candidate.item, slotDefinition, snapshot, character);
   const badge = routeBadge(candidate, snapshot.factionType);

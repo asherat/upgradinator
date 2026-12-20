@@ -322,7 +322,7 @@ test("professions and perks are known by their IDs, so a game in another languag
   assert.equal(snapshot.faction, "Horde");
 });
 
-test("what the addon saved in bags, bank and mailbox is the characters' inventory", function addonInventoryOfCharacters() {
+test("what the addon saved in bags, bank and mailbox is the characters' inventory, with the recipes each one knows", function addonInventoryOfCharacters() {
   resetPlanner();
   assert.equal(addonInventory(parseAddonSave(savedFile([heroRecord("Test", "true")]))), null);
   const holding = heroRecord("Test", "true");
@@ -333,7 +333,7 @@ test("what the addon saved in bags, bank and mailbox is the characters' inventor
   const hero = inventory.characters["Test Hero"];
   assert.deepEqual([hero.faction, hero.ruleset, hero.classKey, hero.money], ["Horde", "PvP", "DRUID", 5000]);
   assert.deepEqual([hero.bags, hero.bank, hero.mail], [{ 2589: 25 }, { 2592: 10 }, {}]);
-  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 225 }]);
+  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 225, recipeIds: [2149, 2152] }]);
 });
 
 test("mail a character sent counts in the receiver's mailbox until the receiver next opens it", function mailOnItsWay() {

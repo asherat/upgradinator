@@ -5,6 +5,7 @@ import { parseLuaValue } from "../web/src/lua.ts";
 import { publicData, writePublicData } from "./public-data.ts";
 import { ROOT } from "./wago.ts";
 import { scannedItemIds } from "./build-scan-list.ts";
+import { newestSaveFile } from "./saved-variables.ts";
 
 type Reputations = ReturnType<typeof publicData<"FOREVER_REPUTATIONS">>;
 
@@ -41,26 +42,6 @@ const NO_ANSWER = "unanswered";
 
 function plannerData(): PlannerData {
   return { items: publicData("items.js", "FOREVER_ITEMS"), reputations: publicData("reputations.js", "FOREVER_REPUTATIONS") };
-}
-
-function accountFolders(wowFolder: string): string[] {
-  const candidates = [path.join(wowFolder, "WTF", "Account"), path.join(wowFolder, "_forever_", "WTF", "Account")];
-  return candidates.filter(function exists(folder) {
-    return fs.existsSync(folder);
-  });
-}
-
-function newestSaveFile(wowFolder: string): string | null {
-  let newest: string | null = null;
-  for (const accounts of accountFolders(wowFolder)) {
-    for (const account of fs.readdirSync(accounts)) {
-      const file = path.join(accounts, account, "SavedVariables", SAVED_VARIABLES_FILE);
-      if (fs.existsSync(file) && (newest === null || fs.statSync(file).mtimeMs > fs.statSync(newest).mtimeMs)) {
-        newest = file;
-      }
-    }
-  }
-  return newest;
 }
 
 function scanResults(file: string): Scan {
@@ -159,7 +140,7 @@ function main(): void {
   if (!wowFolder) {
     throw new Error("Usage: node tools/check-item-scan.ts \"<World of Warcraft or _forever_ folder>\"");
   }
-  const file = newestSaveFile(wowFolder);
+  const file = newestSaveFile(wowFolder, SAVED_VARIABLES_FILE);
   if (file === null) {
     throw new Error("No " + SAVED_VARIABLES_FILE + " in that WoW folder. Run /upscan in game, then /reload.");
   }

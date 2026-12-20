@@ -1,4 +1,4 @@
-import type { Inventory, InventoryCharacter } from "../../web/src/crafting-plan.ts";
+import type { Inventory, InventoryCharacter, Recipe } from "../../web/src/crafting-plan.ts";
 import type { QuestieDetails } from "../../web/src/questie.ts";
 import { slotDefinitionByKey } from "../../web/src/scoring.ts";
 import type { TsmPrices } from "../../web/src/tsm.ts";
@@ -61,4 +61,18 @@ export function abbeyParts(questIds: number[]): GuideDungeon[] {
     { name: "Abbey Library", minLevel: 33, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [201], objectIds: [250] },
     { name: "Abbey Chapel", minLevel: 38, areas: ["Old Abbey"], questIds: questIds, instance: "Old Abbey", creatureIds: [301] }
   ];
+}
+
+export function useRecipes(recipes: Recipe[]): void {
+  const levels: Record<string, [number, number, number, number]> = {};
+  for (const recipe of recipes) {
+    levels[recipe.id] = [1, 25, 37, 50];
+  }
+  window.FOREVER_RECIPES = recipes;
+  window.FOREVER_RECIPE_LEVELS = levels;
+  window.FOREVER_TRAINING_COSTS = undefined;
+}
+
+export function trainerRecipe(recipeId: number, profession: string): Recipe {
+  return { id: recipeId, profession: profession, itemId: null, quantity: 1, reagents: [] };
 }

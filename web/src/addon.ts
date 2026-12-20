@@ -561,7 +561,7 @@ function unboundGearOf(record: LuaTable): UnboundGear | undefined {
 function inventoryProfessions(value: LuaValue | undefined): InventoryCharacter["professions"] {
   return listOf(value).map(function inventoryProfession(entry) {
     const profession = tableOf(entry);
-    return { name: professionName(profession), level: numberOf(profession.skillPoints), maxLevel: numberOf(profession.maxSkillPoints) };
+    return { name: professionName(profession), level: numberOf(profession.skillPoints), maxLevel: numberOf(profession.maxSkillPoints), recipeIds: numbersOf(profession.recipeIds) };
   });
 }
 
