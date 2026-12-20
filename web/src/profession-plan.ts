@@ -115,17 +115,6 @@ function unlearnedRecipesOf(saved: SavedGuide): number[] {
   return skippedRecipesOf(saved).concat(saved.guide.leftOutRecipeIds || []);
 }
 
-export function toggledPrepTicks(ticks: PrepTick[], tick: PrepTick): PrepTick[] {
-  function isOtherTick(other: PrepTick): boolean {
-    return other.step !== tick.step || other.itemId !== tick.itemId;
-  }
-  const others = ticks.filter(isOtherTick);
-  if (others.length === ticks.length) {
-    return ticks.concat([tick]);
-  }
-  return others;
-}
-
 function isSamePrep(tick: PrepTick, other: PrepTick): boolean {
   return other.step === tick.step && other.itemId === tick.itemId;
 }

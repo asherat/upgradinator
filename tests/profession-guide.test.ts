@@ -22,7 +22,7 @@ import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { crafterContext, startGuidePage, switchRoutes } from "../web/src/ui/profession-page.ts";
-import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePrep, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
+import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
@@ -2053,7 +2053,7 @@ test("a component crafted for skill can be ticked on its own, and then counts as
   const saved = savedPlan(guide);
   const before = stageRows(saved, null, character)[0].steps[0];
   assert.equal(before.prep[0].done, false);
-  togglePrep(saved, before.prep[0].tick);
+  togglePreps(saved, [before.prep[0].tick]);
   assert.deepEqual(saved.donePrep?.map(function withoutTime(tick) { return [tick.step, tick.itemId, tick.recipeId, tick.count, typeof tick.at]; }), [[0, BOLT, 5, 5, "number"]]);
   const stages = stageRows(saved, null, character);
   const row = stages[0].steps[0];
@@ -2064,7 +2064,7 @@ test("a component crafted for skill can be ticked on its own, and then counts as
   assert.equal(row.uses, "");
   assert.deepEqual(describeTree(row.materialTree).map(function itemOf(entry) { return [entry.item, entry.count, entry.fixed]; }), [[BOLT, "5 / 5 ×", "Made in the step above"]]);
   assert.deepEqual(stages[0].materials, []);
-  togglePrep(saved, row.prep[0].tick);
+  togglePreps(saved, [row.prep[0].tick]);
   assert.deepEqual(saved.donePrep, []);
   assert.deepEqual(stageRows(saved, null, character)[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "10×"]]);
 });
@@ -2280,12 +2280,12 @@ test("a ticked first craft counts as made, every item its crafts make, and stays
   const character = setUp(boltsForSureShirts(3));
   const guide = buildGuide("Tailoring", 10, 13, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const saved = savedPlan(guide);
-  togglePrep(saved, stageRows(saved, null, character)[0].steps[0].firstCrafts[0].tick);
+  togglePreps(saved, stageRows(saved, null, character)[0].steps[0].firstCrafts[0].ticks);
   const ticked = stageRows(saved, null, character)[0];
   assert.deepEqual(ticked.steps[0].firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.done]; }), [["1×", true]]);
   assert.deepEqual(describeTree(ticked.steps[0].materialTree).map(function itemOf(entry) { return [entry.item, entry.count, entry.fixed]; }), [[BOLT, "3 / 3 ×", "Made in the step above"]]);
   assert.deepEqual(ticked.materials, []);
-  togglePrep(saved, ticked.steps[0].firstCrafts[0].tick);
+  togglePreps(saved, ticked.steps[0].firstCrafts[0].ticks);
   const unticked = stageRows(saved, null, character)[0];
   assert.deepEqual(unticked.steps[0].firstCrafts.map(function lineOf(craft) { return craft.line.done; }), [false]);
   assert.deepEqual(unticked.materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "1×"]]);
@@ -2304,7 +2304,7 @@ test("a ticked first craft of another profession's recipe stays ticked and gives
   const saved = savedPlan(guide);
   const before = stageRows(saved, null, character)[0].steps[0];
   assert.deepEqual(before.firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.note, craft.line.done]; }), [["3×", "no skill", false]]);
-  togglePrep(saved, before.firstCrafts[0].tick);
+  togglePreps(saved, before.firstCrafts[0].ticks);
   const after = stageRows(saved, null, character)[0];
   assert.deepEqual(after.steps[0].firstCrafts.map(function lineOf(craft) { return [craft.line.note, craft.line.done]; }), [["no skill", true]]);
   assert.deepEqual([after.steps[0].from, after.steps[0].prep], [10, []]);
@@ -2335,7 +2335,7 @@ test("parts that give no skill are made in one go at the first step of the stage
   assert.deepEqual(stageRows(saved, null, character)[0].steps[0].firstCrafts.map(function doneOf(craft) { return craft.line.done; }), [true]);
   togglePreps(saved, stageRows(saved, null, character)[0].steps[0].firstCrafts[0].ticks);
   assert.deepEqual(saved.donePrep, []);
-  togglePrep(saved, steps[0].firstCrafts[0].tick);
+  togglePreps(saved, [steps[0].firstCrafts[0].ticks[0]]);
   const madeFirst = stageRows(saved, null, character)[0].steps;
   assert.deepEqual(madeFirst.map(function linesOf(row) { return row.firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.done]; }); }), [[["3×", true]], [["6×", false]]], "parts already made keep their own line");
 });
@@ -2369,7 +2369,7 @@ test("crafts a component it could buy cheaper when the extra skill makes up for 
   assert.deepEqual(stepsOf(guide), [[1, 1, 11, 5]]);
   assert.deepEqual(guide.steps[0].craftedForPoints, [BOLT]);
   const saved = savedPlan(guide);
-  togglePrep(saved, stageRows(saved, null, character)[0].steps[0].prep[0].tick);
+  togglePreps(saved, [stageRows(saved, null, character)[0].steps[0].prep[0].tick]);
   const stages = stageRows(saved, null, character);
   assert.deepEqual(stages[0].steps[0].prep.map(function prepOf(prep) { return [prep.itemId, prep.done]; }), [[BOLT, true]]);
   assert.deepEqual(stages[0].materials, []);

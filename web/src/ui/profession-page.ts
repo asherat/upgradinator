@@ -9,7 +9,7 @@ import type { Guide, GuideOptions } from "../profession-guide.ts";
 import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
 import type { CrafterLookup, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
-import { skippedRecipesOf, toggledPrepTickList, toggledPrepTicks } from "../profession-plan.ts";
+import { skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
 import { materialRoutes, remainingNetCost } from "../profession-stages.ts";
 import type { CrafterContext } from "../profession-plan.ts";
 import { readWowFolder, sourceStatus } from "../folder-data.ts";
@@ -564,11 +564,6 @@ export function chooseMaterialSource(itemId: number, source: MaterialSource): vo
     saved.materialChoices = {};
   }
   saved.materialChoices[itemId] = source;
-  savePlanChange();
-}
-
-export function togglePrep(saved: SavedGuide, tick: PrepTick): void {
-  saved.donePrep = toggledPrepTicks(saved.donePrep || [], Object.assign({}, tick, { at: Date.now() }));
   savePlanChange();
 }
 

@@ -4,7 +4,7 @@ import "../legacy.ts";
 import DataStatusChip from "./DataStatusChip.vue";
 import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import MissingDataNotices from "./MissingDataNotices.vue";
-import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, professionFormView, remakeFromSkill, skipRecipe, switchRoutes, toggleBought, toggleIgnoredCharacter, togglePrep, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../ui/profession-page.ts";
+import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, professionFormView, remakeFromSkill, skipRecipe, switchRoutes, toggleBought, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../ui/profession-page.ts";
 import { compareProfessions, hideComparison, refreshComparison } from "../ui/profession-comparison.ts";
 import { whilePlanning } from "../ui/planning.ts";
 import { skipPlanningKey } from "../ui/profession-checklist.ts";
@@ -98,14 +98,7 @@ function stepToggled(indexes: number[]): void {
   }
 }
 
-function prepToggled(tick: PrepTick): void {
-  const saved = savedPlan();
-  if (saved !== null) {
-    togglePrep(saved, tick);
-  }
-}
-
-function firstCraftToggled(ticks: PrepTick[]): void {
+function prepToggled(ticks: PrepTick[]): void {
   const saved = savedPlan();
   if (saved !== null) {
     togglePreps(saved, ticks);
@@ -218,7 +211,7 @@ function discard(): void {
       <p v-if="plan.newPlan" class="verdict-good guide-new-plan">{{ plan.newPlan.text }} <button type="button" class="link" :disabled="controls.busy" @click="freshPlanMade">{{ controls.freshPlanLabel }}</button></p>
       <p v-if="plan.summary.stuck" class="verdict-bad">{{ plan.summary.stuck }}</p>
       <p v-if="controls.hasSkippedRecipes" class="muted">{{ "Skipped: " }}<template v-for="skipped in controls.skippedRecipes" :key="skipped.recipeId">{{ skipped.separator }}{{ skipped.name }} <button type="button" class="link" :disabled="controls.busy" @click="recipeUnskipped(skipped.recipeId)">{{ skipped.undoLabel }}</button></template></p>
-      <ProfessionGuideStage v-for="stage in plan.stages" :key="stage.key" :stage="stage" :shows-totals="plan.showsStageTotals" @toggle-step="stepToggled" @toggle-prep="prepToggled" @toggle-preps="firstCraftToggled" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="stageToggled(stage)" @skip-recipe="recipeSkipped" />
+      <ProfessionGuideStage v-for="stage in plan.stages" :key="stage.key" :stage="stage" :shows-totals="plan.showsStageTotals" @toggle-step="stepToggled" @toggle-preps="prepToggled" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="stageToggled(stage)" @skip-recipe="recipeSkipped" />
       <div><button type="button" class="link" @click="discard">Remove this plan</button></div>
     </div>
     <ProfessionGuideSidebar :title="plan.summary.title" :total="plan.summary.total" :money-back="plan.summary.moneyBack" :still-to-buy="plan.stillToBuy" :crafter-money="plan.crafterMoney" :shopping="plan.shopping" :other-characters="plan.otherCharacters" :bank="plan.bank" @toggle-character="characterToggled" />
