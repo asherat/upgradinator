@@ -36,6 +36,7 @@ export function resetSourceCaches(): void {
   forgetEntries(eliteQuestIndex);
   forgetEntries(questBlockCache);
   forgetEntries(questItemIndex);
+  forgetEntries(carriedQuestIndex);
 }
 
 export function itemById(itemId: number): Item | null {
@@ -1129,8 +1130,23 @@ function sourceLevel(source: ItemSource, usableLevel: number): number {
   return Math.max(questOrDropLevel(source, usableLevel), dungeonEntryLevel(source));
 }
 
+const carriedQuestIndex = keyedCache<Set<number>>();
+
+function carriedQuestIds(snapshot: Snapshot): Set<number> {
+  const entries = entriesFor(carriedQuestIndex, [snapshot.questLog]);
+  let carried = entries.get(0);
+  if (carried === undefined) {
+    carried = new Set((snapshot.questLog || []).map(questIdOfEntry));
+    entries.set(0, carried);
+  }
+  return carried;
+}
+
 export function questLogQuests(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
-  const carried = new Set((snapshot.questLog || []).map(questIdOfEntry));
+  const carried = carriedQuestIds(snapshot);
+  if (carried.size === 0) {
+    return [];
+  }
   return sources.filter(function isCarried(source) {
     return source.type === "quest" && source.questId !== undefined && carried.has(source.questId);
   });

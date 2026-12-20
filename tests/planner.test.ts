@@ -5,7 +5,7 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
-import { averageMaterialCost, canTakeQuest, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { averageMaterialCost, canTakeQuest, questLogQuests, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
@@ -1569,4 +1569,18 @@ test("hidden pair parts stay hidden on Refresh while the pair would still beat t
   snapshot.equipment.MAIN_HAND = weapons.bigMaul;
   resetSourceCaches();
   assert.equal(isUpgradeForAnySpec(weapons.sword, character, snapshot, LOOKAHEAD_LEVELS, state), false);
+});
+
+test("the quests in your quest log follow a new quest log and a cleared cache", function followsQuestLog() {
+  const { snapshot } = resetPlanner([]);
+  const sources: ItemSource[] = [questSource(501, "Quest 501", "Tanaris"), questSource(502, "Quest 502", "Tanaris")];
+  snapshot.questLog = [{ questId: 501, complete: false }];
+  assert.deepEqual(questLogQuests(sources, snapshot).map(function idOf(source) { return source.questId; }), [501]);
+  snapshot.questLog = [{ questId: 502, complete: false }];
+  assert.deepEqual(questLogQuests(sources, snapshot).map(function idOf(source) { return source.questId; }), [502]);
+  snapshot.questLog.push({ questId: 501, complete: true });
+  resetSourceCaches();
+  assert.deepEqual(questLogQuests(sources, snapshot).map(function idOf(source) { return source.questId; }), [501, 502]);
+  snapshot.questLog = [];
+  assert.deepEqual(questLogQuests(sources, snapshot), []);
 });

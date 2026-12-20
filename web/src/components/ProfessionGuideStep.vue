@@ -4,7 +4,7 @@ import "../legacy.ts";
 import type { GuideStep } from "../profession-guide.ts";
 import { professionGuideStepView, stepSkipView } from "../ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepMoneyBackView } from "../ui/profession-step-rows.ts";
-import type { Tooltip } from "../ui/upgrade-card.ts";
+import type { Tooltip } from "../ui/tooltip.ts";
 import ComparisonTooltip from "./ComparisonTooltip.vue";
 import CraftingItemLabel from "./CraftingItemLabel.vue";
 import MoneyAmount from "./MoneyAmount.vue";

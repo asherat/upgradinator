@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteActive, legsForSource, LEVELS_PAST_LEG_END, MAX_CHARACTER_LEVEL, pathSuggestions, routeEndLevel } from "./route.ts";
-import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, slotsForItem, suitsSpec, weightsForSpec } from "./scoring.ts";
+import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isClosedOffHand, isTwoHanded, isWeaponPairPart, isWeaponSlot, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, slotsForItem, suitsSpec, wearsTwoHander, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { CREATURE_RANK } from "./questie.ts";
 import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
@@ -44,7 +44,11 @@ interface PathContext {
 interface SpecScale {
   specKey: string;
   weights: Weights;
-  partners?: WeaponPartners;
+}
+
+interface SpecPartners {
+  scale: SpecScale;
+  partners: WeaponPartners | null;
 }
 
 interface WeaponCandidates {
@@ -284,8 +288,12 @@ interface SlotSearch extends PathContext {
   specKey: string;
 }
 
+function specScale(character: Character, snapshot: Snapshot, specKey: string): SpecScale {
+  return { specKey: specKey, weights: weightsForSpec(character, snapshot, specKey) };
+}
+
 function activeScale(context: PathContext): SpecScale {
-  return { specKey: activeSpec(context.character, context.snapshot), weights: characterWeights(context.character, context.snapshot) };
+  return specScale(context.character, context.snapshot, activeSpec(context.character, context.snapshot));
 }
 
 function slotSearchIn(context: PathContext, slotDefinition: SlotDefinition, lookaheadLevels: number, partners: WeaponPartners, scale: SpecScale): SlotSearch {
@@ -440,7 +448,7 @@ function weaponSlotDefinition(slotKey: string): SlotDefinition {
 function weaponCandidates(context: PathContext, lookaheadLevels: number, scale: SpecScale): WeaponCandidates {
   const mainHand = weaponSlotDefinition("MAIN_HAND");
   const offHand = weaponSlotDefinition("OFF_HAND");
-  if (!isTwoHanded(context.snapshot.equipment.MAIN_HAND)) {
+  if (!wearsTwoHander(context.snapshot)) {
     return { partners: NO_WEAPON_PARTNERS, main: rankedIn(slotSearchIn(context, mainHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)), off: rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)) };
   }
   const bestOffHand = bestGainAmong(rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)));
@@ -451,14 +459,6 @@ function weaponCandidates(context: PathContext, lookaheadLevels: number, scale: 
   }
   const partners: WeaponPartners = { mainHand: bestOffHand, offHand: oneHanders[0].gain - bestOffHand };
   return { partners: partners, main: main, off: rankedIn(slotSearchIn(context, offHand, lookaheadLevels, partners, scale)) };
-}
-
-function isWeaponSlot(slotDefinition: SlotDefinition): boolean {
-  return slotDefinition.key === "MAIN_HAND" || slotDefinition.key === "OFF_HAND";
-}
-
-function wearsTwoHander(snapshot: Snapshot): boolean {
-  return isTwoHanded(snapshot.equipment.MAIN_HAND);
 }
 
 function weaponPartnersIn(context: PathContext, lookaheadLevels: number, scale: SpecScale): WeaponPartners {
@@ -482,7 +482,7 @@ function listedStylePartners(context: PathContext, lookaheadLevels: number, scal
 }
 
 export function weaponPartners(character: Character, snapshot: Snapshot, specKey: string, lookaheadLevels: number, folder: FolderData): WeaponPartners {
-  return weaponPartnersIn(pathContext(snapshot, character, folder), lookaheadLevels, { specKey: specKey, weights: weightsForSpec(character, snapshot, specKey) });
+  return weaponPartnersIn(pathContext(snapshot, character, folder), lookaheadLevels, specScale(character, snapshot, specKey));
 }
 
 function partnersForSlot(slotDefinition: SlotDefinition, context: PathContext, lookaheadLevels: number): WeaponPartners {
@@ -495,7 +495,7 @@ function partnersForSlot(slotDefinition: SlotDefinition, context: PathContext, l
 export function candidateVerdict(slotDefinition: SlotDefinition, item: Item, snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): Candidate | Rejection {
   const context = pathContext(snapshot, character, folder);
   const partners = partnersForSlot(slotDefinition, context, lookaheadLevels);
-  if (isOffHandBehindTwoHander(slotDefinition, snapshot) && partners.offHand === null) {
+  if (isClosedOffHand(slotDefinition, snapshot, partners)) {
     return "off-hand-behind-two-hander";
   }
   return rankedCandidate(slotSearchIn(context, slotDefinition, lookaheadLevels, partners, activeScale(context)), item);
@@ -552,7 +552,7 @@ function countedSlots(current: PathContext, nextLegs: NextLeg[], lookaheadLevels
   const scale = activeScale(current);
   const partners = listedStylePartners(current, lookaheadLevels, scale);
   for (const slotDefinition of window.GAME_RULES.equipmentSlots) {
-    if (!slotDefinition.cosmetic && !(isOffHandBehindTwoHander(slotDefinition, current.snapshot) && partners.offHand === null)) {
+    if (!slotDefinition.cosmetic && !isClosedOffHand(slotDefinition, current.snapshot, partners)) {
       const search = slotSearchIn(current, slotDefinition, lookaheadLevels, partners, scale);
       slots.push({
         search: search,
@@ -906,10 +906,6 @@ function bestGainOf(options: UpgradeOptions | null): number {
   return options.best.gain;
 }
 
-function oneHandedGain(options: WeaponOptions, partners: WeaponPartners): number {
-  return bestGainOf(options.main) + bestGainOf(options.off) - partners.mainHand - (partners.offHand || 0);
-}
-
 function weaponStyle(ranking: RankingRun, mainHand: SlotDefinition, offHand: SlotDefinition): WeaponOptions {
   const context = pathContext(ranking.snapshot, ranking.character, ranking.folder);
   const found = weaponCandidates(context, ranking.lookaheadLevels, activeScale(context));
@@ -918,18 +914,14 @@ function weaponStyle(ranking: RankingRun, mainHand: SlotDefinition, offHand: Slo
   if (anyStyle.main === null || anyStyle.off === null || !isTwoHanded(anyStyle.main.best.item)) {
     return anyStyle;
   }
+  if (wearsTwoHander(ranking.snapshot)) {
+    return { main: optionsAmong(mainHand, found.main.filter(isTwoHandedCandidate), ranking.snapshot, ranking.character, emptyBlockList(), ranking.folder), off: null };
+  }
   const oneHanded = weaponOptions(ranking, slots, found.main.filter(isOneHanded));
-  if (oneHandedGain(oneHanded, found.partners) > anyStyle.main.best.gain) {
+  if (bestGainOf(oneHanded.main) + bestGainOf(oneHanded.off) > anyStyle.main.best.gain) {
     return oneHanded;
   }
-  return { main: twoHandedStyle(ranking, mainHand, found, anyStyle.main), off: null };
-}
-
-function twoHandedStyle(ranking: RankingRun, mainHand: SlotDefinition, found: WeaponCandidates, anyStyle: UpgradeOptions): UpgradeOptions | null {
-  if (!wearsTwoHander(ranking.snapshot)) {
-    return anyStyle;
-  }
-  return optionsAmong(mainHand, found.main.filter(isTwoHandedCandidate), ranking.snapshot, ranking.character, emptyBlockList(), ranking.folder);
+  return { main: anyStyle.main, off: null };
 }
 
 function isTwoHandedCandidate(candidate: Candidate): boolean {
@@ -966,10 +958,9 @@ export function rankEverySlot(snapshot: Snapshot, character: Character, lookahea
   return { optionsBySlot: ranking.optionsBySlot, allOptions: ranking.allOptions };
 }
 
-function specScales(character: Character, snapshot: Snapshot): SpecScale[] {
-  return characterSpecs(character, snapshot).map(function specScale(specKey): SpecScale {
-    const weights = weightsForSpec(character, snapshot, specKey);
-    return { specKey: specKey, weights: weights };
+function specPartners(context: PathContext): SpecPartners[] {
+  return characterSpecs(context.character, context.snapshot).map(function withoutPartners(specKey): SpecPartners {
+    return { scale: specScale(context.character, context.snapshot, specKey), partners: null };
   });
 }
 
@@ -982,31 +973,45 @@ function countsInSomeSlot(item: Item, gains: SlotGain[], context: PathContext): 
   return false;
 }
 
-function canBePairPart(item: Item, snapshot: Snapshot): boolean {
-  return wearsTwoHander(snapshot) && !isTwoHanded(item) && slotsForItem(item, snapshot).some(isWeaponSlot);
+function isPairPart(item: Item, snapshot: Snapshot): boolean {
+  return slotsForItem(item, snapshot).some(function holdsPairPart(slotDefinition) {
+    return isWeaponPairPart(slotDefinition, snapshot, item);
+  });
 }
 
-function partnersOfScale(item: Item, scale: SpecScale, context: PathContext, lookaheadLevels: number): WeaponPartners {
-  if (!canBePairPart(item, context.snapshot)) {
+function partnersFor(item: Item, spec: SpecPartners, context: PathContext, lookaheadLevels: number): WeaponPartners {
+  if (!isPairPart(item, context.snapshot)) {
     return NO_WEAPON_PARTNERS;
   }
-  if (scale.partners === undefined) {
-    scale.partners = weaponPartnersIn(context, lookaheadLevels, scale);
+  if (spec.partners === null) {
+    spec.partners = weaponPartnersIn(context, lookaheadLevels, spec.scale);
   }
-  return scale.partners;
+  return spec.partners;
 }
 
-function upgradesAnySpec(item: Item, scales: SpecScale[], context: PathContext, lookaheadLevels: number): boolean {
-  for (const scale of scales) {
-    if (suitsSpec(item, scale.specKey, context.snapshot, context.folder) && countsInSomeSlot(item, gainsInEverySlot(item, context.snapshot, scale.weights, ownedSuffixes(item, context.snapshot, context.character, context.folder), partnersOfScale(item, scale, context, lookaheadLevels)), context)) {
+function upgradesAnySpec(item: Item, specs: SpecPartners[], context: PathContext, lookaheadLevels: number): boolean {
+  for (const spec of specs) {
+    if (suitsSpec(item, spec.scale.specKey, context.snapshot, context.folder) && countsInSomeSlot(item, gainsInEverySlot(item, context.snapshot, spec.scale.weights, ownedSuffixes(item, context.snapshot, context.character, context.folder), partnersFor(item, spec, context, lookaheadLevels)), context)) {
       return true;
     }
   }
   return false;
 }
 
+export function upgradesForAnySpec(items: Item[], character: Character, snapshot: Snapshot, lookaheadLevels: number, folder: FolderData): Set<number> {
+  const context = pathContext(snapshot, character, folder);
+  const specs = specPartners(context);
+  const found = new Set<number>();
+  for (const item of items) {
+    if (upgradesAnySpec(item, specs, context, lookaheadLevels)) {
+      found.add(item.id);
+    }
+  }
+  return found;
+}
+
 export function isUpgradeForAnySpec(item: Item, character: Character, snapshot: Snapshot, lookaheadLevels: number, folder: FolderData): boolean {
-  return upgradesAnySpec(item, specScales(character, snapshot), pathContext(snapshot, character, folder), lookaheadLevels);
+  return upgradesForAnySpec([item], character, snapshot, lookaheadLevels, folder).has(item.id);
 }
 
 function pendingDungeonsOf(item: Item, pending: Set<string>, context: PathContext): string[] {
@@ -1023,7 +1028,7 @@ export function dungeonsWithUpgrades(dungeonNames: string[], character: Characte
   const pending = new Set(dungeonNames);
   const found = new Set<string>();
   const context = pathContext(snapshot, character, folder);
-  const scales = specScales(character, snapshot);
+  const specs = specPartners(context);
   for (const item of window.FOREVER_ITEMS) {
     if (pending.size === 0) {
       break;
@@ -1032,7 +1037,7 @@ export function dungeonsWithUpgrades(dungeonNames: string[], character: Characte
       continue;
     }
     const reached = pendingDungeonsOf(item, pending, context);
-    if (reached.length > 0 && upgradesAnySpec(item, scales, context, lookaheadLevels)) {
+    if (reached.length > 0 && upgradesAnySpec(item, specs, context, lookaheadLevels)) {
       for (const dungeonName of reached) {
         pending.delete(dungeonName);
         found.add(dungeonName);

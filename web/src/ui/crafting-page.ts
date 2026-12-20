@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, restTotal, spareCount } from "../crafting-plan.ts";
+import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, restTotal, sourceTotal, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
 import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { qualityClass } from "../prices.ts";
@@ -24,16 +24,6 @@ function pressedMode(node: PlanNode): ChoosableMode {
   return "ah";
 }
 
-function modeTotal(node: PlanNode, mode: ChoosableMode): number | null {
-  if (mode === "vendor") {
-    return node.vendorTotal;
-  }
-  if (mode === "ah") {
-    return node.auctionTotal;
-  }
-  return node.craftTotal;
-}
-
 function plannersPick(node: PlanNode): ChoosableMode {
   if (node.available > 0) {
     return "own";
@@ -46,7 +36,7 @@ function modeChoice(node: PlanNode, mode: ChoosableMode): MaterialChoice {
   if (mode === "own") {
     return countedChoice(facts, node.available);
   }
-  return pricedChoice(facts, modeTotal(node, mode));
+  return pricedChoice(facts, sourceTotal(node, mode));
 }
 
 function materialChoice(node: PlanNode, source: MaterialSource, supply: Supply): MaterialChoice {
@@ -54,10 +44,7 @@ function materialChoice(node: PlanNode, source: MaterialSource, supply: Supply):
   return pricedChoice(facts, restTotal(node, source, supply));
 }
 
-export function materialModeChoices(node: PlanNode): MaterialChoice[] {
-  if (node.quantity - node.ownUsed <= 0) {
-    return [];
-  }
+function buyableSources(node: PlanNode): MaterialSource[] {
   const sources: MaterialSource[] = [];
   if (node.vendorTotal !== null) {
     sources.push("vendor");
@@ -68,8 +55,15 @@ export function materialModeChoices(node: PlanNode): MaterialChoice[] {
   if (node.canCraft) {
     sources.push("craft");
   }
+  return sources;
+}
+
+export function materialModeChoices(node: PlanNode): MaterialChoice[] {
+  if (node.quantity - node.ownUsed <= 0) {
+    return [];
+  }
   const supply = currentSupply();
-  return sources.map(function choiceFor(source) {
+  return buyableSources(node).map(function choiceFor(source) {
     return materialChoice(node, source, supply);
   });
 }
@@ -79,16 +73,7 @@ export function modeChoices(node: PlanNode): MaterialChoice[] {
   if (node.available > 0) {
     modes.push("own");
   }
-  if (node.vendorTotal !== null) {
-    modes.push("vendor");
-  }
-  if (node.auctionTotal !== null) {
-    modes.push("ah");
-  }
-  if (node.canCraft) {
-    modes.push("craft");
-  }
-  return modes.map(function choiceFor(mode) {
+  return modes.concat(buyableSources(node)).map(function choiceFor(mode) {
     return modeChoice(node, mode);
   });
 }

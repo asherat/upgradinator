@@ -366,7 +366,7 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   return { from: from, text: "A new plan from " + from + " would cost about " + formatMoney(Math.round(saving / COPPER_PER_SILVER) * COPPER_PER_SILVER) + " less with today's prices, counting the money back." };
 }
 
-function crafterInputs(): unknown[] {
+export function crafterInputs(): unknown[] {
   const inputs: unknown[] = [];
   for (const other of state.settings.characters) {
     inputs.push(other.slug, other.displayName, snapshotOf(other));

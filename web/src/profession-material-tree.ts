@@ -196,7 +196,7 @@ function stepNodes(planned: PlannedStep): PlanNode[] {
   return nodes;
 }
 
-function isOpenStep(planned: PlannedStep): boolean {
+export function isOpenStep(planned: PlannedStep): boolean {
   return !planned.done;
 }
 
