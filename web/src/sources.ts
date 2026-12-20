@@ -542,17 +542,14 @@ export function isLevelEstimated(item: Item, snapshot: Snapshot, folder: FolderD
   return Boolean(item.levelEstimated) && itemRequiredLevel(item, snapshot, folder) === item.usableLevel && itemUsableLevel(item, snapshot, folder) === item.usableLevel;
 }
 
-function questieQuest(questId: number | undefined, folder: FolderData): QuestieQuest | null {
-  if (folder.questie === null || !folder.questie.quests || questId === undefined) {
+export function questieQuest(questId: number, folder: FolderData): QuestieQuest | null {
+  if (folder.questie === null) {
     return null;
   }
   return folder.questie.quests[questId] || null;
 }
 
-function isQuestForCharacter(questId: number | undefined, snapshot: Snapshot, folder: FolderData): boolean {
-  if (questId === undefined) {
-    return false;
-  }
+function isQuestForCharacter(questId: number, snapshot: Snapshot, folder: FolderData): boolean {
   if (completedQuests(snapshot).has(questId)) {
     return false;
   }
