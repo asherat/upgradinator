@@ -433,11 +433,12 @@ function rulesetName(gameRules: LuaTable): string {
 
 function portraitUrl(guid: string): string | null {
   const parts = guid.split("-");
-  const characterId = parseInt(parts[parts.length - 1], 16);
-  if (parts[0] !== "Player" || !(characterId > 0)) {
+  const realmId = Number(parts[1]);
+  const characterId = parseInt(parts[2], 16);
+  if (parts.length !== 3 || parts[0] !== "Player" || !(realmId > 0) || !(characterId > 0)) {
     return null;
   }
-  return PORTRAIT_HOST + "/character/" + (characterId % PORTRAIT_FOLDERS) + "/" + characterId + "-main-raw.png";
+  return PORTRAIT_HOST + "/character/" + realmId + "/" + (characterId % PORTRAIT_FOLDERS) + "/" + characterId + "-main-raw.png";
 }
 
 function moneyOf(value: LuaValue | undefined): number | null {
