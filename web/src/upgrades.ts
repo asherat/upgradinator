@@ -223,8 +223,8 @@ export function isOffPath(item: Item, snapshot: Snapshot, character: Character, 
   return countsOnlyPathSources(character) && routeAvailability(item, snapshot, character, folder) === null;
 }
 
-function noSourceProblem(item: Item, snapshot: Snapshot, folder: FolderData): ReachProblem {
-  const need = unmetNeed(item, snapshot, folder);
+function noSourceProblem(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ReachProblem {
+  const need = unmetNeed(item, snapshot, character, folder);
   if (need !== null) {
     return need;
   }
@@ -240,7 +240,7 @@ export function reachProblem(item: Item, snapshot: Snapshot, character: Characte
     return { kind: "skipped", dungeons: skipped };
   }
   if (hasNoSourceLeft(item, snapshot, character, folder)) {
-    return noSourceProblem(item, snapshot, folder);
+    return noSourceProblem(item, snapshot, character, folder);
   }
   if (isOffPath(item, snapshot, character, folder) && !isRouteActive(character)) {
     return { kind: "not-dungeon" };

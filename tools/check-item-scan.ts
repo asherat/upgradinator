@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Item } from "../web/src/types.ts";
-import { parseLuaValue } from "../web/src/lua.ts";
+import { REPUTATION_TIER_NAMES } from "../web/src/questie.ts";
 import { publicData, writePublicData } from "./public-data.ts";
 import { ROOT } from "./wago.ts";
 import { scannedItemIds } from "./build-scan-list.ts";
-import { newestSaveFile } from "./saved-variables.ts";
+import { newestSaveFile, readSavedVariables } from "./saved-variables.ts";
 
 type Reputations = ReturnType<typeof publicData<"FOREVER_REPUTATIONS">>;
 
@@ -45,8 +45,7 @@ function plannerData(): PlannerData {
 }
 
 function scanResults(file: string): Scan {
-  const text = fs.readFileSync(file, "utf8");
-  const saved = parseLuaValue(text.slice(text.indexOf("=") + 1)) as { items?: Scan } | null;
+  const saved = readSavedVariables(file) as { items?: Scan } | null;
   if (!saved || !saved.items || !saved.items.results) {
     throw new Error("The scanner's save has no item scan yet. Run /upscan in game, then /reload.");
   }
@@ -62,8 +61,7 @@ function itemName(itemsById: Map<number, Item>, itemId: string | number): string
 }
 
 function requirementText(factionName: string | undefined, tier: number): string {
-  const tierNames = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
-  return factionName + " " + tierNames[tier];
+  return factionName + " " + REPUTATION_TIER_NAMES[tier];
 }
 
 function factionNames(reputations: Reputations): Map<number, string> {

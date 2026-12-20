@@ -236,7 +236,15 @@ export function professionOf(snapshot: Snapshot | null, name: string | undefined
   return null;
 }
 
-export function knowsRecipe(snapshot: Snapshot | null, professionName: string | undefined, recipeId: number | undefined): boolean {
-  const profession = professionOf(snapshot, professionName);
-  return profession !== null && recipeId !== undefined && (profession.recipeIds || []).indexOf(recipeId) !== -1;
+interface RecipeHolder {
+  professions: { name: string; recipeIds?: number[] }[];
+}
+
+export function knowsRecipe(holder: RecipeHolder | null, professionName: string | undefined, recipeId: number | undefined): boolean {
+  if (holder === null || recipeId === undefined) {
+    return false;
+  }
+  return holder.professions.some(function knowsIt(profession) {
+    return profession.name === professionName && (profession.recipeIds || []).indexOf(recipeId) !== -1;
+  });
 }

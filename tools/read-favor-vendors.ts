@@ -1,29 +1,19 @@
 import fs from "node:fs";
-import vm from "node:vm";
-import { isLuaTable, parseLuaValue } from "../web/src/lua.ts";
+import path from "node:path";
+import { listOf, tableOf } from "../web/src/lua.ts";
 import type { LuaTable, LuaValue } from "../web/src/lua.ts";
 import type { FavorItem } from "../web/src/craft-learning.ts";
-import { writePublicData } from "./public-data.ts";
-import { newestSaveFile } from "./saved-variables.ts";
+import { REPUTATION_TIER_NAMES } from "../web/src/questie.ts";
+import { dataGlobal, writePublicData } from "./public-data.ts";
+import { newestSaveFile, readSavedVariables } from "./saved-variables.ts";
+import { ROOT } from "./wago.ts";
 
 export const FAVOR_ITEMS_FILE = "favor-items.js";
 const SAVED_VARIABLES_FILE = "UpgradinatorProbe.lua";
 const MERCHANTS_FAVOR_LINK = "currency:3402";
 const VENDOR_READINGS = ["merchantsAfterUpdate", "merchants"];
 const STANDING_LINE = /^Requires (\w+) with this faction\.$/;
-const REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
 const ITEM_LINK = /item:(\d+)/;
-
-function tableOf(value: LuaValue | undefined): LuaTable {
-  if (isLuaTable(value)) {
-    return value;
-  }
-  return {};
-}
-
-function listOf(value: LuaValue | undefined): LuaValue[] {
-  return Object.values(tableOf(value));
-}
 
 function linkOf(item: LuaTable): string {
   const link = tableOf(item.link)["2"];
@@ -78,7 +68,7 @@ function isFavorVendor(reading: LuaTable, favorVendorIds: number[]): boolean {
 
 export function favorItemsOf(saved: LuaValue, favorVendorIds: number[]): Record<string, FavorItem> {
   const found: Record<string, FavorItem> = {};
-  for (const character of listOf(tableOf(saved).characters)) {
+  for (const character of Object.values(tableOf(tableOf(saved).characters))) {
     for (const readingName of VENDOR_READINGS) {
       for (const reading of listOf(tableOf(character)[readingName]).reverse()) {
         if (isFavorVendor(tableOf(reading), favorVendorIds)) {
@@ -91,22 +81,7 @@ export function favorItemsOf(saved: LuaValue, favorVendorIds: number[]): Record<
 }
 
 function favorVendorIds(): number[] {
-  const context = { window: {} as Window };
-  vm.createContext(context);
-  vm.runInContext(fs.readFileSync(new URL("../web/public/game-rules.js", import.meta.url), "utf8"), context);
-  return context.window.GAME_RULES.favorVendorIds;
-}
-
-function byNumber(first: string, second: string): number {
-  return Number(first) - Number(second);
-}
-
-function sortedItems(found: Record<string, FavorItem>): Record<string, FavorItem> {
-  const sorted: Record<string, FavorItem> = {};
-  for (const itemId of Object.keys(found).sort(byNumber)) {
-    sorted[itemId] = found[itemId];
-  }
-  return sorted;
+  return dataGlobal(fs.readFileSync(path.join(ROOT, "web", "public", "game-rules.js"), "utf8"), "GAME_RULES").favorVendorIds;
 }
 
 function main(): void {
@@ -118,8 +93,7 @@ function main(): void {
   if (file === null) {
     throw new Error("No " + SAVED_VARIABLES_FILE + " in that WoW folder. Copy addons/UpgradinatorProbe to the game, open each trade-camp vendor, then /reload.");
   }
-  const text = fs.readFileSync(file, "utf8");
-  const found = favorItemsOf(parseLuaValue(text.slice(text.indexOf("=") + 1)), favorVendorIds());
+  const found = favorItemsOf(readSavedVariables(file), favorVendorIds());
   const itemIds = Object.keys(found);
   if (itemIds.length === 0) {
     throw new Error("The probe's save holds no trade-camp vendor. Open each one with the probe installed, then /reload.");
@@ -127,7 +101,7 @@ function main(): void {
   const withStanding = itemIds.filter(function needsStanding(itemId) {
     return found[itemId].tier !== undefined;
   });
-  writePublicData(FAVOR_ITEMS_FILE, { FOREVER_FAVOR_ITEMS: sortedItems(found) });
+  writePublicData(FAVOR_ITEMS_FILE, { FOREVER_FAVOR_ITEMS: found });
   console.log("Wrote web/public/data/" + FAVOR_ITEMS_FILE + ": " + itemIds.length + " items sold for Merchant's Favor, " + withStanding.length + " of them need a standing with the trade camp");
 }
 

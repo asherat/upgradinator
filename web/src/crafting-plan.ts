@@ -482,7 +482,7 @@ export function isIgnoredCharacter(name: string, crafterName: string, ignoredCha
   return name !== crafterName && ignoredCharacters.indexOf(name) !== -1;
 }
 
-function canBeMailed(itemId: number, holder: string, crafterName: string): boolean {
+export function canBeMailed(itemId: number, holder: string, crafterName: string): boolean {
   return holder === crafterName || !isBindOnPickup(itemId);
 }
 

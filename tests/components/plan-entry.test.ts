@@ -16,7 +16,7 @@ const PlanEntryComponent = (await import("../../web/src/components/PlanEntry.vue
 function craftEntry(patternNote: string): PlanEntry {
   return {
     key: "entry", slotKey: "FEET", slotLabel: "Feet", item: { id: 1, name: "Mender's Leather Boots", quality: "RARE", slot: "FEET", itemSubclass: "Leather", stats: {}, effects: [] },
-    kind: "craft", source: { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "favor", price: 0, favor: 90, reputation: null } },
+    kind: "craft", source: { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "favor", price: 0, favor: 90 } },
     price: 2500, offPathNote: "", trainingNote: "", patternNote: patternNote
   };
 }

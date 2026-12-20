@@ -1,4 +1,5 @@
 import type { CraftSource, ItemSource } from "../types.ts";
+import { namesPattern } from "./craft-pattern.ts";
 import type { PlanEntry } from "./gear-plan.ts";
 
 interface EntryQuest {
@@ -25,18 +26,11 @@ function entryQuest(entry: PlanEntry): EntryQuest | null {
   return { questId: source.questId as number, name: String(source.quest) };
 }
 
-const NAMED_PATTERN_WAYS = ["held", "vendor", "auction", "favor", "quest"];
-
-function namesPattern(source: ItemSource | null): boolean {
-  const learning = (source as CraftSource | null)?.learning;
-  return learning !== undefined && NAMED_PATTERN_WAYS.indexOf(learning.way) !== -1;
-}
-
 function entrySourceLine(entry: PlanEntry): ItemSource | null {
   if (entry.kind === "owned" || entry.kind === "drop" || entry.kind === "vendor") {
     return entry.source;
   }
-  if (entry.kind === "craft" && namesPattern(entry.source)) {
+  if (entry.kind === "craft" && entry.source !== null && namesPattern((entry.source as CraftSource).learning)) {
     return entry.source;
   }
   return null;

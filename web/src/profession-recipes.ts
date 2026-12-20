@@ -98,7 +98,7 @@ function trainingCosts(): TrainingCosts {
   return window.FOREVER_TRAINING_COSTS || NO_TRAINING_COSTS;
 }
 
-function trainerFee(recipeId: number): number {
+export function trainerFee(recipeId: number): number {
   return trainingCosts().recipes[recipeId] || 0;
 }
 

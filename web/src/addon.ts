@@ -1,6 +1,6 @@
 import { markRaw } from "vue";
 import "./legacy.ts";
-import { isLuaTable, parseLuaValue } from "./lua.ts";
+import { isLuaTable, listOf, parseLuaValue, tableOf } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
 import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
 import { itemById, suffixesOfBonusIds } from "./sources.ts";
@@ -48,13 +48,6 @@ export interface ItemLink {
   quality: string;
 }
 
-function tableOf(value: LuaValue | undefined): LuaTable {
-  if (isLuaTable(value)) {
-    return value;
-  }
-  return {};
-}
-
 function numberOf(value: LuaValue | undefined): number {
   if (typeof value === "number") {
     return value;
@@ -67,15 +60,6 @@ function textOf(value: LuaValue | undefined): string {
     return value;
   }
   return "";
-}
-
-function listOf(value: LuaValue | undefined): LuaValue[] {
-  const table = tableOf(value);
-  const values: LuaValue[] = [];
-  for (let index = 1; table[String(index)] !== undefined; index += 1) {
-    values.push(table[String(index)]);
-  }
-  return values;
 }
 
 function numbersOf(value: LuaValue | undefined): number[] {
