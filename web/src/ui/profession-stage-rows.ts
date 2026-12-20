@@ -27,7 +27,7 @@ import { comparison, comparisonNote, comparisonRows } from "./profession-compari
 import type { ComparisonRow } from "./profession-comparison.ts";
 import { planning, planningLabel } from "./planning.ts";
 import type { FirstCraftRow, LearnRow, StepRow } from "./profession-step-rows.ts";
-import { attachLearnRows, learnRows, lessonItemId, stepRow } from "./profession-step-rows.ts";
+import { attachLearnRows, learnRows, lessonItemId, mergeNoSkillFirstCrafts, stepRow } from "./profession-step-rows.ts";
 import { planSupply } from "./price-scope.ts";
 
 function stageTools(profession: string, steps: PlannedStep[]): { name: string; owned: boolean }[] {
@@ -331,6 +331,7 @@ function stageStepRows(saved: SavedGuide, planned: PlannedStage, context: Crafte
     return stepRow(saved, step, context);
   });
   attachLearnRows(steps, learnRows(saved, planned.rank, planned.lessons.filter(isFromTrainer), context.knownRecipeIds));
+  mergeNoSkillFirstCrafts(saved, steps, context);
   return steps;
 }
 

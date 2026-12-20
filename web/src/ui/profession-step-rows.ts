@@ -6,7 +6,7 @@ import { INVENTORY_PLACES, craftingItem, isIgnoredCharacter } from "../crafting-
 import { inventoryCharactersInScope } from "./price-scope.ts";
 import type { PlanNode, Supply } from "../crafting-plan.ts";
 import { combinedPart } from "../profession-plan.ts";
-import { craftedHere, isCraftedInThisPlan, madeAboveCount, materialOptions, prepMaterials, stepMaterials } from "../profession-material-tree.ts";
+import { craftedHere, isCraftedInThisPlan, madeAboveCount, materialOptions, prepMaterials, stagePrepMaterials, stepMaterials } from "../profession-material-tree.ts";
 import type { MaterialNode, MaterialOption } from "../profession-material-tree.ts";
 import type { Cooldowns, CraftCount, CraftRun, CrafterContext, KeptFor, PlannedStep, PrepPart, StepMoneyBack, StepPart } from "../profession-plan.ts";
 import { placesText } from "./inventory-text.ts";
@@ -189,8 +189,11 @@ export interface StepRow {
 
 export interface FirstCraftRow {
   line: ChecklistLine;
-  tick: PrepTick;
+  ticks: PrepTick[];
   materialTree: MaterialTreeRow[];
+  itemId: number;
+  crafts: CraftRun[];
+  steps: PlannedStep[];
 }
 
 export interface MaterialTreeRow {
@@ -533,15 +536,68 @@ function pointsNote(craft: CraftRun): string {
   return "may give points";
 }
 
+function addCraftRun(total: CraftRun, craft: CraftRun): CraftRun {
+  return { itemId: total.itemId, crafts: total.crafts + craft.crafts, made: total.made + craft.made, mayGivePoints: total.mayGivePoints || craft.mayGivePoints, ticked: total.ticked && craft.ticked, tick: total.tick };
+}
+
+function tickOf(craft: CraftRun): PrepTick {
+  return craft.tick;
+}
+
+function firstCraftRow(saved: SavedGuide, crafts: CraftRun[], steps: PlannedStep[], context: CrafterContext): FirstCraftRow {
+  const total = crafts.slice(1).reduce(addCraftRun, crafts[0]);
+  const note = [craftsNote(total.crafts, total.made), pointsNote(total)].filter(Boolean).join(", ");
+  return {
+    line: partLine("first:" + steps[0].index + ":" + total.itemId + ":" + total.ticked, total.ticked, "First craft", note, [{ key: "first|" + total.itemId, itemId: total.itemId, quantity: total.crafts + "×", detail: "" }]),
+    ticks: crafts.map(tickOf),
+    materialTree: materialTreeRows(stagePrepMaterials(steps, total.itemId), context, saved.guide.profession, "first:" + total.itemId + ":"),
+    itemId: total.itemId,
+    crafts: crafts,
+    steps: steps
+  };
+}
+
 function firstCraftRows(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): FirstCraftRow[] {
   return planned.firstCrafts.map(function rowOf(craft: CraftRun) {
-    const note = [craftsNote(craft.crafts, craft.made), pointsNote(craft)].filter(Boolean).join(", ");
-    return {
-      line: partLine("first:" + planned.index + ":" + craft.itemId + ":" + craft.ticked, craft.ticked, "First craft", note, [{ key: "first|" + craft.itemId, itemId: craft.itemId, quantity: craft.crafts + "×", detail: "" }]),
-      tick: craft.tick,
-      materialTree: materialTreeRows(prepMaterials(planned, craft.itemId), context, saved.guide.profession, "first:" + craft.itemId + ":")
-    };
+    return firstCraftRow(saved, [craft], [planned], context);
   });
+}
+
+function givesNoSkill(row: FirstCraftRow): boolean {
+  return row.crafts.every(function noPoints(craft) {
+    return !craft.mayGivePoints;
+  });
+}
+
+export function mergeNoSkillFirstCrafts(saved: SavedGuide, rows: StepRow[], context: CrafterContext): void {
+  const kept = new Map<string, FirstCraftRow>();
+  const grown = new Set<FirstCraftRow>();
+  for (const row of rows) {
+    row.firstCrafts = row.firstCrafts.filter(function staysHere(craft) {
+      const key = craft.itemId + ":" + craft.line.done;
+      const earlier = kept.get(key);
+      if (!givesNoSkill(craft)) {
+        return true;
+      }
+      if (earlier === undefined) {
+        kept.set(key, craft);
+        return true;
+      }
+      earlier.crafts.push(...craft.crafts);
+      earlier.steps.push(...craft.steps);
+      grown.add(earlier);
+      return false;
+    });
+  }
+  function rebuilt(craft: FirstCraftRow): FirstCraftRow {
+    if (!grown.has(craft)) {
+      return craft;
+    }
+    return firstCraftRow(saved, craft.crafts, craft.steps, context);
+  }
+  for (const row of rows) {
+    row.firstCrafts = row.firstCrafts.map(rebuilt);
+  }
 }
 
 
