@@ -5,14 +5,15 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
-import { averageMaterialCost, canTakeQuest, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { averageMaterialCost, canTakeQuest, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { planGroups, togglePick } from "../web/src/ui/gear-plan.ts";
-import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel, weaponTrainingText } from "../web/src/ui/upgrade-card.ts";
+import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, weaponTrainingText } from "../web/src/ui/upgrade-card.ts";
+import { statLabel } from "../web/src/ui/tooltip.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
@@ -403,6 +404,28 @@ test("a carried quest's reward still has to be usable within the look-ahead, and
   resetSourceCaches();
   const ranked = rankedCandidatesForSlot(slotOf("FEET"), snapshot, character, LOOKAHEAD_LEVELS, state);
   assert.deepEqual(ranked.map(function brief(candidate) { return [candidate.item.name, String(candidate.routeLeg && candidate.routeLeg.zone), Boolean(candidate.inQuestLog)]; }), [["Sand Boots", "Tanaris", false]]);
+});
+
+test("a carried quest counts from the reward's usable level when its zone is a later leg of the path, or when there is no path", function carriedQuestCountsFromUsableLevel() {
+  const fernBoots = sampleItem({ id: 188, name: "Fern Boots", slot: "FEET", usableLevel: 44, requiredLevel: 44, stats: { AGILITY: 10 }, sources: [{ type: "quest", questId: 908, quest: "Fern Errand", zone: "Feralas", level: 47 }] });
+  const { character, snapshot, state } = resetPlanner([fernBoots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }, { zone: "Feralas", toLevel: 52 }] } });
+  const feet = slotOf("FEET");
+  assert.equal(routeAvailability(fernBoots, snapshot, character, state)?.level, 48);
+  snapshot.questLog = [{ questId: 908, complete: false }];
+  resetSourceCaches();
+  const availability = routeAvailability(fernBoots, snapshot, character, state);
+  assert.equal(availability?.level, 44);
+  assert.equal(availability?.leg?.zone, "Feralas");
+  assert.equal(availability?.inQuestLog, undefined);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Fern Boots"]);
+  character.route = { startLevel: null, legs: [] };
+  snapshot.level = 40;
+  resetSourceCaches();
+  assert.equal(earliestSourceLevel(fernBoots, snapshot, character, state), 44);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
+  snapshot.level = 41;
+  resetSourceCaches();
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Fern Boots"]);
 });
 
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
@@ -1069,6 +1092,22 @@ test("a craft's material that nobody lists is priced as crafted from its own mat
     state.tsm = tsmPrices({ prices: { 2589: tsmPrice(10, 10, 50) } });
     const shirt: CraftSource = { type: "craft", profession: "Tailoring", recipeId: 6, reagents: [{ id: 2996, quantity: 3 }] };
     assert.deepEqual(averageMaterialCost(shirt, snapshot, state), { total: 60, missing: 0 });
+  } finally {
+    window.FOREVER_RECIPES = recipes;
+  }
+});
+
+test("the gear page reads Questie for the crafting tool's materials and patterns too, so a vendor material one craft down has a vendor", function gearQuestieReadsCraftingItems() {
+  const robe = sampleItem({ id: 7000, name: "Silk Robe", sources: [{ type: "craft", profession: "Tailoring", recipeId: 6, reagents: [{ id: 4305, quantity: 3 }] }] });
+  resetPlanner([robe]);
+  const recipes = window.FOREVER_RECIPES;
+  window.FOREVER_CRAFTING_ITEMS = { 4291: { name: "Silken Thread", vendorPrice: 500 }, 4305: { name: "Bolt of Silk Cloth" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  window.FOREVER_RECIPES = [{ id: 5, profession: "Tailoring", itemId: 4305, quantity: 1, reagents: [[4306, 4], [4291, 1]], teachingItemId: 4350 }];
+  try {
+    const itemIds = gearQuestieItemIds();
+    for (const itemId of [7000, 4305, 4291, 4350]) {
+      assert.ok(itemIds.includes(itemId), String(itemId));
+    }
   } finally {
     window.FOREVER_RECIPES = recipes;
   }

@@ -105,3 +105,98 @@ test("every page has the pin as its tab icon", function tabIcon() {
   }
   assert.match(fs.readFileSync(new URL("icon.svg", PUBLIC_DIRECTORY), "utf8"), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 64 64">/);
 });
+
+const SOURCE_DIRECTORY = new URL("../web/src/", import.meta.url);
+const PAGE_ENTRIES: Record<string, string> = { "index.html": "main.ts", "crafting.html": "crafting.ts", "professions.html": "professions.ts" };
+const GEAR_ONLY_DATA: Record<string, string> = {
+  FOREVER_BOSS_DROPS: "it names the bosses of gear drops",
+  FOREVER_ELITE_QUEST_IDS: "only gear quests check it",
+  FOREVER_ITEM_EFFECTS: "only gear scores count effects",
+  FOREVER_REPUTATIONS: "only gear rows name factions",
+  FOREVER_VENDOR_REPUTATIONS: "only vendor gear needs it"
+};
+const UNREAD_DATA: Record<string, Record<string, string>> = {
+  "index.html": { FOREVER_RECIPE_NAMES: "only the tool pages name materials", FOREVER_STACK_SIZES: "only profession plans pay postage" },
+  "crafting.html": Object.assign({ FOREVER_STACK_SIZES: "only profession plans pay postage" }, GEAR_ONLY_DATA),
+  "professions.html": Object.assign({ FOREVER_ITEMS: "worn gear details matter only on the gear page" }, GEAR_ONLY_DATA)
+};
+
+function codeImportsOf(text: string): string[] {
+  const imports: string[] = [];
+  for (const match of text.matchAll(/(?:import|export)\s+(type\s+)?(?:[^;"]*?\sfrom\s+)?"(\.[^"]+)"/g)) {
+    if (match[1] === undefined) {
+      imports.push(match[2]);
+    }
+  }
+  return imports;
+}
+
+function pageModules(entry: string): Map<string, string> {
+  const modules = new Map<string, string>();
+  const waiting = [new URL(entry, SOURCE_DIRECTORY)];
+  while (waiting.length > 0) {
+    const url = waiting.pop() as URL;
+    if (modules.has(url.href)) {
+      continue;
+    }
+    const text = fs.readFileSync(url, "utf8");
+    modules.set(url.href, text);
+    for (const path of codeImportsOf(text)) {
+      waiting.push(new URL(path, url));
+    }
+  }
+  return modules;
+}
+
+function globalsDefinedBy(scripts: string[]): Set<string> {
+  const defined = new Set<string>();
+  for (const script of scripts) {
+    for (const name of attributeValues(fs.readFileSync(new URL(script, PUBLIC_DIRECTORY), "utf8"), /window\.([A-Z_]+)\s*=/g)) {
+      defined.add(name);
+    }
+  }
+  return defined;
+}
+
+function loadedScripts(fileName: string, modules: Map<string, string>): string[] {
+  const scripts = plainScriptSources(pageText(fileName)).map(withoutBuildStamp);
+  for (const text of modules.values()) {
+    scripts.push(...attributeValues(text, /"(data\/[a-z-]+\.js)"/g));
+  }
+  return scripts;
+}
+
+function globalsRead(modules: Map<string, string>): Set<string> {
+  const read = new Set<string>();
+  for (const text of modules.values()) {
+    for (const name of attributeValues(text, /window\.(FOREVER_[A-Z_]+|GAME_RULES|ZONE_GUIDE)\b/g)) {
+      read.add(name);
+    }
+  }
+  return read;
+}
+
+test("each page loads every data script its code reads, apart from data only another page's code uses", function pagesLoadTheirData() {
+  for (const fileName of PAGES) {
+    const modules = pageModules(PAGE_ENTRIES[fileName]);
+    const defined = globalsDefinedBy(loadedScripts(fileName, modules));
+    const read = globalsRead(modules);
+    const unread = UNREAD_DATA[fileName];
+    for (const name of read) {
+      assert.ok(defined.has(name) || unread[name] !== undefined, fileName + " reads window." + name + " but loads no script that sets it");
+    }
+    for (const name of Object.keys(unread)) {
+      assert.ok(read.has(name) && !defined.has(name), fileName + " lists window." + name + " as unread (" + unread[name] + "), but its code no longer reads it or the page loads it");
+    }
+  }
+});
+
+test("the tool pages bundle none of the gear page's ranking and card modules", function toolPagesLeaveGearModulesOut() {
+  const gearModules = [new URL("upgrades.ts", SOURCE_DIRECTORY).href, new URL("ui/upgrade-card.ts", SOURCE_DIRECTORY).href];
+  for (const fileName of ["crafting.html", "professions.html"]) {
+    const modules = pageModules(PAGE_ENTRIES[fileName]);
+    for (const href of gearModules) {
+      assert.equal(modules.has(href), false, fileName + " bundles " + href);
+    }
+  }
+});

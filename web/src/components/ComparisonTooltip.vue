@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { comparisonTooltipView } from "../ui/comparison-tooltip.ts";
-import type { Tooltip } from "../ui/upgrade-card.ts";
+import type { Tooltip } from "../ui/tooltip.ts";
 
 const props = defineProps<{ tooltip: Tooltip; extraClass: string; label?: string }>();
 

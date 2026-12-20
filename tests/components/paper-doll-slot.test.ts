@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import type { Candidate, Item, Snapshot, UpgradeOptions } from "../../web/src/types.ts";
-import type { Tooltip } from "../../web/src/ui/upgrade-card.ts";
+import type { Tooltip } from "../../web/src/ui/tooltip.ts";
 
 const plan = vi.hoisted(function sharedPlan() {
   const picks: { item: Item }[] = [];

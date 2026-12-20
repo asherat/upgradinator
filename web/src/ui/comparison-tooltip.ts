@@ -1,4 +1,4 @@
-import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
+import type { Tooltip, TooltipLine } from "./tooltip.ts";
 
 interface TooltipLineView {
   key: number;

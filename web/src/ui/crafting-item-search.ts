@@ -2,7 +2,7 @@ import { craftingItem } from "../crafting-plan.ts";
 import type { Item } from "../types.ts";
 import type { SearchSuggestion } from "./crafting-page.ts";
 import { craftedItemTooltip } from "./item-tooltip.ts";
-import type { Tooltip } from "./upgrade-card.ts";
+import type { Tooltip } from "./tooltip.ts";
 
 function searchItemIcon(itemId: number): Item {
   return craftingItem(itemId) as unknown as Item;
