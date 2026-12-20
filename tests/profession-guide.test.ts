@@ -1913,6 +1913,21 @@ function describeTree(rows: MaterialTreeRow[]): TreeSummary[] {
   });
 }
 
+test("a material's Craft button prices what you still need by whole batches, as the crafting page does", function pricesRestByBatches() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [BOLT]: 1 } })]);
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, {
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Mining", itemId: BOLT, quantity: 2, reagents: [[LINEN, 2]] }
+    ]
+  }));
+  addMiner("Horde");
+  const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const bolts = describeTree(stageRows(savedPlan(guide), null, character)[0].steps[0].materialTree)[0];
+  assert.deepEqual([bolts.item, bolts.count], [BOLT, "1 / 4 ×"]);
+  assert.deepEqual(bolts.options, [["AH ", 300, false, "mode-button"], ["Craft · Alt Smith ", 40, true, "mode-button mode-button-recommended"]]);
+});
+
 test("each step shows where its materials come from, and a chosen source is used for the whole plan", function choosesMaterialSource() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [BOLT]: 1 } })]);
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));
