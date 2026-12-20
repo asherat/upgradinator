@@ -2335,6 +2335,9 @@ test("parts that give no skill are made in one go at the first step of the stage
   assert.deepEqual(stageRows(saved, null, character)[0].steps[0].firstCrafts.map(function doneOf(craft) { return craft.line.done; }), [true]);
   togglePreps(saved, stageRows(saved, null, character)[0].steps[0].firstCrafts[0].ticks);
   assert.deepEqual(saved.donePrep, []);
+  togglePrep(saved, steps[0].firstCrafts[0].tick);
+  const madeFirst = stageRows(saved, null, character)[0].steps;
+  assert.deepEqual(madeFirst.map(function linesOf(row) { return row.firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.done]; }); }), [[["3×", true]], [["6×", false]]], "parts already made keep their own line");
 });
 
 test("a step whose sure crafts are fewer than its points, because its components may add some, is about that many", function countsUnsureComponentPoints() {

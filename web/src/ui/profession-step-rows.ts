@@ -572,16 +572,17 @@ function givesNoSkill(row: FirstCraftRow): boolean {
 }
 
 export function mergeNoSkillFirstCrafts(saved: SavedGuide, rows: StepRow[], context: CrafterContext): void {
-  const kept = new Map<number, FirstCraftRow>();
+  const kept = new Map<string, FirstCraftRow>();
   const grown = new Set<FirstCraftRow>();
   for (const row of rows) {
     row.firstCrafts = row.firstCrafts.filter(function staysHere(craft) {
-      const earlier = kept.get(craft.itemId);
+      const key = craft.itemId + ":" + craft.line.done;
+      const earlier = kept.get(key);
       if (!givesNoSkill(craft)) {
         return true;
       }
       if (earlier === undefined) {
-        kept.set(craft.itemId, craft);
+        kept.set(key, craft);
         return true;
       }
       earlier.crafts.push(...craft.crafts);
