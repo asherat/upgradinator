@@ -262,6 +262,7 @@ export interface GameRules {
   pvpRuleset: string;
   rpRuleset: string;
   rpPvpRuleset: string;
+  hardcoreRuleset: string;
   normalRuleset: string;
   specPresets: Record<string, { unit: string; speed: AttackSpeed; weights: Weights }>;
   statLabels: Record<string, string>;

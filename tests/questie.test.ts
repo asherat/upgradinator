@@ -26,6 +26,12 @@ test("a quest objective's item count comes from the objective text, a or an or n
   assert.equal(objectiveItemCount(gauntlets, "Star Ruby"), 4);
   assert.equal(objectiveItemCount(gauntlets, "Essence of Fire"), 2);
   assert.equal(objectiveItemCount("Bring the Brilliant Gold Ring, a Silver Bar, a Moss Agate, and 30 silver coins.", "Silver Bar"), 1);
+  assert.equal(objectiveItemCount("Bring forty Bloodscalp Tusks to Nimboya.", "Bloodscalp Tusk"), 40);
+  assert.equal(objectiveItemCount("Gather twenty-five Murloc Fins and fifteen Shiny Scales.", "Murloc Fin"), 25);
+  assert.equal(objectiveItemCount("Gather twenty-five Murloc Fins and fifteen Shiny Scales.", "Shiny Scale"), 15);
+  assert.equal(objectiveItemCount("Bring a dozen Crisp Spider Meat.", "Crisp Spider Meat"), 12);
+  assert.equal(objectiveItemCount("Bring a hundred Silk Cloth.", "Silk Cloth"), 100);
+  assert.equal(objectiveItemCount("Bring the Kitten Murloc Fin home.", "Murloc Fin"), 1);
   assert.equal(objectiveItemCount("Bring a Hillman's Cloak, Fine Thread and 10 clumps of Yeti Fur.", "Yeti Fur"), 10);
   assert.equal(objectiveItemCount("Bring a Hillman's Cloak, Fine Thread and 10 clumps of Yeti Fur.", "Fine Thread"), 1);
   assert.equal(objectiveItemCount("Bring a Bolt of Wool.", "Bolt of Woolen Cloth"), null);

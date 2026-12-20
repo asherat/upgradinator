@@ -81,6 +81,15 @@ class QuestTest(unittest.TestCase):
         rewards = {"items": {"items": [{"item": {"id": 5}}]}, "choice_of_items": [{"item": {"id": 7}}]}
         self.assertEqual(sorted(build.collect_reward_item_ids(rewards)), [5, 7])
 
+    def test_notices_which_keys_hold_reward_items(self):
+        quests = {
+            1: {"rewards": {"items": {"items": [{"item": {"id": 5}}, {"item": {"id": 6}}]}}},
+            2: {"rewards": {"items": {"items": [{"item": {"id": 5}}]}, "choice_of_items": [{"item": {"id": 7}}]}},
+            3: {"rewards": {"money": {"value": 100}}},
+        }
+        self.assertEqual(build.reward_keys_notice(quests), "::notice::Quest reward items sit under: choice_of_items[] in 1 quests, items.items[] in 2 quests; 1 quests use more than one.")
+        self.assertEqual(build.reward_keys_notice({}), "::notice::Quest reward items sit under: nothing; 0 quests use more than one.")
+
     def test_reads_quest_faction_from_requirements_or_races(self):
         self.assertEqual(build.quest_faction({"requirements": {"faction": {"type": "HORDE"}}}, {}), "HORDE")
         races = {"requirements": {"races": [{"id": 1}, {"id": 3}]}}
