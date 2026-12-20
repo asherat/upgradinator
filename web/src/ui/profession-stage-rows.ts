@@ -3,13 +3,15 @@ import type { SkillRank } from "../profession-recipes.ts";
 import { toolCategory } from "../profession-tools.ts";
 import type { Guide, GuideLesson } from "../profession-guide.ts";
 import { craftingItem } from "../crafting-plan.ts";
-import type { ShoppingLine, TakingLine } from "../crafting-plan.ts";
+import type { MaterialSource, ShoppingLine, TakingLine } from "../crafting-plan.ts";
 import { planStages, recipesStillCrafted } from "../profession-stages.ts";
 import type { PlannedLesson, PlannedStage } from "../profession-stages.ts";
 import { summedAltCrafts, summedTaking } from "../profession-tallies.ts";
 import type { AltCraft } from "../profession-tallies.ts";
 import type { CrafterContext, PlannedStep } from "../profession-plan.ts";
-import { moneyWhenShort } from "../prices.ts";
+import { formatMoney, moneyWhenShort } from "../prices.ts";
+import { cheaperRoutes } from "../profession-material-tree.ts";
+import type { CheaperRoutes } from "../profession-material-tree.ts";
 import { placesText } from "./inventory-text.ts";
 import { selectedCharacter, snapshotOf, state } from "../state.ts";
 import type { Character, PlanPath, SavedGuide } from "../types.ts";
@@ -196,6 +198,40 @@ export interface StageRow {
   exportName: string;
   toBuy: ExportLine[];
   hasToBuy: boolean;
+  routeSaving: RouteSaving | null;
+}
+
+interface RouteSaving {
+  text: string;
+  choices: Record<string, MaterialSource>;
+}
+
+const ROUTE_SAVING_MIN_COPPER = 10000;
+const ROUTE_SAVING_MIN_SHARE = 0.1;
+
+function materialsText(count: number): string {
+  if (count === 1) {
+    return "1 material";
+  }
+  return count + " materials";
+}
+
+function switchVerb(choices: MaterialSource[], count: number): string {
+  if (choices.every(function isCraft(source) { return source === "craft"; })) {
+    return "crafting " + materialsText(count) + " yourself";
+  }
+  if (choices.every(function isBuy(source) { return source !== "craft"; })) {
+    return "buying " + materialsText(count);
+  }
+  return "getting " + materialsText(count) + " another way";
+}
+
+export function routeSavingOf(found: CheaperRoutes, stillToBuy: number): RouteSaving | null {
+  if (found.saving < ROUTE_SAVING_MIN_COPPER || found.saving < stillToBuy * ROUTE_SAVING_MIN_SHARE) {
+    return null;
+  }
+  const choices = Object.values(found.choices);
+  return { text: "Prices moved: " + switchVerb(choices, choices.length) + " now saves " + formatMoney(Math.round(found.saving)) + ".", choices: found.choices };
 }
 
 function trainingLine(rank: SkillRank, guide: Guide, trainedTo: number): string {
@@ -388,11 +424,13 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
   const steps = stageStepRows(saved, planned, context);
   const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, ownTally: planned.tallies.find(isOwnTally(context.name)), altParts: altParts, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, firstNumber: firstNumber });
   const requirements = stageRequirements(guide, planned, context.skill, training, trainers);
+  const shopping = stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, stillCrafted));
   return Object.assign(
     stageHeading(guide, planned, training),
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
-    stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, stillCrafted))
+    shopping,
+    { routeSaving: routeSavingOf(cheaperRoutes(planned.steps, context, guide.profession, planSupply()), shopping.stillToBuy) }
   );
 }
 

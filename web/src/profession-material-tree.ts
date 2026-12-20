@@ -190,6 +190,52 @@ function cheapestCandidate(candidates: SourceCandidate[]): MaterialSource {
   return cheapest.source;
 }
 
+export function routeOf(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
+  if (materialOptions(node, context, profession, supply).length < 2) {
+    return null;
+  }
+  return chosenSource(node);
+}
+
+export interface CheaperRoutes {
+  saving: number;
+  choices: Record<string, MaterialSource>;
+}
+
+function isChosenOption(option: MaterialOption): boolean {
+  return option.chosen;
+}
+
+function isRecommendedOption(option: MaterialOption): boolean {
+  return option.recommended;
+}
+
+function addCheaperRoute(found: CheaperRoutes, node: PlanNode, context: CrafterContext, profession: string, supply: Supply): void {
+  const options = materialOptions(node, context, profession, supply);
+  const current = options.find(isChosenOption);
+  const best = options.find(isRecommendedOption);
+  if (current === undefined || best === undefined || best.source === current.source || best.cost >= current.cost) {
+    return;
+  }
+  found.saving += current.cost - best.cost;
+  found.choices[node.itemId] = best.source;
+}
+
+export function cheaperRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply): CheaperRoutes {
+  const found: CheaperRoutes = { saving: 0, choices: {} };
+  for (const planned of steps) {
+    if (planned.done) {
+      continue;
+    }
+    for (const plan of planned.plans) {
+      for (const node of collectNodes(plan.root, [])) {
+        addCheaperRoute(found, node, context, profession, supply);
+      }
+    }
+  }
+  return found;
+}
+
 export function materialOptions(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialOption[] {
   const remaining = node.quantity - node.ownUsed;
   const candidates = sourceCandidates(node, context, profession, supply);

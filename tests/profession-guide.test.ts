@@ -16,18 +16,18 @@ import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profess
 import type { MaterialNode } from "../web/src/profession-material-tree.ts";
 import { mailPostage, summedTally } from "../web/src/profession-tallies.ts";
 import type { CharacterTally } from "../web/src/profession-tallies.ts";
-import { lessonCostToday, remainingNetCost, salesPartOf } from "../web/src/profession-stages.ts";
+import { lessonCostToday, materialRoutes, remainingNetCost, salesPartOf } from "../web/src/profession-stages.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
 import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src/profession-plan.ts";
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
-import { startGuidePage } from "../web/src/ui/profession-page.ts";
+import { crafterContext, startGuidePage, switchRoutes } from "../web/src/ui/profession-page.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
-import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
+import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
@@ -755,6 +755,75 @@ test("a finished step costs what it bought at today's prices and leaves what you
   assert.deepEqual(planTotals(saved, 75, character), { total: 5 * 2 * 10, moneyBack: 0, salesBack: 0 });
 });
 
+test("a saved plan crafts a part from materials you hold when that costs less than buying it, even when buying is a little cheaper at market prices", function craftsPartsFromHeldMaterials() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(60), [BOLT]: auction(110) },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 20 } })])
+  });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 75, recipeIds: [1, 2] }];
+  const saved = savedPlan(guideOf({ from: 75, to: 80, steps: [
+    guideStep({ recipeId: 2, itemId: 101, from: 75, to: 80, crafts: 5, cost: 550, makes: 1, reagents: [[BOLT, 1]] })
+  ] }));
+  const stage = stageRows(saved, 75, character)[0];
+  assert.deepEqual(stage.materials.map(function itemOf(row) { return row.itemId; }), [], "no bolts to buy: your linen makes them");
+  assert.equal(stage.stillToBuy, 0);
+  state.inventory = null;
+  assert.deepEqual(stageRows(saved, 75, character)[0].materials.map(function itemOf(row) { return row.itemId; }), [BOLT], "without linen in your bags, buying the bolts is cheaper");
+});
+
+function setUpSmeltedBolts(linenPrice: number, boltPrice: number): Character {
+  const character = setUp({
+    recipes: [
+      { id: 5, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: { 5: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(linenPrice), [BOLT]: auction(boltPrice) }
+  });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 75, recipeIds: [2] }, { name: "Mining", skillPoints: 75, recipeIds: [5] }];
+  return character;
+}
+
+function boltsPlan(): SavedGuide {
+  return savedPlan(guideOf({ from: 75, to: 80, steps: [guideStep({ recipeId: 2, itemId: 101, from: 75, to: 80, crafts: 5, cost: 500, makes: 1, reagents: [[BOLT, 1]] })] }));
+}
+
+function boughtItems(saved: SavedGuide, character: Character): number[] {
+  return stageRows(saved, 75, character)[0].materials.map(function itemOf(row) { return row.itemId; });
+}
+
+test("a plan keeps how it gets each material when prices move, until you switch it", function keepsRoutes() {
+  const character = setUpSmeltedBolts(1000, 5000);
+  const saved = boltsPlan();
+  saved.routes = materialRoutes(saved, crafterContext(character, "Tailoring", 75, []), planSupply());
+  assert.deepEqual(saved.routes, { [BOLT]: "craft" });
+  state.tsm = auctionHouse({ [LINEN]: auction(5000), [BOLT]: auction(6000) });
+  assert.deepEqual(boughtItems(saved, character), [LINEN], "still smelts the bolts, as planned");
+  const stage = stageRows(saved, 75, character)[0];
+  assert.equal(stage.routeSaving?.text, "Prices moved: buying 1 material now saves 2g.");
+  switchRoutes(saved, stage.routeSaving?.choices || {});
+  assert.deepEqual(boughtItems(saved, character), [BOLT]);
+  assert.equal(stageRows(saved, 75, character)[0].routeSaving, null);
+});
+
+test("a material you chose by hand wins over the way the plan saved", function clickWinsOverRoute() {
+  const character = setUpSmeltedBolts(1000, 5000);
+  const saved = Object.assign(boltsPlan(), { routes: { [BOLT]: "craft" }, materialChoices: { [BOLT]: "ah" } });
+  assert.deepEqual(boughtItems(saved, character), [BOLT]);
+});
+
+test("the stage says a cheaper way exists only when it saves at least 1g and a tenth of what is left to buy", function routeSavingBar() {
+  assert.equal(routeSavingOf({ saving: 9999, choices: { 1: "craft" } }, 0), null);
+  assert.equal(routeSavingOf({ saving: 15000, choices: { 1: "craft" } }, 200000), null);
+  assert.equal(routeSavingOf({ saving: 20000, choices: { 1: "craft", 2: "craft" } }, 100000)?.text, "Prices moved: crafting 2 materials yourself now saves 2g.");
+  assert.equal(routeSavingOf({ saving: 20000, choices: { 1: "craft", 2: "ah" } }, 100000)?.text, "Prices moved: getting 2 materials another way now saves 2g.");
+});
+
 test("no new plan is suggested when it saves more than 1g but less than a tenth of what is left", function hintNeedsATenth() {
   const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [LINEN]: auction(29000), [WOOL]: auction(30000) } }));
   startTailoringAt70(character);
@@ -1332,10 +1401,14 @@ test("a stage says which of its materials to buy if a limited-stock vendor has t
   const sold = questieItem([{ type: "vendor", friendlyTo: "AH" }]);
   state.questie = questieDetails({ items: { [BOLT]: sold, [WOOL]: sold, [LINEN]: sold } });
   window.FOREVER_VENDOR_LIMITS = { [BOLT]: { H: 4 }, [WOOL]: { H: 4 }, [LINEN]: { H: 4 } };
+  state.tsm = auctionHouse({ [LINEN]: auction(10), [WOOL]: auction(30), [BOLT]: auction(100) }, { saleRates: { [LINEN]: 1 }, soldPerDay: { [LINEN]: 100000 } });
   const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 10, crafts: 9, reagents: [[BOLT, 1], [WOOL, 1], [LINEN, 1]] });
   const guide = guideOf({ from: 1, to: 10, steps: [step] });
   assert.deepEqual(shopVendorTips(guide, character), [BOLT + " buy 25", WOOL + " avoid 80"]);
+  const enoughLinen = state.inventory;
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 9 } })]);
   assert.equal(stageRows(savedPlan(guide), null, character)[0].materials.find(function isBolt(row) { return row.itemId === BOLT; })?.cost, 900);
+  state.inventory = enoughLinen;
   const craftsBoltsForPoints = guideOf({ from: 1, to: 10, steps: [Object.assign({}, step, { craftedForPoints: [BOLT] })] });
   assert.deepEqual(shopVendorTips(craftsBoltsForPoints, character), [WOOL + " avoid 80"]);
   state.tsm = auctionHouse({ [LINEN]: auction(1), [WOOL]: auction(30), [BOLT]: auction(100) });

@@ -191,6 +191,7 @@ export interface SavedGuide {
   doneTasks?: string[];
   boughtMaterials: string[];
   materialChoices?: Record<string, MaterialSource>;
+  routes?: Record<string, MaterialSource>;
   ignoredCharacters?: string[];
 }
 
