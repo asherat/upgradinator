@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Item } from "../web/src/types.ts";
-import { parseLuaValue } from "../web/src/lua.ts";
+import { REPUTATION_TIER_NAMES } from "../web/src/questie.ts";
 import { publicData, writePublicData } from "./public-data.ts";
 import { ROOT } from "./wago.ts";
 import { scannedItemIds } from "./build-scan-list.ts";
+import { newestSaveFile, readSavedVariables } from "./saved-variables.ts";
 
 type Reputations = ReturnType<typeof publicData<"FOREVER_REPUTATIONS">>;
 
@@ -43,29 +44,8 @@ function plannerData(): PlannerData {
   return { items: publicData("items.js", "FOREVER_ITEMS"), reputations: publicData("reputations.js", "FOREVER_REPUTATIONS") };
 }
 
-function accountFolders(wowFolder: string): string[] {
-  const candidates = [path.join(wowFolder, "WTF", "Account"), path.join(wowFolder, "_forever_", "WTF", "Account")];
-  return candidates.filter(function exists(folder) {
-    return fs.existsSync(folder);
-  });
-}
-
-function newestSaveFile(wowFolder: string): string | null {
-  let newest: string | null = null;
-  for (const accounts of accountFolders(wowFolder)) {
-    for (const account of fs.readdirSync(accounts)) {
-      const file = path.join(accounts, account, "SavedVariables", SAVED_VARIABLES_FILE);
-      if (fs.existsSync(file) && (newest === null || fs.statSync(file).mtimeMs > fs.statSync(newest).mtimeMs)) {
-        newest = file;
-      }
-    }
-  }
-  return newest;
-}
-
 function scanResults(file: string): Scan {
-  const text = fs.readFileSync(file, "utf8");
-  const saved = parseLuaValue(text.slice(text.indexOf("=") + 1)) as { items?: Scan } | null;
+  const saved = readSavedVariables(file) as { items?: Scan } | null;
   if (!saved || !saved.items || !saved.items.results) {
     throw new Error("The scanner's save has no item scan yet. Run /upscan in game, then /reload.");
   }
@@ -81,8 +61,7 @@ function itemName(itemsById: Map<number, Item>, itemId: string | number): string
 }
 
 function requirementText(factionName: string | undefined, tier: number): string {
-  const tierNames = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
-  return factionName + " " + tierNames[tier];
+  return factionName + " " + REPUTATION_TIER_NAMES[tier];
 }
 
 function factionNames(reputations: Reputations): Map<number, string> {
@@ -159,7 +138,7 @@ function main(): void {
   if (!wowFolder) {
     throw new Error("Usage: node tools/check-item-scan.ts \"<World of Warcraft or _forever_ folder>\"");
   }
-  const file = newestSaveFile(wowFolder);
+  const file = newestSaveFile(wowFolder, SAVED_VARIABLES_FILE);
   if (file === null) {
     throw new Error("No " + SAVED_VARIABLES_FILE + " in that WoW folder. Run /upscan in game, then /reload.");
   }

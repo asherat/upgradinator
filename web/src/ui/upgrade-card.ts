@@ -2,7 +2,10 @@ import "../legacy.ts";
 import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
 import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, shareBaseline, slotShare, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
-import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText } from "../sources.ts";
+import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, learningPrice, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText, unmetLearningReputation } from "../sources.ts";
+import { craftingItem } from "../crafting-plan.ts";
+import type { CraftLearning } from "../craft-learning.ts";
+import { favorNote, learningTitle, patternText } from "./craft-pattern.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { setBreakOf } from "../item-sets.ts";
@@ -88,7 +91,7 @@ export function describeSource(source: ItemSource): string {
     return "Found in " + String(source.name) + joinDetails([source.zone]);
   }
   if (source.type === "craft") {
-    return "Crafted: " + String(source.profession);
+    return "Crafted: " + String(source.profession) + patternText(source.learning as CraftLearning | undefined);
   }
   if (source.type === "owned" && source.holder) {
     return "On " + source.holder + ", in the " + String(source.place) + ": mail it";
@@ -390,8 +393,11 @@ export function reachNote(problem: ReachProblem | null, item: Item, snapshot: Sn
   if (problem.kind === "profession") {
     return professionNeedText(problem.profession, problem.level);
   }
-  if (problem.kind === "quest-reputation") {
+  if (problem.kind === "source-reputation") {
     return reputationNeedText(problem.factionId, problem.tier, snapshot);
+  }
+  if (problem.kind === "pattern") {
+    return "Needs " + craftingItem(problem.itemId).name;
   }
   if (problem.kind === "no-source") {
     return "No longer obtainable";
@@ -480,15 +486,44 @@ function auctionPrice(item: Item, gain: number, unit: string): RowPrice | null {
   return { key: "auction", label: "AH", copper: price, note: "", title: title };
 }
 
-function craftPrice(craftSource: CraftSource, snapshot: Snapshot): RowPrice {
-  const cost = averageMaterialCost(craftSource, snapshot, state);
+interface MaterialsPrice {
+  copper: number | null;
+  note: string;
+  title: string;
+}
+
+function materialsPrice(cost: { total: number; missing: number }): MaterialsPrice {
   if (cost.total === 0 && cost.missing > 0) {
-    return { key: "craft", label: "Craft", copper: null, note: "no prices yet", title: "None of its materials has a price yet" };
+    return { copper: null, note: "no prices yet", title: "None of its materials has a price yet" };
   }
   if (cost.missing > 0) {
-    return { key: "craft", label: "Craft", copper: cost.total, note: "+ unpriced", title: "Some materials have no price yet" };
+    return { copper: cost.total, note: "+ unpriced", title: "Some materials have no price yet" };
   }
-  return { key: "craft", label: "Craft", copper: cost.total, note: "", title: "What its materials cost" };
+  return { copper: cost.total, note: "", title: "What its materials cost" };
+}
+
+function withLearningPrice(copper: number | null, craftSource: CraftSource): number | null {
+  if (copper === null) {
+    return null;
+  }
+  return copper + learningPrice(craftSource);
+}
+
+function craftPrice(craftSource: CraftSource, snapshot: Snapshot): RowPrice {
+  const materials = materialsPrice(averageMaterialCost(craftSource, snapshot, state));
+  const learning = craftSource.learning;
+  return { key: "craft", label: "Craft", copper: withLearningPrice(materials.copper, craftSource), note: [materials.note, favorNote(learning)].filter(Boolean).join(" "), title: materials.title + learningTitle(learning) };
+}
+
+export function patternReputationText(craftSource: CraftSource | null, snapshot: Snapshot): string {
+  if (craftSource === null) {
+    return "";
+  }
+  const need = unmetLearningReputation(craftSource, snapshot);
+  if (need === null) {
+    return "";
+  }
+  return "Pattern: " + reputationNeedText(need.factionId, need.tier, snapshot);
 }
 
 export function rowPrices(item: Item, craftSource: CraftSource | null, snapshot: Snapshot, gain: number, unit: string, questMaterials: number | null): RowPrice[] {

@@ -5,7 +5,7 @@ import type { OptionKind, RowPrice } from "../../web/src/ui/upgrade-card.ts";
 
 const calls = vi.hoisted(function sharedCalls() {
   const skipped: string[] = [];
-  const shared: { picked: boolean; toggled: number; hidden: number; skipped: string[]; goldShort: number | null; prices: RowPrice[] | null; setBreak: string; offPath: string; training: string } = { picked: false, toggled: 0, hidden: 0, skipped: skipped, goldShort: null, prices: null, setBreak: "", offPath: "Requires Warsong Outriders - Exalted (you're Neutral)", training: "" };
+  const shared: { picked: boolean; toggled: number; hidden: number; skipped: string[]; goldShort: number | null; prices: RowPrice[] | null; setBreak: string; offPath: string; training: string; patternReputation: string } = { picked: false, toggled: 0, hidden: 0, skipped: skipped, goldShort: null, prices: null, setBreak: "", offPath: "Requires Warsong Outriders - Exalted (you're Neutral)", training: "", patternReputation: "" };
   return shared;
 });
 
@@ -15,6 +15,7 @@ vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
     gainView: function gain() { return { share: "+10.4%", amount: "+92.2 attack power", className: "upgrade-gain gain-positive" }; },
     goldShortOf: function goldShort() { return calls.goldShort; },
     missingReputationText: function reputation() { return ""; },
+    patternReputationText: function patternReputation() { return calls.patternReputation; },
     offPathProblem: function problem() { return { kind: "reputation" }; },
     reachProblemText: function offPath(problem: unknown) {
       if (problem === null) {
@@ -75,6 +76,7 @@ beforeEach(function resetCalls() {
   calls.prices = null;
   calls.training = "";
   calls.setBreak = "";
+  calls.patternReputation = "";
 });
 
 function itemFixture(): Item {
@@ -180,6 +182,11 @@ test("a weapon of a type the character hasn't trained stays suggested and says t
   const note = view.find(".upgrade-notes .upgrade-requirement");
   expect(note.text()).toBe("Train Staves first");
   expect(view.find(".pick-toggle").attributes("aria-label")).toBe("Add Taran Icebreaker to your plan");
+});
+
+test("a craft whose Favor pattern needs a standing you don't have yet says so under the row", function patternStandingNote() {
+  calls.patternReputation = "Pattern: Requires Durotar Supply and Logistics - Honored (you're Friendly)";
+  expect(row("best").find(".upgrade-notes .upgrade-requirement").text()).toBe("Pattern: Requires Durotar Supply and Logistics - Honored (you're Friendly)");
 });
 
 test("a pick that would break a set bonus you wear says so under the row, and a row that breaks none says nothing", function setBreakNote() {

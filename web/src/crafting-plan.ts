@@ -45,6 +45,7 @@ interface InventoryProfession {
   name: string;
   level: number;
   maxLevel: number;
+  recipeIds: number[];
 }
 
 export interface InventoryCharacter {
@@ -330,6 +331,10 @@ export function buyOneOffer(itemId: number, supply: Supply): Offer | null {
   return preferredOffer(singleVendorOffer(itemId, supply), auctionOffer(itemId, supply));
 }
 
+export function buyOneListedOffer(itemId: number, supply: Supply): Offer | null {
+  return preferredOffer(singleVendorOffer(itemId, supply), listedAuctionOffer(itemId, supply));
+}
+
 interface ItemMarket {
   vendor: Offer | null;
   auction: Offer | null;
@@ -477,7 +482,7 @@ export function isIgnoredCharacter(name: string, crafterName: string, ignoredCha
   return name !== crafterName && ignoredCharacters.indexOf(name) !== -1;
 }
 
-function canBeMailed(itemId: number, holder: string, crafterName: string): boolean {
+export function canBeMailed(itemId: number, holder: string, crafterName: string): boolean {
   return holder === crafterName || !isBindOnPickup(itemId);
 }
 

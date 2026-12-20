@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
-import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
+import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, canTakeQuest, questLogQuests, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
@@ -1191,6 +1191,7 @@ function tailoringCraft(): CraftSource {
 test("a bind-on-pickup craft counts only for a character with its profession, and a pick of one says which", function countsBoundCraftsForCrafters() {
   const cap = sampleItem({ id: 171, name: "Stitched Cap", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 }, sources: [tailoringCraft()] });
   const { character, snapshot, state } = resetPlanner([cap]);
+  useRecipes([trainerRecipe(3001, "Tailoring")]);
   assert.deepEqual(obtainableSources(cap, snapshot, character, state), []);
   assert.equal(hasKnownSource(cap, snapshot, character, state), false);
   assert.deepEqual(reachProblem(cap, snapshot, character, state), { kind: "profession", profession: "Tailoring", level: 0 });
@@ -1205,6 +1206,7 @@ test("a bind-on-pickup craft counts only for a character with its profession, an
 test("a bind-on-equip craft counts for every character, since someone else can make it", function countsTradableCraftsForEveryone() {
   const cap = sampleItem({ id: 172, name: "Stitched Cap", slot: "HEAD", binding: "ON_EQUIP", stats: { AGILITY: 15 }, sources: [tailoringCraft()] });
   const { character, snapshot, state } = resetPlanner([cap]);
+  useRecipes([trainerRecipe(3001, "Tailoring")]);
   assert.deepEqual(obtainableSources(cap, snapshot, character, state).map(sourceType), ["craft"]);
 });
 
@@ -1277,7 +1279,7 @@ test("a quest the item data lists counts only when Questie says the character ca
   state.questie = questieDetails({ quests: { 904: questQuest({ id: 904, requiredReputation: { factionId: 87, tier: 6 } }) } });
   resetSourceCaches();
   assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state), []);
-  assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "quest-reputation", factionId: 87, tier: 6 });
+  assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "source-reputation", factionId: 87, tier: 6 });
   assert.equal(offPathText(helm, snapshot, character), "Requires Bloodsail Buccaneers - Revered (you're Neutral)");
   window.FOREVER_REPUTATIONS = undefined;
   assert.equal(offPathText(helm, snapshot, character), "Requires Revered reputation (you're Neutral)");

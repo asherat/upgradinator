@@ -1,4 +1,5 @@
-import type { ItemSource } from "../types.ts";
+import type { CraftSource, ItemSource } from "../types.ts";
+import { namesPattern } from "./craft-pattern.ts";
 import type { PlanEntry } from "./gear-plan.ts";
 
 interface EntryQuest {
@@ -29,6 +30,9 @@ function entrySourceLine(entry: PlanEntry): ItemSource | null {
   if (entry.kind === "owned" || entry.kind === "drop" || entry.kind === "vendor") {
     return entry.source;
   }
+  if (entry.kind === "craft" && entry.source !== null && namesPattern((entry.source as CraftSource).learning)) {
+    return entry.source;
+  }
   return null;
 }
 
@@ -37,7 +41,7 @@ function entryPriceLabel(entry: PlanEntry): string {
     return "Auction house: ";
   }
   if (entry.kind === "craft") {
-    return "Craft it, materials about ";
+    return "Craft it, about ";
   }
   if (entry.kind === "vendor") {
     return "Price: ";

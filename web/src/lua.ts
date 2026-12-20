@@ -121,3 +121,19 @@ export function parseLuaValue(text: string): LuaValue {
 export function isLuaTable(value: LuaValue | undefined): value is LuaTable {
   return value !== null && value !== undefined && typeof value === "object";
 }
+
+export function tableOf(value: LuaValue | undefined): LuaTable {
+  if (isLuaTable(value)) {
+    return value;
+  }
+  return {};
+}
+
+export function listOf(value: LuaValue | undefined): LuaValue[] {
+  const table = tableOf(value);
+  const values: LuaValue[] = [];
+  for (let index = 1; table[String(index)] !== undefined; index += 1) {
+    values.push(table[String(index)]);
+  }
+  return values;
+}

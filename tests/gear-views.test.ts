@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { candidateOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
+import { candidateOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { state } from "../web/src/state.ts";
@@ -18,7 +18,7 @@ import { planEntryView } from "../web/src/ui/plan-entry.ts";
 import { chooseGearFor, playControlsView } from "../web/src/ui/play-controls.ts";
 import { topBarControlsView } from "../web/src/ui/top-bar.ts";
 import { upgradeOptionPickView, upgradeOptionView } from "../web/src/ui/upgrade-option.ts";
-import type { Item, ItemSource, UpgradeOptions } from "../web/src/types.ts";
+import type { CraftSource, Item, ItemSource, UpgradeOptions } from "../web/src/types.ts";
 
 const ICONS = "https://render.worldofwarcraft.com/forever-eu/icons/56/";
 const COIN_COPPER: Record<string, number> = { gold: 10000, silver: 100, copper: 1 };
@@ -28,7 +28,7 @@ function optionsWithBest(slotKey: string, item: Item, gain?: number): UpgradeOpt
 }
 
 function planEntryOf(kind: PlanKind, fields?: Partial<PlanEntry>): PlanEntry {
-  return Object.assign({ key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: kind, source: null, price: null, offPathNote: "", trainingNote: "" }, fields);
+  return Object.assign({ key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: kind, source: null, price: null, offPathNote: "", trainingNote: "", patternNote: "" }, fields);
 }
 
 function dropSource(npc: string): ItemSource {
@@ -71,6 +71,7 @@ test("the gear plan puts Craft all only under the craft group, adds up the cost 
   const bracers = sampleItem({ id: 14, name: "Crafted Bracers", slot: "WRIST", sources: [{ type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [] }] });
   const gloves = sampleItem({ id: 13, name: "Vendor Gloves", slot: "HAND", sources: [{ type: "vendor", npcId: 6, npc: "Trader", zone: "Tanaris", price: 5000 }] });
   const { character, snapshot } = resetPlanner([bracers, gloves]);
+  useRecipes([trainerRecipe(1, "Leatherworking")]);
   state.tsm = tsmPrices({});
   snapshot.money = 3000;
   togglePick("WRIST", bracers);
@@ -262,7 +263,7 @@ test("money reads out exactly, and a rounded amount shows the exact one on hover
   assert.equal(moneyAmountView(1230000, true).title, undefined);
 });
 
-test("a plan entry shows quest steps for a quest and a source line for owned, drop and vendor picks", function planEntrySources() {
+test("a plan entry shows quest steps for a quest and a source line for owned, drop and vendor picks, and for a craft whose pattern you buy", function planEntrySources() {
   const quest: ItemSource = { type: "quest", questId: 100, quest: "Desert Quest", zone: "Tanaris" };
   assert.deepEqual(planEntryView(planEntryOf("quest", { source: quest })).quest, { questId: 100, name: "Desert Quest" });
   assert.equal(planEntryView(planEntryOf("quest")).quest, null);
@@ -273,11 +274,15 @@ test("a plan entry shows quest steps for a quest and a source line for owned, dr
   assert.equal(planEntryView(planEntryOf("vendor", { source: drop })).sourceLine, drop);
   assert.equal(planEntryView(planEntryOf("quest", { source: quest })).sourceLine, null);
   assert.equal(planEntryView(planEntryOf("craft", { source: drop })).sourceLine, null);
+  const trained: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "trainer", price: 100 } };
+  assert.equal(planEntryView(planEntryOf("craft", { source: trained })).sourceLine, null);
+  const favorPattern: CraftSource = { type: "craft", profession: "Leatherworking", recipeId: 1, reagents: [], learning: { way: "favor", price: 0, favor: 90 } };
+  assert.equal(planEntryView(planEntryOf("craft", { source: favorPattern })).sourceLine, favorPattern);
 });
 
 test("a plan entry labels its price by where you buy it, and says when there is no price or way", function planEntryPrices() {
   assert.equal(planEntryView(planEntryOf("auction")).priceLabel, "Auction house: ");
-  assert.equal(planEntryView(planEntryOf("craft")).priceLabel, "Craft it, materials about ");
+  assert.equal(planEntryView(planEntryOf("craft")).priceLabel, "Craft it, about ");
   assert.equal(planEntryView(planEntryOf("vendor")).priceLabel, "Price: ");
   assert.equal(planEntryView(planEntryOf("quest")).priceLabel, "");
   assert.equal(planEntryView(planEntryOf("quest", { price: 160000 })).price, null, "a quest's Mats count in the plan's cost but get no line of their own");
