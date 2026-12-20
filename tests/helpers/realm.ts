@@ -24,6 +24,7 @@ export function resetPlanner(items?: Item[] | null, characterOverrides?: Partial
   state.questie = null;
   state.inventory = null;
   state.folderNeedsPermission = false;
+  state.folderRead = false;
   const character: Character = Object.assign({ slug: "test-hero", displayName: "Test Hero", hiddenItemIds: [] }, characterOverrides);
   state.settings.characters.push(character);
   state.settings.selectedCharacterSlug = character.slug;

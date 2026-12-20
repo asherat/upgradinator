@@ -606,13 +606,14 @@ function firstNameOf(displayName: string): string {
 }
 
 function recipientOf(name: string, characters: AddonCharacter[]): AddonCharacter | null {
+  const typed = name.toLowerCase();
   for (const character of characters) {
-    if (character.displayName === name) {
+    if (character.displayName.toLowerCase() === typed) {
       return character;
     }
   }
   const sameFirstName = characters.filter(function hasFirstName(character) {
-    return firstNameOf(character.displayName) === name;
+    return firstNameOf(character.displayName).toLowerCase() === typed;
   });
   if (sameFirstName.length === 1) {
     return sameFirstName[0];

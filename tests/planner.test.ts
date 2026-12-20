@@ -5,14 +5,15 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
-import { averageMaterialCost, canTakeQuest, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { averageMaterialCost, canTakeQuest, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
-import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
+import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { planGroups, togglePick } from "../web/src/ui/gear-plan.ts";
-import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, statLabel, weaponTrainingText } from "../web/src/ui/upgrade-card.ts";
+import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, weaponTrainingText } from "../web/src/ui/upgrade-card.ts";
+import { statLabel } from "../web/src/ui/tooltip.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
@@ -405,6 +406,28 @@ test("a carried quest's reward still has to be usable within the look-ahead, and
   assert.deepEqual(ranked.map(function brief(candidate) { return [candidate.item.name, String(candidate.routeLeg && candidate.routeLeg.zone), Boolean(candidate.inQuestLog)]; }), [["Sand Boots", "Tanaris", false]]);
 });
 
+test("a carried quest counts from the reward's usable level when its zone is a later leg of the path, or when there is no path", function carriedQuestCountsFromUsableLevel() {
+  const fernBoots = sampleItem({ id: 188, name: "Fern Boots", slot: "FEET", usableLevel: 44, requiredLevel: 44, stats: { AGILITY: 10 }, sources: [{ type: "quest", questId: 908, quest: "Fern Errand", zone: "Feralas", level: 47 }] });
+  const { character, snapshot, state } = resetPlanner([fernBoots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }, { zone: "Feralas", toLevel: 52 }] } });
+  const feet = slotOf("FEET");
+  assert.equal(routeAvailability(fernBoots, snapshot, character, state)?.level, 48);
+  snapshot.questLog = [{ questId: 908, complete: false }];
+  resetSourceCaches();
+  const availability = routeAvailability(fernBoots, snapshot, character, state);
+  assert.equal(availability?.level, 44);
+  assert.equal(availability?.leg?.zone, "Feralas");
+  assert.equal(availability?.inQuestLog, undefined);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Fern Boots"]);
+  character.route = { startLevel: null, legs: [] };
+  snapshot.level = 40;
+  resetSourceCaches();
+  assert.equal(earliestSourceLevel(fernBoots, snapshot, character, state), 44);
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
+  snapshot.level = 41;
+  resetSourceCaches();
+  assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Fern Boots"]);
+});
+
 test("a zone visited twice counts on its later visit too", function countsLaterVisit() {
   const item = sampleItem({ id: 41, usableLevel: 50, sources: [questSource(501, "Return", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([item]);
@@ -667,7 +690,7 @@ test("feral only gets leather armor; resto may still use cloth, and cloaks are f
   resetSourceCaches();
   assert.equal(names(head)[0], "White Bandit Mask");
   character.spec = "druid-feral-cat";
-  assert.equal(isUpgradeForAnySpec(clothMask, character, snapshot, state), true);
+  assert.equal(isUpgradeForAnySpec(clothMask, character, snapshot, LOOKAHEAD_LEVELS, state), true);
 });
 
 test("hunters wear mail only from level 40, and then only mail for armor slots", function huntersWearMailFromForty() {
@@ -774,8 +797,8 @@ test("upgrades under 5% of the item they replace are not suggested, however big 
   assert.equal(isWorthwhileGain(0.1, 0), true);
   const names = rankedCandidatesForSlot(slotOf("LEGS"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName);
   assert.deepEqual(names, ["Real Legs"]);
-  assert.equal(isUpgradeForAnySpec(tinyLegs, character, snapshot, state), false);
-  assert.equal(isUpgradeForAnySpec(realLegs, character, snapshot, state), true);
+  assert.equal(isUpgradeForAnySpec(tinyLegs, character, snapshot, LOOKAHEAD_LEVELS, state), false);
+  assert.equal(isUpgradeForAnySpec(realLegs, character, snapshot, LOOKAHEAD_LEVELS, state), true);
 });
 
 test("an upgrade row shows its gain as a share of the item it replaces, and its auction price with the gold per point on hover", function showsGainShare() {
@@ -811,8 +834,8 @@ test("a small upgrade still shows when it is free in a zone on your leveling pat
   assert.deepEqual(candidateNames(), []);
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
   assert.deepEqual(candidateNames(), ["Corrupted Riverglades Pendant"]);
-  assert.equal(isUpgradeForAnySpec(pendant, character, snapshot, state), true);
-  assert.equal(isUpgradeForAnySpec(tinyCharm, character, snapshot, state), false);
+  assert.equal(isUpgradeForAnySpec(pendant, character, snapshot, LOOKAHEAD_LEVELS, state), true);
+  assert.equal(isUpgradeForAnySpec(tinyCharm, character, snapshot, LOOKAHEAD_LEVELS, state), false);
   character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] };
   assert.deepEqual(candidateNames(), []);
 });
@@ -930,12 +953,12 @@ test("a drop in a path zone counts as free on your path only if you can use it b
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 44 }] };
   assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant"]);
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
-  assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, state), false);
+  assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, LOOKAHEAD_LEVELS, state), false);
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
   resetSourceCaches();
   assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant", "Late Pendant"]);
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay?.item.name, "Late Pendant");
-  assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, state), true);
+  assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, LOOKAHEAD_LEVELS, state), true);
 });
 
 test("gear in the character's own bags counts as a free source; gear on your other characters doesn't while their save can't say it isn't bound", function ownBagsCountAsFreeSource() {
@@ -1069,6 +1092,22 @@ test("a craft's material that nobody lists is priced as crafted from its own mat
     state.tsm = tsmPrices({ prices: { 2589: tsmPrice(10, 10, 50) } });
     const shirt: CraftSource = { type: "craft", profession: "Tailoring", recipeId: 6, reagents: [{ id: 2996, quantity: 3 }] };
     assert.deepEqual(averageMaterialCost(shirt, snapshot, state), { total: 60, missing: 0 });
+  } finally {
+    window.FOREVER_RECIPES = recipes;
+  }
+});
+
+test("the gear page reads Questie for the crafting tool's materials and patterns too, so a vendor material one craft down has a vendor", function gearQuestieReadsCraftingItems() {
+  const robe = sampleItem({ id: 7000, name: "Silk Robe", sources: [{ type: "craft", profession: "Tailoring", recipeId: 6, reagents: [{ id: 4305, quantity: 3 }] }] });
+  resetPlanner([robe]);
+  const recipes = window.FOREVER_RECIPES;
+  window.FOREVER_CRAFTING_ITEMS = { 4291: { name: "Silken Thread", vendorPrice: 500 }, 4305: { name: "Bolt of Silk Cloth" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  window.FOREVER_RECIPES = [{ id: 5, profession: "Tailoring", itemId: 4305, quantity: 1, reagents: [[4306, 4], [4291, 1]], teachingItemId: 4350 }];
+  try {
+    const itemIds = gearQuestieItemIds();
+    for (const itemId of [7000, 4305, 4291, 4350]) {
+      assert.ok(itemIds.includes(itemId), String(itemId));
+    }
   } finally {
     window.FOREVER_RECIPES = recipes;
   }
@@ -1454,4 +1493,80 @@ test("a skipped dungeon's drops count again once a new dungeon list no longer ha
   window.FOREVER_DUNGEONS = [];
   assert.equal(obtainableSources(ring, snapshot, character, state).length, 1);
   window.FOREVER_DUNGEONS = realDungeons;
+});
+
+function tankWeapons(): Record<string, Item> {
+  function quest(id: number): ItemSource[] {
+    return [questSource(id, "Quest " + id, "Tanaris")];
+  }
+  return {
+    wornMaul: sampleItem({ id: 300, name: "Worn Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 20 } }),
+    sword: sampleItem({ id: 301, name: "Plain Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", stats: { STAMINA: 12 }, sources: quest(301) }),
+    shield: sampleItem({ id: 302, name: "Plain Shield", slot: "SHIELD", itemSubclass: "Shield", stats: { STAMINA: 15 }, sources: quest(302) }),
+    maul: sampleItem({ id: 303, name: "Better Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 24 }, sources: quest(303) }),
+    bigMaul: sampleItem({ id: 304, name: "Big Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 30 }, sources: quest(304) })
+  };
+}
+
+test("behind a worn two-hander, a one-hander and an off hand are weighed together and both rows show the pair's share", function weighsPairBehindTwoHander() {
+  const weapons = tankWeapons();
+  const { character, snapshot, state } = resetPlanner([weapons.sword, weapons.shield, weapons.maul]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-protection"];
+  snapshot.equipment.MAIN_HAND = weapons.wornMaul;
+  resetSourceCaches();
+  const ranking = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state);
+  assert.equal(ranking.optionsBySlot.MAIN_HAND.best.item.name, "Plain Sword");
+  assert.equal(ranking.optionsBySlot.OFF_HAND.best.item.name, "Plain Shield");
+  assert.equal(gainView(ranking.optionsBySlot.MAIN_HAND.best, character, slotOf("MAIN_HAND")).share, "+35%");
+  assert.equal(gainView(ranking.optionsBySlot.OFF_HAND.best, character, slotOf("OFF_HAND")).share, "+35%");
+  assert.equal(slotGainBadge(ranking.optionsBySlot.OFF_HAND.best, character, slotOf("OFF_HAND")), "+35%");
+});
+
+test("the why-not tool gets the same weapon partners as the page: the best off hand for a one-hander, the best one-hander for an off hand", function sharesWeaponPartners() {
+  const weapons = tankWeapons();
+  const { character, snapshot, state } = resetPlanner([weapons.sword, weapons.shield, weapons.maul]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-protection"];
+  assert.deepEqual(weaponPartners(character, snapshot, "paladin-protection", LOOKAHEAD_LEVELS, state), { mainHand: 0, offHand: 0 });
+  snapshot.equipment.MAIN_HAND = weapons.wornMaul;
+  resetSourceCaches();
+  assert.deepEqual(weaponPartners(character, snapshot, "paladin-protection", LOOKAHEAD_LEVELS, state), { mainHand: 15, offHand: -8 });
+});
+
+test("a better two-hander still wins over a pair that gains less, and the off hand stays empty", function twoHanderBeatsWeakerPair() {
+  const weapons = tankWeapons();
+  const { character, snapshot, state } = resetPlanner([weapons.sword, weapons.shield, weapons.bigMaul]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-protection"];
+  snapshot.equipment.MAIN_HAND = weapons.wornMaul;
+  resetSourceCaches();
+  const ranking = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state);
+  assert.equal(ranking.optionsBySlot.MAIN_HAND.best.item.name, "Big Maul");
+  assert.equal(ranking.optionsBySlot.MAIN_HAND.quicker, null);
+  assert.equal(ranking.optionsBySlot.OFF_HAND, undefined);
+});
+
+test("a druid behind a staff gets no shield, and a class without one-handers to pair gets no off hand", function noShieldForDruid() {
+  const weapons = tankWeapons();
+  const { character, snapshot, state } = resetPlanner([weapons.shield]);
+  snapshot.talentSpecs = ["druid-feral-bear"];
+  snapshot.equipment.MAIN_HAND = weapons.wornMaul;
+  resetSourceCaches();
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("OFF_HAND"), snapshot, character, LOOKAHEAD_LEVELS, state), []);
+  assert.equal(rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot.OFF_HAND, undefined);
+});
+
+test("hidden pair parts stay hidden on Refresh while the pair would still beat the worn two-hander", function keepsHiddenPairParts() {
+  const weapons = tankWeapons();
+  const { character, snapshot, state } = resetPlanner([weapons.sword, weapons.shield]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-protection"];
+  snapshot.equipment.MAIN_HAND = weapons.wornMaul;
+  resetSourceCaches();
+  assert.equal(isUpgradeForAnySpec(weapons.sword, character, snapshot, LOOKAHEAD_LEVELS, state), true);
+  assert.equal(isUpgradeForAnySpec(weapons.shield, character, snapshot, LOOKAHEAD_LEVELS, state), true);
+  snapshot.equipment.MAIN_HAND = weapons.bigMaul;
+  resetSourceCaches();
+  assert.equal(isUpgradeForAnySpec(weapons.sword, character, snapshot, LOOKAHEAD_LEVELS, state), false);
 });

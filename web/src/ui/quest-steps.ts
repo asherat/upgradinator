@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { characterChainSteps, completedQuests, completedStepCount, isQuestieConnected, takeableSteps } from "../sources.ts";
+import { chainProgress, characterChainSteps, completedQuests, isQuestieConnected, takeableSteps } from "../sources.ts";
 import type { Snapshot } from "../types.ts";
 import type { ChainStep, Place, QuestieDetails } from "../questie.ts";
 import { hasMap, mapTargetAttributes } from "./map-target.ts";
@@ -34,7 +34,6 @@ interface QuestPlaceView {
 interface QuestStepsView {
   title: QuestTitle;
   nextStep: ChainStepView | null;
-  needsQuestie: boolean;
   isChainDone: boolean;
   progress: string;
   otherSteps: ChainStepView[];
@@ -116,10 +115,11 @@ export function questPlaceView(place: Place | null): QuestPlaceView {
 }
 
 function chainProgressText(steps: ChainStep[], completed: Set<number>): string {
-  if (steps.length <= 1) {
+  const chain = chainProgress(steps, completed);
+  if (chain.total <= 1) {
     return "";
   }
-  return completedStepCount(steps, completed) + " of " + steps.length + " quests in this chain done";
+  return chain.done + " of " + chain.total + " quests in this chain done";
 }
 
 function chainStepView(step: ChainStep): ChainStepView {
@@ -160,7 +160,6 @@ export function questStepsView(questie: QuestieDetails | null, questId: number, 
   return {
     title: chainQuestTitle(nextStep, questName, questId),
     nextStep: nextStep,
-    needsQuestie: !hasQuestie,
     isChainDone: hasQuestie && available.length === 0 && completed.has(questId),
     progress: chainProgressText(steps, completed),
     otherSteps: alsoAvailableSteps(available),

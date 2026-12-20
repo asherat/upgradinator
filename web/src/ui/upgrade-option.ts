@@ -8,7 +8,8 @@ import type { IconName } from "./icons.ts";
 import { isPicked } from "./gear-plan.ts";
 import { skipDungeon } from "./not-interested.ts";
 import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
-import type { GainView, OptionKind, RowPrice, Tooltip } from "./upgrade-card.ts";
+import type { GainView, OptionKind, RowPrice } from "./upgrade-card.ts";
+import type { Tooltip } from "./tooltip.ts";
 import { isCountedDungeon } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
 

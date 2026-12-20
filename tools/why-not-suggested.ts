@@ -6,7 +6,7 @@ import { activeSpec, canUseItem, gainsInEverySlot, isWorthwhileGain, isWorthwhil
 import type { SlotGain } from "../web/src/scoring.ts";
 import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, ownedSuffixes, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
 import { listedCharacters, loadState, selectedPlayerScope, state } from "../web/src/state.ts";
-import { candidateVerdict, rankEverySlot, rankedCandidatesForSlot, routeAvailability } from "../web/src/upgrades.ts";
+import { candidateVerdict, rankEverySlot, rankedCandidatesForSlot, routeAvailability, weaponPartners } from "../web/src/upgrades.ts";
 import type { Candidate, Character, FolderData, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
 import { readFromLocalFolder, runDataScripts } from "./local-wow-folder.ts";
 
@@ -21,7 +21,7 @@ interface Pick {
 }
 
 const USAGE = "Usage: node tools/why-not-suggested.ts \"<WoW folder>\" <item id or name> [class or character name]";
-const DATA_SCRIPTS = ["items.js", "item-scan.js", "later-items.js", "item-effects.js", "quests.js", "race-bits.js", "crafting-items.js", "vendor-stock.js", "vendor-reputations.js", "zones.js", "npc-zones.js"];
+const DATA_SCRIPTS = ["items.js", "item-scan.js", "later-items.js", "item-effects.js", "quests.js", "race-bits.js", "recipes.js", "crafting-items.js", "vendor-stock.js", "vendor-reputations.js", "zones.js", "npc-zones.js"];
 const LOOKAHEADS = [3, 10];
 const PAGE_LOOKAHEAD = 3;
 const TOP_CANDIDATES = 3;
@@ -185,7 +185,7 @@ function suggestionLines(item: Item, slots: SlotDefinition[], player: Player): s
 
 function specLines(item: Item, player: Player, specKey: string): string[] {
   const weights = weightsForSpec(player.character, player.snapshot, specKey);
-  const gains = gainsInEverySlot(item, player.snapshot, weights, ownedSuffixes(item, player.snapshot, player.character, state));
+  const gains = gainsInEverySlot(item, player.snapshot, weights, ownedSuffixes(item, player.snapshot, player.character, state), weaponPartners(player.character, player.snapshot, specKey, PAGE_LOOKAHEAD, state));
   const slots = gains.map(function slotOf(slot) { return slot.slotDefinition; });
   const lines = ["Spec " + specLabel(specKey) + ": suits spec " + yesNo(suitsSpec(item, specKey, player.snapshot, state))];
   for (const slot of gains) {

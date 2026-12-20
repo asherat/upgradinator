@@ -5,8 +5,8 @@ import { recipeLevels } from "../profession-recipes.ts";
 import { itemById } from "../sources.ts";
 import type { Item } from "../types.ts";
 import { hasItemData, itemData } from "./item-data.ts";
-import { statLabel } from "./upgrade-card.ts";
-import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
+import { statLabel } from "./tooltip.ts";
+import type { Tooltip, TooltipLine } from "./tooltip.ts";
 
 const HAND_LABELS: Record<string, string> = { TWOHWEAPON: "Two-hand", WEAPON: "One-hand", HOLDABLE: "Held in off hand" };
 const BINDING_TEXTS: Record<string, string> = { ON_EQUIP: "Binds when equipped", ON_ACQUIRE: "Binds when picked up" };

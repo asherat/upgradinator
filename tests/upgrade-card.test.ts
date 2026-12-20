@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import type { CraftSource, Item, Swing } from "../web/src/types.ts";
-import { comparisonTooltip, creatureLevelText, creatureRankText, describeSource, effectNote, gainView, itemTooltip, joinDetails, missingReputationText, offPathText, optionSubtitle, questLevelText, questPrefix, routeBadge, rowPrices, slotGainBadge, sourcePlace, statLabel } from "../web/src/ui/upgrade-card.ts";
-import type { TooltipLine } from "../web/src/ui/upgrade-card.ts";
+import { comparisonTooltip, creatureLevelText, creatureRankText, describeSource, effectNote, gainView, itemTooltip, joinDetails, missingReputationText, offPathText, optionSubtitle, questLevelText, questPrefix, routeBadge, rowPrices, slotGainBadge, sourcePlace } from "../web/src/ui/upgrade-card.ts";
+import { statLabel } from "../web/src/ui/tooltip.ts";
+import type { TooltipLine } from "../web/src/ui/tooltip.ts";
 
 const NO_SWING: Swing = { seconds: 0, averageHit: 0 };
 

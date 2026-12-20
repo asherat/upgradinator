@@ -175,19 +175,16 @@ test("a quest chain is read only with Questie connected, without the other facti
     prerequisitesLine(3, [1, 2])
   ]);
   const connected = questStepsView(details, 3, "Final Step", snapshot);
-  assert.equal(connected.needsQuestie, false);
   assert.equal(connected.progress, "0 of 2 quests in this chain done");
   assert.deepEqual(connected.title, { name: "First Step", url: WOWHEAD + "quest=1", level: " (level 40)" });
   assert.deepEqual(connected.otherSteps, []);
   const withoutQuestie = questStepsView(null, 3, "Final Step", snapshot);
-  assert.equal(withoutQuestie.needsQuestie, true);
   assert.equal(withoutQuestie.isChainDone, false);
   assert.equal(withoutQuestie.nextStep, null);
   assert.equal(withoutQuestie.progress, "");
   assert.deepEqual(withoutQuestie.title, { name: "Final Step", url: WOWHEAD + "quest=3", level: "" });
   const withoutReader = Object.assign(questieDetails({}), { reader: undefined }) as unknown as QuestieDetails;
   const unread = questStepsView(withoutReader, 3, "Final Step", snapshot);
-  assert.equal(unread.needsQuestie, true);
   assert.equal(unread.nextStep, null);
   assert.equal(unread.progress, "");
 });
@@ -545,4 +542,24 @@ test("in Dungeons mode, empty levels and gaps are filled with dungeons", functio
   assert.deepEqual(zoneNames(emptyLevelsView(leg(null, 18, 21, ["Ashvale"]), "Blackfathom Deeps", "HORDE", true).fillers), ["Shadowfang Keep", "Wailing Caverns"]);
   const gap: PendingGap = { zone: "Blackfathom Deeps", fromLevel: 18, startLevel: 22 };
   assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", true).fillers), ["Shadowfang Keep", "Wailing Caverns"]);
+});
+
+test("a chain counts either-or steps as one, done once any of them is, and leaves out a step closed by its exclusive partner", function countsChainProgressByWaysIn() {
+  const { snapshot } = resetPlanner();
+  const details = questDatabase([
+    questLine(2, { 1: "Way One", 5: 40, 17: 17 }),
+    questLine(3, { 1: "Way Two", 5: 40, 17: 17 }),
+    questLine(4, { 1: "Way Three", 5: 40, 17: 17 }),
+    questLine(9, { 1: "Ways In End", 5: 42, 17: 17 }),
+    tocLine("Quest-9-13", encodeBase64([2, 3, 4])),
+    questLine(6, { 1: "Closed Detour", 5: 40, 17: 17 }),
+    tocLine("Quest-6-16", encodeBase64([7])),
+    questLine(8, { 1: "Open Step", 5: 40, 17: 17 }),
+    questLine(10, { 1: "Group End", 5: 42, 17: 17 }),
+    prerequisitesLine(10, [6, 8])
+  ]);
+  assert.equal(questStepsView(details, 9, "Ways In End", snapshot).progress, "0 of 2 quests in this chain done");
+  assert.equal(questStepsView(details, 9, "Ways In End", withCompletedQuests(snapshot, [3])).progress, "1 of 2 quests in this chain done");
+  assert.equal(questStepsView(details, 10, "Group End", snapshot).progress, "0 of 3 quests in this chain done");
+  assert.equal(questStepsView(details, 10, "Group End", withCompletedQuests(snapshot, [7])).progress, "0 of 2 quests in this chain done");
 });
