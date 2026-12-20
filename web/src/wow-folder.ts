@@ -131,20 +131,35 @@ async function gameDirectory(rootHandle: FileSystemDirectoryHandle): Promise<Fil
   return null;
 }
 
+function nullIfNotFound(error: unknown): null {
+  if ((error as Error).name === "NotFoundError") {
+    return null;
+  }
+  throw error;
+}
+
 async function openFile(directory: FileSystemDirectoryHandle, fileName: string): Promise<File | null> {
   try {
     const fileHandle = await directory.getFileHandle(fileName);
     return await fileHandle.getFile();
-  } catch {
-    return null;
+  } catch (error) {
+    return nullIfNotFound(error);
   }
 }
 
 async function textOf(file: File): Promise<string | null> {
   try {
     return await file.text();
+  } catch (error) {
+    return nullIfNotFound(error);
+  }
+}
+
+async function saveText(file: File): Promise<string> {
+  try {
+    return await file.text();
   } catch {
-    return null;
+    return "";
   }
 }
 
@@ -185,7 +200,7 @@ async function readSave(fileHandle: FileSystemFileHandle): Promise<FileContents>
   if (file === null) {
     return { text: "", modifiedAt: 0 };
   }
-  return { text: (await textOf(file)) || "", modifiedAt: file.lastModified };
+  return { text: await saveText(file), modifiedAt: file.lastModified };
 }
 
 async function accountSaves(rootHandle: FileSystemDirectoryHandle, fileName: string): Promise<AccountSave[]> {

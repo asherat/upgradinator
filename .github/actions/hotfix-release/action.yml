@@ -33,7 +33,8 @@ runs:
         git merge --no-ff "hotfix/$VERSION" -m "merges hotfix/$VERSION into main"
         git tag "v$VERSION"
         for tag in $EXTRA_TAGS; do git tag "$tag"; done
-        git checkout -B develop origin/develop
+        git fetch origin develop
+        git checkout -B develop FETCH_HEAD
         if git merge --no-ff main -m "merges hotfix/$VERSION into develop"; then
           git push --atomic origin main develop "v$VERSION" $EXTRA_TAGS
         else

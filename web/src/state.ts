@@ -31,6 +31,7 @@ export interface PlannerState {
   folderNeedsPermission: boolean;
   folderCheck: FolderCheck | null;
   folderErrors: Partial<Record<FolderSource, string>>;
+  folderRead: boolean;
   unreadableSave: boolean;
   upgradeOptions: (UpgradeOptions | PairedUpgradeOptions)[];
   upgradesBySlot: Record<string, UpgradeOptions>;
@@ -58,6 +59,7 @@ export const state: PlannerState = reactive({
   folderNeedsPermission: false,
   folderCheck: null,
   folderErrors: {},
+  folderRead: false,
   unreadableSave: false,
   upgradeOptions: shallowRef([]),
   upgradesBySlot: shallowRef({}),

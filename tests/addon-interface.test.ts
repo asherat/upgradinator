@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 
-import { interfaceOfVersion, tocInterface, nextPatchVersion, updatedAddonFiles } from "../tools/check-addon-interface.ts";
+import { DEV_ADDON_TOCS, interfaceOfVersion, tocInterface, nextPatchVersion, updatedAddonFiles, withInterface } from "../tools/check-addon-interface.ts";
+import { ROOT } from "../tools/wago.ts";
 
 function addonTexts() {
   return {
@@ -43,4 +45,18 @@ test("a CRLF .toc keeps its line endings when updated", function aCrlfTocKeepsIt
   assert.equal(updated.toc, "## Interface: 16100\r\n## Version: 0.4.1\r\n## Title: Upgradinator\r\n");
   assert.equal(updated.lua, "local ADDON_VERSION = \"0.4.1\"\r\n");
   assert.equal(updated.site, "export const NEWEST_ADDON_VERSION = \"0.4.1\";\r\n");
+});
+
+test("a new Forever version also sets the interface of every developer addon, keeping its version", function devAddonsFollow() {
+  const devAddons = readdirSync(path.join(ROOT, "addons")).filter(function isDevAddon(name) {
+    return name !== "Upgradinator";
+  });
+  assert.deepEqual(DEV_ADDON_TOCS.map(function relativeOf(tocPath) { return path.relative(ROOT, tocPath); }).sort(), devAddons.map(function tocOf(name) { return path.join("addons", name, name + ".toc"); }).sort());
+  for (const tocPath of DEV_ADDON_TOCS) {
+    const toc = readFileSync(tocPath, "utf8");
+    const updated = withInterface(toc, 16100);
+    assert.equal(tocInterface(updated), 16100);
+    assert.equal(/^## Version: ([^\r\n]+)/m.exec(updated)?.[1], /^## Version: ([^\r\n]+)/m.exec(toc)?.[1]);
+  }
+  assert.equal(withInterface("## Interface: 16001\r\n## Version: 0.2.0\r\n", 16100), "## Interface: 16100\r\n## Version: 0.2.0\r\n");
 });
