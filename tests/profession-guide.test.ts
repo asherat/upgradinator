@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { auction, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
-import { buyOffer, buyOneOffer, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
+import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
 import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
 import { buildGuide, levelingCosts, netCost, sumMaterials } from "../web/src/profession-guide.ts";
@@ -12,7 +12,7 @@ import type { RecipeLevels, TrainingCosts } from "../web/src/profession-recipes.
 import type { Guide, GuideStep } from "../web/src/profession-guide.ts";
 import { exportText } from "../web/src/ui/shopping-export.ts";
 import { combinedPart, mergeSameCraftSteps, planSteps } from "../web/src/profession-plan.ts";
-import { madeAboveCount, prepMaterials, stepMaterials, summedRoutes } from "../web/src/profession-material-tree.ts";
+import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profession-material-tree.ts";
 import type { MaterialNode } from "../web/src/profession-material-tree.ts";
 import { mailPostage, summedTally } from "../web/src/profession-tallies.ts";
 import type { CharacterTally } from "../web/src/profession-tallies.ts";
@@ -27,7 +27,7 @@ import { compareProfessions, comparison, comparisonNote, comparisonRows, hideCom
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
-import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
+import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
@@ -795,7 +795,7 @@ function boltsPlan(): SavedGuide {
 
 function planRouteSaving(saved: SavedGuide, character: Character) {
   const stages = stageRows(saved, 75, character);
-  return routeSavingOf(summedRoutes(stages.map(function routesOf(stage) { return stage.cheaperRoutes; })), costStillToBuy(stages));
+  return routeSavingOf(planRouteSwitch(saved, stages, 75, character), costStillToBuy(stages));
 }
 
 function boughtItems(saved: SavedGuide, character: Character): number[] {
@@ -805,8 +805,8 @@ function boughtItems(saved: SavedGuide, character: Character): number[] {
 test("a plan keeps how it gets each material when prices move, until you switch it", function keepsRoutes() {
   const character = setUpSmeltedBolts(1000, 5000);
   const saved = boltsPlan();
-  saved.routes = materialRoutes(saved, crafterContext(character, "Tailoring", 75, []), planSupply());
-  assert.deepEqual(saved.routes, { [BOLT]: "craft" });
+  saved.stepRoutes = materialRoutes(saved, crafterContext(character, "Tailoring", 75, []), planSupply());
+  assert.deepEqual(saved.stepRoutes, { 0: { [BOLT]: "craft" } });
   state.tsm = auctionHouse({ [LINEN]: auction(5000), [BOLT]: auction(6000) });
   assert.deepEqual(boughtItems(saved, character), [LINEN], "still smelts the bolts, as planned");
   const saving = planRouteSaving(saved, character);
@@ -814,21 +814,87 @@ test("a plan keeps how it gets each material when prices move, until you switch 
   saved.materialChoices = { [LINEN]: "ah" };
   switchRoutes(saved, saving?.choices || {});
   assert.deepEqual(boughtItems(saved, character), [BOLT]);
-  assert.deepEqual([saved.routes, saved.materialChoices], [{ [BOLT]: "ah" }, { [LINEN]: "ah" }], "a switch changes the plan's saved way, not your own picks");
+  assert.deepEqual([saved.stepRoutes, saved.materialChoices], [{ 0: { [BOLT]: "ah" } }, { [LINEN]: "ah" }], "a switch changes the plan's saved way, not your own picks");
   assert.equal(planRouteSaving(saved, character), null);
 });
 
 test("a material you chose by hand wins over the way the plan saved", function clickWinsOverRoute() {
   const character = setUpSmeltedBolts(1000, 5000);
-  const saved = Object.assign(boltsPlan(), { routes: { [BOLT]: "craft" }, materialChoices: { [BOLT]: "ah" } });
+  const saved = Object.assign(boltsPlan(), { stepRoutes: { 0: { [BOLT]: "craft" } }, materialChoices: { [BOLT]: "ah" } });
   assert.deepEqual(boughtItems(saved, character), [BOLT]);
 });
 
-test("the stage says a cheaper way exists only when it saves at least 1g and a tenth of what is left to buy", function routeSavingBar() {
-  assert.equal(routeSavingOf({ saving: 9999, choices: { 1: "craft" } }, 0), null);
-  assert.equal(routeSavingOf({ saving: 15000, choices: { 1: "craft" } }, 200000), null);
-  assert.equal(routeSavingOf({ saving: 20000, choices: { 1: "craft", 2: "craft" } }, 100000)?.text, "Prices moved: crafting 2 materials yourself now saves 2g.");
-  assert.equal(routeSavingOf({ saving: 20000, choices: { 1: "craft", 2: "ah" } }, 100000)?.text, "Prices moved: getting 2 materials another way now saves 2g.");
+function twoBoltSteps(): { character: Character; saved: SavedGuide } {
+  const character = setUpSmeltedBolts(6000, 9000);
+  window.FOREVER_RECIPES = window.FOREVER_RECIPES.concat([{ id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] }]);
+  window.FOREVER_RECIPE_LEVELS = Object.assign({}, window.FOREVER_RECIPE_LEVELS, { 3: [1, 100, 120, 140] });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 75, recipeIds: [2, 3] }, { name: "Mining", skillPoints: 75, recipeIds: [5] }];
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 20 } })]);
+  const saved = savedPlan(guideOf({ from: 75, to: 85, steps: [
+    guideStep({ recipeId: 2, itemId: 101, from: 75, to: 80, crafts: 10, cost: 0, makes: 1, reagents: [[BOLT, 1]] }),
+    guideStep({ recipeId: 3, itemId: 102, from: 80, to: 85, crafts: 10, cost: 90000, makes: 1, reagents: [[BOLT, 1]] })
+  ] }));
+  return { character: character, saved: saved };
+}
+
+test("a new plan keeps the way it chose at each step, so it costs what the planner chose", function routesPerStep() {
+  const { character, saved } = twoBoltSteps();
+  const chosen = planTotals(saved, 75, character);
+  assert.equal(chosen.total, 90000, "the first step smelts your linen, the second buys its bolts");
+  saved.stepRoutes = materialRoutes(saved, crafterContext(character, "Tailoring", 75, []), planSupply());
+  assert.deepEqual(saved.stepRoutes, { 0: { [BOLT]: "craft" }, 1: { [BOLT]: "ah" } });
+  assert.deepEqual(planTotals(saved, 75, character), chosen);
+  assert.equal(planRouteSaving(saved, character), null);
+});
+
+function boltWays(saved: SavedGuide, character: Character): string[] {
+  const ways: string[] = [];
+  for (const plan of planSteps(saved, crafterContext(character, "Tailoring", 75, []), planSupply()).steps[0].plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      if (node.itemId === BOLT && node.craftCount > 0) {
+        ways.push("craft");
+      } else if (node.itemId === BOLT) {
+        ways.push("buy");
+      }
+    }
+  }
+  return ways;
+}
+
+test("a step whose nodes of one material went different ways saves no way for it", function disagreeingNodes() {
+  const { character, saved } = twoBoltSteps();
+  saved.guide.steps = [guideStep({ recipeId: 2, itemId: 101, from: 75, to: 85, crafts: 10, cost: 90000, makes: 1, reagents: [[BOLT, 1]], extraCrafts: [[102, 10]] })];
+  assert.deepEqual(boltWays(saved, character), ["craft", "buy"], "your linen smelts the first bolts, the rest are bought");
+  assert.deepEqual(materialRoutes(saved, crafterContext(character, "Tailoring", 75, []), planSupply()), {});
+});
+
+test("a switch offers what planning again with it saves, and never flips back", function switchSavesWhatReplanningSaves() {
+  const { character, saved } = twoBoltSteps();
+  saved.stepRoutes = { 0: { [BOLT]: "ah" }, 1: { [BOLT]: "ah" } };
+  assert.equal(planTotals(saved, 75, character).total, 180000);
+  const saving = planRouteSaving(saved, character);
+  assert.equal(saving?.text, "Prices moved: crafting 1 material yourself now saves 9g.", "your linen smelts one step's bolts, not both steps'");
+  switchRoutes(saved, saving?.choices || {});
+  assert.deepEqual(saved.stepRoutes, { 0: { [BOLT]: "craft" }, 1: { [BOLT]: "ah" } });
+  assert.equal(planTotals(saved, 75, character).total, 90000);
+  assert.equal(planRouteSaving(saved, character), null);
+});
+
+test("your own pick is never read as a moved price, and a switch keeps it", function picksAreNotMovedPrices() {
+  const character = setUpSmeltedBolts(1000, 5000);
+  const saved = boltsPlan();
+  saved.stepRoutes = materialRoutes(saved, crafterContext(character, "Tailoring", 75, []), planSupply());
+  saved.materialChoices = { [BOLT]: "ah" };
+  assert.equal(planRouteSaving(saved, character), null, "buying the bolts is your own choice, not a price move");
+  switchRoutes(saved, { 0: { [BOLT]: "craft" } });
+  assert.deepEqual(saved.materialChoices, { [BOLT]: "ah" });
+});
+
+test("the plan says a cheaper way exists only when it saves at least 1g and a tenth of what is left to buy", function routeSavingBar() {
+  assert.equal(routeSavingOf({ saving: 9999, choices: { 0: { 1: "craft" } } }, 0), null);
+  assert.equal(routeSavingOf({ saving: 15000, choices: { 0: { 1: "craft" } } }, 200000), null);
+  assert.equal(routeSavingOf({ saving: 20000, choices: { 0: { 1: "craft" }, 1: { 1: "craft", 2: "craft" } } }, 100000)?.text, "Prices moved: crafting 2 materials yourself now saves 2g.");
+  assert.equal(routeSavingOf({ saving: 20000, choices: { 0: { 1: "craft", 2: "ah" } } }, 100000)?.text, "Prices moved: getting 2 materials another way now saves 2g.");
 });
 
 test("no new plan is suggested when it saves more than 1g but less than a tenth of what is left", function hintNeedsATenth() {

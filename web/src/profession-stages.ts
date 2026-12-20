@@ -1,5 +1,5 @@
 import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, createStockPool, limitedVendorOffer } from "./crafting-plan.ts";
-import type { Holding, MaterialSource, Offer, Plan, PlanNode, ShoppingLine, StockPool, Supply, TakingLine } from "./crafting-plan.ts";
+import type { Holding, Offer, Plan, PlanNode, ShoppingLine, StockPool, Supply, TakingLine } from "./crafting-plan.ts";
 import { preferredOffer } from "./prices.ts";
 import type { SavedGuide } from "./types.ts";
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
@@ -9,11 +9,11 @@ import { SKILL_RANKS, needsRankTraining, rankBookOf, rankCost, rankFee, ranksBel
 import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 import { itemsCraftedForSkill } from "./profession-step-materials.ts";
-import type { StepPlans } from "./profession-step-materials.ts";
+import type { StepPlans, StepRoutes } from "./profession-step-materials.ts";
 import { mergeSameCraftSteps, partLeft, partsGivePoints, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
-import { stepRoutes } from "./profession-material-tree.ts";
+import { agreeingRoutes, mergedRoutes, routeCount, stepRoutesOf } from "./profession-material-tree.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
 
 export interface PlannedLesson extends GuideLesson {
@@ -175,7 +175,7 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   }).map(function partLeftOf(step) {
     return remainingPart(step, fromSkill, chanceBonus);
   });
-  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, { made: [], finished: [], doneParts: [] }));
+  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, {}, { made: [], finished: [], doneParts: [] }));
   let total = 0;
   remaining.forEach(function addRemaining(step, index) {
     const today = todays[index];
@@ -441,14 +441,54 @@ export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
   return recipeIds;
 }
 
-export function materialRoutes(saved: SavedGuide, context: CrafterContext, supply: Supply): Record<string, MaterialSource> {
-  return stepRoutes(planSteps(saved, context, supply).steps, context, saved.guide.profession, supply);
+export function materialRoutes(saved: SavedGuide, context: CrafterContext, supply: Supply): StepRoutes {
+  return stepRoutesOf(planSteps(saved, context, supply).steps, context, saved.guide.profession, supply);
+}
+
+function pricedSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStep[] {
+  const planned = planSteps(saved, context, supply);
+  return pricedToday(planned.steps, stepsToday(saved, supply, saved.guide.steps, planned));
+}
+
+function addOpenNet(total: number, planned: PlannedStep): number {
+  if (planned.done) {
+    return total;
+  }
+  let back = 0;
+  if (planned.moneyBack !== null) {
+    back = planned.moneyBack.total;
+  }
+  return total + planned.step.cost - back;
+}
+
+export function openNetCost(steps: PlannedStep[]): number {
+  return steps.reduce(addOpenNet, 0);
+}
+
+export interface RouteSwitch {
+  saving: number;
+  choices: StepRoutes;
+}
+
+function withRoutes(saved: SavedGuide, choices: StepRoutes): SavedGuide {
+  return Object.assign({}, saved, { stepRoutes: mergedRoutes([saved.stepRoutes || {}, choices]) });
+}
+
+export function routeSwitch(saved: SavedGuide, context: CrafterContext, supply: Supply, choices: StepRoutes, currentNet: number): RouteSwitch {
+  let switched = pricedSteps(withRoutes(saved, choices), context, supply);
+  const agreeing = agreeingRoutes(switched, choices, context, saved.guide.profession, supply);
+  if (routeCount(agreeing) === 0) {
+    return { saving: 0, choices: {} };
+  }
+  if (routeCount(agreeing) < routeCount(choices)) {
+    switched = pricedSteps(withRoutes(saved, agreeing), context, supply);
+  }
+  return { saving: currentNet - openNetCost(switched), choices: agreeing };
 }
 
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {
   const guide = saved.guide;
-  const planned = planSteps(saved, context, supply);
-  const steps = pricedToday(planned.steps, stepsToday(saved, supply, guide.steps, planned));
+  const steps = pricedSteps(saved, context, supply);
   const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   const stages: PlannedStage[] = [];
   let runningTotal = 0;

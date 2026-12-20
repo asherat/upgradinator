@@ -12,10 +12,11 @@ import { otherPlanView, planControlsView, professionPlanView, toggleStageBought 
 import type { StageRow } from "../ui/profession-stage-rows.ts";
 import type { PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import ProfessionComparison from "./ProfessionComparison.vue";
+import ProfessionPlanNotices from "./ProfessionPlanNotices.vue";
 import ProfessionPlanTabs from "./ProfessionPlanTabs.vue";
 import ProfessionGuideSidebar from "./ProfessionGuideSidebar.vue";
 import ProfessionGuideStage from "./ProfessionGuideStage.vue";
-import type { MaterialSource } from "../crafting-plan.ts";
+import type { StepRoutes } from "../profession-step-materials.ts";
 
 const form = computed(function formView() {
   return professionFormView();
@@ -130,7 +131,7 @@ function comparedChosen(profession: string): void {
   chooseProfession(profession);
 }
 
-function routesSwitched(choices: Record<string, MaterialSource>): void {
+function routesSwitched(choices: StepRoutes): void {
   const saved = savedPlan();
   if (saved !== null) {
     switchRoutes(saved, choices);
@@ -206,9 +207,7 @@ function discard(): void {
     <div class="crafting-list-column">
       <h2>{{ plan.summary.title }}</h2>
       <p class="muted">{{ plan.made }}</p>
-      <p v-if="plan.undoesNewPlan" class="undo-notice" role="status">Made a new plan. <button type="button" class="link" @click="undoNewPlan">Undo</button></p>
-      <p v-if="plan.routeSaving" class="verdict-good guide-route-saving">{{ plan.routeSaving.text }} <button type="button" class="link" @click="routesSwitched(plan.routeSaving.choices)">Switch</button></p>
-      <p v-if="plan.newPlan" class="verdict-good guide-new-plan">{{ plan.newPlan.text }} <button type="button" class="link" :disabled="controls.busy" @click="freshPlanMade">{{ controls.freshPlanLabel }}</button></p>
+      <ProfessionPlanNotices :undoes-new-plan="plan.undoesNewPlan" :route-saving="plan.routeSaving" :new-plan="plan.newPlan" :busy="controls.busy" :fresh-plan-label="controls.freshPlanLabel" @undo="undoNewPlan" @switch-routes="routesSwitched" @fresh-plan="freshPlanMade" />
       <p v-if="plan.summary.stuck" class="verdict-bad">{{ plan.summary.stuck }}</p>
       <p v-if="controls.hasSkippedRecipes" class="muted">{{ "Skipped: " }}<template v-for="skipped in controls.skippedRecipes" :key="skipped.recipeId">{{ skipped.separator }}{{ skipped.name }} <button type="button" class="link" :disabled="controls.busy" @click="recipeUnskipped(skipped.recipeId)">{{ skipped.undoLabel }}</button></template></p>
       <ProfessionGuideStage v-for="stage in plan.stages" :key="stage.key" :stage="stage" :shows-totals="plan.showsStageTotals" @toggle-step="stepToggled" @toggle-preps="prepToggled" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="stageToggled(stage)" @skip-recipe="recipeSkipped" />

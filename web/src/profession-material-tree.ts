@@ -2,6 +2,7 @@ import { cheapestRecipeFor, collectNodes, recommendedSource } from "./crafting-p
 import type { MaterialSource, Plan, PlanNode, Supply } from "./crafting-plan.ts";
 import { tickedPrepCount } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
+import type { StepRoutes } from "./profession-step-materials.ts";
 
 export interface MaterialNode {
   node: PlanNode;
@@ -200,17 +201,16 @@ function cheapestCandidate(candidates: SourceCandidate[]): MaterialSource {
   return cheapest.source;
 }
 
-function openStepNodes(steps: PlannedStep[]): PlanNode[] {
+function stepNodes(planned: PlannedStep): PlanNode[] {
   const nodes: PlanNode[] = [];
-  for (const planned of steps) {
-    if (planned.done) {
-      continue;
-    }
-    for (const plan of planned.plans) {
-      collectNodes(plan.root, nodes);
-    }
+  for (const plan of planned.plans) {
+    collectNodes(plan.root, nodes);
   }
   return nodes;
+}
+
+function isOpenStep(planned: PlannedStep): boolean {
+  return !planned.done;
 }
 
 function routeOf(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
@@ -218,11 +218,6 @@ function routeOf(node: PlanNode, context: CrafterContext, profession: string, su
     return null;
   }
   return chosenSource(node);
-}
-
-export interface CheaperRoutes {
-  saving: number;
-  choices: Record<string, MaterialSource>;
 }
 
 function isChosenOption(option: MaterialOption): boolean {
@@ -233,43 +228,110 @@ function isRecommendedOption(option: MaterialOption): boolean {
   return option.recommended;
 }
 
-function addCheaperRoute(found: CheaperRoutes, node: PlanNode, context: CrafterContext, profession: string, supply: Supply): void {
+function cheaperSource(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
   const options = materialOptions(node, context, profession, supply);
   const current = options.find(isChosenOption);
   const best = options.find(isRecommendedOption);
   if (current === undefined || best === undefined || best.cost >= current.cost) {
-    return;
+    return null;
   }
-  found.saving += current.cost - best.cost;
-  found.choices[node.itemId] = best.source;
+  return best.source;
 }
 
-export function cheaperRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply): CheaperRoutes {
-  const found: CheaperRoutes = { saving: 0, choices: {} };
-  for (const node of openStepNodes(steps)) {
-    addCheaperRoute(found, node, context, profession, supply);
+function recommendedOf(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
+  const best = materialOptions(node, context, profession, supply).find(isRecommendedOption);
+  if (best === undefined) {
+    return null;
   }
-  return found;
+  return best.source;
 }
 
-export function summedRoutes(all: CheaperRoutes[]): CheaperRoutes {
-  const found: CheaperRoutes = { saving: 0, choices: {} };
-  for (const routes of all) {
-    found.saving += routes.saving;
-    Object.assign(found.choices, routes.choices);
-  }
-  return found;
-}
+type NodeRoute = (node: PlanNode, planned: PlannedStep) => MaterialSource | null;
 
-export function stepRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply): Record<string, MaterialSource> {
-  const routes: Record<string, MaterialSource> = {};
-  for (const node of openStepNodes(steps)) {
-    const route = routeOf(node, context, profession, supply);
-    if (route !== null && routes[node.itemId] === undefined) {
-      routes[node.itemId] = route;
+function agreedRoute(planned: PlannedStep, routeOfNode: NodeRoute): Record<string, MaterialSource> {
+  const route: Record<string, MaterialSource> = {};
+  const mixed: number[] = [];
+  for (const node of stepNodes(planned)) {
+    const source = routeOfNode(node, planned);
+    if (source === null) {
+      continue;
     }
+    if (route[node.itemId] !== undefined && route[node.itemId] !== source) {
+      mixed.push(node.itemId);
+    }
+    route[node.itemId] = source;
+  }
+  for (const itemId of mixed) {
+    delete route[itemId];
+  }
+  return route;
+}
+
+function addStepRoute(routes: StepRoutes, step: string, route: Record<string, MaterialSource>): void {
+  if (Object.keys(route).length > 0) {
+    routes[step] = Object.assign({}, routes[step] || {}, route);
+  }
+}
+
+function routesOfOpenSteps(steps: PlannedStep[], routeOfNode: NodeRoute): StepRoutes {
+  const routes: StepRoutes = {};
+  for (const planned of steps.filter(isOpenStep)) {
+    addStepRoute(routes, String(planned.index), agreedRoute(planned, routeOfNode));
   }
   return routes;
+}
+
+export function mergedRoutes(all: StepRoutes[]): StepRoutes {
+  const merged: StepRoutes = {};
+  for (const routes of all) {
+    for (const step of Object.keys(routes)) {
+      addStepRoute(merged, step, routes[step]);
+    }
+  }
+  return merged;
+}
+
+export function routeCount(routes: StepRoutes): number {
+  let count = 0;
+  for (const route of Object.values(routes)) {
+    count += Object.keys(route).length;
+  }
+  return count;
+}
+
+export function stepRoutesOf(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply): StepRoutes {
+  return routesOfOpenSteps(steps, function chosenRoute(node) {
+    return routeOf(node, context, profession, supply);
+  });
+}
+
+export function cheaperRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply, picks: Record<string, MaterialSource>): StepRoutes {
+  return routesOfOpenSteps(steps, function cheaperRoute(node) {
+    if (picks[node.itemId] !== undefined) {
+      return null;
+    }
+    return cheaperSource(node, context, profession, supply);
+  });
+}
+
+export function agreeingRoutes(steps: PlannedStep[], choices: StepRoutes, context: CrafterContext, profession: string, supply: Supply): StepRoutes {
+  const recommended = routesOfOpenSteps(steps, function recommendedRoute(node, planned) {
+    if ((choices[planned.index] || {})[node.itemId] === undefined) {
+      return null;
+    }
+    return recommendedOf(node, context, profession, supply);
+  });
+  const kept: StepRoutes = {};
+  for (const step of Object.keys(choices)) {
+    const route: Record<string, MaterialSource> = {};
+    for (const itemId of Object.keys(choices[step])) {
+      if ((recommended[step] || {})[itemId] === choices[step][itemId]) {
+        route[itemId] = choices[step][itemId];
+      }
+    }
+    addStepRoute(kept, step, route);
+  }
+  return kept;
 }
 
 export function materialOptions(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialOption[] {

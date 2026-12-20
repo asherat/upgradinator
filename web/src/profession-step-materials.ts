@@ -1,5 +1,5 @@
 import { MADE_EARLIER, MAX_RECIPE_DEPTH, buyOffer, collectNodes, createStockPool, keepSpareParts, planEntries } from "./crafting-plan.ts";
-import type { CraftingEntry, Holding, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
+import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
 import { toolCategory } from "./profession-tools.ts";
 import { canCraftAt, recipeInfos } from "./profession-candidates.ts";
@@ -26,6 +26,8 @@ export interface StepPlans {
   plans: Plan[][];
   doneParts: Plan[][];
 }
+
+export type StepRoutes = Record<string, Record<string, MaterialSource>>;
 
 function stepEntries(step: GuideStep): CraftingEntry[] {
   const entries: CraftingEntry[] = step.reagents.map(function entryOf(reagent) {
@@ -171,7 +173,15 @@ function donePartPlans(products: StockPool, progress: StepProgress, position: nu
   return planFinishedStep(products, part, position, overrides, options, supply);
 }
 
-function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, progress: StepProgress, supply: Supply): StepPlans {
+function routedOptions(options: PlanOptions, routes: StepRoutes, position: number): PlanOptions {
+  const route = routes[position];
+  if (route === undefined) {
+    return options;
+  }
+  return Object.assign({}, options, { restChoices: Object.assign({}, route, options.restChoices) });
+}
+
+function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
   const pool = createStockPool(options.crafterName, options.ignoredCharacters, supply);
   const products: StockPool = new Map();
   const planned: StepPlans = { plans: [], doneParts: [] };
@@ -183,7 +193,7 @@ function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], op
     }
     planned.doneParts.push(donePartPlans(products, progress, position, overrides[position], options, supply));
     addMadeForStep(pool, progress.made, position);
-    const plans = planEntries(stepEntries(step), stepStock(pool, step), overrides[position], options, supply);
+    const plans = planEntries(stepEntries(step), stepStock(pool, step), overrides[position], routedOptions(options, routes, position), supply);
     dropMadeForStep(pool, progress.made, position);
     countFinishedProducts(plans, products);
     keepProducts(pool, step, position);
@@ -214,7 +224,7 @@ export function itemsCraftedForSkill(step: GuideStep): number[] {
   }));
 }
 
-export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, progress: StepProgress, supply: Supply): StepPlans {
+export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
   const overrides = steps.map(function craftedForPoints(step, position): Record<string, PlanMode> {
     const modes: Record<string, PlanMode> = {};
     for (const itemId of itemsCraftedForSkill(step)) {
@@ -227,14 +237,14 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
   const doneSteps = steps.map(function donePartOrStep(step, position) {
     return progress.doneParts[position] || step;
   });
-  let planned = planSteps(steps, overrides, options, progress, supply);
+  let planned = planSteps(steps, overrides, options, routes, progress, supply);
   for (let round = 0; round < MAX_RECIPE_DEPTH; round += 1) {
     const stepsChanged = buyInstead(planned.plans, steps, canCraft, overrides, supply);
     const donePartsChanged = buyInstead(planned.doneParts, doneSteps, canCraft, overrides, supply);
     if (!stepsChanged && !donePartsChanged) {
       break;
     }
-    planned = planSteps(steps, overrides, options, progress, supply);
+    planned = planSteps(steps, overrides, options, routes, progress, supply);
   }
   return planned;
 }
