@@ -4,7 +4,7 @@ import { formatMoney } from "../web/src/prices.ts";
 import { isRouteActive } from "../web/src/route.ts";
 import { activeSpec, canUseItem, gainsInEverySlot, isWorthwhileGain, isWorthwhileOnPath, itemScore, slotShare, specLabel, suitsSpec, talentSpecsOf, weightsForSpec } from "../web/src/scoring.ts";
 import type { SlotGain } from "../web/src/scoring.ts";
-import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, ownedSuffixes, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
+import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, ownedSuffixes, questieQuest, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
 import { listedCharacters, loadState, selectedPlayerScope, state } from "../web/src/state.ts";
 import { candidateVerdict, rankEverySlot, rankedCandidatesForSlot, routeAvailability, weaponPartners } from "../web/src/upgrades.ts";
 import type { Candidate, Character, FolderData, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
@@ -78,13 +78,18 @@ function sourceList(sources: ItemSource[]): string {
   return listOrNone(sources.map(describeSource), "; ");
 }
 
-function questIdsOf(item: Item, folder: FolderData): number[] {
-  const questIds = new Set<number>();
+function listedQuestIdsOf(item: Item): number[] {
+  const questIds: number[] = [];
   for (const source of item.sources || []) {
     if (source.type === "quest" && source.questId !== undefined) {
-      questIds.add(source.questId);
+      questIds.push(source.questId);
     }
   }
+  return questIds;
+}
+
+function questIdsOf(item: Item, folder: FolderData): number[] {
+  const questIds = new Set<number>(listedQuestIdsOf(item));
   if (folder.questie !== null && folder.questie.items[item.id]) {
     for (const quest of folder.questie.items[item.id].quests) {
       questIds.add(quest.id);
@@ -105,14 +110,10 @@ function questsQuestieLacksText(item: Item, folder: FolderData): string {
   if (folder.questie === null) {
     return "";
   }
-  const questie = folder.questie;
-  const lacking: string[] = [];
-  for (const source of item.sources || []) {
-    if (source.type === "quest" && source.questId !== undefined && !questie.quests[source.questId]) {
-      lacking.push(String(source.questId));
-    }
-  }
-  return " | quests QuestieDB lacks: " + listOrNone(lacking, ", ");
+  const lacking = listedQuestIdsOf(item).filter(function isLacking(questId) {
+    return questieQuest(questId, folder) === null;
+  });
+  return " | quests QuestieDB lacks: " + listOrNone(lacking.map(String), ", ");
 }
 
 function goldLimitText(character: Character): string {
