@@ -126,6 +126,23 @@ export function toggledPrepTicks(ticks: PrepTick[], tick: PrepTick): PrepTick[] 
   return others;
 }
 
+function isSamePrep(tick: PrepTick, other: PrepTick): boolean {
+  return other.step === tick.step && other.itemId === tick.itemId;
+}
+
+export function toggledPrepTickList(ticks: PrepTick[], list: PrepTick[]): PrepTick[] {
+  function isTicked(tick: PrepTick): boolean {
+    return ticks.some(function matches(other) { return isSamePrep(tick, other); });
+  }
+  function isInList(tick: PrepTick): boolean {
+    return list.some(function matches(other) { return isSamePrep(tick, other); });
+  }
+  if (list.every(isTicked)) {
+    return ticks.filter(function isOther(tick) { return !isInList(tick); });
+  }
+  return ticks.concat(list.filter(function isNew(tick) { return !isTicked(tick); }));
+}
+
 function prepTicksOf(saved: SavedGuide, stepIndex: number): PrepTick[] {
   return (saved.donePrep || []).filter(function isForStep(tick) {
     return tick.step === stepIndex;

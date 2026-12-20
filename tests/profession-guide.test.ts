@@ -22,7 +22,7 @@ import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { crafterContext, startGuidePage, switchRoutes } from "../web/src/ui/profession-page.ts";
-import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePrep, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
+import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePrep, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
@@ -2309,6 +2309,32 @@ test("a ticked first craft of another profession's recipe stays ticked and gives
   assert.deepEqual(after.steps[0].firstCrafts.map(function lineOf(craft) { return [craft.line.note, craft.line.done]; }), [["no skill", true]]);
   assert.deepEqual([after.steps[0].from, after.steps[0].prep], [10, []]);
   assert.deepEqual(after.materials, []);
+});
+
+test("parts that give no skill are made in one go at the first step of the stage that needs them", function smeltsInOneGo() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 2]] },
+      { id: 7, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 20, 30, 40], 2: [1, 20, 30, 40] },
+    prices: { [LINEN]: auction(10) }
+  });
+  const saved = savedPlan(guideOf({ from: 10, to: 16, steps: [
+    guideStep({ recipeId: 1, itemId: 100, from: 10, to: 13, crafts: 3, makes: 1, reagents: [[BOLT, 1]] }),
+    guideStep({ recipeId: 2, itemId: 101, from: 13, to: 16, crafts: 3, makes: 1, reagents: [[BOLT, 2]] })
+  ] }));
+  const steps = stageRows(saved, null, character)[0].steps;
+  function firstCrafts(index: number): [string, string, boolean][] {
+    return steps[index].firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.note, craft.line.done]; });
+  }
+  assert.deepEqual([firstCrafts(0), firstCrafts(1)], [[["9×", "no skill", false]], []]);
+  togglePreps(saved, steps[0].firstCrafts[0].ticks);
+  assert.equal(saved.donePrep?.length, 2, "one tick covers both steps' parts");
+  assert.deepEqual(stageRows(saved, null, character)[0].steps[0].firstCrafts.map(function doneOf(craft) { return craft.line.done; }), [true]);
+  togglePreps(saved, stageRows(saved, null, character)[0].steps[0].firstCrafts[0].ticks);
+  assert.deepEqual(saved.donePrep, []);
 });
 
 test("a step whose sure crafts are fewer than its points, because its components may add some, is about that many", function countsUnsureComponentPoints() {
