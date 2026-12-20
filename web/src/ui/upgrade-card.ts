@@ -1,6 +1,6 @@
 import "../legacy.ts";
 import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
-import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, slotBaseline, slotShare, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
+import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, shareBaseline, slotShare, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
 import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText } from "../sources.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
@@ -310,7 +310,7 @@ export interface GainView {
 
 function gainShare(candidate: Candidate, character: Character, slotDefinition: SlotDefinition): number {
   const snapshot = snapshotOf(character) as Snapshot;
-  const baseline = slotBaseline(slotDefinition, snapshot, isTwoHanded(candidate.item), characterWeights(character, snapshot));
+  const baseline = shareBaseline(slotDefinition, snapshot, isTwoHanded(candidate.item), characterWeights(character, snapshot));
   return slotShare(candidate.gain, baseline) * 100;
 }
 

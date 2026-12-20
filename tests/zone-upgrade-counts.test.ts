@@ -106,3 +106,31 @@ test("a suggestion's count follows the upgrade list as if that zone were your ne
   resetSourceCaches();
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2, "the helm's quest asks for 16g of crystals, over the 1g limit");
 });
+
+function weapon(id: number, slot: string, stamina: number, source: ItemSource | null): Item {
+  const sources: ItemSource[] = [];
+  if (source !== null) {
+    sources.push(source);
+  }
+  return sampleItem({ id: id, name: "Weapon " + id, slot: slot, itemClass: "Weapon", itemSubclass: "Mace", usableLevel: 15, requiredLevel: 15, stats: { STAMINA: stamina }, sources: sources });
+}
+
+function protectionPaladinWith(items: Item[]): ReturnType<typeof resetPlanner> {
+  const planner = resetPlanner(items);
+  planner.snapshot.level = 15;
+  planner.snapshot.className = "Paladin";
+  planner.snapshot.talentSpecs = ["paladin-protection"];
+  planner.snapshot.equipment.MAIN_HAND = weapon(10, "TWOHWEAPON", 20, null);
+  resetSourceCaches();
+  return planner;
+}
+
+test("behind a worn two-hander, a zone's one-hander counts with the off hand you can get now, and a lone shield never counts", function countsWeaponPair() {
+  const shield = Object.assign(weapon(12, "SHIELD", 15, { type: "vendor", npcId: 8, npc: "Trader", zone: "Tanaris", price: 100 }), { itemClass: "Armor", itemSubclass: "Shield" });
+  const sword = weapon(11, "WEAPON", 12, questIn("Westfall", 111, 15));
+  const withShield = protectionPaladinWith([sword, shield]);
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, withShield.snapshot, withShield.character, 10, withShield.state).Westfall, 1);
+  const westfallShield = Object.assign(weapon(13, "SHIELD", 15, questIn("Westfall", 113, 15)), { itemClass: "Armor", itemSubclass: "Shield" });
+  const loneShield = protectionPaladinWith([westfallShield]);
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, loneShield.snapshot, loneShield.character, 10, loneShield.state).Westfall || 0, 0);
+});

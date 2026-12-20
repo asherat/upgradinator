@@ -113,7 +113,7 @@ function skippedDungeonsWithUpgrades(character: Character, snapshot: Snapshot): 
   if (state.questie === null) {
     return new Set(skipped);
   }
-  return dungeonsWithUpgrades(skipped, character, snapshot, state);
+  return dungeonsWithUpgrades(skipped, character, snapshot, Number(state.settings.lookaheadLevels), state);
 }
 
 export interface PrunedNames {
@@ -127,7 +127,7 @@ export function pruneNotInterested(character: Character, snapshot: Snapshot): Pr
   const keptItems: number[] = [];
   for (const itemId of character.hiddenItemIds || []) {
     const item = itemById(itemId);
-    if (item !== null && isUpgradeForAnySpec(item, character, snapshot, state)) {
+    if (item !== null && isUpgradeForAnySpec(item, character, snapshot, Number(state.settings.lookaheadLevels), state)) {
       keptItems.push(itemId);
     } else {
       removedItems.push(itemName(itemId));

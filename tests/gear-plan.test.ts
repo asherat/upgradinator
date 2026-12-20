@@ -379,3 +379,19 @@ test("the plan adds up what its picks cost to buy, and gives the character's gol
   assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, moneyWhenShort: null });
   assert.equal(planCost([{ key: "zone", title: "Tanaris", entries: [entryPricedAt(null)] }], snapshotWithMoney(1)), null);
 });
+
+test("behind a worn two-hander, Refresh keeps a one-hander and off hand pair while together they beat it, and drops a lone off hand", function keepsWeaponPair() {
+  const sword = sampleItem({ id: 310, name: "Plain Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", stats: { STAMINA: 12 } });
+  const shield = sampleItem({ id: 311, name: "Plain Shield", slot: "SHIELD", itemSubclass: "Shield", stats: { STAMINA: 15 } });
+  const { character, snapshot } = resetPlanner([sword, shield]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-protection"];
+  snapshot.equipment.MAIN_HAND = sampleItem({ id: 312, name: "Worn Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 20 } });
+  togglePick("MAIN_HAND", sword);
+  togglePick("OFF_HAND", shield);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  removePick("OFF_HAND", shield);
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Sword"]);
+  togglePick("OFF_HAND", shield);
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Shield"]);
+});
