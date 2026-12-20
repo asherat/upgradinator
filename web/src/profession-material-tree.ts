@@ -1,4 +1,4 @@
-import { cheapestRecipeFor, chosenSource, collectNodes, recommendedSource } from "./crafting-plan.ts";
+import { cheapestRecipeFor, chosenSource, collectNodes, recommendedSource, restTotal } from "./crafting-plan.ts";
 import type { MaterialSource, Plan, PlanNode, Supply } from "./crafting-plan.ts";
 import { tickedPrepCount } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
@@ -350,7 +350,7 @@ export function materialOptions(node: PlanNode, context: CrafterContext, profess
   }
   const chosen = chosenSource(node);
   return candidates.map(function optionOf(candidate): MaterialOption {
-    return { source: candidate.source, crafter: candidate.crafter, cost: Math.round(candidate.total * remaining / node.quantity), chosen: candidate.source === chosen, recommended: candidate.source === recommended };
+    return { source: candidate.source, crafter: candidate.crafter, cost: restTotal(node, candidate.source, supply) as number, chosen: candidate.source === chosen, recommended: candidate.source === recommended };
   });
 }
 
