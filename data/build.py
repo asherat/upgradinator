@@ -400,6 +400,32 @@ def collect_reward_item_ids(rewards):
     return item_ids
 
 
+def reward_item_paths(rewards, path=""):
+    paths = []
+    if isinstance(rewards, dict):
+        if "item" in rewards and isinstance(rewards["item"], dict) and "id" in rewards["item"]:
+            paths.append(path)
+        for key, value in rewards.items():
+            paths.extend(reward_item_paths(value, f"{path}.{key}".lstrip(".")))
+    elif isinstance(rewards, list):
+        for value in rewards:
+            paths.extend(reward_item_paths(value, path + "[]"))
+    return paths
+
+
+def reward_keys_notice(quests):
+    quests_by_path = {}
+    quests_with_several = 0
+    for quest in quests.values():
+        paths = set(reward_item_paths(quest.get("rewards", {})))
+        for path in paths:
+            quests_by_path[path] = quests_by_path.get(path, 0) + 1
+        if len(paths) > 1:
+            quests_with_several += 1
+    counts = ", ".join(f"{path} in {count} quests" for path, count in sorted(quests_by_path.items()))
+    return f"::notice::Quest reward items sit under: {counts or 'nothing'}; {quests_with_several} quests use more than one."
+
+
 def race_factions(quests):
     race_ids = set()
     for quest in quests.values():
@@ -1270,6 +1296,7 @@ def write_javascript_global(file_name, global_name, payload):
 
 def main():
     quests, quest_zone = battle_net_quests()
+    print(reward_keys_notice(quests))
     quest_sources = build_quest_sources(quests, quest_zone)
     left_out_by_recipe = left_out_reagents_by_recipe()
     crafting_sources = build_crafting_sources(left_out_by_recipe)

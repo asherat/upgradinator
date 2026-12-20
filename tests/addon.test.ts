@@ -10,6 +10,7 @@ import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/sett
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
 import { missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { isPvpRuleset } from "../web/src/scoring.ts";
 import { readFileSync } from "node:fs";
 
 const SUFFIX_BOOTS_LINK = "|cnIQ2:|Hitem:100:8204:::::::28:1482::1:1:12720:1:28:5249:::::|h[Buccaneer's Boots]|h|r";
@@ -246,9 +247,13 @@ function isPvpLine(line: string): boolean {
   return line.startsWith("[\"pvp\"]");
 }
 
-function withRoleplay(record: string[]): string[] {
+function withRule(record: string[], rule: string): string[] {
   const index = record.findIndex(isPvpLine);
-  return record.slice(0, index + 1).concat(["[\"roleplay\"] = true,"], record.slice(index + 1));
+  return record.slice(0, index + 1).concat(["[\"" + rule + "\"] = true,"], record.slice(index + 1));
+}
+
+function withRoleplay(record: string[]): string[] {
+  return withRule(record, "roleplay");
 }
 
 test("a roleplay character gets the RP ruleset, and RP-PvP with the PvP rule", function aRoleplayCharacterGets() {
@@ -257,6 +262,14 @@ test("a roleplay character gets the RP ruleset, and RP-PvP with the PvP rule", f
   assert.equal(addonSnapshot(roleplay).ruleset, "RP");
   const roleplayPvp = parseAddonSave(savedFile([withRoleplay(heroRecord("Test", "true"))]))[0];
   assert.equal(addonSnapshot(roleplayPvp).ruleset, "RP-PvP");
+});
+
+test("a hardcore character gets the Hardcore ruleset, Hardcore PvP with the PvP rule, and keeps the PvP Stamina rule", function aHardcoreCharacterGets() {
+  resetPlanner(CATALOG);
+  const hardcore = addonSnapshot(parseAddonSave(savedFile([withRule(withRoleplay(heroRecord("Test", "false")), "hardcore")]))[0]);
+  assert.deepEqual([hardcore.ruleset, isPvpRuleset(hardcore)], ["Hardcore", false]);
+  const hardcorePvp = addonSnapshot(parseAddonSave(savedFile([withRule(heroRecord("Test", "true"), "hardcore")]))[0]);
+  assert.deepEqual([hardcorePvp.ruleset, isPvpRuleset(hardcorePvp)], ["Hardcore PvP", true]);
 });
 
 test("the character's gold comes from the addon, and is unknown when the save has none", function theCharacterSGoldComes() {

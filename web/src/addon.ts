@@ -429,6 +429,12 @@ function raceIdOf(identity: LuaTable): number | undefined {
 }
 
 function rulesetName(gameRules: LuaTable): string {
+  if (gameRules.hardcore === true && gameRules.pvp === true) {
+    return window.GAME_RULES.hardcorePvpRuleset;
+  }
+  if (gameRules.hardcore === true) {
+    return window.GAME_RULES.hardcoreRuleset;
+  }
   if (gameRules.roleplay === true && gameRules.pvp === true) {
     return window.GAME_RULES.rpPvpRuleset;
   }
