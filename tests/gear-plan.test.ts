@@ -405,10 +405,12 @@ test("a quest pick whose quest asks for items you buy adds their price to the pl
   const { character, snapshot, state } = resetPlanner([cap, hood]);
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
   state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-900-S", encodeBase64({ 1: "The Cap" })),
     tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""]] })),
     tocLine("Quest-900-8", encodeBase64(["Bring 2 Arcane Crystals."])),
+    tocLine("Quest-901-S", encodeBase64({ 1: "The Hood" })),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
-  ]), [], {}, []);
+  ]), [], {}, [900, 901]);
   state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
   snapshot.money = 200000;
   resetSourceCaches();
@@ -429,10 +431,11 @@ test("a pick from a dungeon on your path goes under its leg even when it doesn't
   snapshot.level = 17;
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
   state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-902-S", encodeBase64({ 1: "Red Silk Bandanas" })),
     tocLine("Quest-902-10", encodeBase64({ 3: [[5000, ""]] })),
     tocLine("Quest-902-8", encodeBase64(["Bring 2 Arcane Crystals."])),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
-  ]), [], {}, []);
+  ]), [], {}, [902]);
   state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
   resetSourceCaches();
   togglePick("HEAD", bossHelm);

@@ -98,10 +98,13 @@ test("a suggestion's count follows the upgrade list as if that zone were your ne
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 3);
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
   state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-101-S", encodeBase64({ 1: "Quest 101" })),
+    tocLine("Quest-102-S", encodeBase64({ 1: "Quest 102" })),
+    tocLine("Quest-103-S", encodeBase64({ 1: "Quest 103" })),
     tocLine("Quest-101-10", encodeBase64({ 3: [[5000, ""]] })),
     tocLine("Quest-101-8", encodeBase64(["Bring 2 Arcane Crystals."])),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
-  ]), [], {}, []);
+  ]), [], {}, [101, 102, 103]);
   state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
   resetSourceCaches();
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2, "the helm's quest asks for 16g of crystals, over the 1g limit");
