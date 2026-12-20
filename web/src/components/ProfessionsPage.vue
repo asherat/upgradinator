@@ -207,10 +207,11 @@ function discard(): void {
       <h2>{{ plan.summary.title }}</h2>
       <p class="muted">{{ plan.made }}</p>
       <p v-if="plan.undoesNewPlan" class="undo-notice" role="status">Made a new plan. <button type="button" class="link" @click="undoNewPlan">Undo</button></p>
+      <p v-if="plan.routeSaving" class="verdict-good guide-route-saving">{{ plan.routeSaving.text }} <button type="button" class="link" @click="routesSwitched(plan.routeSaving.choices)">Switch</button></p>
       <p v-if="plan.newPlan" class="verdict-good guide-new-plan">{{ plan.newPlan.text }} <button type="button" class="link" :disabled="controls.busy" @click="freshPlanMade">{{ controls.freshPlanLabel }}</button></p>
       <p v-if="plan.summary.stuck" class="verdict-bad">{{ plan.summary.stuck }}</p>
       <p v-if="controls.hasSkippedRecipes" class="muted">{{ "Skipped: " }}<template v-for="skipped in controls.skippedRecipes" :key="skipped.recipeId">{{ skipped.separator }}{{ skipped.name }} <button type="button" class="link" :disabled="controls.busy" @click="recipeUnskipped(skipped.recipeId)">{{ skipped.undoLabel }}</button></template></p>
-      <ProfessionGuideStage v-for="stage in plan.stages" :key="stage.key" :stage="stage" :shows-totals="plan.showsStageTotals" @toggle-step="stepToggled" @toggle-prep="prepToggled" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="stageToggled(stage)" @skip-recipe="recipeSkipped" @switch-routes="routesSwitched" />
+      <ProfessionGuideStage v-for="stage in plan.stages" :key="stage.key" :stage="stage" :shows-totals="plan.showsStageTotals" @toggle-step="stepToggled" @toggle-prep="prepToggled" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="stageToggled(stage)" @skip-recipe="recipeSkipped" />
       <div><button type="button" class="link" @click="discard">Remove this plan</button></div>
     </div>
     <ProfessionGuideSidebar :title="plan.summary.title" :total="plan.summary.total" :money-back="plan.summary.moneyBack" :still-to-buy="plan.stillToBuy" :crafter-money="plan.crafterMoney" :shopping="plan.shopping" :other-characters="plan.otherCharacters" :bank="plan.bank" @toggle-character="characterToggled" />

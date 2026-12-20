@@ -12,7 +12,7 @@ import type { RecipeLevels, TrainingCosts } from "../web/src/profession-recipes.
 import type { Guide, GuideStep } from "../web/src/profession-guide.ts";
 import { exportText } from "../web/src/ui/shopping-export.ts";
 import { combinedPart, mergeSameCraftSteps, planSteps } from "../web/src/profession-plan.ts";
-import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profession-material-tree.ts";
+import { madeAboveCount, prepMaterials, stepMaterials, summedRoutes } from "../web/src/profession-material-tree.ts";
 import type { MaterialNode } from "../web/src/profession-material-tree.ts";
 import { mailPostage, summedTally } from "../web/src/profession-tallies.ts";
 import type { CharacterTally } from "../web/src/profession-tallies.ts";
@@ -793,6 +793,11 @@ function boltsPlan(): SavedGuide {
   return savedPlan(guideOf({ from: 75, to: 80, steps: [guideStep({ recipeId: 2, itemId: 101, from: 75, to: 80, crafts: 5, cost: 500, makes: 1, reagents: [[BOLT, 1]] })] }));
 }
 
+function planRouteSaving(saved: SavedGuide, character: Character) {
+  const stages = stageRows(saved, 75, character);
+  return routeSavingOf(summedRoutes(stages.map(function routesOf(stage) { return stage.cheaperRoutes; })), costStillToBuy(stages));
+}
+
 function boughtItems(saved: SavedGuide, character: Character): number[] {
   return stageRows(saved, 75, character)[0].materials.map(function itemOf(row) { return row.itemId; });
 }
@@ -804,11 +809,13 @@ test("a plan keeps how it gets each material when prices move, until you switch 
   assert.deepEqual(saved.routes, { [BOLT]: "craft" });
   state.tsm = auctionHouse({ [LINEN]: auction(5000), [BOLT]: auction(6000) });
   assert.deepEqual(boughtItems(saved, character), [LINEN], "still smelts the bolts, as planned");
-  const stage = stageRows(saved, 75, character)[0];
-  assert.equal(stage.routeSaving?.text, "Prices moved: buying 1 material now saves 2g.");
-  switchRoutes(saved, stage.routeSaving?.choices || {});
+  const saving = planRouteSaving(saved, character);
+  assert.equal(saving?.text, "Prices moved: buying 1 material now saves 2g.");
+  saved.materialChoices = { [LINEN]: "ah" };
+  switchRoutes(saved, saving?.choices || {});
   assert.deepEqual(boughtItems(saved, character), [BOLT]);
-  assert.equal(stageRows(saved, 75, character)[0].routeSaving, null);
+  assert.deepEqual([saved.routes, saved.materialChoices], [{ [BOLT]: "ah" }, { [LINEN]: "ah" }], "a switch changes the plan's saved way, not your own picks");
+  assert.equal(planRouteSaving(saved, character), null);
 });
 
 test("a material you chose by hand wins over the way the plan saved", function clickWinsOverRoute() {

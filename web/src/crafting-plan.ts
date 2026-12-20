@@ -661,17 +661,6 @@ function addOfferTotals(node: PlanNode, cheapest: CheapestRecipe | null, market:
   }
 }
 
-function addHeldCraftTotal(node: PlanNode, cheapest: CheapestRecipe | null, planning: Planning): void {
-  const stockValue = planning.options.stockValue;
-  if (stockValue === undefined || cheapest === null || !usesHeldMaterials(cheapest.recipe, planning)) {
-    return;
-  }
-  const total = craftCostWithStock(cheapest.recipe, node.quantity, planning, stockValue);
-  if (total !== null) {
-    node.craftTotal = Math.min(total, cheapest.unitCost * node.quantity);
-  }
-}
-
 function takeOwnStock(node: PlanNode, pool: StockPool, owner: string | null): number {
   if (node.mode !== "own" && node.mode !== "buy") {
     return node.quantity;
@@ -703,7 +692,7 @@ function buyRemainder(node: PlanNode, remaining: number, howToGetRest: PlanMode,
 }
 
 function heldUnitValue(holding: Holding, itemId: number, stockValue: (itemId: number) => number): number {
-  if (holding.character === MADE_EARLIER) {
+  if (takingRank(holding) < 2) {
     return 0;
   }
   return stockValue(itemId);
@@ -712,7 +701,7 @@ function heldUnitValue(holding: Holding, itemId: number, stockValue: (itemId: nu
 function heldReagentCost(itemId: number, needed: number, planning: Planning, stockValue: (itemId: number) => number): number | null {
   let left = needed;
   let cost = 0;
-  for (const holding of planning.pool.get(itemId) || []) {
+  for (const holding of (planning.pool.get(itemId) || []).slice().sort(compareTakingRanks)) {
     const taken = Math.min(left, holding.count);
     cost += taken * heldUnitValue(holding, itemId, stockValue);
     left -= taken;
@@ -746,29 +735,39 @@ function usesHeldMaterials(recipe: Recipe, planning: Planning): boolean {
   });
 }
 
-function withHeldMaterials(known: NodeRecipe, rest: number, market: ItemMarket, planning: Planning): PlanMode {
-  const offer = usualOffer(market);
+function heldCraftTotal(cheapest: CheapestRecipe | null, quantity: number, planning: Planning): number | null {
   const stockValue = planning.options.stockValue;
-  if (stockValue === undefined || known.recommended === "craft" || known.cheapest === null || offer === null || rest <= 0 || !usesHeldMaterials(known.cheapest.recipe, planning)) {
+  if (stockValue === undefined || cheapest === null || quantity <= 0 || !usesHeldMaterials(cheapest.recipe, planning)) {
+    return null;
+  }
+  const total = craftCostWithStock(cheapest.recipe, quantity, planning, stockValue);
+  if (total === null) {
+    return null;
+  }
+  return Math.min(total, cheapest.unitCost * quantity);
+}
+
+function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity: number, market: ItemMarket): PlanMode {
+  const offer = usualOffer(market);
+  if (heldTotal === null || known.recommended === "craft" || offer === null || heldTotal >= offer.price * quantity) {
     return known.recommended;
   }
-  const craftCost = craftCostWithStock(known.cheapest.recipe, rest, planning, stockValue);
-  if (craftCost !== null && craftCost < offer.price * rest) {
-    return "craft";
-  }
-  return known.recommended;
+  return "craft";
 }
 
 function planNode(itemId: number, quantity: number, market: ItemMarket, depth: number, path: number[], owner: string | null, planning: Planning): PlanNode {
   const available = stockAvailable(planning.pool, itemId);
   const known = nodeRecipe(itemId, market, depth, path, planning.supply);
   known.recommended = plannersRest(known, quantity, available, market);
-  known.recommended = withHeldMaterials(known, quantity - Math.min(available, quantity), market, planning);
+  const heldTotal = heldCraftTotal(known.cheapest, quantity, planning);
+  known.recommended = withHeldMaterials(known, heldTotal, quantity, market);
   const node = emptyNode(itemId, quantity, available, startMode(itemId, available, planning.overrides, known), known);
   node.stockOwner = owner;
   const isChosen = followsChoice(itemId, planning.overrides, planning.options, known);
   addOfferTotals(node, known.cheapest, market);
-  addHeldCraftTotal(node, known.cheapest, planning);
+  if (heldTotal !== null) {
+    node.craftTotal = heldTotal;
+  }
   const remaining = takeOwnStock(node, planning.pool, owner);
   const howToGetRest = restMode(node, isChosen, planning.options);
   if (remaining === 0) {
