@@ -291,6 +291,9 @@ test("a typed amount is a whole number of at least 1", function changeQuantities
   assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 1 }, { itemId: LEATHER, quantity: 1 }]);
   changeQuantity(0, "-3");
   assert.equal(crafting.list.entries[0].quantity, 1);
+  changeQuantity(1, "2.5");
+  changeQuantity(0, "0.5");
+  assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 1 }, { itemId: LEATHER, quantity: 2 }]);
 });
 
 test("adding an item puts it on the list, adds to the amount when it is already there, and says so", function addsItems() {
@@ -302,6 +305,8 @@ test("adding an item puts it on the list, adds to the amount when it is already 
     assert.equal(statusLine.dataset.kind, "success");
     addItem(ARMOR, "");
     assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 3 }]);
+    addItem(ARMOR, "1.9");
+    assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 4 }], "a typed amount is a whole number");
   });
 });
 

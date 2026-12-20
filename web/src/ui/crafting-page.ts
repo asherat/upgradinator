@@ -501,8 +501,12 @@ export function searchSuggestions(text: string): SearchSuggestion[] {
   });
 }
 
+function wholeAmount(text: string): number {
+  return Math.max(1, Math.floor(Number(text)) || 1);
+}
+
 export function addItem(itemId: number, quantityText: string): void {
-  addEntry(itemId, Math.max(1, Number(quantityText) || 1));
+  addEntry(itemId, wholeAmount(quantityText));
   setStatus("Added " + craftingItem(itemId).name + ".", "success");
   saveCraftingList();
 }
@@ -548,7 +552,7 @@ export function removeEntry(index: number): void {
 }
 
 export function changeQuantity(index: number, value: string): void {
-  crafting.list.entries[index].quantity = Math.max(1, Number(value) || 1);
+  crafting.list.entries[index].quantity = wholeAmount(value);
   saveCraftingList();
 }
 
@@ -597,7 +601,7 @@ export function addFromLocationHash(): void {
     const pieces = part.split(":");
     const itemId = Number(pieces[0]);
     if (itemId > 0 && canBeHad(itemId)) {
-      entries.push({ itemId: itemId, quantity: Math.max(1, Number(pieces[1]) || 1) });
+      entries.push({ itemId: itemId, quantity: wholeAmount(pieces[1]) });
     }
   }
   crafting.list.entries = entries;
