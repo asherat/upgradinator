@@ -37,9 +37,17 @@ test("a craft shows its amount, what the plan does and each material under it", 
   expect(rows[0].text()).toContain("+ unpriced");
 });
 
-test("a material's buttons show how to get it, the plan's way pressed", function treeChoices() {
+test("a material's buttons show how to get what your characters don't have, the plan's way pressed and priced for that", function treeChoices() {
   const leatherButtons = tree().findAll(".tree-row")[1].findAll("button");
-  expect(leatherButtons.map(function labelOf(button) { return [button.text(), button.attributes("aria-pressed")]; })).toEqual([["Have 3", "true"], ["AH", "false"]]);
+  expect(leatherButtons.map(function labelOf(button) { return [button.text(), button.attributes("aria-pressed"), button.find("money-amount-stub").attributes("copper")]; })).toEqual([["AH", "true", "50"]]);
+});
+
+test("the craft itself keeps Have among its buttons", function rootKeepsHave() {
+  const rootButtons = tree().findAll(".tree-row")[0].findAll("button");
+  expect(rootButtons.map(function labelOf(button) { return button.text(); })).toEqual(["Craft"]);
+  const held = planNodeOf({ itemId: 5000, quantity: 1, available: 1, mode: "own", ownUsed: 1, canCraft: true, recommended: "craft", craftTotal: 70 });
+  const view = mount(PlanTreeNode, { props: { node: held }, global: { stubs: { CraftingItemLabel: true, MoneyAmount: true } } });
+  expect(view.findAll("button").map(function labelOf(button) { return [button.text(), button.attributes("aria-pressed")]; })).toEqual([["Have 1", "true"], ["Craft", "false"]]);
 });
 
 test("clicking a way to get a material chooses it for that material", async function treeChooses() {

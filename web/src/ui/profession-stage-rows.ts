@@ -4,14 +4,15 @@ import { toolCategory } from "../profession-tools.ts";
 import type { Guide, GuideLesson } from "../profession-guide.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import type { MaterialSource, ShoppingLine, Supply, TakingLine } from "../crafting-plan.ts";
-import { planStages, recipesStillCrafted } from "../profession-stages.ts";
-import type { PlannedLesson, PlannedStage } from "../profession-stages.ts";
+import { openNetCost, planStages, recipesStillCrafted, routeSwitch } from "../profession-stages.ts";
+import type { PlannedLesson, PlannedStage, RouteSwitch } from "../profession-stages.ts";
 import { summedAltCrafts, summedTaking } from "../profession-tallies.ts";
 import type { AltCraft } from "../profession-tallies.ts";
 import type { CrafterContext, PlannedStep } from "../profession-plan.ts";
 import { formatMoney, moneyWhenShort } from "../prices.ts";
-import { cheaperRoutes, summedRoutes } from "../profession-material-tree.ts";
+import { cheaperRoutes, mergedRoutes, routeCount } from "../profession-material-tree.ts";
 import type { CheaperRoutes } from "../profession-material-tree.ts";
+import type { StepRoutes } from "../profession-step-materials.ts";
 import { placesText } from "./inventory-text.ts";
 import { selectedCharacter, snapshotOf, state } from "../state.ts";
 import type { Character, PlanPath, SavedGuide } from "../types.ts";
@@ -199,11 +200,12 @@ export interface StageRow {
   toBuy: ExportLine[];
   hasToBuy: boolean;
   cheaperRoutes: CheaperRoutes;
+  openNet: number;
 }
 
-interface RouteSaving {
+export interface RouteSaving {
   text: string;
-  choices: Record<string, MaterialSource>;
+  choices: StepRoutes;
 }
 
 function materialsText(count: number): string {
@@ -213,25 +215,58 @@ function materialsText(count: number): string {
   return count + " materials";
 }
 
-function switchVerb(choices: MaterialSource[]): string {
-  if (choices.every(function isCraft(source) { return source === "craft"; })) {
-    return "crafting " + materialsText(choices.length) + " yourself";
+function switchedItemCount(choices: StepRoutes): number {
+  const itemIds = new Set<string>();
+  for (const route of Object.values(choices)) {
+    for (const itemId of Object.keys(route)) {
+      itemIds.add(itemId);
+    }
   }
-  if (choices.every(function isBuy(source) { return source !== "craft"; })) {
-    return "buying " + materialsText(choices.length);
-  }
-  return "getting " + materialsText(choices.length) + " another way";
+  return itemIds.size;
 }
 
-export function routeSavingOf(found: CheaperRoutes, stillToBuy: number): RouteSaving | null {
+function sourcesOf(route: Record<string, MaterialSource>): MaterialSource[] {
+  return Object.values(route);
+}
+
+function switchVerb(choices: StepRoutes): string {
+  const sources = Object.values(choices).flatMap(sourcesOf);
+  const count = materialsText(switchedItemCount(choices));
+  if (sources.every(function isCraft(source) { return source === "craft"; })) {
+    return "crafting " + count + " yourself";
+  }
+  if (sources.every(function isBuy(source) { return source !== "craft"; })) {
+    return "buying " + count;
+  }
+  return "getting " + count + " another way";
+}
+
+export function routeSavingOf(found: RouteSwitch, stillToBuy: number): RouteSaving | null {
   if (!savesEnough(found.saving, stillToBuy)) {
     return null;
   }
-  return { text: "Prices moved: " + switchVerb(Object.values(found.choices)) + " now saves " + formatMoney(Math.round(found.saving)) + ".", choices: found.choices };
+  return { text: "Prices moved: " + switchVerb(found.choices) + " now saves " + formatMoney(Math.round(found.saving)) + ".", choices: found.choices };
 }
 
-function cheaperRoutesOf(stage: StageRow): CheaperRoutes {
-  return stage.cheaperRoutes;
+function routeChoicesOf(stage: StageRow): StepRoutes {
+  return stage.cheaperRoutes.choices;
+}
+
+function addStageEstimate(total: number, stage: StageRow): number {
+  return total + stage.cheaperRoutes.estimate;
+}
+
+function addStageOpenNet(total: number, stage: StageRow): number {
+  return total + stage.openNet;
+}
+
+export function planRouteSwitch(saved: SavedGuide, stages: StageRow[], skill: number | null, character: Character | null): RouteSwitch {
+  const choices = mergedRoutes(stages.map(routeChoicesOf));
+  if (routeCount(choices) === 0 || !savesEnough(stages.reduce(addStageEstimate, 0), costStillToBuy(stages))) {
+    return { saving: 0, choices: {} };
+  }
+  const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
+  return routeSwitch(saved, context, planSupply(), choices, stages.reduce(addStageOpenNet, 0));
 }
 
 function trainingLine(rank: SkillRank, guide: Guide, trainedTo: number): string {
@@ -431,7 +466,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
     shopping,
-    { cheaperRoutes: cheaperRoutes(planned.steps, context, guide.profession, supply) }
+    { cheaperRoutes: cheaperRoutes(planned.steps, context, guide.profession, supply, saved.materialChoices || {}), openNet: openNetCost(planned.steps) }
   );
 }
 
@@ -842,7 +877,7 @@ export function professionPlanView(): ProfessionPlanView | null {
     summary: summary,
     made: madeLine(summary.made, skill),
     newPlan: newPlanHint(saved, character, skill),
-    routeSaving: routeSavingOf(summedRoutes(stages.map(cheaperRoutesOf)), costStillToBuy(stages)),
+    routeSaving: routeSavingOf(planRouteSwitch(saved, stages, skill, character), costStillToBuy(stages)),
     undoesNewPlan: canUndoNewPlan(character),
     stages: stages,
     showsStageTotals: stages.length > 1,

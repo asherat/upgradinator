@@ -1,5 +1,6 @@
 import type { Inventory, MaterialSource } from "./crafting-plan.ts";
 import type { Guide } from "./profession-guide.ts";
+import type { StepRoutes } from "./profession-step-materials.ts";
 import type { QuestieDetails } from "./questie.ts";
 import type { TsmPrices } from "./tsm.ts";
 
@@ -191,7 +192,7 @@ export interface SavedGuide {
   doneTasks?: string[];
   boughtMaterials: string[];
   materialChoices?: Record<string, MaterialSource>;
-  routes?: Record<string, MaterialSource>;
+  stepRoutes?: StepRoutes;
   ignoredCharacters?: string[];
 }
 
