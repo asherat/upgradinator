@@ -9,7 +9,7 @@ function gameRules(): GameRules {
   return {
     equipmentSlots: [], classProficiencies: {}, classSpecs: {}, specs: {},
     feralSpecs: { cat: "", bear: "" }, talentTreeOrder: {}, playstyles: {},
-    defaultPlaystyle: "", pvpRuleset: "", rpRuleset: "", rpPvpRuleset: "", normalRuleset: "", specPresets: {},
+    defaultPlaystyle: "", pvpRuleset: "", rpRuleset: "", rpPvpRuleset: "", hardcoreRuleset: "", hardcorePvpRuleset: "", normalRuleset: "", specPresets: {},
     statLabels: {}, unknownIconId: 134400, favorVendorIds: [], weaponSkills: []
   };
 }

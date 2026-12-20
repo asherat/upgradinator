@@ -158,6 +158,8 @@ window.GAME_RULES = {
   pvpRuleset: "PvP",
   rpRuleset: "RP",
   rpPvpRuleset: "RP-PvP",
+  hardcoreRuleset: "Hardcore",
+  hardcorePvpRuleset: "Hardcore PvP",
 
   defaultPlaystyle: "questing",
 

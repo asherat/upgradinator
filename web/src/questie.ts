@@ -626,12 +626,32 @@ function namePattern(itemName: string): string {
   return escaped + "(?:e?s)?";
 }
 
-function amountOf(word: string): number {
-  const amount = Number(word);
+const UNIT_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const TEEN_WORDS = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TEN_WORDS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const NUMBER_WORDS: Record<string, number> = { dozen: 12, hundred: 100 };
+const AMOUNT_PATTERN = "\\d+|(?:" + TEN_WORDS.join("|") + ")(?:[\\s-](?:" + UNIT_WORDS.join("|") + "))?|" + TEEN_WORDS.join("|") + "|" + UNIT_WORDS.join("|") + "|an?\\s+(?:dozen|hundred)|an?|some|the";
+
+function addNumberWords(words: string[], first: number, step: number): void {
+  words.forEach(function addNumberWord(word, index) {
+    NUMBER_WORDS[word] = first + index * step;
+  });
+}
+
+addNumberWords(UNIT_WORDS, 1, 1);
+addNumberWords(TEEN_WORDS, 10, 1);
+addNumberWords(TEN_WORDS, 20, 10);
+
+function amountOf(words: string): number {
+  const amount = Number(words);
   if (Number.isInteger(amount) && amount > 0) {
     return amount;
   }
-  return 1;
+  let total = 0;
+  for (const word of words.split(/[\s-]+/)) {
+    total += NUMBER_WORDS[word] || 0;
+  }
+  return Math.max(total, 1);
 }
 
 export function objectiveItemCount(text: string, itemName: string): number | null {
@@ -640,7 +660,7 @@ export function objectiveItemCount(text: string, itemName: string): number | nul
   }
   const lower = text.toLowerCase();
   const name = namePattern(itemName);
-  const counted = new RegExp("(\\d+|an?|some|the)\\s+(?:[a-z]+\\s+of\\s+)?" + name + "(?![a-z])").exec(lower);
+  const counted = new RegExp("(?<![a-z])(" + AMOUNT_PATTERN + ")\\s+(?:[a-z]+\\s+of\\s+)?" + name + "(?![a-z])").exec(lower);
   if (counted !== null) {
     return amountOf(counted[1]);
   }
