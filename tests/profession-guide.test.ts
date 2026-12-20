@@ -2346,6 +2346,41 @@ test("an odd point after crafting a recipe with its own component takes one more
   assert.deepEqual(stages[0].materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "12×"]]);
 });
 
+const SHIRTS_FROM_BOLTS_TURNING_YELLOW: ProfessionData = Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { levels: { 1: [1, 30, 45, 60], 5: [1, 20, 30, 40] } });
+
+test("components that are sure points when made first are counted that way, though they turn yellow later in the step", function countsComponentsMadeFirst() {
+  const character = setUp(SHIRTS_FROM_BOLTS_TURNING_YELLOW);
+  const guide = buildGuide("Tailoring", 1, 30, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[1, 1, 30, 14]]);
+  assert.deepEqual(guide.steps[0].extraCrafts, [[BOLT, 1]]);
+  assert.equal(guide.total, 15 * 20);
+  const stages = stageRows(savedPlan(guide), null, character);
+  const row = stages[0].steps[0];
+  assert.deepEqual(row.prep.map(function prepOf(prep) { return [prep.range, prep.crafts, prep.itemId]; }), [["1 → 16", "15×", BOLT]]);
+  assert.deepEqual([row.from, row.craftsText, row.craftsHint], [16, "14×", "Every craft gives a point"]);
+  assert.deepEqual(stages[0].materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "30×"]]);
+});
+
+test("a step counted with its parts first counts only the items it makes as made", function countsMadeItemsOfPartsFirst() {
+  setUp(SHIRTS_FROM_BOLTS_TURNING_YELLOW);
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [10, 1, 10, ""] };
+  try {
+    const guide = buildGuide("Tailoring", 1, 30, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+    assert.deepEqual(stepsOf(guide), [[1, 1, 30, 14]]);
+    assert.equal(guide.moneyBack, 14 * 10);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
+test("parts already in your bags count for a step with an extra part craft, as for any step whose parts give points", function usesHeldPartsWithExtraCraft() {
+  setUp(SHIRTS_FROM_BOLTS_TURNING_YELLOW);
+  const guide = buildGuide("Tailoring", 1, 30, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const character = setUp(Object.assign({}, SHIRTS_FROM_BOLTS_TURNING_YELLOW, { inventory: heroHolding({ [BOLT]: 8 }, 1000) }));
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(stage.materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "14×"]]);
+});
+
 function boltsForSureShirts(boltsPerCraft: number): ProfessionData {
   return {
     recipes: [
