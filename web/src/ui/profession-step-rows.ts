@@ -189,7 +189,6 @@ export interface StepRow {
 
 export interface FirstCraftRow {
   line: ChecklistLine;
-  tick: PrepTick;
   ticks: PrepTick[];
   materialTree: MaterialTreeRow[];
   itemId: number;
@@ -550,7 +549,6 @@ function firstCraftRow(saved: SavedGuide, crafts: CraftRun[], steps: PlannedStep
   const note = [craftsNote(total.crafts, total.made), pointsNote(total)].filter(Boolean).join(", ");
   return {
     line: partLine("first:" + steps[0].index + ":" + total.itemId + ":" + total.ticked, total.ticked, "First craft", note, [{ key: "first|" + total.itemId, itemId: total.itemId, quantity: total.crafts + "×", detail: "" }]),
-    tick: total.tick,
     ticks: crafts.map(tickOf),
     materialTree: materialTreeRows(stagePrepMaterials(steps, total.itemId), context, saved.guide.profession, "first:" + total.itemId + ":"),
     itemId: total.itemId,
