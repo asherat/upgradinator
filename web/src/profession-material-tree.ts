@@ -215,14 +215,19 @@ function isRecommendedOption(option: MaterialOption): boolean {
   return option.recommended;
 }
 
-function cheaperSource(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
+interface CheaperOption {
+  source: MaterialSource;
+  saving: number;
+}
+
+function cheaperOption(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): CheaperOption | null {
   const options = materialOptions(node, context, profession, supply);
   const current = options.find(isChosenOption);
   const best = options.find(isRecommendedOption);
   if (current === undefined || best === undefined || best.cost >= current.cost) {
     return null;
   }
-  return best.source;
+  return { source: best.source, saving: current.cost - best.cost };
 }
 
 function recommendedOf(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
@@ -292,13 +297,25 @@ export function stepRoutesOf(steps: PlannedStep[], context: CrafterContext, prof
   });
 }
 
-export function cheaperRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply, picks: Record<string, MaterialSource>): StepRoutes {
-  return routesOfOpenSteps(steps, function cheaperRoute(node) {
+export interface CheaperRoutes {
+  estimate: number;
+  choices: StepRoutes;
+}
+
+export function cheaperRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply, picks: Record<string, MaterialSource>): CheaperRoutes {
+  let estimate = 0;
+  const choices = routesOfOpenSteps(steps, function cheaperRoute(node) {
     if (picks[node.itemId] !== undefined) {
       return null;
     }
-    return cheaperSource(node, context, profession, supply);
+    const cheaper = cheaperOption(node, context, profession, supply);
+    if (cheaper === null) {
+      return null;
+    }
+    estimate += cheaper.saving;
+    return cheaper.source;
   });
+  return { estimate: estimate, choices: choices };
 }
 
 export function agreeingRoutes(steps: PlannedStep[], choices: StepRoutes, context: CrafterContext, profession: string, supply: Supply): StepRoutes {

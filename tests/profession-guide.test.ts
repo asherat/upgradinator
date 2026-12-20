@@ -880,6 +880,16 @@ test("a switch offers what planning again with it saves, and never flips back", 
   assert.equal(planRouteSaving(saved, character), null);
 });
 
+test("a price move whose ways can't save enough by themselves never plans the whole plan again", function smallMovesSkipReplanning() {
+  const character = setUpSmeltedBolts(1000, 5000);
+  const saved = boltsPlan();
+  saved.stepRoutes = materialRoutes(saved, crafterContext(character, "Tailoring", 75, []), planSupply());
+  state.tsm = auctionHouse({ [LINEN]: auction(2510), [BOLT]: auction(5000) });
+  const stages = stageRows(saved, 75, character);
+  assert.deepEqual(stages[0].cheaperRoutes, { estimate: 100, choices: { 0: { [BOLT]: "ah" } } });
+  assert.deepEqual(planRouteSwitch(saved, stages, 75, character), { saving: 0, choices: {} });
+});
+
 test("your own pick is never read as a moved price, and a switch keeps it", function picksAreNotMovedPrices() {
   const character = setUpSmeltedBolts(1000, 5000);
   const saved = boltsPlan();

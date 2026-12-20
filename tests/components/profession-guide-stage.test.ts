@@ -8,7 +8,7 @@ function stage(finished: boolean, progress: string): StageRow {
     key: "Apprentice", title: "Apprentice (1–75)", training: "", cost: 0, moneyBack: 0, salesBack: 0, runningTotal: 0,
     steps: [], requirements: [], hasRequirements: false, groups: [], craftNumber: 1, craftLook: { icon: "", nameClass: "" }, craftName: "Test Hero",
     progress: progress, finished: finished, materials: [], hasMaterials: false, taking: [], altCrafts: [], allBought: false, tickAllLabel: "Tick all",
-    stillToBuy: 0, exportName: "Tailoring Apprentice", toBuy: [], hasToBuy: false, routeChoices: {}, openNet: 0
+    stillToBuy: 0, exportName: "Tailoring Apprentice", toBuy: [], hasToBuy: false, cheaperRoutes: { estimate: 0, choices: {} }, openNet: 0
   } as StageRow;
 }
 

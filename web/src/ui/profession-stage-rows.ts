@@ -11,6 +11,7 @@ import type { AltCraft } from "../profession-tallies.ts";
 import type { CrafterContext, PlannedStep } from "../profession-plan.ts";
 import { formatMoney, moneyWhenShort } from "../prices.ts";
 import { cheaperRoutes, mergedRoutes, routeCount } from "../profession-material-tree.ts";
+import type { CheaperRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
 import { placesText } from "./inventory-text.ts";
 import { selectedCharacter, snapshotOf, state } from "../state.ts";
@@ -198,7 +199,7 @@ export interface StageRow {
   exportName: string;
   toBuy: ExportLine[];
   hasToBuy: boolean;
-  routeChoices: StepRoutes;
+  cheaperRoutes: CheaperRoutes;
   openNet: number;
 }
 
@@ -248,7 +249,11 @@ export function routeSavingOf(found: RouteSwitch, stillToBuy: number): RouteSavi
 }
 
 function routeChoicesOf(stage: StageRow): StepRoutes {
-  return stage.routeChoices;
+  return stage.cheaperRoutes.choices;
+}
+
+function addStageEstimate(total: number, stage: StageRow): number {
+  return total + stage.cheaperRoutes.estimate;
 }
 
 function addStageOpenNet(total: number, stage: StageRow): number {
@@ -257,7 +262,7 @@ function addStageOpenNet(total: number, stage: StageRow): number {
 
 export function planRouteSwitch(saved: SavedGuide, stages: StageRow[], skill: number | null, character: Character | null): RouteSwitch {
   const choices = mergedRoutes(stages.map(routeChoicesOf));
-  if (routeCount(choices) === 0) {
+  if (routeCount(choices) === 0 || !savesEnough(stages.reduce(addStageEstimate, 0), costStillToBuy(stages))) {
     return { saving: 0, choices: {} };
   }
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
@@ -461,7 +466,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
     crafterFields(context.name, groups, steps, firstNumber),
     shopping,
-    { routeChoices: cheaperRoutes(planned.steps, context, guide.profession, supply, saved.materialChoices || {}), openNet: openNetCost(planned.steps) }
+    { cheaperRoutes: cheaperRoutes(planned.steps, context, guide.profession, supply, saved.materialChoices || {}), openNet: openNetCost(planned.steps) }
   );
 }
 
