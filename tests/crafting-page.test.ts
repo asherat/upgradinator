@@ -8,7 +8,7 @@ import { aggregatePlans, defaultCraftingList } from "../web/src/crafting-plan.ts
 import type { CraftingEntry, Inventory, Plan, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
 import { STORAGE_KEYS } from "../web/src/state.ts";
 import type { PlannerState } from "../web/src/state.ts";
-import { crafting } from "../web/src/ui/crafting-settings.ts";
+import { crafting, loadCraftingList, saveCraftingList } from "../web/src/ui/crafting-settings.ts";
 import { ICON_PATHS } from "../web/src/ui/icons.ts";
 import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, includeCharacter, inventoryRows, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
 
@@ -224,6 +224,17 @@ test("the crafter list names each character with the profession and its skill on
   state.settings.characters.push({ slug: "pell", displayName: "Pell" });
   state.snapshots.pell = { level: 30, className: "Rogue", factionType: "HORDE", faction: "Horde", ruleset: "Normal", equipment: {}, professions: [{ name: "Leatherworking", skillPoints: 90 }], reputations: {} };
   assert.equal(crafterRow("Leatherworking").names, "Pell (90)");
+});
+
+test("a ruleset and faction picked on the crafting page holds only while its tab is open", function scopeForOpenTab() {
+  setUp({ entries: [] });
+  crafting.list.scope = "Normal|Alliance";
+  crafting.list.useInventory = false;
+  saveCraftingList();
+  assert.deepEqual([savedCraftingList().scope, savedCraftingList().useInventory], [undefined, false]);
+  localStorage.setItem(STORAGE_KEYS.crafting, JSON.stringify({ useInventory: false, scope: "PvP|Horde" }));
+  loadCraftingList();
+  assert.deepEqual([crafting.list.scope, crafting.list.useInventory], [null, false], "a pick an earlier version saved is dropped too");
 });
 
 test("the inventory list shows this side's characters by name with their gold, and which are left out", function inventoryRowList() {

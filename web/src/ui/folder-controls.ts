@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { crafting, saveCraftingList } from "./crafting-settings.ts";
+import { crafting } from "./crafting-settings.ts";
 import { availableScopes, currentPriceScope, scopeKey } from "./price-scope.ts";
 import { state } from "../state.ts";
 import { refreshFolderData } from "./folder-actions.ts";
@@ -39,6 +39,5 @@ export function folderTopControlsView(choosesScope: boolean): FolderTopControlsV
 
 export function chooseScope(key: string): void {
   crafting.list.scope = key;
-  saveCraftingList();
   refreshFolderData();
 }

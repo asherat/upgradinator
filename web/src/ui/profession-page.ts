@@ -25,7 +25,6 @@ import { planning, planningLabel } from "./planning.ts";
 import { characterOptions, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
 import { reportFolderError } from "./folder-error.ts";
-import { crafting, saveCraftingList } from "./crafting-settings.ts";
 
 export { nameOf };
 
@@ -169,23 +168,14 @@ export function boughtKey(rank: SkillRank, itemId: number): string {
   return rank.name + ":" + itemId;
 }
 
-function priceAtCharactersAuctionHouse(): void {
-  if (crafting.list.scope !== null) {
-    crafting.list.scope = null;
-    saveCraftingList();
-  }
-}
-
 export function chooseCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
   saveSettings();
-  priceAtCharactersAuctionHouse();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
   readWowFolder(false).then(keepMaterialRoutes).catch(reportFolderError);
 }
 
 export function startGuidePage(): void {
-  priceAtCharactersAuctionHouse();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
 }
 

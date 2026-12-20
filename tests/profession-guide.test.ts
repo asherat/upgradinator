@@ -21,7 +21,7 @@ import type { VendorTip } from "../web/src/profession-stages.ts";
 import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src/profession-plan.ts";
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
-import { crafterContext, startGuidePage, switchRoutes } from "../web/src/ui/profession-page.ts";
+import { crafterContext, switchRoutes } from "../web/src/ui/profession-page.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
@@ -31,7 +31,7 @@ import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaki
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
-import { currentPriceScope, currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
+import { currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
 import { state } from "../web/src/state.ts";
 import type { TsmPrices } from "../web/src/tsm.ts";
 import type { Character, PlanPath, SavedGuide } from "../web/src/types.ts";
@@ -1739,15 +1739,6 @@ test("the new-plan hint follows another character learning a recipe the plan cou
   assert.equal(newPlanHint(saved, character, 70), null);
   addMiner("Horde");
   assert.equal(newPlanHint(saved, character, 70)?.text, "A new plan from 70 would cost about 2g 80s less with today's prices, counting the money back.");
-});
-
-test("the professions page prices at the selected character's auction house, not a ruleset and faction picked earlier", function pricesAtCharactersAuctionHouse() {
-  setUp(SHIRTS_FROM_BOLTS);
-  addMiner("Alliance");
-  crafting.list.scope = "Normal|Alliance";
-  assert.deepEqual(currentPriceScope(), { ruleset: "Normal", faction: "Alliance" });
-  startGuidePage();
-  assert.deepEqual(currentPriceScope(), { ruleset: "Normal", faction: "Horde" });
 });
 
 test("lets another of your characters craft a material it knows, and says who", function letsAltCraft() {
