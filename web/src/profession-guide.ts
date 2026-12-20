@@ -7,7 +7,7 @@ import type { CraftCheck, RecipeColor } from "./profession-recipes.ts";
 import { toolCategory, missingTools, missingToolsCost } from "./profession-tools.ts";
 import { candidatesFor, chanceOf, priceAt, recipeInfos } from "./profession-candidates.ts";
 import type { Candidate, Part, Pricing, RecipeInfo } from "./profession-candidates.ts";
-import { WHOLE_TOLERANCE, bestCandidate, bundleAt, cheapestLoneCraft, isNew, isOrangeFor, isPartOf, leftoverPoints, newLessons, startProgress, useBundle } from "./profession-bundles.ts";
+import { WHOLE_TOLERANCE, bestCandidate, bundleAt, cheapestLoneCraft, isNew, isOrangeFor, isPartOf, leftoverPoints, newLessons, startProgress, unmake, useBundle } from "./profession-bundles.ts";
 import type { Bundle, HeldStock, PlanProgress, PlanStyle } from "./profession-bundles.ts";
 
 interface PlanBasis {
@@ -472,6 +472,13 @@ function cheapestLonePart(planning: GuidePlanning, skill: number): LoneCraft | n
   return best;
 }
 
+function madeWithParts(planning: GuidePlanning, finished: GuideStep, crafts: number): GuideStep {
+  if (finished.itemId !== null) {
+    unmake(planning.progress, finished.itemId, (planning.expectedCrafts - crafts) * (finished.makes || 1));
+  }
+  return finishedCrafts(planning, finished, crafts);
+}
+
 function partsFirstSteps(planning: GuidePlanning, finished: GuideStep): GuideStep[] | null {
   const count = partsFirstCount(planning, finished);
   const usual = Math.ceil(planning.expectedCrafts - WHOLE_TOLERANCE);
@@ -482,14 +489,14 @@ function partsFirstSteps(planning: GuidePlanning, finished: GuideStep): GuideSte
     if (count.crafts >= usual) {
       return null;
     }
-    return [finishedCrafts(planning, finished, count.crafts)];
+    return [madeWithParts(planning, finished, count.crafts)];
   }
   const lone = cheapestLonePart(planning, finished.from);
   if (lone !== null && count.crafts < usual) {
-    return [withLoneCraftFolded(finishedCrafts(planning, finished, count.crafts), lone, count.leftover)];
+    return [withLoneCraftFolded(madeWithParts(planning, finished, count.crafts), lone, count.leftover)];
   }
   if (count.crafts + 1 < usual) {
-    return [finishedCrafts(planning, finished, count.crafts + 1)];
+    return [madeWithParts(planning, finished, count.crafts + 1)];
   }
   return null;
 }

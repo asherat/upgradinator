@@ -331,6 +331,13 @@ function setMade(progress: PlanProgress, itemId: number, count: number): void {
   setCount(progress, progress.made, itemId, count);
 }
 
+export function unmake(progress: PlanProgress, itemId: number, count: number): void {
+  setMade(progress, itemId, (progress.made.get(itemId) || 0) - count);
+  if (progress.wanted.has(itemId)) {
+    setCount(progress, progress.wanted, itemId, (progress.wanted.get(itemId) as number) + count);
+  }
+}
+
 function takeFromStock(progress: PlanProgress, itemId: number, count: number): void {
   const made = Math.max(0, progress.made.get(itemId) || 0);
   const fromMade = Math.min(made, count);

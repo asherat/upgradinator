@@ -2361,6 +2361,26 @@ test("components that are sure points when made first are counted that way, thou
   assert.deepEqual(stages[0].materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "30×"]]);
 });
 
+test("a step counted with its parts first counts only the items it makes as made", function countsMadeItemsOfPartsFirst() {
+  setUp(SHIRTS_FROM_BOLTS_TURNING_YELLOW);
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [10, 1, 10, ""] };
+  try {
+    const guide = buildGuide("Tailoring", 1, 30, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+    assert.deepEqual(stepsOf(guide), [[1, 1, 30, 14]]);
+    assert.equal(guide.moneyBack, 14 * 10);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
+test("parts already in your bags count for a step with an extra part craft, as for any step whose parts give points", function usesHeldPartsWithExtraCraft() {
+  setUp(SHIRTS_FROM_BOLTS_TURNING_YELLOW);
+  const guide = buildGuide("Tailoring", 1, 30, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const character = setUp(Object.assign({}, SHIRTS_FROM_BOLTS_TURNING_YELLOW, { inventory: heroHolding({ [BOLT]: 8 }, 1000) }));
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(stage.materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "14×"]]);
+});
+
 function boltsForSureShirts(boltsPerCraft: number): ProfessionData {
   return {
     recipes: [
