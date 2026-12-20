@@ -1691,12 +1691,21 @@ test("a trainer recipe the plan learns only for a part counts in what's still to
 
 test("crafts a cheaper material first and buys its materials instead", function craftsCheaperMaterial() {
   const character = setUp(SHIRTS_FROM_BOLTS);
-  state.snapshots[character.slug].professions = [{ name: "Mining", skillPoints: 50, recipeIds: [] }];
+  state.snapshots[character.slug].professions = [{ name: "Mining", skillPoints: 50, recipeIds: [5] }];
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const stages = stageRows(savedPlan(guide), null, character);
   assert.deepEqual(firstCraftsOf(stages[0].steps[0]), [["First craft", "4×", BOLT]]);
   assert.deepEqual(describeTree(stages[0].steps[0].firstCrafts[0].materialTree).map(function itemOf(entry) { return [entry.item, entry.count, entry.children.length]; }), [[LINEN, "0 / 8 ×", 0]]);
   assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "8×"]]);
+});
+
+test("buys a material of the crafter's other profession whose recipe it doesn't know, as it would from an alt", function buysUnknownOtherProfessionMaterial() {
+  const character = setUp(SHIRTS_FROM_BOLTS);
+  state.snapshots[character.slug].professions = [{ name: "Mining", skillPoints: 50, recipeIds: [] }];
+  const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const stages = stageRows(savedPlan(guide), null, character);
+  assert.deepEqual(stages[0].steps[0].firstCrafts, []);
+  assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity, entry.cost]; }), [[BOLT, "4×", 400]]);
 });
 
 test("buys a material made by a profession the character doesn't have", function buysOtherProfessionMaterial() {

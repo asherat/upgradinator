@@ -583,7 +583,7 @@ export function toggleIgnoredCharacter(saved: SavedGuide, name: string): void {
 }
 
 function craftsItself(character: Character | null, profession: string, recipe: Recipe): boolean {
-  return recipe.profession === profession || professionOf(snapshotOf(character), recipe.profession) !== null;
+  return recipe.profession === profession || knowsRecipe(snapshotOf(character), recipe.profession, recipe.id);
 }
 
 function otherCrafter(character: Character | null, recipe: Recipe): Character | null {
