@@ -225,6 +225,7 @@ test("the tool pages' data status asks for the folder, shows the price date as a
   state.wowFolderConnected = false;
   assert.deepEqual(dataStatusView(0), { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false, isStale: false });
   state.wowFolderConnected = true;
+  state.folderRead = true;
   state.questie = questieDetails({});
   state.tsm = tsmPrices({ scope: null });
   assert.deepEqual(dataStatusView(0), { text: "", isChip: false, isStale: false });

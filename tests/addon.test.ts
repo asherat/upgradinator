@@ -10,6 +10,7 @@ import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/sett
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
 import { missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { useFolderScope } from "../web/src/folder-data.ts";
 import { isPvpRuleset } from "../web/src/scoring.ts";
 import { readFileSync } from "node:fs";
 
@@ -482,6 +483,8 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
   state.tsm = null;
   assert.deepEqual(keys(), []);
   state.wowFolderConnected = true;
+  assert.deepEqual(keys(), []);
+  state.folderRead = true;
   assert.deepEqual(keys(), ["questie", "prices"]);
   assert.equal(missingDataNotices()[0].linkUrl, "https://www.curseforge.com/wow/addons/questiedb");
   assert.equal(missingDataNotices()[0].title, "QuestieDB isn't installed");
@@ -491,6 +494,18 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
   assert.equal(missingDataNotices()[0].linkLabel, "Update QuestieDB");
   state.folderErrors = {};
   state.tsm = tsmPrices({ scope: null });
+  assert.deepEqual(keys(), ["questie"]);
+  useFolderScope({
+    currentPriceScope: function pvpHorde() {
+      return { ruleset: "PvP", faction: "Horde" };
+    },
+    questieItemIds: function noItems() {
+      return [];
+    },
+    questieQuestIds: function noQuests() {
+      return [];
+    }
+  });
   assert.deepEqual(keys(), ["questie", "price-scope"]);
   state.questie = questieDetails({ items: {} });
   state.tsm = tsmPrices({ scope: "PvP-Horde" });
