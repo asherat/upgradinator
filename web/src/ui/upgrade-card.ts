@@ -15,7 +15,6 @@ import { snapshotOf, state } from "../state.ts";
 import { statLabel } from "./tooltip.ts";
 import type { Tooltip, TooltipLine } from "./tooltip.ts";
 
-export type { Tooltip, TooltipLine } from "./tooltip.ts";
 
 const CREATURE_RANKS: Record<string, string> = { [CREATURE_RANK.elite]: "elite", [CREATURE_RANK.rareElite]: "rare elite", [CREATURE_RANK.boss]: "boss", [CREATURE_RANK.rare]: "rare" };
 

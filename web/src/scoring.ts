@@ -668,8 +668,16 @@ export interface SlotGain {
   baseline: number;
 }
 
+export function wearsTwoHander(snapshot: Snapshot): boolean {
+  return isTwoHanded(snapshot.equipment.MAIN_HAND);
+}
+
+export function isWeaponSlot(slotDefinition: SlotDefinition): boolean {
+  return slotDefinition.key === "MAIN_HAND" || slotDefinition.key === "OFF_HAND";
+}
+
 export function isOffHandBehindTwoHander(slotDefinition: SlotDefinition, snapshot: Snapshot): boolean {
-  return slotDefinition.key === "OFF_HAND" && isTwoHanded(snapshot.equipment.MAIN_HAND);
+  return slotDefinition.key === "OFF_HAND" && wearsTwoHander(snapshot);
 }
 
 export interface WeaponPartners {
@@ -680,10 +688,11 @@ export interface WeaponPartners {
 export const NO_WEAPON_PARTNERS: WeaponPartners = { mainHand: 0, offHand: 0 };
 
 export function isWeaponPairPart(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item): boolean {
-  if (!isTwoHanded(snapshot.equipment.MAIN_HAND) || isTwoHanded(item)) {
-    return false;
-  }
-  return slotDefinition.key === "MAIN_HAND" || slotDefinition.key === "OFF_HAND";
+  return wearsTwoHander(snapshot) && !isTwoHanded(item) && isWeaponSlot(slotDefinition);
+}
+
+export function isClosedOffHand(slotDefinition: SlotDefinition, snapshot: Snapshot, partners: WeaponPartners): boolean {
+  return isOffHandBehindTwoHander(slotDefinition, snapshot) && partners.offHand === null;
 }
 
 export function partnerGainOf(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, partners: WeaponPartners): number | null {
@@ -715,9 +724,7 @@ export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weight
     const variant = bestOwnedSuffixVariant(item, ownedSuffixes, weights, slotDefinition.key);
     const partnerGain = partnerGainOf(slotDefinition, snapshot, variant, partners);
     if (partnerGain !== null) {
-      const twoHanded = isTwoHanded(variant);
-      const gain = gainOverBaseline(slotDefinition, snapshot, variant, weights, slotBaseline(slotDefinition, snapshot, twoHanded, weights)) + partnerGain;
-      gains.push({ slotDefinition: slotDefinition, gain: gain, baseline: shareBaseline(slotDefinition, snapshot, twoHanded, weights) });
+      gains.push({ slotDefinition: slotDefinition, gain: exactSlotGain(slotDefinition, snapshot, variant, weights) + partnerGain, baseline: shareBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights) });
     }
   }
   return gains;

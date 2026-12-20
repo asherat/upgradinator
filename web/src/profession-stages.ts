@@ -13,7 +13,7 @@ import type { StepPlans, StepRoutes } from "./profession-step-materials.ts";
 import { mergeSameCraftSteps, partLeft, partsGivePoints, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
-import { agreeingRoutes, mergedRoutes, routeCount, stepRoutesOf } from "./profession-material-tree.ts";
+import { agreeingRoutes, isOpenStep, mergedRoutes, routeCount, stepRoutesOf } from "./profession-material-tree.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
 
 export interface PlannedLesson extends GuideLesson {
@@ -450,19 +450,9 @@ function pricedSteps(saved: SavedGuide, context: CrafterContext, supply: Supply)
   return pricedToday(planned.steps, stepsToday(saved, supply, saved.guide.steps, planned));
 }
 
-function addOpenNet(total: number, planned: PlannedStep): number {
-  if (planned.done) {
-    return total;
-  }
-  let back = 0;
-  if (planned.moneyBack !== null) {
-    back = planned.moneyBack.total;
-  }
-  return total + planned.step.cost - back;
-}
-
 export function openNetCost(steps: PlannedStep[]): number {
-  return steps.reduce(addOpenNet, 0);
+  const open = steps.filter(isOpenStep);
+  return open.reduce(addStepCost, 0) - open.reduce(addStepMoneyBack, 0);
 }
 
 export interface RouteSwitch {

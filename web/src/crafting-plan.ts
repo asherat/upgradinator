@@ -849,7 +849,7 @@ export function chosenSource(node: PlanNode): MaterialSource | null {
   return null;
 }
 
-function sourceTotal(node: PlanNode, source: MaterialSource): number | null {
+export function sourceTotal(node: PlanNode, source: MaterialSource): number | null {
   if (source === "vendor") {
     return node.vendorTotal;
   }
