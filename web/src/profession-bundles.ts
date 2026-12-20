@@ -271,6 +271,10 @@ export function bestCandidate(candidates: Candidate[], skill: number, progress: 
 
 export const WHOLE_TOLERANCE = 0.0001;
 
+export function isWhole(value: number): boolean {
+  return Math.abs(value - Math.round(value)) <= WHOLE_TOLERANCE;
+}
+
 export function leftoverPoints(expectedCrafts: number, bundle: Bundle | null): number {
   if (bundle === null || bundle.points < 2 - WHOLE_TOLERANCE) {
     return 0;
@@ -278,7 +282,7 @@ export function leftoverPoints(expectedCrafts: number, bundle: Bundle | null): n
   const whole = Math.floor(expectedCrafts + WHOLE_TOLERANCE);
   const points = (expectedCrafts - whole) * bundle.points;
   const rounded = Math.round(points);
-  if (whole < 1 || rounded < 1 || Math.abs(points - rounded) > WHOLE_TOLERANCE || Math.abs(bundle.points - Math.round(bundle.points)) > WHOLE_TOLERANCE) {
+  if (whole < 1 || rounded < 1 || !isWhole(points) || !isWhole(bundle.points)) {
     return 0;
   }
   return rounded;
@@ -331,6 +335,13 @@ function setMade(progress: PlanProgress, itemId: number, count: number): void {
   setCount(progress, progress.made, itemId, count);
 }
 
+export function addMade(progress: PlanProgress, itemId: number, count: number): void {
+  setMade(progress, itemId, (progress.made.get(itemId) || 0) + count);
+  if (progress.wanted.has(itemId)) {
+    setCount(progress, progress.wanted, itemId, (progress.wanted.get(itemId) as number) - count);
+  }
+}
+
 function takeFromStock(progress: PlanProgress, itemId: number, count: number): void {
   const made = Math.max(0, progress.made.get(itemId) || 0);
   const fromMade = Math.min(made, count);
@@ -363,9 +374,5 @@ export function useBundle(candidate: Candidate, bundle: Bundle, skill: number, p
   if (itemId === null) {
     return;
   }
-  const made = candidate.info.recipe.quantity * crafts;
-  setMade(progress, itemId, (progress.made.get(itemId) || 0) + made);
-  if (progress.wanted.has(itemId)) {
-    setCount(progress, progress.wanted, itemId, (progress.wanted.get(itemId) as number) - made);
-  }
+  addMade(progress, itemId, candidate.info.recipe.quantity * crafts);
 }

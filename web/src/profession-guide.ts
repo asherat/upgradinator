@@ -6,8 +6,8 @@ import { patternOf, rankFeesFor, recipeColor, skillRankAt, workingOvertimeBonus 
 import type { CraftCheck, RecipeColor } from "./profession-recipes.ts";
 import { toolCategory, missingTools, missingToolsCost } from "./profession-tools.ts";
 import { candidatesFor, chanceOf, priceAt, recipeInfos } from "./profession-candidates.ts";
-import type { Candidate, Pricing, RecipeInfo } from "./profession-candidates.ts";
-import { WHOLE_TOLERANCE, bestCandidate, bundleAt, cheapestLoneCraft, isNew, isOrangeFor, isPartOf, leftoverPoints, newLessons, startProgress, useBundle } from "./profession-bundles.ts";
+import type { Candidate, Part, Pricing, RecipeInfo } from "./profession-candidates.ts";
+import { WHOLE_TOLERANCE, addMade, bestCandidate, bundleAt, cheapestLoneCraft, isNew, isOrangeFor, isPartOf, isWhole, leftoverPoints, newLessons, startProgress, useBundle } from "./profession-bundles.ts";
 import type { Bundle, HeldStock, PlanProgress, PlanStyle } from "./profession-bundles.ts";
 
 interface PlanBasis {
@@ -134,8 +134,12 @@ function guidePricing(pricing: Pricing, from: number, supply: Supply): MaterialP
   return { unitCost: unitCost, isCrafted: isCrafted };
 }
 
+function wholeCrafts(expectedCrafts: number): number {
+  return Math.ceil(expectedCrafts - WHOLE_TOLERANCE);
+}
+
 function finishStep(step: GuideStep, expectedCrafts: number, expectedCost: number): GuideStep {
-  step.crafts = Math.ceil(expectedCrafts - 0.0001);
+  step.crafts = wholeCrafts(expectedCrafts);
   const materials = Math.round(expectedCost * step.crafts / expectedCrafts);
   step.unitCost = materials / step.crafts;
   step.cost = materials + (step.toolCost || 0);
@@ -332,6 +336,7 @@ interface GuidePlanning {
   lastBundle: Bundle | null;
   expectedCrafts: number;
   expectedCost: number;
+  stepParts: Part[] | null;
   values: Map<number, MoneyBack>;
 }
 
@@ -357,7 +362,7 @@ function emptyGuide(profession: string, from: number, to: number, options: Guide
 function startPlanning(basis: PlanBasis, from: number, to: number, options: GuideOptions, inputs: PlanInputs, supply: Supply): GuidePlanning {
   const progress = startProgress(basis.candidates, inputs.style, inputs.learnedAnyway, options.ownedTools, basis.held, inputs.wanted);
   const guide = emptyGuide(basis.pricing.profession, from, to, options);
-  return { basis: basis, supply: supply, progress: progress, guide: guide, step: null, current: null, lastBundle: null, expectedCrafts: 0, expectedCost: 0, values: new Map<number, MoneyBack>() };
+  return { basis: basis, supply: supply, progress: progress, guide: guide, step: null, current: null, lastBundle: null, expectedCrafts: 0, expectedCost: 0, stepParts: null, values: new Map<number, MoneyBack>() };
 }
 
 function learnLesson(planning: GuidePlanning, info: RecipeInfo, skill: number): void {
@@ -369,9 +374,12 @@ function moneyBackSoFar(planning: GuidePlanning): number {
   return leftoverValue(planning.progress.made, planning.values, planning.supply, planning.basis.pricing.countsAuctionSales);
 }
 
+function finishedCrafts(planning: GuidePlanning, finished: GuideStep, crafts: number): GuideStep {
+  return finishStep(finished, crafts, planning.expectedCost * crafts / planning.expectedCrafts);
+}
+
 function finishedWholeCrafts(planning: GuidePlanning, finished: GuideStep): GuideStep {
-  const whole = Math.floor(planning.expectedCrafts + WHOLE_TOLERANCE);
-  return finishStep(finished, whole, planning.expectedCost * whole / planning.expectedCrafts);
+  return finishedCrafts(planning, finished, Math.floor(planning.expectedCrafts + WHOLE_TOLERANCE));
 }
 
 function noteKeptToSell(step: GuideStep, bundle: Bundle): void {
@@ -403,11 +411,104 @@ function withLoneCraftSplitOff(planning: GuidePlanning, finished: GuideStep, lon
   return [pairs, finishStep(single, leftover, lone.bundle.cost * leftover)];
 }
 
+function countedParts(bundle: Bundle): Part[] | null {
+  if (bundle.fromStock.length > 0) {
+    return null;
+  }
+  return bundle.parts;
+}
+
+function hasSameParts(parts: Part[] | null, bundle: Bundle): boolean {
+  if (parts === null || bundle.fromStock.length > 0 || parts.length !== bundle.parts.length) {
+    return false;
+  }
+  return parts.every(function samePart(part, index) {
+    return part === bundle.parts[index];
+  });
+}
+
+function wholePartCrafts(parts: Part[]): number | null {
+  let crafts = 0;
+  for (const part of parts) {
+    if (part.perCraft < 1 - WHOLE_TOLERANCE || !isWhole(part.perCraft)) {
+      return null;
+    }
+    crafts += Math.round(part.perCraft);
+  }
+  return crafts;
+}
+
+interface PartsFirst {
+  crafts: number;
+  leftover: number;
+}
+
+function partsFirstCount(planning: GuidePlanning, finished: GuideStep): PartsFirst | null {
+  const parts = planning.stepParts;
+  const info = planning.basis.pricing.infos.get(finished.recipeId);
+  if (parts === null || parts.length === 0 || info === undefined) {
+    return null;
+  }
+  const partsPerCraft = wholePartCrafts(parts);
+  if (partsPerCraft === null) {
+    return null;
+  }
+  const points = finished.to - finished.from;
+  const crafts = Math.floor(points / (partsPerCraft + 1));
+  const partCrafts = points - crafts;
+  if (crafts < 1 || !isOrangeFor(info, finished.from + partCrafts, crafts)) {
+    return null;
+  }
+  for (const part of parts) {
+    if (!isOrangeFor(part.info, finished.from, partCrafts)) {
+      return null;
+    }
+  }
+  return { crafts: crafts, leftover: points - crafts * (partsPerCraft + 1) };
+}
+
+function cheapestLonePart(planning: GuidePlanning, skill: number, points: number): LoneCraft | null {
+  const parts = planning.basis.candidates.filter(function isPart(candidate) {
+    return isPartOf(candidate.info, planning.lastBundle);
+  });
+  return cheapestLoneCraft(parts, skill, points, planning.progress);
+}
+
+function madeWithParts(planning: GuidePlanning, finished: GuideStep, crafts: number): GuideStep {
+  if (finished.itemId !== null) {
+    addMade(planning.progress, finished.itemId, (crafts - planning.expectedCrafts) * (finished.makes || 1));
+  }
+  return finishedCrafts(planning, finished, crafts);
+}
+
+function partsFirstSteps(planning: GuidePlanning, finished: GuideStep): GuideStep[] | null {
+  const count = partsFirstCount(planning, finished);
+  if (count === null || count.crafts >= wholeCrafts(planning.expectedCrafts)) {
+    return null;
+  }
+  let lone: LoneCraft | null = null;
+  let crafts = count.crafts;
+  if (count.leftover > 0) {
+    lone = cheapestLonePart(planning, finished.from, count.leftover);
+    if (lone === null) {
+      crafts += 1;
+    }
+  }
+  if (crafts >= wholeCrafts(planning.expectedCrafts)) {
+    return null;
+  }
+  const made = madeWithParts(planning, finished, crafts);
+  if (lone === null) {
+    return [made];
+  }
+  return [withLoneCraftFolded(made, lone, count.leftover)];
+}
+
 function finishedSteps(planning: GuidePlanning, finished: GuideStep): GuideStep[] {
   const leftover = leftoverPoints(planning.expectedCrafts, planning.lastBundle);
   const lone = cheapestLoneCraft(planning.basis.candidates, finished.to - leftover, leftover, planning.progress);
   if (leftover === 0 || lone === null) {
-    return [finishStep(finished, planning.expectedCrafts, planning.expectedCost)];
+    return partsFirstSteps(planning, finished) || [finishStep(finished, planning.expectedCrafts, planning.expectedCost)];
   }
   if (isPartOf(lone.candidate.info, planning.lastBundle) && isOrangeFor(lone.candidate.info, finished.from, finished.to - finished.from)) {
     return [withLoneCraftFolded(finishedWholeCrafts(planning, finished), lone, leftover)];
@@ -439,6 +540,7 @@ function stepFor(planning: GuidePlanning, candidate: Candidate, bundle: Bundle, 
     planning.step = step;
     planning.expectedCrafts = 0;
     planning.expectedCost = 0;
+    planning.stepParts = countedParts(bundle);
   }
   return step;
 }
@@ -456,14 +558,23 @@ function obtainTools(planning: GuidePlanning, step: GuideStep, recipe: Recipe, n
   }
 }
 
-function planSkillPoint(planning: GuidePlanning, candidate: Candidate, skill: number): void {
-  const bundle = bundleAt(candidate, skill, planning.progress);
+function learnNewLessons(planning: GuidePlanning, candidate: Candidate, bundle: Bundle, skill: number): void {
   for (const info of newLessons(candidate, bundle, planning.progress.learned)) {
     learnLesson(planning, info, skill);
   }
+}
+
+function planSkillPoint(planning: GuidePlanning, candidate: Candidate, skill: number): void {
+  const first = bundleAt(candidate, skill, planning.progress);
+  learnNewLessons(planning, candidate, first, skill);
   const recipe = candidate.info.recipe;
   const newTools = missingTools(recipe, planning.progress.obtained);
-  const step = stepFor(planning, candidate, bundle, skill, newTools.length > 0);
+  const step = stepFor(planning, candidate, first, skill, newTools.length > 0);
+  const bundle = bundleAt(candidate, skill, planning.progress);
+  learnNewLessons(planning, candidate, bundle, skill);
+  if (!hasSameParts(planning.stepParts, bundle)) {
+    planning.stepParts = null;
+  }
   noteKeptToSell(step, bundle);
   if (newTools.length > 0) {
     obtainTools(planning, step, recipe, newTools, skill);
