@@ -59,7 +59,7 @@ test("a login saves the character, and five seconds after the loading screen eve
   await wow.run("fireEvent(\"PLAYER_LOGIN\")");
   let saved = await savedCharacter(wow);
   assert.equal(saved.character.name, "Testa");
-  assert.equal(saved.character.guid, "Player-6942-005DF8DC");
+  assert.equal(saved.character.guid, "Player-1234-0012D687");
   assert.deepEqual(saved.completedQuestIds, [2, 25]);
   assert.equal(saved.level, undefined);
   await wow.run("fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");

@@ -33,7 +33,7 @@ function heroRecord(name: string, pvp: string): string[] {
     "[\"character\"] = {",
     "[\"name\"] = \"" + name + "\",",
     "[\"surname\"] = \"Hero\",",
-    "[\"guid\"] = \"Player-6942-005DF8DC\",",
+    "[\"guid\"] = \"Player-1234-0012D687\",",
     "[\"className\"] = \"Druid\",",
     "[\"classFile\"] = \"DRUID\",",
     "[\"raceName\"] = \"Tauren\",",
@@ -108,7 +108,7 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   assert.equal(snapshot.factionType, "HORDE");
   assert.equal(snapshot.ruleset, "PvP");
   assert.equal(snapshot.lastLogout, 1795956253000);
-  assert.equal(snapshot.render, "https://render.worldofwarcraft.com/forever-eu/character/220/6158556-main-raw.png");
+  assert.equal(snapshot.render, "https://render.worldofwarcraft.com/forever-eu/character/1234/135/1234567-main-raw.png");
   assert.deepEqual(worn(snapshot, "FEET").stats, { INTELLECT: 4, SPIRIT: 4 });
   assert.equal(worn(snapshot, "FEET").name, "Buccaneer's Boots of the Owl");
   assert.equal(worn(snapshot, "FEET").icon, 132539);
