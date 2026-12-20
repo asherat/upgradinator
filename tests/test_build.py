@@ -320,7 +320,18 @@ class DungeonNameTest(unittest.TestCase):
         "GroupFinderActivity": [],
     }.get)
     def test_reads_the_quests_of_every_area_with_the_dungeons_name(self, wago_table, cached_get):
-        self.assertEqual(build.build_dungeons()[0]["questIds"], [2904, 2928])
+        with mock.patch("builtins.print") as printed:
+            self.assertEqual(build.build_dungeons()[0]["questIds"], [2904, 2928])
+        printed.assert_called_once_with("::notice::Dungeon quest areas named more than once, read together: Gnomeregan (area 133: 1 quests, area 721: 1 quests).")
+
+    @mock.patch.object(build, "cached_get", side_effect={
+        "quest-area/133": {"quests": [{"id": 2904, "name": "A Fine Mess"}]},
+        "quest-area/721": {"quests": [{"id": 2928, "name": "Gyrodrillmatic Excavationators"}, {"id": 2929, "name": "The Grand Betrayal"}]},
+    }.get)
+    def test_names_the_areas_read_together_so_their_quests_can_be_checked(self, cached_get):
+        area_ids = {"Gnomeregan": [133, 721], "Dun Morogh": [1]}
+        self.assertEqual(build.merged_areas_notice(["Gnomeregan", "Dun Morogh"], area_ids), "::notice::Dungeon quest areas named more than once, read together: Gnomeregan (area 133: 1 quests, area 721: 2 quests).")
+        self.assertIsNone(build.merged_areas_notice(["Dun Morogh"], area_ids))
 
     @mock.patch.object(build, "cached_get", return_value={"areas": []})
     @mock.patch.object(build, "wago_table", side_effect={
