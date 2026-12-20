@@ -362,7 +362,7 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   const context = crafterContext(character, saved.guide.profession, skill, ignored);
   const fresh = plannedGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)), ignored, supply);
   const current = remainingNetCost(saved, context, supply, from);
-  const renewed = remainingNetCost(Object.assign({}, saved, { guide: fresh }), context, supply, from);
+  const renewed = remainingNetCost(Object.assign({}, saved, { guide: fresh, routes: undefined }), context, supply, from);
   const saving = current - renewed;
   if (saving < NEW_PLAN_MIN_SAVING || saving < current * NEW_PLAN_MIN_SHARE) {
     return null;
@@ -382,7 +382,7 @@ export function newPlanHint(saved: SavedGuide | null, character: Character | nul
   if (saved === null || character === null || skill === null || sourceStatus("tsm") !== "found") {
     return null;
   }
-  const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
+  const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {}), JSON.stringify(saved.routes || {})];
   const supply = planSupply();
   const entries = entriesFor(newPlanHints, planInputs.concat(crafterInputs(), supplyInputs(supply)));
   if (!entries.has(0)) {
