@@ -13,7 +13,7 @@ import type { StepPlans } from "./profession-step-materials.ts";
 import { mergeSameCraftSteps, partLeft, partsGivePoints, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
-import { routeOf } from "./profession-material-tree.ts";
+import { stepRoutes } from "./profession-material-tree.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
 
 export interface PlannedLesson extends GuideLesson {
@@ -442,21 +442,7 @@ export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
 }
 
 export function materialRoutes(saved: SavedGuide, context: CrafterContext, supply: Supply): Record<string, MaterialSource> {
-  const routes: Record<string, MaterialSource> = {};
-  for (const planned of planSteps(saved, context, supply).steps) {
-    if (planned.done) {
-      continue;
-    }
-    for (const plan of planned.plans) {
-      for (const node of collectNodes(plan.root, [])) {
-        const route = routeOf(node, context, saved.guide.profession, supply);
-        if (route !== null && routes[node.itemId] === undefined) {
-          routes[node.itemId] = route;
-        }
-      }
-    }
-  }
-  return routes;
+  return stepRoutes(planSteps(saved, context, supply).steps, context, saved.guide.profession, supply);
 }
 
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {

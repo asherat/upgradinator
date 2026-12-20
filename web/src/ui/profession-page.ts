@@ -307,7 +307,12 @@ export function keepMaterialRoutes(): void {
 }
 
 export function switchRoutes(saved: SavedGuide, choices: Record<string, MaterialSource>): void {
-  saved.materialChoices = Object.assign({}, saved.materialChoices || {}, choices);
+  saved.routes = Object.assign({}, saved.routes || {}, choices);
+  const picks = Object.assign({}, saved.materialChoices || {});
+  for (const itemId of Object.keys(choices)) {
+    delete picks[itemId];
+  }
+  saved.materialChoices = picks;
   savePlanChange();
 }
 
@@ -332,6 +337,10 @@ function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void 
 
 const NEW_PLAN_MIN_SAVING = 10000;
 const NEW_PLAN_MIN_SHARE = 0.1;
+
+export function savesEnough(saving: number, base: number): boolean {
+  return saving >= NEW_PLAN_MIN_SAVING && saving >= base * NEW_PLAN_MIN_SHARE;
+}
 
 export interface NewPlanHint {
   from: number;
@@ -361,10 +370,10 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   const ignored = ignoredCharactersOf(saved);
   const context = crafterContext(character, saved.guide.profession, skill, ignored);
   const fresh = plannedGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)), ignored, supply);
-  const current = remainingNetCost(saved, context, supply, from);
+  const current = remainingNetCost(Object.assign({}, saved, { routes: undefined }), context, supply, from);
   const renewed = remainingNetCost(Object.assign({}, saved, { guide: fresh, routes: undefined }), context, supply, from);
   const saving = current - renewed;
-  if (saving < NEW_PLAN_MIN_SAVING || saving < current * NEW_PLAN_MIN_SHARE) {
+  if (!savesEnough(saving, current)) {
     return null;
   }
   return { from: from, text: "A new plan from " + from + " would cost about " + formatMoney(Math.round(saving / COPPER_PER_SILVER) * COPPER_PER_SILVER) + " less with today's prices, counting the money back." };

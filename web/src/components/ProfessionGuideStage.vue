@@ -3,7 +3,6 @@ import { computed } from "vue";
 import { professionGuideStageView } from "../ui/profession-stage-rows.ts";
 import type { StageRow } from "../ui/profession-stage-rows.ts";
 import type { PrepTick } from "../types.ts";
-import type { MaterialSource } from "../crafting-plan.ts";
 import ClassIcon from "./ClassIcon.vue";
 import MoneyAmount from "./MoneyAmount.vue";
 import ProfessionGuideChecklistGroup from "./ProfessionGuideChecklistGroup.vue";
@@ -15,7 +14,7 @@ import ProfessionGuideStep from "./ProfessionGuideStep.vue";
 import RecipeSourceLines from "./RecipeSourceLines.vue";
 
 const props = defineProps<{ stage: StageRow; showsTotals: boolean }>();
-const emit = defineEmits<{ toggleStep: [indexes: number[]]; togglePrep: [tick: PrepTick]; toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number]; switchRoutes: [choices: Record<string, MaterialSource>] }>();
+const emit = defineEmits<{ toggleStep: [indexes: number[]]; togglePrep: [tick: PrepTick]; toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function stageView() {
   return professionGuideStageView(props.stage);
@@ -44,12 +43,6 @@ function allToggled(): void {
 function recipeSkipped(recipeId: number): void {
   emit("skipRecipe", recipeId);
 }
-
-function routesSwitched(): void {
-  if (props.stage.routeSaving !== null) {
-    emit("switchRoutes", props.stage.routeSaving.choices);
-  }
-}
 </script>
 
 <template>
@@ -60,7 +53,6 @@ function routesSwitched(): void {
       <span class="muted guide-stage-progress">{{ stage.progress }}</span>
       <span v-if="showsTotals" class="guide-stage-cost">{{ "Cost " }}<MoneyAmount :copper="stage.cost" /><span v-if="stage.moneyBack > 0" class="muted">{{ " · back " }}<MoneyAmount :copper="stage.moneyBack" /></span><span class="muted">{{ " · running total " }}<MoneyAmount :copper="stage.runningTotal" /></span></span>
     </component>
-    <p v-if="stage.routeSaving" class="verdict-good guide-route-saving">{{ stage.routeSaving.text }} <button type="button" class="link" @click="routesSwitched">Switch</button></p>
     <div v-if="stage.hasRequirements" class="guide-requirements">
       <p class="guide-requirements-label">Needs</p>
       <ul>

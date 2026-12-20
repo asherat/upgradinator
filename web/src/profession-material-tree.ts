@@ -190,7 +190,20 @@ function cheapestCandidate(candidates: SourceCandidate[]): MaterialSource {
   return cheapest.source;
 }
 
-export function routeOf(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
+function openStepNodes(steps: PlannedStep[]): PlanNode[] {
+  const nodes: PlanNode[] = [];
+  for (const planned of steps) {
+    if (planned.done) {
+      continue;
+    }
+    for (const plan of planned.plans) {
+      collectNodes(plan.root, nodes);
+    }
+  }
+  return nodes;
+}
+
+function routeOf(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialSource | null {
   if (materialOptions(node, context, profession, supply).length < 2) {
     return null;
   }
@@ -214,7 +227,7 @@ function addCheaperRoute(found: CheaperRoutes, node: PlanNode, context: CrafterC
   const options = materialOptions(node, context, profession, supply);
   const current = options.find(isChosenOption);
   const best = options.find(isRecommendedOption);
-  if (current === undefined || best === undefined || best.source === current.source || best.cost >= current.cost) {
+  if (current === undefined || best === undefined || best.cost >= current.cost) {
     return;
   }
   found.saving += current.cost - best.cost;
@@ -223,17 +236,30 @@ function addCheaperRoute(found: CheaperRoutes, node: PlanNode, context: CrafterC
 
 export function cheaperRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply): CheaperRoutes {
   const found: CheaperRoutes = { saving: 0, choices: {} };
-  for (const planned of steps) {
-    if (planned.done) {
-      continue;
-    }
-    for (const plan of planned.plans) {
-      for (const node of collectNodes(plan.root, [])) {
-        addCheaperRoute(found, node, context, profession, supply);
-      }
-    }
+  for (const node of openStepNodes(steps)) {
+    addCheaperRoute(found, node, context, profession, supply);
   }
   return found;
+}
+
+export function summedRoutes(all: CheaperRoutes[]): CheaperRoutes {
+  const found: CheaperRoutes = { saving: 0, choices: {} };
+  for (const routes of all) {
+    found.saving += routes.saving;
+    Object.assign(found.choices, routes.choices);
+  }
+  return found;
+}
+
+export function stepRoutes(steps: PlannedStep[], context: CrafterContext, profession: string, supply: Supply): Record<string, MaterialSource> {
+  const routes: Record<string, MaterialSource> = {};
+  for (const node of openStepNodes(steps)) {
+    const route = routeOf(node, context, profession, supply);
+    if (route !== null && routes[node.itemId] === undefined) {
+      routes[node.itemId] = route;
+    }
+  }
+  return routes;
 }
 
 export function materialOptions(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): MaterialOption[] {

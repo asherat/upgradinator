@@ -8,7 +8,7 @@ function stage(finished: boolean, progress: string): StageRow {
     key: "Apprentice", title: "Apprentice (1–75)", training: "", cost: 0, moneyBack: 0, salesBack: 0, runningTotal: 0,
     steps: [], requirements: [], hasRequirements: false, groups: [], craftNumber: 1, craftLook: { icon: "", nameClass: "" }, craftName: "Test Hero",
     progress: progress, finished: finished, materials: [], hasMaterials: false, taking: [], altCrafts: [], allBought: false, tickAllLabel: "Tick all",
-    stillToBuy: 0, exportName: "Tailoring Apprentice", toBuy: [], hasToBuy: false, routeSaving: null
+    stillToBuy: 0, exportName: "Tailoring Apprentice", toBuy: [], hasToBuy: false, cheaperRoutes: { saving: 0, choices: {} }
   } as StageRow;
 }
 
@@ -47,14 +47,4 @@ test("a stage that isn't finished stays open and has no chevron", function unfin
   expect(view.find("details").exists()).toBe(false);
   expect(view.find("section.guide-stage .guide-stage-header").exists()).toBe(true);
   expect(view.find(".guide-stage-chevron").exists()).toBe(false);
-});
-
-test("a stage whose materials are now cheaper another way says so once, and Switch hands over the choices", async function routeSavingLine() {
-  expect(mounted(stage(false, "0 of 4 done")).find(".guide-route-saving").exists()).toBe(false);
-  const entry = Object.assign(stage(false, "0 of 4 done"), { routeSaving: { text: "Prices moved: crafting 2 materials yourself now saves 1g 20s.", choices: { 2840: "craft", 3576: "craft" } } });
-  const view = mounted(entry as StageRow);
-  const line = view.find(".guide-route-saving");
-  expect(line.text()).toContain("Prices moved: crafting 2 materials yourself now saves 1g 20s.");
-  await line.find("button").trigger("click");
-  expect(view.emitted("switchRoutes")).toEqual([[{ 2840: "craft", 3576: "craft" }]]);
 });
