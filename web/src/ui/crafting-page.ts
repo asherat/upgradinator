@@ -1,9 +1,9 @@
 import "../legacy.ts";
-import { aggregatePlans, canBeHad, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, spareCount } from "../crafting-plan.ts";
+import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, restTotal, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
 import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { qualityClass } from "../prices.ts";
-import type { ChoosableMode, CraftingEntry, InventoryCharacter, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, TakingLine } from "../crafting-plan.ts";
+import type { ChoosableMode, CraftingEntry, InventoryCharacter, MaterialSource, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, Supply, TakingLine } from "../crafting-plan.ts";
 import { takingPlaces } from "./inventory-text.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { knowsRecipe, professionOf, setStatus, state } from "../state.ts";
@@ -47,6 +47,31 @@ function modeChoice(node: PlanNode, mode: ChoosableMode): MaterialChoice {
     return countedChoice(facts, node.available);
   }
   return pricedChoice(facts, modeTotal(node, mode));
+}
+
+function materialChoice(node: PlanNode, source: MaterialSource, supply: Supply): MaterialChoice {
+  const facts = { mode: source, pressed: chosenSource(node) === source, recommended: recommendedSource(node) === source, crafter: null };
+  return pricedChoice(facts, restTotal(node, source, supply));
+}
+
+export function materialModeChoices(node: PlanNode): MaterialChoice[] {
+  if (node.quantity - node.ownUsed <= 0) {
+    return [];
+  }
+  const sources: MaterialSource[] = [];
+  if (node.vendorTotal !== null) {
+    sources.push("vendor");
+  }
+  if (node.auctionTotal !== null) {
+    sources.push("ah");
+  }
+  if (node.canCraft) {
+    sources.push("craft");
+  }
+  const supply = currentSupply();
+  return sources.map(function choiceFor(source) {
+    return materialChoice(node, source, supply);
+  });
 }
 
 export function modeChoices(node: PlanNode): MaterialChoice[] {
@@ -719,10 +744,17 @@ interface PlanTreeNodeView {
   children: PlanTreeChild[];
 }
 
-export function planTreeNodeView(node: PlanNode): PlanTreeNodeView {
+function nodeChoices(node: PlanNode, isMaterial: boolean): MaterialChoice[] {
+  if (isMaterial) {
+    return materialModeChoices(node);
+  }
+  return modeChoices(node);
+}
+
+export function planTreeNodeView(node: PlanNode, isMaterial: boolean): PlanTreeNodeView {
   return {
     quantity: "×" + node.quantity,
-    choices: modeChoices(node),
+    choices: nodeChoices(node, isMaterial),
     explanation: nodeExplanation(node),
     hasChildren: node.children.length > 0,
     children: node.children.map(function rowOf(child, index) {

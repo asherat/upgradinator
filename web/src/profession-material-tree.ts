@@ -1,4 +1,4 @@
-import { cheapestRecipeFor, collectNodes, recommendedSource } from "./crafting-plan.ts";
+import { cheapestRecipeFor, chosenSource, collectNodes, recommendedSource } from "./crafting-plan.ts";
 import type { MaterialSource, Plan, PlanNode, Supply } from "./crafting-plan.ts";
 import { tickedPrepCount } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
@@ -156,19 +156,6 @@ export function madeAboveCount(node: PlanNode): number {
 
 export function isCraftedInThisPlan(node: PlanNode, profession: string): boolean {
   return node.craftCount > 0 && node.recipe !== null && node.recipe.profession === profession;
-}
-
-function chosenSource(node: PlanNode): MaterialSource | null {
-  if (node.craftCount > 0) {
-    return "craft";
-  }
-  if (node.buyQuantity > 0 && node.buyOffer !== null && node.buyOffer.where === "vendor") {
-    return "vendor";
-  }
-  if (node.buyQuantity > 0) {
-    return "ah";
-  }
-  return null;
 }
 
 interface SourceCandidate {
