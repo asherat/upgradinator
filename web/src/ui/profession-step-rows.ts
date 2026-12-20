@@ -15,7 +15,7 @@ import { pricedChoice } from "./material-choice.ts";
 import type { MaterialChoice } from "./material-choice.ts";
 import { recipeTrainerSource, visitableTrainerIds } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
-import type { Tooltip, TooltipLine } from "./upgrade-card.ts";
+import type { Tooltip, TooltipLine } from "./tooltip.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import { craftsNote, isTaskDone, partLine, skipPlanningKey, taskKey } from "./profession-checklist.ts";
 import type { ChecklistItem, ChecklistLine } from "./profession-checklist.ts";

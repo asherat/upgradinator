@@ -1,9 +1,9 @@
 import "../legacy.ts";
-import { aggregatePlans, canBeHad, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, spareCount } from "../crafting-plan.ts";
+import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, restTotal, sourceTotal, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
 import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { qualityClass } from "../prices.ts";
-import type { ChoosableMode, CraftingEntry, InventoryCharacter, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, TakingLine } from "../crafting-plan.ts";
+import type { ChoosableMode, CraftingEntry, InventoryCharacter, MaterialSource, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, Supply, TakingLine } from "../crafting-plan.ts";
 import { takingPlaces } from "./inventory-text.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { knowsRecipe, professionOf, setStatus, state } from "../state.ts";
@@ -24,16 +24,6 @@ function pressedMode(node: PlanNode): ChoosableMode {
   return "ah";
 }
 
-function modeTotal(node: PlanNode, mode: ChoosableMode): number | null {
-  if (mode === "vendor") {
-    return node.vendorTotal;
-  }
-  if (mode === "ah") {
-    return node.auctionTotal;
-  }
-  return node.craftTotal;
-}
-
 function plannersPick(node: PlanNode): ChoosableMode {
   if (node.available > 0) {
     return "own";
@@ -46,7 +36,36 @@ function modeChoice(node: PlanNode, mode: ChoosableMode): MaterialChoice {
   if (mode === "own") {
     return countedChoice(facts, node.available);
   }
-  return pricedChoice(facts, modeTotal(node, mode));
+  return pricedChoice(facts, sourceTotal(node, mode));
+}
+
+function materialChoice(node: PlanNode, source: MaterialSource, supply: Supply): MaterialChoice {
+  const facts = { mode: source, pressed: chosenSource(node) === source, recommended: recommendedSource(node) === source, crafter: null };
+  return pricedChoice(facts, restTotal(node, source, supply));
+}
+
+function buyableSources(node: PlanNode): MaterialSource[] {
+  const sources: MaterialSource[] = [];
+  if (node.vendorTotal !== null) {
+    sources.push("vendor");
+  }
+  if (node.auctionTotal !== null) {
+    sources.push("ah");
+  }
+  if (node.canCraft) {
+    sources.push("craft");
+  }
+  return sources;
+}
+
+export function materialModeChoices(node: PlanNode): MaterialChoice[] {
+  if (node.quantity - node.ownUsed <= 0) {
+    return [];
+  }
+  const supply = currentSupply();
+  return buyableSources(node).map(function choiceFor(source) {
+    return materialChoice(node, source, supply);
+  });
 }
 
 export function modeChoices(node: PlanNode): MaterialChoice[] {
@@ -54,16 +73,7 @@ export function modeChoices(node: PlanNode): MaterialChoice[] {
   if (node.available > 0) {
     modes.push("own");
   }
-  if (node.vendorTotal !== null) {
-    modes.push("vendor");
-  }
-  if (node.auctionTotal !== null) {
-    modes.push("ah");
-  }
-  if (node.canCraft) {
-    modes.push("craft");
-  }
-  return modes.map(function choiceFor(mode) {
+  return modes.concat(buyableSources(node)).map(function choiceFor(mode) {
     return modeChoice(node, mode);
   });
 }
@@ -501,8 +511,12 @@ export function searchSuggestions(text: string): SearchSuggestion[] {
   });
 }
 
+function wholeAmount(text: string): number {
+  return Math.max(1, Math.floor(Number(text)) || 1);
+}
+
 export function addItem(itemId: number, quantityText: string): void {
-  addEntry(itemId, Math.max(1, Number(quantityText) || 1));
+  addEntry(itemId, wholeAmount(quantityText));
   setStatus("Added " + craftingItem(itemId).name + ".", "success");
   saveCraftingList();
 }
@@ -548,7 +562,7 @@ export function removeEntry(index: number): void {
 }
 
 export function changeQuantity(index: number, value: string): void {
-  crafting.list.entries[index].quantity = Math.max(1, Number(value) || 1);
+  crafting.list.entries[index].quantity = wholeAmount(value);
   saveCraftingList();
 }
 
@@ -597,7 +611,7 @@ export function addFromLocationHash(): void {
     const pieces = part.split(":");
     const itemId = Number(pieces[0]);
     if (itemId > 0 && canBeHad(itemId)) {
-      entries.push({ itemId: itemId, quantity: Math.max(1, Number(pieces[1]) || 1) });
+      entries.push({ itemId: itemId, quantity: wholeAmount(pieces[1]) });
     }
   }
   crafting.list.entries = entries;
@@ -715,10 +729,17 @@ interface PlanTreeNodeView {
   children: PlanTreeChild[];
 }
 
-export function planTreeNodeView(node: PlanNode): PlanTreeNodeView {
+function nodeChoices(node: PlanNode, isMaterial: boolean): MaterialChoice[] {
+  if (isMaterial) {
+    return materialModeChoices(node);
+  }
+  return modeChoices(node);
+}
+
+export function planTreeNodeView(node: PlanNode, isMaterial: boolean): PlanTreeNodeView {
   return {
     quantity: "×" + node.quantity,
-    choices: modeChoices(node),
+    choices: nodeChoices(node, isMaterial),
     explanation: nodeExplanation(node),
     hasChildren: node.children.length > 0,
     children: node.children.map(function rowOf(child, index) {

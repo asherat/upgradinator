@@ -13,6 +13,7 @@ export function loadCraftingList(): void {
   crafting.list = storedCraftingList();
   crafting.list.entries = [];
   crafting.list.overrides = {};
+  crafting.list.scope = null;
 }
 
 export function reloadCraftingList(): void {
@@ -24,5 +25,6 @@ export function saveCraftingList(): void {
   const saved: Partial<CraftingList> = Object.assign({}, crafting.list);
   delete saved.entries;
   delete saved.overrides;
+  delete saved.scope;
   writeStorage(STORAGE_KEYS.crafting, saved);
 }

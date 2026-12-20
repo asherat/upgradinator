@@ -10,6 +10,7 @@ import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/sett
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
 import { missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { useFolderScope } from "../web/src/folder-data.ts";
 import { isPvpRuleset } from "../web/src/scoring.ts";
 import { readFileSync } from "node:fs";
 
@@ -352,6 +353,17 @@ test("mail a character sent counts in the receiver's mailbox until the receiver 
   assert.deepEqual(inventory.characters["Other Hero"].mail, { 2589: 21, 2592: 3 });
 });
 
+test("mail on its way counts for its receiver whatever capitals the name was typed with", function mailToLowerCaseName() {
+  resetPlanner();
+  const sender = heroRecord("Test", "true");
+  sender.splice(sender.length - 1, 0, "[\"bags\"] = {", "},", "[\"sentMail\"] = {", "{", "[\"to\"] = \"other hero\",", "[\"at\"] = 1795956300,", "[\"items\"] = {", "[2589] = 20,", "},", "},", "{", "[\"to\"] = \"OTHER\",", "[\"at\"] = 1795956400,", "[\"items\"] = {", "[2592] = 3,", "},", "},", "},");
+  const receiver = heroRecord("Other", "true");
+  receiver.splice(receiver.length - 1, 0, "[\"mail\"] = {", "},", "[\"mailReadAt\"] = 1795956200,");
+  const inventory = addonInventory(parseAddonSave(savedFile([sender, receiver])));
+  assert.ok(inventory);
+  assert.deepEqual(inventory.characters["Other Hero"].mail, { 2589: 20, 2592: 3 });
+});
+
 test("a removed character is left out, its inventory too, until the addon saves it again", function aRemovedCharacterIsLeft() {
   const { state } = resetPlanner(CATALOG);
   function namesOf(characters: { displayName?: string; name?: string }[]): (string | undefined)[] {
@@ -482,6 +494,8 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
   state.tsm = null;
   assert.deepEqual(keys(), []);
   state.wowFolderConnected = true;
+  assert.deepEqual(keys(), []);
+  state.folderRead = true;
   assert.deepEqual(keys(), ["questie", "prices"]);
   assert.equal(missingDataNotices()[0].linkUrl, "https://www.curseforge.com/wow/addons/questiedb");
   assert.equal(missingDataNotices()[0].title, "QuestieDB isn't installed");
@@ -491,6 +505,18 @@ test("the gear page says when QuestieDB or auction house prices are missing, but
   assert.equal(missingDataNotices()[0].linkLabel, "Update QuestieDB");
   state.folderErrors = {};
   state.tsm = tsmPrices({ scope: null });
+  assert.deepEqual(keys(), ["questie"]);
+  useFolderScope({
+    currentPriceScope: function pvpHorde() {
+      return { ruleset: "PvP", faction: "Horde" };
+    },
+    questieItemIds: function noItems() {
+      return [];
+    },
+    questieQuestIds: function noQuests() {
+      return [];
+    }
+  });
   assert.deepEqual(keys(), ["questie", "price-scope"]);
   state.questie = questieDetails({ items: {} });
   state.tsm = tsmPrices({ scope: "PvP-Horde" });

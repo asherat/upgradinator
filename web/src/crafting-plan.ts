@@ -629,12 +629,15 @@ function craftRemainder(node: PlanNode, remaining: number, recipe: Recipe, depth
   }
 }
 
+function wholeBatchCost(cheapest: CheapestRecipe, quantity: number): number {
+  return cheapest.unitCost * cheapest.recipe.quantity * Math.ceil(quantity / cheapest.recipe.quantity);
+}
+
 function isWholeBatchDearerThanBuying(quantity: number, cheapest: CheapestRecipe | null, offer: Offer | null): boolean {
   if (cheapest === null || offer === null || cheapest.recipe.quantity === 1) {
     return false;
   }
-  const batches = Math.ceil(quantity / cheapest.recipe.quantity);
-  return offer.price * quantity < cheapest.unitCost * cheapest.recipe.quantity * batches;
+  return offer.price * quantity < wholeBatchCost(cheapest, quantity);
 }
 
 function followsChoice(itemId: number, overrides: Record<string, PlanMode>, options: PlanOptions, known: NodeRecipe): boolean {
@@ -657,7 +660,7 @@ function addOfferTotals(node: PlanNode, cheapest: CheapestRecipe | null, market:
   node.vendorTotal = totalFor(market.vendor, node.quantity);
   node.auctionTotal = totalFor(market.auction, node.quantity);
   if (cheapest !== null) {
-    node.craftTotal = cheapest.unitCost * node.quantity;
+    node.craftTotal = wholeBatchCost(cheapest, node.quantity);
   }
 }
 
@@ -744,7 +747,7 @@ function heldCraftTotal(cheapest: CheapestRecipe | null, quantity: number, plann
   if (total === null) {
     return null;
   }
-  return Math.min(total, cheapest.unitCost * quantity);
+  return Math.min(total, wholeBatchCost(cheapest, quantity));
 }
 
 function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity: number, market: ItemMarket): PlanMode {
@@ -833,12 +836,69 @@ export function recommendedSource(node: PlanNode): MaterialSource {
   return "ah";
 }
 
+export function chosenSource(node: PlanNode): MaterialSource | null {
+  if (node.craftCount > 0) {
+    return "craft";
+  }
+  if (node.buyQuantity > 0 && node.buyOffer !== null && node.buyOffer.where === "vendor") {
+    return "vendor";
+  }
+  if (node.buyQuantity > 0) {
+    return "ah";
+  }
+  return null;
+}
+
+export function sourceTotal(node: PlanNode, source: MaterialSource): number | null {
+  if (source === "vendor") {
+    return node.vendorTotal;
+  }
+  if (source === "ah") {
+    return node.auctionTotal;
+  }
+  return node.craftTotal;
+}
+
+export function restTotal(node: PlanNode, source: MaterialSource, supply: Supply): number | null {
+  const total = sourceTotal(node, source);
+  const rest = node.quantity - node.ownUsed;
+  if (total === null) {
+    return null;
+  }
+  if (source !== "craft") {
+    return Math.round(total * rest / node.quantity);
+  }
+  const recipe = node.recipe || cheapestRecipeFor(node.itemId, supply);
+  if (recipe === null) {
+    return Math.round(total * rest / node.quantity);
+  }
+  return Math.round(total / Math.ceil(node.quantity / recipe.quantity) * Math.ceil(rest / recipe.quantity));
+}
+
 export function isReadyMade(plan: Plan): boolean {
   return plan.root.recipe === null && madeEarlierUsed(plan.root) === 0;
 }
 
+function entryPick(picks: Record<string, PlanMode>, itemId: number): Record<string, PlanMode> {
+  const pick: Record<string, PlanMode> = {};
+  if (picks[itemId] !== undefined) {
+    pick[itemId] = picks[itemId];
+  }
+  return pick;
+}
+
+function materialPicks(picks: Record<string, PlanMode>): Record<string, PlanMode> {
+  const rest: Record<string, PlanMode> = {};
+  for (const itemId of Object.keys(picks)) {
+    if (picks[itemId] !== "own") {
+      rest[itemId] = picks[itemId];
+    }
+  }
+  return rest;
+}
+
 function plannedInOrder(list: CraftingList, order: number[], crafterName: string, supply: Supply): Plan[] {
-  const options = defaultPlanOptions(crafterName);
+  const options = Object.assign(defaultPlanOptions(crafterName), { restChoices: materialPicks(list.overrides) });
   const sharedPool = createStockPool(crafterName, options.ignoredCharacters, supply);
   const byPosition = new Map<number, Plan>();
   order.forEach(function planAt(position, step) {
@@ -847,7 +907,7 @@ function plannedInOrder(list: CraftingList, order: number[], crafterName: string
       pool = createStockPool(crafterName, options.ignoredCharacters, supply);
     }
     const entry = list.entries[position];
-    const plan = planEntry(entry, finishedItemMarket(entry.itemId, supply), { pool: pool, overrides: list.overrides, options: options, supply: supply });
+    const plan = planEntry(entry, finishedItemMarket(entry.itemId, supply), { pool: pool, overrides: entryPick(list.overrides, entry.itemId), options: options, supply: supply });
     keepSpareParts(pool, [plan], String(step));
     byPosition.set(position, plan);
   });

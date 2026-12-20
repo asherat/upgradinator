@@ -19,7 +19,7 @@ function fileHandle(full: string, name: string): unknown {
 function requireChild(full: string, child: string, wantsDirectory: boolean): string {
   const next = path.join(full, child);
   if (!fs.existsSync(next) || fs.statSync(next).isDirectory() !== wantsDirectory) {
-    throw new Error("NotFoundError");
+    throw new DOMException(child + " not found", "NotFoundError");
   }
   return next;
 }

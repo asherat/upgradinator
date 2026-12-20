@@ -19,6 +19,11 @@ const ADDON_FILES: AddonTexts = {
   site: path.join(ROOT, "web", "src", "addon.ts")
 };
 
+export const DEV_ADDON_TOCS = [
+  path.join(ROOT, "addons", "UpgradinatorProbe", "UpgradinatorProbe.toc"),
+  path.join(ROOT, "addons", "UpgradinatorScanner", "UpgradinatorScanner.toc")
+];
+
 export function interfaceOfVersion(version: string): number {
   const parts = version.split(".").map(Number);
   return parts[0] * 10000 + parts[1] * 100 + parts[2];
@@ -42,11 +47,15 @@ export function nextPatchVersion(version: string): string {
   return parts.join(".");
 }
 
+export function withInterface(toc: string, game: number): string {
+  return toc.replace(/^## Interface:.*$/m, "## Interface: " + game);
+}
+
 export function updatedAddonFiles(texts: AddonTexts, game: number): UpdatedAddon {
   const version = nextPatchVersion(tocField(texts.toc, "Version"));
   return {
     version: version,
-    toc: texts.toc.replace(/^## Interface:.*$/m, "## Interface: " + game).replace(/^## Version:.*$/m, "## Version: " + version),
+    toc: withInterface(texts.toc, game).replace(/^## Version:.*$/m, "## Version: " + version),
     lua: texts.lua.replace(/^local ADDON_VERSION = "[^"]*"/m, "local ADDON_VERSION = \"" + version + "\""),
     site: texts.site.replace(/^export const NEWEST_ADDON_VERSION = "[^"]*";/m, "export const NEWEST_ADDON_VERSION = \"" + version + "\";")
   };
@@ -64,6 +73,12 @@ function writeAddonFiles(updated: UpdatedAddon): void {
   fs.writeFileSync(ADDON_FILES.toc, updated.toc);
   fs.writeFileSync(ADDON_FILES.lua, updated.lua);
   fs.writeFileSync(ADDON_FILES.site, updated.site);
+}
+
+function updateDevAddonTocs(game: number): void {
+  for (const tocPath of DEV_ADDON_TOCS) {
+    fs.writeFileSync(tocPath, withInterface(fs.readFileSync(tocPath, "utf8"), game));
+  }
 }
 
 async function main(): Promise<void> {
@@ -84,7 +99,8 @@ async function main(): Promise<void> {
   }
   const updated = updatedAddonFiles(texts, game);
   writeAddonFiles(updated);
-  console.log("::notice::Forever is now " + build + ": the addon is set to interface " + game + " as version " + updated.version + ". Check it once in game.");
+  updateDevAddonTocs(game);
+  console.log("::notice::Forever is now " + build + ": the addon is set to interface " + game + " as version " + updated.version + ". Check it once in game, and copy the scanner again.");
   reportOutput(["updated=true", "version=" + updated.version, "game=" + build]);
 }
 

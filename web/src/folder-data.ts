@@ -167,6 +167,7 @@ function forgetSource(source: FolderSource): void {
 async function readFolderSource(source: FolderSource, reader: FolderReader, places: FolderPlaces): Promise<void> {
   try {
     await reader(places);
+    delete state.folderErrors[source];
   } catch (error) {
     state.folderErrors[source] = (error as Error).message;
     forgetSource(source);
@@ -229,6 +230,7 @@ export function forgetFolderData(): void {
   state.folderNeedsPermission = false;
   state.folderCheck = null;
   state.folderErrors = {};
+  state.folderRead = false;
   state.unreadableSave = false;
   state.questie = null;
   state.tsm = null;
@@ -300,7 +302,6 @@ async function readFolderOnce(askPermission: boolean): Promise<void> {
   const directory = folder as FileSystemDirectoryHandle;
   state.wowFolderConnected = true;
   state.folderNeedsPermission = false;
-  state.folderErrors = {};
   state.unreadableSave = false;
   const places: FolderPlaces = { root: directory, addons: WOW_FOLDER.addonsDirectory(directory) };
   await Promise.all([
@@ -309,4 +310,5 @@ async function readFolderOnce(askPermission: boolean): Promise<void> {
     readFolderSource("questie", readQuestieFile, places),
     readFolderSource("disenchant", readDisenchantFromFolder, places)
   ]);
+  state.folderRead = true;
 }

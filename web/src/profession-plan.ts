@@ -9,7 +9,7 @@ import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
 import { TICKED_PREP, planStepMaterials, stepCraftCheck } from "./profession-step-materials.ts";
-import type { MadeForStep, StepPlans, StepProgress } from "./profession-step-materials.ts";
+import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
 
 
 export interface CrafterContext {
@@ -379,13 +379,13 @@ function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill:
   };
 }
 
-export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], progress: StepProgress): StepPlans {
+export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): StepPlans {
   const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
   function stockValue(itemId: number): number {
     return heldValueOf(itemId, supply);
   }
-  const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: Object.assign({}, saved.routes || {}, saved.materialChoices || {}), ignoredCharacters: context.ignoredCharacters, stockValue: stockValue };
-  return planStepMaterials(steps, craftCheck, options, progress, supply);
+  const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: Object.assign({}, saved.materialChoices || {}), ignoredCharacters: context.ignoredCharacters, stockValue: stockValue };
+  return planStepMaterials(steps, craftCheck, options, routes, progress, supply);
 }
 
 export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedSteps {
@@ -409,7 +409,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
   const doneParts = saved.guide.steps.map(function donePartOf(step, index) {
     return partDone(step, planning[index]);
   });
-  const planned = planMaterials(saved, context, supply, planning, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts });
+  const planned = planMaterials(saved, context, supply, planning, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts });
   steps.forEach(function attach(entry, index) {
     if (entry.done) {
       return;

@@ -8,9 +8,10 @@ import { aggregatePlans, defaultCraftingList } from "../web/src/crafting-plan.ts
 import type { CraftingEntry, Inventory, Plan, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
 import { STORAGE_KEYS } from "../web/src/state.ts";
 import type { PlannerState } from "../web/src/state.ts";
-import { crafting } from "../web/src/ui/crafting-settings.ts";
+import { crafting, loadCraftingList, saveCraftingList } from "../web/src/ui/crafting-settings.ts";
 import { ICON_PATHS } from "../web/src/ui/icons.ts";
-import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, includeCharacter, inventoryRows, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
+import type { MaterialChoice } from "../web/src/ui/material-choice.ts";
+import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, includeCharacter, inventoryRows, materialModeChoices, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
 
 const LEATHER = 2318;
 const THREAD = 2320;
@@ -53,10 +54,16 @@ function savedCraftingList(): Record<string, unknown> {
   return JSON.parse(localStorage.getItem(STORAGE_KEYS.crafting) || "null");
 }
 
+function summaryOf(choice: MaterialChoice): (string | number | boolean)[] {
+  return [choice.label, choice.pressed, choice.showsMoney, choice.copper, choice.text];
+}
+
 function choiceSummary(node: PlanNode): (string | number | boolean)[][] {
-  return modeChoices(node).map(function summaryOf(choice) {
-    return [choice.label, choice.pressed, choice.showsMoney, choice.copper, choice.text];
-  });
+  return modeChoices(node).map(summaryOf);
+}
+
+function materialSummary(node: PlanNode): (string | number | boolean)[][] {
+  return materialModeChoices(node).map(summaryOf);
 }
 
 function withStatusLine(run: (statusLine: PageElement, page: Window) => void, url?: string): void {
@@ -75,7 +82,7 @@ function withStatusLine(run: (statusLine: PageElement, page: Window) => void, ur
   }
 }
 
-test("each material offers the ways you can get it, with the one the plan uses pressed and what each costs", function modeChoiceButtons() {
+test("the craft offers the ways to get it, and each material the ways to get what your characters don't have, with the one the plan uses pressed and what each costs", function modeChoiceButtons() {
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [ARMOR]: listed(1000) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
   const root = plannedList()[0].root;
   assert.deepEqual(modeChoices(root), [
@@ -83,9 +90,25 @@ test("each material offers the ways you can get it, with the one the plan uses p
     { mode: "craft", label: "Craft ", iconPath: ICON_PATHS.craft, pressed: true, classes: "mode-button mode-button-recommended", showsMoney: true, copper: 220, text: "" }
   ]);
   const [leather, thread] = root.children;
-  assert.deepEqual(modeChoices(leather).map(function modeOf(choice) { return [choice.mode, choice.iconPath]; }), [["own", ICON_PATHS.owned], ["ah", ICON_PATHS.auction]]);
-  assert.deepEqual(choiceSummary(leather), [["Have ", true, false, 0, "3"], ["AH ", false, true, 200, ""]]);
-  assert.deepEqual(choiceSummary(thread), [["Vendor ", true, true, 20, ""], ["AH ", false, true, 10, ""]]);
+  assert.deepEqual(materialModeChoices(leather).map(function modeOf(choice) { return [choice.mode, choice.iconPath]; }), [["ah", ICON_PATHS.auction]]);
+  assert.deepEqual(materialSummary(leather), [["AH ", true, true, 50, ""]], "your 3 are used first, so AH prices the 1 still needed");
+  assert.deepEqual(materialSummary(thread), [["Vendor ", true, true, 20, ""], ["AH ", false, true, 10, ""]]);
+});
+
+test("a material's AH, Vendor or Craft decides only what your characters don't have, priced by whole batches", function materialPickDecidesRest() {
+  const kitRecipe: Recipe = { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 5, reagents: [[LEATHER, 1]] };
+  const armorWithKits: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[LEATHER, 4], [KIT, 6]] };
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [armorWithKits, kitRecipe], prices: { [LEATHER]: auction(50), [KIT]: auction(40) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3, [KIT]: 2 } })]) });
+  let [leather, kit] = plannedList()[0].root.children;
+  assert.equal(nodeExplanation(kit), "use 2 you have · craft 1× (makes 5 each) · 1 left over");
+  assert.deepEqual(materialSummary(kit), [["AH ", false, true, 160, ""], ["Craft ", true, true, 50, ""]], "one batch makes the 4 still needed");
+  chooseMode(KIT, "ah");
+  chooseMode(LEATHER, "ah");
+  [leather, kit] = plannedList()[0].root.children;
+  assert.deepEqual([nodeExplanation(kit), kit.cost], ["use 2 you have · buy 4 from the auction house", 160]);
+  assert.deepEqual([nodeExplanation(leather), leather.cost], ["use 3 you have · buy 1 from the auction house", 50]);
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [armorWithKits, kitRecipe], prices: { [LEATHER]: auction(50), [KIT]: auction(40) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 4 } })]) });
+  assert.deepEqual(materialModeChoices(plannedList()[0].root.children[0]), [], "nothing to choose when your characters have them all");
 });
 
 test("the planner's own pick keeps its outline after you choose another way", function plannersPickOutlined() {
@@ -93,18 +116,18 @@ test("the planner's own pick keeps its outline after you choose another way", fu
   const armorWithKit: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[LEATHER, 4], [THREAD, 2], [KIT, 1]] };
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [armorWithKit, kitRecipe], prices: { [LEATHER]: auction(50), [THREAD]: auction(5), [KIT]: auction(40) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
   function outlined(node: PlanNode): string[] {
-    return modeChoices(node).filter(function isOutlined(choice) { return choice.classes.indexOf("mode-button-recommended") !== -1; }).map(function modeOf(choice) { return choice.mode; });
+    return materialModeChoices(node).filter(function isOutlined(choice) { return choice.classes.indexOf("mode-button-recommended") !== -1; }).map(function modeOf(choice) { return choice.mode; });
   }
   const [leather, thread, kit] = plannedList()[0].root.children;
-  assert.deepEqual(outlined(leather), ["own"]);
+  assert.deepEqual(outlined(leather), ["ah"]);
   assert.deepEqual(outlined(thread), ["vendor"]);
   assert.deepEqual([kit.mode, outlined(kit)], ["buy", ["ah"]]);
-  chooseMode(LEATHER, "ah");
+  chooseMode(THREAD, "ah");
   chooseMode(KIT, "craft");
-  const [chosenLeather, , chosenKit] = plannedList()[0].root.children;
-  assert.deepEqual(choiceSummary(chosenLeather).map(function pressedOf(choice) { return choice[1]; }), [false, true]);
-  assert.deepEqual(outlined(chosenLeather), ["own"]);
-  assert.deepEqual([chosenKit.mode, outlined(chosenKit)], ["craft", ["ah"]]);
+  const [, chosenThread, chosenKit] = plannedList()[0].root.children;
+  assert.deepEqual(materialSummary(chosenThread).map(function pressedOf(choice) { return choice[1]; }), [false, true]);
+  assert.deepEqual(outlined(chosenThread), ["vendor"]);
+  assert.deepEqual([chosenKit.craftCount, outlined(chosenKit)], [1, ["ah"]]);
 });
 
 test("a material bought on the auction house has AH pressed, and a craft without prices shows a question mark", function auctionPressedAndUnknownCraft() {
@@ -113,7 +136,7 @@ test("a material bought on the auction house has AH pressed, and a craft without
   assert.deepEqual(choiceSummary(root), [["AH ", true, true, 1000, ""], ["Craft ", false, false, 0, "?"]]);
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50) } });
   root = plannedList()[0].root;
-  assert.deepEqual(choiceSummary(root.children[0]), [["AH ", true, true, 200, ""]]);
+  assert.deepEqual(materialSummary(root.children[0]), [["AH ", true, true, 200, ""]]);
 });
 
 test("a material's line says what you use, craft and buy, and where", function nodeExplanations() {
@@ -157,10 +180,11 @@ function rootExplanation(plan: Plan): string {
   return nodeExplanation(plan.root);
 }
 
-test("a material you have but don't use says how many you have, and one without a price says so", function explanationHaveAndNoPrice() {
-  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 3 } })]) });
-  chooseMode(LEATHER, "ah");
-  assert.equal(nodeExplanation(plannedList()[0].root.children[0]), "buy 4 from the auction house · you have 3");
+test("a craft you have but chose to craft or buy anyway says how many you have, and a material without a price says so", function explanationHaveAndNoPrice() {
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [ARMOR]: 1 } })]) });
+  assert.equal(nodeExplanation(plannedList()[0].root), "use 1 you have");
+  chooseMode(ARMOR, "craft");
+  assert.equal(nodeExplanation(plannedList()[0].root), "craft 1× · you have 1");
   setUp({ entries: [{ itemId: ARMOR, quantity: 1 }] });
   assert.equal(nodeExplanation(plannedList()[0].root.children[0]), "buy 4, no price known");
 });
@@ -224,6 +248,17 @@ test("the crafter list names each character with the profession and its skill on
   state.settings.characters.push({ slug: "pell", displayName: "Pell" });
   state.snapshots.pell = { level: 30, className: "Rogue", factionType: "HORDE", faction: "Horde", ruleset: "Normal", equipment: {}, professions: [{ name: "Leatherworking", skillPoints: 90 }], reputations: {} };
   assert.equal(crafterRow("Leatherworking").names, "Pell (90)");
+});
+
+test("a ruleset and faction picked on the crafting page holds only while its tab is open", function scopeForOpenTab() {
+  setUp({ entries: [] });
+  crafting.list.scope = "Normal|Alliance";
+  crafting.list.useInventory = false;
+  saveCraftingList();
+  assert.deepEqual([savedCraftingList().scope, savedCraftingList().useInventory], [undefined, false]);
+  localStorage.setItem(STORAGE_KEYS.crafting, JSON.stringify({ useInventory: false, scope: "PvP|Horde" }));
+  loadCraftingList();
+  assert.deepEqual([crafting.list.scope, crafting.list.useInventory], [null, false], "a pick an earlier version saved is dropped too");
 });
 
 test("the inventory list shows this side's characters by name with their gold, and which are left out", function inventoryRowList() {
@@ -291,6 +326,9 @@ test("a typed amount is a whole number of at least 1", function changeQuantities
   assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 1 }, { itemId: LEATHER, quantity: 1 }]);
   changeQuantity(0, "-3");
   assert.equal(crafting.list.entries[0].quantity, 1);
+  changeQuantity(1, "2.5");
+  changeQuantity(0, "0.5");
+  assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 1 }, { itemId: LEATHER, quantity: 2 }]);
 });
 
 test("adding an item puts it on the list, adds to the amount when it is already there, and says so", function addsItems() {
@@ -302,6 +340,8 @@ test("adding an item puts it on the list, adds to the amount when it is already 
     assert.equal(statusLine.dataset.kind, "success");
     addItem(ARMOR, "");
     assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 3 }]);
+    addItem(ARMOR, "1.9");
+    assert.deepEqual(crafting.list.entries, [{ itemId: ARMOR, quantity: 4 }], "a typed amount is a whole number");
   });
 });
 

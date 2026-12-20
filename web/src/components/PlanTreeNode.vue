@@ -6,10 +6,10 @@ import CraftingItemLabel from "./CraftingItemLabel.vue";
 import MaterialChoiceButtons from "./MaterialChoiceButtons.vue";
 import MoneyOrUnknown from "./MoneyOrUnknown.vue";
 
-const props = defineProps<{ node: PlanNode }>();
+const props = defineProps<{ node: PlanNode; isMaterial?: boolean }>();
 
 const view = computed(function nodeView() {
-  return planTreeNodeView(props.node);
+  return planTreeNodeView(props.node, props.isMaterial === true);
 });
 
 function chosen(mode: ChoosableMode): void {
@@ -26,7 +26,7 @@ function chosen(mode: ChoosableMode): void {
     </div>
     <div class="tree-explanation muted">{{ view.explanation }}</div>
     <ul v-if="view.hasChildren" class="tree-children">
-      <PlanTreeNode v-for="child in view.children" :key="child.key" :node="child.node" />
+      <PlanTreeNode v-for="child in view.children" :key="child.key" :node="child.node" is-material />
     </ul>
   </li>
 </template>

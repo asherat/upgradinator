@@ -40,7 +40,7 @@ TEACHING_ITEM_PREFIXES = ["Pattern: ", "Plans: ", "Formula: ", "Recipe: ", "Sche
 
 EQUIPPABLE_ITEM_CLASSES = {"Armor", "Weapon"}
 EXCLUDED_QUALITIES = {"POOR"}
-EXCLUDED_QUEST_NAME_PATTERN = re.compile(r"^DNT$|^<TXT>")
+UNRELEASED_QUEST_PATTERN = re.compile(r"<NYI>|<TXT>|<UNUSED>|\bDNT\b")
 DUNGEON_FINDER_INSTANCE_TYPE = "0"
 DUNGEON_FACTIONS = {"0": "horde", "1": "alliance"}
 DUNGEON_PART_PATTERN = re.compile(r"^(Lower|Upper) | - [A-Za-z]+$| \([A-Za-z ]+\)$")
@@ -475,10 +475,16 @@ def elite_quest_ids(quests):
     return sorted(quest_id for quest_id, quest in quests.items() if (quest.get("type") or {}).get("name") == "Elite")
 
 
+def is_unreleased_quest(title):
+    return UNRELEASED_QUEST_PATTERN.search(title) is not None
+
+
 def build_quest_sources(quests, quest_zone):
     factions_by_race = race_factions(quests)
     sources = {}
     for quest_id, quest in quests.items():
+        if is_unreleased_quest(quest.get("title", "")):
+            continue
         reward_item_ids = sorted(set(collect_reward_item_ids(quest.get("rewards", {}))))
         zone = quest.get("area", {}).get("name") or quest_zone.get(quest_id, "")
         faction = quest_faction(quest, factions_by_race)
@@ -1180,16 +1186,28 @@ def group_finder_part_levels(rows):
     return levels
 
 
+def area_quests(area_id):
+    area = cached_get(f"quest-area/{area_id}", f"/data/wow/quest/area/{area_id}")
+    return [quest["id"] for quest in (area or {}).get("quests", []) if not is_unreleased_quest(quest.get("name", ""))]
+
+
 def area_quest_ids(areas, area_ids):
     quest_ids = []
     for area_name in areas:
-        if area_name not in area_ids:
-            continue
-        area = cached_get(f"quest-area/{area_ids[area_name]}", f"/data/wow/quest/area/{area_ids[area_name]}")
-        for quest in (area or {}).get("quests", []):
-            if not EXCLUDED_QUEST_NAME_PATTERN.search(quest.get("name", "")):
-                quest_ids.append(quest["id"])
+        for area_id in area_ids.get(area_name, []):
+            quest_ids.extend(area_quests(area_id))
     return sorted(set(quest_ids))
+
+
+def merged_areas_notice(area_names, area_ids):
+    merged = []
+    for area_name in sorted(set(area_names)):
+        if len(area_ids.get(area_name, [])) > 1:
+            counts = ", ".join(f"area {area_id}: {len(area_quests(area_id))} quests" for area_id in area_ids[area_name])
+            merged.append(f"{area_name} ({counts})")
+    if not merged:
+        return None
+    return "::notice::Dungeon quest areas named more than once, read together: " + "; ".join(merged) + "."
 
 
 def dungeon_parts(instance, part_levels):
@@ -1211,7 +1229,7 @@ def build_dungeons():
     area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
     area_ids = {}
     for area in area_index.get("areas", []):
-        area_ids[area["name"]] = area["id"]
+        area_ids.setdefault(area["name"], []).append(area["id"])
     tuning_levels = {}
     for row in wago_table("ContentTuning"):
         tuning_levels[row["ID"]] = int(row["MinLevelSquish"])
@@ -1226,8 +1244,10 @@ def build_dungeons():
             instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row.get("Faction", ""))}
         instances[name]["level"] = min(instances[name]["level"], level)
     dungeons = []
+    dungeon_areas = []
     for name, instance in instances.items():
         areas = [name] + DUNGEON_EXTRA_AREAS.get(name, [])
+        dungeon_areas.extend(areas)
         quest_ids = area_quest_ids(areas, area_ids)
         part_levels = group_finder_part_levels(group_finder_rows.get(name, []))
         for dungeon in instance_dungeons(name, instance["level"], part_levels):
@@ -1236,6 +1256,9 @@ def build_dungeons():
             if instance["faction"] is not None:
                 dungeon["faction"] = instance["faction"]
             dungeons.append(dungeon)
+    notice = merged_areas_notice(dungeon_areas, area_ids)
+    if notice is not None:
+        print(notice)
     return sorted(dungeons, key=dungeon_sort_key)
 
 

@@ -72,7 +72,7 @@ function replaceableSlots(item: Item, slotDefinition: SlotDefinition, snapshot: 
     return [replacedSlotKeys(slotDefinition, isTwoHanded(item))];
   }
   const beaten = pairKeys(slotDefinition.key).filter(function isBeaten(slotKey) {
-    return beatsWornItem(slotKey, item, weights, snapshot);
+    return beatsWornItem(slotKey, item, weights, snapshot, 0);
   });
   if (beaten.length === 0) {
     return [[slotDefinition.key]];

@@ -2,7 +2,7 @@ import { ref } from "vue";
 import "../legacy.ts";
 import { itemById, itemName } from "../sources.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
-import { dungeonsWithUpgrades, isUpgradeForAnySpec } from "../upgrades.ts";
+import { dungeonsWithUpgrades, upgradesForAnySpec } from "../upgrades.ts";
 import { findCharacter, saveSettings, selectedCharacter, state } from "../state.ts";
 import { redrawPage } from "./page-redraw.ts";
 
@@ -113,7 +113,7 @@ function skippedDungeonsWithUpgrades(character: Character, snapshot: Snapshot): 
   if (state.questie === null) {
     return new Set(skipped);
   }
-  return dungeonsWithUpgrades(skipped, character, snapshot, state);
+  return dungeonsWithUpgrades(skipped, character, snapshot, Number(state.settings.lookaheadLevels), state);
 }
 
 export interface PrunedNames {
@@ -121,13 +121,24 @@ export interface PrunedNames {
   dungeons: string[];
 }
 
+function hiddenItems(character: Character): Item[] {
+  const items: Item[] = [];
+  for (const itemId of character.hiddenItemIds || []) {
+    const item = itemById(itemId);
+    if (item !== null) {
+      items.push(item);
+    }
+  }
+  return items;
+}
+
 export function pruneNotInterested(character: Character, snapshot: Snapshot): PrunedNames {
   const removedItems: string[] = [];
   const removedDungeons: string[] = [];
   const keptItems: number[] = [];
+  const stillUpgrades = upgradesForAnySpec(hiddenItems(character), character, snapshot, Number(state.settings.lookaheadLevels), state);
   for (const itemId of character.hiddenItemIds || []) {
-    const item = itemById(itemId);
-    if (item !== null && isUpgradeForAnySpec(item, character, snapshot, state)) {
+    if (stillUpgrades.has(itemId)) {
       keptItems.push(itemId);
     } else {
       removedItems.push(itemName(itemId));
