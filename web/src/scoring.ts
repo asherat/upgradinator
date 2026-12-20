@@ -154,7 +154,7 @@ export function activeSpec(character: Character, snapshot: Snapshot): string {
 }
 
 export function isPvpRuleset(snapshot: Snapshot): boolean {
-  return snapshot.ruleset === rules().pvpRuleset || snapshot.ruleset === rules().rpPvpRuleset;
+  return [rules().pvpRuleset, rules().rpPvpRuleset, rules().hardcorePvpRuleset].indexOf(snapshot.ruleset) !== -1;
 }
 
 export function specPreset(specKey: string) {
