@@ -10,7 +10,7 @@ import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
 import type { CrafterLookup, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
 import { skippedRecipesOf, toggledPrepTicks } from "../profession-plan.ts";
-import { remainingNetCost } from "../profession-stages.ts";
+import { materialRoutes, remainingNetCost } from "../profession-stages.ts";
 import type { CrafterContext } from "../profession-plan.ts";
 import { readWowFolder, sourceStatus } from "../folder-data.ts";
 import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
@@ -179,7 +179,7 @@ export function chooseCharacter(slug: string): void {
   saveSettings();
   priceAtCharactersAuctionHouse();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
-  readWowFolder(false).catch(reportFolderError);
+  readWowFolder(false).then(keepMaterialRoutes).catch(reportFolderError);
 }
 
 export function startGuidePage(): void {
@@ -271,9 +271,44 @@ function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
   if (previous !== null && previous.materialChoices) {
     materialChoices = previous.materialChoices;
   }
-  writableGuidesOf(character, path)[request.profession] = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoices, ignoredCharacters: ignored };
+  const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoices, ignoredCharacters: ignored };
+  saved.routes = routesOf(character, saved, supply);
+  writableGuidesOf(character, path)[request.profession] = saved;
   savePlanChange();
   return path;
+}
+
+function routesOf(character: Character, saved: SavedGuide, supply: Supply): Record<string, MaterialSource> {
+  const profession = saved.guide.profession;
+  return materialRoutes(saved, crafterContext(character, profession, characterSkill(character, profession), ignoredCharactersOf(saved)), supply);
+}
+
+export function keepMaterialRoutes(): void {
+  if (sourceStatus("tsm") !== "found") {
+    return;
+  }
+  const character = selectedCharacter();
+  if (character === null) {
+    return;
+  }
+  const supply = planSupply();
+  let kept = false;
+  for (const path of PLAN_PATHS) {
+    for (const saved of Object.values(savedGuidesOf(character, path) || {})) {
+      if (saved.routes === undefined) {
+        saved.routes = routesOf(character, saved, supply);
+        kept = true;
+      }
+    }
+  }
+  if (kept) {
+    saveSettings();
+  }
+}
+
+export function switchRoutes(saved: SavedGuide, choices: Record<string, MaterialSource>): void {
+  saved.materialChoices = Object.assign({}, saved.materialChoices || {}, choices);
+  savePlanChange();
 }
 
 export function makeGuide(path: PlanPath): void {
@@ -327,7 +362,7 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   const context = crafterContext(character, saved.guide.profession, skill, ignored);
   const fresh = plannedGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)), ignored, supply);
   const current = remainingNetCost(saved, context, supply, from);
-  const renewed = remainingNetCost(Object.assign({}, saved, { guide: fresh }), context, supply, from);
+  const renewed = remainingNetCost(Object.assign({}, saved, { guide: fresh, routes: undefined }), context, supply, from);
   const saving = current - renewed;
   if (saving < NEW_PLAN_MIN_SAVING || saving < current * NEW_PLAN_MIN_SHARE) {
     return null;
@@ -347,7 +382,7 @@ export function newPlanHint(saved: SavedGuide | null, character: Character | nul
   if (saved === null || character === null || skill === null || sourceStatus("tsm") !== "found") {
     return null;
   }
-  const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
+  const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {}), JSON.stringify(saved.routes || {})];
   const supply = planSupply();
   const entries = entriesFor(newPlanHints, planInputs.concat(crafterInputs(), supplyInputs(supply)));
   if (!entries.has(0)) {
