@@ -494,7 +494,7 @@ function canComeFromNextLeg(item: Item, search: SlotSearch): boolean {
     return false;
   }
   const sources = obtainableSources(item, search.snapshot, search.character, search.folder);
-  return !sources.some(isOwnedSource) && sources.some(isQuestOrDrop);
+  return !sources.some(isOwnedSource) && sources.some(isQuestOrDrop) && questLogQuests(sources, search.snapshot).length === 0;
 }
 
 function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[]): void {

@@ -106,3 +106,13 @@ test("a suggestion's count follows the upgrade list as if that zone were your ne
   resetSourceCaches();
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2, "the helm's quest asks for 16g of crystals, over the 1g limit");
 });
+
+test("a quest in your quest log adds to no zone's count, since its reward counts whatever path you take", function carriedQuestCountsForNoZone() {
+  const { character, snapshot, state } = resetPlanner([gear(1, "HEAD", 16, questIn("Westfall", 101, 16)), gear(2, "CHEST", 16, questIn("Westfall", 102, 20))]);
+  snapshot.level = 15;
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2);
+  snapshot.questLog = [{ questId: 101, complete: false }, { questId: 102, complete: false }];
+  resetSourceCaches();
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall || 0, 0);
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 3, state).Westfall || 0, 0);
+});
