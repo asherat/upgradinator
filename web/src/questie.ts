@@ -629,7 +629,7 @@ function namePattern(itemName: string): string {
 const UNIT_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const TEEN_WORDS = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TEN_WORDS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-const NUMBER_WORDS: Record<string, number> = { dozen: 12 };
+const NUMBER_WORDS: Record<string, number> = { dozen: 12, hundred: 100 };
 const AMOUNT_PATTERN = "\\d+|(?:" + TEN_WORDS.join("|") + ")(?:[\\s-](?:" + UNIT_WORDS.join("|") + "))?|" + TEEN_WORDS.join("|") + "|" + UNIT_WORDS.join("|") + "|an?\\s+(?:dozen|hundred)|an?|some|the";
 
 function addNumberWords(words: string[], first: number, step: number): void {
@@ -649,11 +649,7 @@ function amountOf(words: string): number {
   }
   let total = 0;
   for (const word of words.split(/[\s-]+/)) {
-    if (word === "hundred") {
-      total = Math.max(total, 1) * 100;
-    } else {
-      total += NUMBER_WORDS[word] || 0;
-    }
+    total += NUMBER_WORDS[word] || 0;
   }
   return Math.max(total, 1);
 }
