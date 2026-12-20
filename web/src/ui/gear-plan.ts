@@ -3,11 +3,11 @@ import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
 import { activeSpec, beatsWornItem, exactSlotGain, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import type { WeaponPartners } from "../scoring.ts";
-import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questsThenDrops, sourceCost } from "../sources.ts";
+import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questLogQuests, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, questLogQuests, reachProblem } from "../upgrades.ts";
+import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
 import { reachNote, weaponTrainingText } from "./upgrade-card.ts";
 
@@ -361,6 +361,10 @@ function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: stri
 }
 
 function dungeonPlacement(dungeonName: string, source: ItemSource, snapshot: Snapshot, character: Character): Placement {
+  const dungeonLeg = routeLegOfZone(character, snapshot, dungeonName);
+  if (dungeonLeg !== null) {
+    return legPlacement(dungeonLeg, character, snapshot, source);
+  }
   const zoneName = dungeonZone(dungeonName);
   const key = "dungeon:" + dungeonName;
   if (zoneName === null) {
@@ -470,7 +474,18 @@ function entryPrice(kind: PlanKind, item: Item, source: ItemSource | null, snaps
   if ((kind === "vendor" || kind === "craft") && source !== null) {
     return sourceCost(source, snapshot, state);
   }
+  if (kind === "quest" && source !== null) {
+    return questMaterialsCost(source, snapshot);
+  }
   return null;
+}
+
+function questMaterialsCost(quest: ItemSource, snapshot: Snapshot): number | null {
+  const cost = sourceCost(quest, snapshot, state);
+  if (cost === null || cost <= 0) {
+    return null;
+  }
+  return cost;
 }
 
 type SortedGroup = PlanGroup & { order: number; sortName: string };

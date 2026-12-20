@@ -45,6 +45,13 @@ function entryPriceLabel(entry: PlanEntry): string {
   return "";
 }
 
+function shownPrice(entry: PlanEntry): number | null {
+  if (entry.kind === "quest") {
+    return null;
+  }
+  return entry.price;
+}
+
 function entryUnknownText(entry: PlanEntry): string {
   if (entry.kind === "craft" && entry.price === null) {
     return "Craft it (material prices unknown)";
@@ -70,7 +77,7 @@ export function planEntryView(entry: PlanEntry): PlanEntryView {
     quest: entryQuest(entry),
     sourceLine: entrySourceLine(entry),
     priceLabel: entryPriceLabel(entry),
-    price: entry.price,
+    price: shownPrice(entry),
     unknownText: entryUnknownText(entry)
   };
 }

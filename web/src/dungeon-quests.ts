@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { QUESTIE } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonByName, dungeonPartsForArea, questParts } from "./route.ts";
-import { canTakeQuest, characterChainSteps, completedQuests, completedStepCount, questPickUpLevel, takeableStepsAfter } from "./sources.ts";
+import { canTakeQuest, chainProgress, characterChainSteps, completedQuests, questPickUpLevel, takeableStepsAfter } from "./sources.ts";
 import type { GuideDungeon, QuestieQuest, Snapshot } from "./types.ts";
 
 const MOST_STEPS_LEFT = 3;
@@ -25,7 +25,8 @@ interface StepOutside {
 
 function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon, progress: QuestProgress): StepOutside | null {
   const steps = characterChainSteps(questie, questId, snapshot);
-  if (steps.length - completedStepCount(steps, progress.completed) > MOST_STEPS_LEFT) {
+  const chain = chainProgress(steps, progress.completed);
+  if (chain.total - chain.done > MOST_STEPS_LEFT) {
     return null;
   }
   const next = takeableStepsAfter(questie, steps, snapshot, progress.unlocked).filter(function isLeftToPickUp(step) {

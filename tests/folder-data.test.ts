@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { readWowFolder, sourceStatus, useFolderScope } from "../web/src/folder-data.ts";
+import { forgetFolderData, readWowFolder, sourceStatus, useFolderScope } from "../web/src/folder-data.ts";
 import type { DataSource, SourceStatus } from "../web/src/folder-data.ts";
-import { folderPermissionNotice } from "../web/src/ui/missing-data.ts";
+import { folderPermissionNotice, missingDataNotices } from "../web/src/ui/missing-data.ts";
 import { removeCharacter, settingsFolderView, undoRemoval } from "../web/src/ui/settings.ts";
 import { disconnectFolder, refreshFolderData } from "../web/src/ui/folder-actions.ts";
 import { setupStepsView } from "../web/src/ui/setup-steps.ts";
@@ -404,4 +404,126 @@ test("the WoW folder settings say when the folder just picked isn't the game's",
   assert.equal(settingsFolderView().status, "That isn't the World of Warcraft folder. Pick the one that holds _forever_.");
   state.folderCheck = null;
   assert.equal(settingsFolderView().status, "Not connected.");
+});
+
+function scopeOf(ruleset: string, faction: string): void {
+  useFolderScope({
+    currentPriceScope: function pageScope() {
+      return { ruleset: ruleset, faction: faction };
+    },
+    questieItemIds: function noItems() {
+      return [];
+    },
+    questieQuestIds: function noQuests() {
+      return [];
+    }
+  });
+}
+
+function noticeKeys(): string[] {
+  return missingDataNotices().map(function keyOf(notice) {
+    return notice.key;
+  });
+}
+
+function nextTurn(): Promise<void> {
+  return new Promise(function waitTurn(resolve) {
+    setImmediate(resolve);
+  });
+}
+
+test("no source notice shows while the folder's first read is running, and no price notice while no character gives an auction house", async function quietUntilRead() {
+  const { state } = resetPlanner();
+  scopeOf("Normal", "Horde");
+  let pricesAsked = false;
+  let givePrices = function notYet(text: string): void {
+    assert.fail(text);
+  };
+  const appData = file("");
+  appData.text = function heldPrices(): Promise<string> {
+    pricesAsked = true;
+    return new Promise(function waitForPrices(resolve) {
+      givePrices = resolve;
+    });
+  };
+  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }) }));
+  const reading = readWowFolder(false);
+  while (!pricesAsked) {
+    await nextTurn();
+  }
+  assert.equal(state.wowFolderConnected, true);
+  assert.deepEqual(noticeKeys(), []);
+  givePrices("no prices here");
+  await reading;
+  assert.deepEqual(noticeKeys(), ["questie", "price-scope"]);
+  scopeOf("", "");
+  assert.deepEqual(noticeKeys(), ["questie"]);
+  forgetFolderData();
+  state.wowFolderConnected = true;
+  assert.deepEqual(noticeKeys(), []);
+  state.wowFolderConnected = false;
+});
+
+function refusedRead(): Promise<never> {
+  return Promise.reject(new DOMException("The file changed while it was read", "NotReadableError"));
+}
+
+test("a Questie or TSM file that is there but can't be read says it couldn't be read, never that it isn't installed", async function unreadableFiles() {
+  const { state } = resetPlanner();
+  scopeOf("Normal", "Horde");
+  const questie = folder("QuestieDB", {});
+  questie.getFileHandle = refusedRead;
+  const appData = file("");
+  appData.text = refusedRead;
+  const disenchant = file("");
+  disenchant.text = refusedRead;
+  useFolder(gameWithSaves({}, {
+    QuestieDB: questie,
+    TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }),
+    TradeSkillMaster: folder("TradeSkillMaster", { LibTSMData: folder("LibTSMData", { Destroy: folder("Destroy", { "Disenchant.lua": disenchant }) }) })
+  }));
+  await readWowFolder(false);
+  assert.deepEqual(Object.keys(state.folderErrors).sort(), ["disenchant", "questie", "tsm"]);
+  assert.deepEqual(statusesOf(["questie", "tsm"]), { questie: "unreadable", tsm: "unreadable" });
+  assert.deepEqual(missingDataNotices().map(function titleOf(notice) { return notice.title; }), ["QuestieDB couldn't be read", "Auction house prices couldn't be read."]);
+});
+
+test("a save that is there but can't be read is still a save that couldn't be read, never the addon's read error", async function refusedSave() {
+  const { state } = resetPlanner();
+  const locked = file("");
+  locked.text = refusedRead;
+  useFolder(gameWithSaves({ Main: locked }, {}));
+  await readWowFolder(false);
+  assert.equal(state.unreadableSave, true);
+  assert.equal(state.folderErrors.addon, undefined);
+  localStorage.clear();
+});
+
+test("a source that couldn't be read keeps saying so while the next read runs", async function errorKeptDuringRead() {
+  const { state } = resetPlanner();
+  scopeOf("Normal", "Horde");
+  const appData = file("");
+  appData.text = refusedRead;
+  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }) }));
+  await readWowFolder(false);
+  assert.equal(sourceStatus("tsm"), "unreadable");
+  let pricesAsked = false;
+  let givePrices = function notYet(text: string): void {
+    assert.fail(text);
+  };
+  appData.text = function heldPrices(): Promise<string> {
+    pricesAsked = true;
+    return new Promise(function waitForPrices(resolve) {
+      givePrices = resolve;
+    });
+  };
+  const reading = readWowFolder(false);
+  while (!pricesAsked) {
+    await nextTurn();
+  }
+  assert.equal(sourceStatus("tsm"), "unreadable");
+  givePrices("no prices here");
+  await reading;
+  assert.equal(state.folderErrors.tsm, undefined);
+  assert.equal(sourceStatus("tsm"), "no-scope");
 });

@@ -16,8 +16,7 @@ const view = computed(function stepsView() {
 <template>
   <div class="quest-step">Quest: <a class="wowhead-link" :href="view.title.url" target="_blank" rel="noopener">{{ view.title.name }}</a><span class="muted">{{ view.title.level }}</span></div>
   <QuestPlace v-if="view.nextStep" :place="view.nextStep.step.starter" />
-  <div v-if="view.needsQuestie" class="muted">Connect your WoW folder to see where it starts and the rest of its chain.</div>
-  <div v-else-if="view.isChainDone" class="quest-done">Done: you completed the whole chain.</div>
+  <div v-if="view.isChainDone" class="quest-done">Done: you completed the whole chain.</div>
   <template v-else>
     <div v-if="view.progress" class="muted">{{ view.progress }}</div>
     <template v-for="shown in view.otherSteps" :key="shown.step.id">

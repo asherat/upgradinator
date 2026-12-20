@@ -3,7 +3,7 @@ import { mainHandSwing } from "../scoring.ts";
 import type { Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { characterPlan, pickedItem, slotPicks } from "./gear-plan.ts";
 import { comparisonTooltip, itemTooltip, slotGainBadge } from "./upgrade-card.ts";
-import type { Tooltip } from "./upgrade-card.ts";
+import type { Tooltip } from "./tooltip.ts";
 import { selectedPlayer, state } from "../state.ts";
 
 interface SlotUpgradeTooltip {

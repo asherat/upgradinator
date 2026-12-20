@@ -280,6 +280,7 @@ test("a plan entry labels its price by where you buy it, and says when there is 
   assert.equal(planEntryView(planEntryOf("craft")).priceLabel, "Craft it, materials about ");
   assert.equal(planEntryView(planEntryOf("vendor")).priceLabel, "Price: ");
   assert.equal(planEntryView(planEntryOf("quest")).priceLabel, "");
+  assert.equal(planEntryView(planEntryOf("quest", { price: 160000 })).price, null, "a quest's Mats count in the plan's cost but get no line of their own");
   assert.equal(planEntryView(planEntryOf("craft")).unknownText, "Craft it (material prices unknown)");
   assert.equal(planEntryView(planEntryOf("craft", { price: 500 })).unknownText, "");
   assert.equal(planEntryView(planEntryOf("craft", { price: 500 })).price, 500);

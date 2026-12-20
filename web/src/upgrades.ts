@@ -3,8 +3,8 @@ import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteAc
 import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isOffHandBehindTwoHander, isTwoHanded, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, slotsForItem, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, sourcesForCharacter, unmetNeed } from "./sources.ts";
-import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, QuestLogEntry, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
+import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
@@ -77,9 +77,9 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder);
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const onPath = bestSourceOnPath(sources.filter(isQuestOrDrop), usableLevel, context.pathLegs, context.countsLeg);
-  const carried = onPath === null && questLogQuests(sources, context.snapshot).length > 0;
+  const carried = questLogQuests(sources, context.snapshot).length > 0;
   if (carried || sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
-    return withQuestLog({ level: usableLevel, leg: legOf(onPath) }, carried);
+    return withQuestLog({ level: usableLevel, leg: legOf(onPath) }, carried && onPath === null);
   }
   const classQuestLevel = ownClassQuestLevel(sources, usableLevel, context);
   if (onPath === null) {
@@ -99,17 +99,6 @@ function withQuestLog(availability: Availability, carried: boolean): Availabilit
     availability.inQuestLog = true;
   }
   return availability;
-}
-
-export function questLogQuests(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
-  const carried = new Set((snapshot.questLog || []).map(questIdOfEntry));
-  return sources.filter(function isCarried(source) {
-    return source.type === "quest" && source.questId !== undefined && carried.has(source.questId);
-  });
-}
-
-function questIdOfEntry(entry: QuestLogEntry): number {
-  return entry.questId;
 }
 
 export function ownClassQuests(sources: ItemSource[], snapshot: Snapshot, character: Character): ItemSource[] {
@@ -601,7 +590,7 @@ function canComeFromNextLeg(item: Item, search: SlotSearch): boolean {
     return false;
   }
   const sources = obtainableSources(item, search.snapshot, search.character, search.folder);
-  return !sources.some(isOwnedSource) && sources.some(isQuestOrDrop);
+  return !sources.some(isOwnedSource) && sources.some(isQuestOrDrop) && questLogQuests(sources, search.snapshot).length === 0;
 }
 
 function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[]): void {

@@ -12,23 +12,12 @@ import { placeForSource } from "./map-popover.ts";
 import { formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { CREATURE_RANK, QUESTIE } from "../questie.ts";
 import { snapshotOf, state } from "../state.ts";
+import { statLabel } from "./tooltip.ts";
+import type { Tooltip, TooltipLine } from "./tooltip.ts";
+
+export type { Tooltip, TooltipLine } from "./tooltip.ts";
 
 const CREATURE_RANKS: Record<string, string> = { [CREATURE_RANK.elite]: "elite", [CREATURE_RANK.rareElite]: "rare elite", [CREATURE_RANK.boss]: "boss", [CREATURE_RANK.rare]: "rare" };
-
-export interface TooltipLine {
-  className: string;
-  text: string;
-  iconUrl?: string;
-  name?: string;
-  nameClass?: string;
-}
-
-export interface Tooltip {
-  title: string;
-  titleClass: string;
-  subtitle: string;
-  lines: TooltipLine[];
-}
 
 export interface PlaceOnMap {
   zone: string;
@@ -124,15 +113,6 @@ function statAmount(statKey: string, amount: number): string {
     return amount + "% " + statLabel(statKey);
   }
   return amount + " " + statLabel(statKey);
-}
-
-export function statLabel(statKey: string): string {
-  const label = window.GAME_RULES.statLabels[statKey];
-  if (label) {
-    return label;
-  }
-  const words = statKey.toLowerCase().split("_").join(" ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function differenceText(difference: number): string {
