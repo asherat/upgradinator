@@ -217,3 +217,22 @@ test("in a split instance a quest is listed before the first part its objectives
   assert.deepEqual(questsBeforeDungeon("Abbey Chapel", 40, snapshot, questie), { count: 1, places: ["The Barrens"] });
   assert.deepEqual(questsBeforeDungeon("Abbey Crypt", 40, snapshot, questie), { count: 0, places: [] });
 });
+
+test("either-or first steps count as one step, so a dungeon quest with three ways in still counts its first step", function countsEitherOrStepsOnce() {
+  const { snapshot } = resetPlanner();
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [20] }];
+  const lines = [
+    ...giver(10, "Outside Giver", 17),
+    ...giver(11, "Inside Giver", 1176),
+    ...quest(20, { 1: "Ways In End", 4: 40, 5: 44, 17: 1176 }, 11),
+    tocLine("Quest-20-13", encodeBase64([21, 22, 23])),
+    ...quest(21, { 1: "Way One", 4: 40, 5: 44, 17: 17 }, 10),
+    tocLine("Quest-21-16", encodeBase64([22, 23])),
+    ...quest(22, { 1: "Way Two", 4: 40, 5: 44, 17: 17 }, 10),
+    tocLine("Quest-22-16", encodeBase64([21, 23])),
+    ...quest(23, { 1: "Way Three", 4: 40, 5: 44, 17: 17 }, 10),
+    tocLine("Quest-23-16", encodeBase64([21, 22]))
+  ];
+  const questie = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [20]);
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, questie), { count: 1, places: ["The Barrens"] });
+});

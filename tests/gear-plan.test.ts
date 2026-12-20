@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
+import { QUESTIE } from "../web/src/questie.ts";
 import { candidateOf, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
@@ -378,4 +380,47 @@ test("the plan adds up what its picks cost to buy, and gives the character's gol
   assert.deepEqual(planCost(groups, snapshotWithMoney(2000000)), { total: 1274908, moneyWhenShort: null });
   assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, moneyWhenShort: null });
   assert.equal(planCost([{ key: "zone", title: "Tanaris", entries: [entryPricedAt(null)] }], snapshotWithMoney(1)), null);
+});
+
+test("a quest pick whose quest asks for items you buy adds their price to the plan's cost, so the red coin counts it", function addsQuestMaterialsToPlanCost() {
+  const cap = sampleItem({ id: 60, name: "Plague Cap", sources: [{ type: "quest", questId: 900, quest: "The Cap", zone: "Eastern Plaguelands" }] });
+  const hood = sampleItem({ id: 61, name: "Plague Hood", sources: [{ type: "quest", questId: 901, quest: "The Hood", zone: "Eastern Plaguelands" }] });
+  const { character, snapshot, state } = resetPlanner([cap, hood]);
+  window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""]] })),
+    tocLine("Quest-900-8", encodeBase64(["Bring 2 Arcane Crystals."])),
+    tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
+  ]), [], {}, []);
+  state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
+  snapshot.money = 200000;
+  resetSourceCaches();
+  togglePick("HEAD", cap);
+  togglePick("HEAD", hood);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Eastern Plaguelands"]);
+  assert.deepEqual(groups[0].entries.map(function priceOf(entry) { return [entry.item.name, entry.kind, entry.price]; }), [["Plague Cap", "quest", 160000], ["Plague Hood", "quest", null]]);
+  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: null });
+  snapshot.money = 100000;
+  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: 100000 });
+});
+
+test("a pick from a dungeon on your path goes under its leg even when it doesn't come free, so the dungeon is listed once", function filesDungeonUnderItsLeg() {
+  const bossHelm = sampleItem({ id: 64, name: "Defias Helm", slot: "HEAD", usableLevel: 17, sources: [{ type: "drop", npcId: 639, npc: "Edwin VanCleef", zone: "The Deadmines" }] });
+  const questBoots = sampleItem({ id: 65, name: "Defias Boots", slot: "FEET", usableLevel: 17, sources: [{ type: "quest", questId: 902, quest: "Red Silk Bandanas", zone: "The Deadmines", level: 18 }] });
+  const { character, snapshot, state } = resetPlanner([bossHelm, questBoots], { playstyle: "dungeons", route: { startLevel: 17, legs: [{ zone: "The Deadmines", toLevel: 22 }] } });
+  snapshot.level = 17;
+  window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-902-10", encodeBase64({ 3: [[5000, ""]] })),
+    tocLine("Quest-902-8", encodeBase64(["Bring 2 Arcane Crystals."])),
+    tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
+  ]), [], {}, []);
+  state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
+  resetSourceCaches();
+  togglePick("HEAD", bossHelm);
+  togglePick("FEET", questBoots);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function keyOf(group) { return [group.key, group.title]; }), [["route:The Deadmines:17", "The Deadmines (17–22)"]]);
+  assert.deepEqual(groups[0].entries.map(function nameOf(entry) { return entry.item.name; }).sort(), ["Defias Boots", "Defias Helm"]);
 });

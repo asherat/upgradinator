@@ -1,8 +1,8 @@
 import "./legacy.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
-import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestItem, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
+import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestItem, QuestLogEntry, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
-import { itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
+import { craftingAndPatternItemIds, itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { Supply } from "./crafting-plan.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
@@ -91,7 +91,7 @@ export function gearQuestieQuestIds(): number[] {
 }
 
 export function gearQuestieItemIds(): number[] {
-  const itemIds = new Set<number>();
+  const itemIds = new Set<number>(craftingAndPatternItemIds());
   for (const item of window.FOREVER_ITEMS) {
     itemIds.add(item.id);
     for (const source of item.sources || []) {
@@ -380,14 +380,68 @@ export function characterChainSteps(questie: QuestieDetails | null, questId: num
   });
 }
 
-export function completedStepCount(steps: ChainStep[], completed: Set<number>): number {
-  let count = 0;
+export interface ChainProgress {
+  done: number;
+  total: number;
+}
+
+function stepIdOf(step: ChainStep): number {
+  return step.id;
+}
+
+function byNumber(first: number, second: number): number {
+  return first - second;
+}
+
+function eitherOrLists(steps: ChainStep[]): number[][] {
+  const chainIds = new Set(steps.map(stepIdOf));
+  const lists = new Map<string, number[]>();
   for (const step of steps) {
-    if (completed.has(step.id)) {
-      count += 1;
+    const options = step.requiresAny.filter(function isInChain(questId) {
+      return chainIds.has(questId);
+    });
+    if (options.length > 1) {
+      lists.set(options.slice().sort(byNumber).join(","), options);
     }
   }
-  return count;
+  return Array.from(lists.values());
+}
+
+function countChainStep(progress: ChainProgress, isDone: boolean, isClosed: boolean): void {
+  if (isDone) {
+    progress.done += 1;
+    progress.total += 1;
+  } else if (!isClosed) {
+    progress.total += 1;
+  }
+}
+
+export function chainProgress(steps: ChainStep[], completed: Set<number>): ChainProgress {
+  const stepsById = new Map<number, ChainStep>();
+  for (const step of steps) {
+    stepsById.set(step.id, step);
+  }
+  function isDone(questId: number): boolean {
+    return completed.has(questId);
+  }
+  function isClosed(questId: number): boolean {
+    const step = stepsById.get(questId) as ChainStep;
+    return QUESTIE.isPartnerDone(step.exclusiveTo, completed);
+  }
+  const progress: ChainProgress = { done: 0, total: 0 };
+  const inLists = new Set<number>();
+  for (const options of eitherOrLists(steps)) {
+    for (const questId of options) {
+      inLists.add(questId);
+    }
+    countChainStep(progress, options.some(isDone), options.every(isClosed));
+  }
+  for (const step of steps) {
+    if (!inLists.has(step.id)) {
+      countChainStep(progress, isDone(step.id), isClosed(step.id));
+    }
+  }
+  return progress;
 }
 
 function questieQuestsForCharacter(detail: QuestieItemDetail, snapshot: Snapshot, questie: QuestieDetails): QuestieQuest[] {
@@ -1075,13 +1129,25 @@ function sourceLevel(source: ItemSource, usableLevel: number): number {
   return Math.max(questOrDropLevel(source, usableLevel), dungeonEntryLevel(source));
 }
 
+export function questLogQuests(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
+  const carried = new Set((snapshot.questLog || []).map(questIdOfEntry));
+  return sources.filter(function isCarried(source) {
+    return source.type === "quest" && source.questId !== undefined && carried.has(source.questId);
+  });
+}
+
+function questIdOfEntry(entry: QuestLogEntry): number {
+  return entry.questId;
+}
+
 export function earliestSourceLevel(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
   const usableLevel = itemUsableLevel(item, snapshot, folder);
-  if (isBuyableOnAuctionHouse(item, character, folder)) {
+  const sources = obtainableSources(item, snapshot, character, folder);
+  if (isBuyableOnAuctionHouse(item, character, folder) || questLogQuests(sources, snapshot).length > 0) {
     return usableLevel;
   }
   let earliest: number | null = null;
-  for (const source of obtainableSources(item, snapshot, character, folder)) {
+  for (const source of sources) {
     const level = sourceLevel(source, usableLevel);
     if (earliest === null || level < earliest) {
       earliest = level;
