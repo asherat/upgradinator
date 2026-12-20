@@ -31,6 +31,6 @@
 
 ## Saved plans
 
-- Your plan is saved per character and profession, so you can buy first and craft later. Its costs follow today's prices after every Refresh, with what you already have counted at what it would sell for, and if a new plan would cost clearly less, the page says so. Making that plan can be undone until you change it. New plans, skips and suggested plans use the Working Overtime rank the addon read last.
+- Your plan is saved per character and profession, so you can buy first and craft later. Its costs follow today's prices after every Refresh, with what you already have counted at what it would sell for, and if a new plan would cost clearly less, the page says so. Making that plan can be undone until you change it. New plans, skips and suggested plans use the Working Overtime rank the addon read last. A part you could buy is crafted from materials you already have when that costs less. Once made, a plan keeps how it gets each material when prices change; when another way would save at least 1g, the plan says so and Switch changes it.
 - After a Refresh, steps below your skill and patterns you know tick themselves. A step you're partway through lists only the crafts and materials still needed from your skill; its cost stays the whole step's, as a finished step's does.
 - A character with two primary professions only plans its own, plus Cooking and First Aid.

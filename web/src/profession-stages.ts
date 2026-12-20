@@ -1,5 +1,5 @@
 import { MADE_EARLIER, aggregatePlans, buyOneOffer, collectNodes, createStockPool, limitedVendorOffer } from "./crafting-plan.ts";
-import type { Holding, Offer, Plan, PlanNode, ShoppingLine, StockPool, Supply, TakingLine } from "./crafting-plan.ts";
+import type { Holding, MaterialSource, Offer, Plan, PlanNode, ShoppingLine, StockPool, Supply, TakingLine } from "./crafting-plan.ts";
 import { preferredOffer } from "./prices.ts";
 import type { SavedGuide } from "./types.ts";
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
@@ -13,6 +13,7 @@ import type { StepPlans } from "./profession-step-materials.ts";
 import { mergeSameCraftSteps, partLeft, partsGivePoints, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
+import { stepRoutes } from "./profession-material-tree.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
 
 export interface PlannedLesson extends GuideLesson {
@@ -438,6 +439,10 @@ export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
     }
   }
   return recipeIds;
+}
+
+export function materialRoutes(saved: SavedGuide, context: CrafterContext, supply: Supply): Record<string, MaterialSource> {
+  return stepRoutes(planSteps(saved, context, supply).steps, context, saved.guide.profession, supply);
 }
 
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {

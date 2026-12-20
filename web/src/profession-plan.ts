@@ -1,6 +1,7 @@
 import { MADE_EARLIER, collectNodes } from "./crafting-plan.ts";
 import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
+import { heldValueOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
@@ -374,7 +375,10 @@ function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill:
 
 export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], progress: StepProgress): StepPlans {
   const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
-  const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: saved.materialChoices || {}, ignoredCharacters: context.ignoredCharacters };
+  function stockValue(itemId: number): number {
+    return heldValueOf(itemId, supply);
+  }
+  const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: Object.assign({}, saved.routes || {}, saved.materialChoices || {}), ignoredCharacters: context.ignoredCharacters, stockValue: stockValue };
   return planStepMaterials(steps, craftCheck, options, progress, supply);
 }
 
