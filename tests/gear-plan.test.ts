@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
-import { candidateOf, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
+import { candidateOf, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
@@ -22,7 +22,7 @@ function optionsOf(slotKey: string, best: Item, quicker: Item | null): UpgradeOp
 }
 
 function entryPricedAt(price: number | null): PlanEntry {
-  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, offPathNote: "", trainingNote: "" };
+  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, offPathNote: "", trainingNote: "", patternNote: "" };
 }
 
 function snapshotWithMoney(money: number | null | undefined): Snapshot {
@@ -92,6 +92,7 @@ test("the plan is grouped by where: buy and craft first, then path zones in orde
     sampleItem({ id: 15, name: "Troll Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 9, npc: "Troll Boss", zone: "Zul'Farrak" }] })
   ];
   const { character, snapshot, state } = resetPlanner(items, { route: { startLevel: 40, legs: [{ zone: "Stranglethorn Vale", toLevel: 44 }, { zone: "Tanaris", toLevel: 48 }] } });
+  useRecipes([trainerRecipe(1, "Leatherworking")]);
   snapshot.level = 40;
   state.tsm = tsmPrices({ prices: { 17: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
   const picks: [string, Item][] = [["HEAD", items[0]], ["FEET", items[1]], ["WAIST", items[2]], ["HANDS", items[3]], ["WRIST", items[4]], ["FINGER_1", items[5]], ["BACK", items[6]], ["WRIST", items[7]]];

@@ -21,7 +21,7 @@ interface Pick {
 }
 
 const USAGE = "Usage: node tools/why-not-suggested.ts \"<WoW folder>\" <item id or name> [class or character name]";
-const DATA_SCRIPTS = ["items.js", "item-scan.js", "later-items.js", "item-effects.js", "quests.js", "race-bits.js", "recipes.js", "crafting-items.js", "vendor-stock.js", "vendor-reputations.js", "zones.js", "npc-zones.js"];
+const DATA_SCRIPTS = ["items.js", "item-scan.js", "later-items.js", "item-effects.js", "quests.js", "race-bits.js", "recipes.js", "crafting-items.js", "recipe-levels.js", "training-costs.js", "favor-items.js", "vendor-stock.js", "vendor-reputations.js", "reputations.js", "zones.js", "npc-zones.js"];
 const LOOKAHEADS = [3, 10];
 const PAGE_LOOKAHEAD = 3;
 const TOP_CANDIDATES = 3;

@@ -1407,7 +1407,7 @@ test("the crafting page's stock switch and unticked characters don't change a pr
 });
 
 test("an unticked enchanter still counts for disenchanting what the plan makes", function keepsUntickedEnchanter() {
-  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Enchanter", { professions: [{ name: "Enchanting", level: 100, maxLevel: 150 }] })]) }, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [DUST]: auction(100) } }));
+  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Enchanter", { professions: [{ name: "Enchanting", level: 100, maxLevel: 150, recipeIds: [] }] })]) }, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [DUST]: auction(100) } }));
   state.tsm = auctionHouse({ [LINEN]: auction(10), [DUST]: auction(100) }, { saleRates: { [DUST]: 1 } });
   state.disenchant = { materials: [{ itemId: DUST, sources: [{ kind: "armor", quality: 2, minItemLevel: 5, maxItemLevel: 15, amount: 1 }] }], excluded: [] };
   window.FOREVER_CRAFT_PRODUCTS = { 100: [30, 2, 10, "armor"] };

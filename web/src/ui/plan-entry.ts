@@ -1,4 +1,4 @@
-import type { ItemSource } from "../types.ts";
+import type { CraftSource, ItemSource } from "../types.ts";
 import type { PlanEntry } from "./gear-plan.ts";
 
 interface EntryQuest {
@@ -25,8 +25,18 @@ function entryQuest(entry: PlanEntry): EntryQuest | null {
   return { questId: source.questId as number, name: String(source.quest) };
 }
 
+const NAMED_PATTERN_WAYS = ["held", "vendor", "auction", "favor", "quest"];
+
+function namesPattern(source: ItemSource | null): boolean {
+  const learning = (source as CraftSource | null)?.learning;
+  return learning !== undefined && NAMED_PATTERN_WAYS.indexOf(learning.way) !== -1;
+}
+
 function entrySourceLine(entry: PlanEntry): ItemSource | null {
   if (entry.kind === "owned" || entry.kind === "drop" || entry.kind === "vendor") {
+    return entry.source;
+  }
+  if (entry.kind === "craft" && namesPattern(entry.source)) {
     return entry.source;
   }
   return null;
@@ -37,7 +47,7 @@ function entryPriceLabel(entry: PlanEntry): string {
     return "Auction house: ";
   }
   if (entry.kind === "craft") {
-    return "Craft it, materials about ";
+    return "Craft it, about ";
   }
   if (entry.kind === "vendor") {
     return "Price: ";

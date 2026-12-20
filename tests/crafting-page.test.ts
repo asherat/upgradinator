@@ -232,9 +232,9 @@ test("the crafter list names each character with the profession and its skill on
   const state = setUp({
     entries: [],
     inventory: inventoryOf([
-      inventoryCharacter("Mira Stonebrook", { professions: [{ name: "Leatherworking", level: 225, maxLevel: 300 }, { name: "Skinning", level: 230, maxLevel: 300 }] }),
-      inventoryCharacter("Test Hero", { professions: [{ name: "Leatherworking", level: 151, maxLevel: 225 }] }),
-      inventoryCharacter("Ally Tanner", { faction: "Alliance", professions: [{ name: "Leatherworking", level: 300, maxLevel: 300 }] })
+      inventoryCharacter("Mira Stonebrook", { professions: [{ name: "Leatherworking", level: 225, maxLevel: 300, recipeIds: [] }, { name: "Skinning", level: 230, maxLevel: 300, recipeIds: [] }] }),
+      inventoryCharacter("Test Hero", { professions: [{ name: "Leatherworking", level: 151, maxLevel: 225, recipeIds: [] }] }),
+      inventoryCharacter("Ally Tanner", { faction: "Alliance", professions: [{ name: "Leatherworking", level: 300, maxLevel: 300, recipeIds: [] }] })
     ])
   });
   state.snapshots["test-hero"].professions = [{ name: "Leatherworking", skillPoints: 150 }, { name: "Tailoring" }];

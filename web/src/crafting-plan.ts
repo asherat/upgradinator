@@ -45,6 +45,7 @@ interface InventoryProfession {
   name: string;
   level: number;
   maxLevel: number;
+  recipeIds: number[];
 }
 
 export interface InventoryCharacter {
@@ -328,6 +329,10 @@ export function buyOffer(itemId: number, supply: Supply): Offer | null {
 
 export function buyOneOffer(itemId: number, supply: Supply): Offer | null {
   return preferredOffer(singleVendorOffer(itemId, supply), auctionOffer(itemId, supply));
+}
+
+export function buyOneListedOffer(itemId: number, supply: Supply): Offer | null {
+  return preferredOffer(singleVendorOffer(itemId, supply), listedAuctionOffer(itemId, supply));
 }
 
 interface ItemMarket {
