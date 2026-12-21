@@ -9,6 +9,7 @@ import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
 import { TICKED_PREP, planStepMaterials, stepCraftCheck } from "./profession-step-materials.ts";
+import { firstBatch } from "./profession-batches.ts";
 import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
 
 
@@ -81,6 +82,8 @@ export interface PlannedStep {
   firstCrafts: CraftRun[];
   parts: StepPart[];
   plans: Plan[];
+  firstBatch: number | null;
+  laterPlans: Plan[];
   moneyBack: StepMoneyBack | null;
 }
 
@@ -359,6 +362,43 @@ function partDone(step: GuideStep, left: GuideStep): GuideStep | null {
   return Object.assign({}, step, { to: left.from, crafts: step.crafts - left.crafts, cost: step.cost - left.cost, tools: [], extraCrafts: [] });
 }
 
+function firstBatchPart(step: GuideStep, first: number): GuideStep {
+  return Object.assign({}, step, { crafts: first, cost: step.cost * first / step.crafts });
+}
+
+function laterBatchPart(step: GuideStep, first: number): GuideStep {
+  return Object.assign({}, step, { crafts: step.crafts - first, cost: step.cost * (step.crafts - first) / step.crafts, tools: [], extraCrafts: [] });
+}
+
+function firstBatchOf(planned: PlannedStep, step: GuideStep, chanceBonus: number): number | null {
+  if (planned.done || planned.step.from !== step.from || partsGivePoints(step, chanceBonus)) {
+    return null;
+  }
+  return firstBatch(step, chanceBonus);
+}
+
+function buysAnything(plans: Plan[]): boolean {
+  for (const plan of plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      if (node.buyQuantity > 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function dropBatchesBuyingNothing(steps: PlannedStep[], planned: StepPlans): boolean {
+  let dropped = false;
+  steps.forEach(function dropIfNothingToBuy(entry, index) {
+    if (entry.firstBatch !== null && !buysAnything(planned.laterParts[index])) {
+      entry.firstBatch = null;
+      dropped = true;
+    }
+  });
+  return dropped;
+}
+
 function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill: number | null, stepLeft: GuideStep): PlannedStep {
   const done = isStepDone(saved, step, index, skill);
   let left = step;
@@ -375,6 +415,8 @@ function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill:
     firstCrafts: [],
     parts: [{ kept: [], used: [], cooldowns: stepCooldowns(saved.guide.profession, left, []) }],
     plans: [],
+    firstBatch: null,
+    laterPlans: [],
     moneyBack: null
   };
 }
@@ -395,7 +437,9 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     return partLeft(step, context.skill, chanceBonus);
   });
   const steps = saved.guide.steps.map(function stepOf(step, index) {
-    return unplannedStep(saved, step, index, context.skill, lefts[index]);
+    const entry = unplannedStep(saved, step, index, context.skill, lefts[index]);
+    entry.firstBatch = firstBatchOf(entry, step, chanceBonus);
+    return entry;
   });
   const finished = steps.map(function isFinished(entry) {
     return isShownBySave(saved, entry, context);
@@ -409,7 +453,27 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
   const doneParts = saved.guide.steps.map(function donePartOf(step, index) {
     return partDone(step, planning[index]);
   });
-  const planned = planMaterials(saved, context, supply, planning, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts });
+  const made = madeForSteps(saved, finished, context.inventoryAt || 0);
+  function planBatches(): StepPlans {
+    const laterParts = steps.map(function laterPartOf(entry, index) {
+      if (entry.firstBatch === null) {
+        return null;
+      }
+      return laterBatchPart(planning[index], entry.firstBatch);
+    });
+    const batched = planning.map(function firstPartOf(step, index) {
+      const first = steps[index].firstBatch;
+      if (first === null) {
+        return step;
+      }
+      return firstBatchPart(step, first);
+    });
+    return planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: made, finished: finished, doneParts: doneParts, laterParts: laterParts });
+  }
+  let planned = planBatches();
+  if (dropBatchesBuyingNothing(steps, planned)) {
+    planned = planBatches();
+  }
   steps.forEach(function attach(entry, index) {
     if (entry.done) {
       return;
@@ -417,10 +481,11 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     const plans = planned.plans[index];
     splitOffComponents(entry, tickedComponents(saved, entry.index, prepTicksCountedAfter(saved, entry, context)).concat(craftedComponents(plans, profession)), chanceBonus, context);
     entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, plans);
-    noteKeptProducts(steps, finished, entry, plans);
+    noteKeptProducts(steps, finished, entry, plans.concat(planned.laterParts[index]));
     entry.plans = plans;
+    entry.laterPlans = planned.laterParts[index];
   });
-  return { steps: steps, plans: planned.plans, doneParts: planned.doneParts };
+  return { steps: steps, plans: planned.plans, doneParts: planned.doneParts, laterParts: planned.laterParts };
 }
 
 function keptKey(entry: KeptFor): string {
@@ -475,9 +540,23 @@ function mergedMoneyBack(first: StepMoneyBack | null, second: StepMoneyBack | nu
   return { count: first.count + second.count, total: first.total + second.total, back: first.back };
 }
 
+function batchOrCrafts(planned: PlannedStep): number {
+  if (planned.firstBatch === null) {
+    return planned.step.crafts;
+  }
+  return planned.firstBatch;
+}
+
+function mergedFirstBatch(planned: PlannedStep, next: PlannedStep): number | null {
+  if (planned.firstBatch === null && next.firstBatch === null) {
+    return null;
+  }
+  return batchOrCrafts(planned) + batchOrCrafts(next);
+}
+
 function mergedStep(planned: PlannedStep, next: PlannedStep): PlannedStep {
   const step = Object.assign({}, planned.step, { to: next.step.to, crafts: planned.step.crafts + next.step.crafts, cost: planned.step.cost + next.step.cost });
-  return Object.assign({}, planned, { step: step, indexes: planned.indexes.concat(next.indexes), parts: planned.parts.concat(next.parts), plans: planned.plans.concat(next.plans), moneyBack: mergedMoneyBack(planned.moneyBack, next.moneyBack) });
+  return Object.assign({}, planned, { step: step, indexes: planned.indexes.concat(next.indexes), parts: planned.parts.concat(next.parts), plans: planned.plans.concat(next.plans), firstBatch: mergedFirstBatch(planned, next), laterPlans: planned.laterPlans.concat(next.laterPlans), moneyBack: mergedMoneyBack(planned.moneyBack, next.moneyBack) });
 }
 
 export function mergeSameCraftSteps(steps: PlannedStep[]): PlannedStep[] {

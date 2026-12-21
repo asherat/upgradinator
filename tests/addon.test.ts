@@ -345,6 +345,7 @@ test("mail a character sent counts in the receiver's mailbox until the receiver 
   let inventory = addonInventory(parseAddonSave(savedFile([sender, receiver])));
   assert.ok(inventory);
   assert.deepEqual(inventory.characters["Other Hero"].mail, { 2589: 21, 2592: 3 });
+  assert.deepEqual([inventory.characters["Other Hero"].mailReadAt, inventory.characters["Test Hero"].mailReadAt], [1795956200, 0]);
   assert.deepEqual(inventory.characters["Test Hero"].mail, {});
   const readLater = heroRecord("Other", "true");
   readLater.splice(readLater.length - 1, 0, "[\"mail\"] = {", "[2589] = 21,", "},", "[\"mailReadAt\"] = 1795956350,");

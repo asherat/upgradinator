@@ -192,6 +192,7 @@ export interface SavedGuide {
   donePrep?: PrepTick[];
   doneTasks?: string[];
   boughtMaterials: string[];
+  boughtAt?: Record<string, number>;
   materialChoices?: Record<string, MaterialSource>;
   stepRoutes?: StepRoutes;
   ignoredCharacters?: string[];

@@ -11,7 +11,7 @@ import MoneyAmount from "./MoneyAmount.vue";
 import ProfessionGuideMaterialTree from "./ProfessionGuideMaterialTree.vue";
 import ProfessionGuideSkillBar from "./ProfessionGuideSkillBar.vue";
 
-const props = defineProps<{ step: GuideStep; from: number; craftsText: string; craftsHint: string; bar: SkillBar; done: boolean; keep: string; uses: string; moneyBack: StepMoneyBackView | null; cooldown: string; recipe: Tooltip; materialTree: MaterialTreeRow[] }>();
+const props = defineProps<{ step: GuideStep; from: number; craftsText: string; craftsHint: string; firstBatch: string; firstBatchHint: string; bar: SkillBar; done: boolean; keep: string; uses: string; moneyBack: StepMoneyBackView | null; cooldown: string; recipe: Tooltip; materialTree: MaterialTreeRow[] }>();
 const emit = defineEmits<{ toggle: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function stepView() {
@@ -38,6 +38,7 @@ function recipeSkipped(): void {
       <div class="guide-step-title">
         <ProfessionGuideSkillBar :bar="bar" />
         <span :title="craftsHint">{{ craftsText }}</span>
+        <span v-if="firstBatch" class="muted guide-step-batch" :title="firstBatchHint" tabindex="0">· {{ firstBatch }}</span>
         <span class="recipe-hover">
           <CraftingItemLabel v-if="view.knownItemId" :item-id="view.knownItemId" />
           <strong v-else tabindex="0">{{ view.name }}</strong>

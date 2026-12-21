@@ -20,11 +20,13 @@ export interface StepProgress {
   made: MadeForStep[];
   finished: boolean[];
   doneParts: (GuideStep | null)[];
+  laterParts: (GuideStep | null)[];
 }
 
 export interface StepPlans {
   plans: Plan[][];
   doneParts: Plan[][];
+  laterParts: Plan[][];
 }
 
 export type StepRoutes = Record<string, Record<string, MaterialSource>>;
@@ -173,6 +175,22 @@ function donePartPlans(products: StockPool, progress: StepProgress, position: nu
   return planFinishedStep(products, part, position, overrides, options, supply);
 }
 
+function planInStock(pool: StockPool, products: StockPool, step: GuideStep, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
+  const plans = planEntries(stepEntries(step), stepStock(pool, step), overrides, options, supply);
+  countFinishedProducts(plans, products);
+  keepProducts(pool, step, position);
+  keepSpareParts(pool, plans, String(position));
+  return plans;
+}
+
+function laterPartPlans(pool: StockPool, products: StockPool, progress: StepProgress, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
+  const part = progress.laterParts[position];
+  if (part === undefined || part === null) {
+    return [];
+  }
+  return planInStock(pool, products, part, position, overrides, options, supply);
+}
+
 function routedOptions(options: PlanOptions, routes: StepRoutes, position: number): PlanOptions {
   const route = routes[position];
   if (route === undefined) {
@@ -184,21 +202,20 @@ function routedOptions(options: PlanOptions, routes: StepRoutes, position: numbe
 function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
   const pool = createStockPool(options.crafterName, options.ignoredCharacters, supply);
   const products: StockPool = new Map();
-  const planned: StepPlans = { plans: [], doneParts: [] };
+  const planned: StepPlans = { plans: [], doneParts: [], laterParts: [] };
   steps.forEach(function plan(step, position) {
     if (progress.finished[position] === true) {
       planned.plans.push(planFinishedStep(products, step, position, overrides[position], options, supply));
       planned.doneParts.push([]);
+      planned.laterParts.push([]);
       return;
     }
     planned.doneParts.push(donePartPlans(products, progress, position, overrides[position], options, supply));
+    const stepOptions = routedOptions(options, routes, position);
     addMadeForStep(pool, progress.made, position);
-    const plans = planEntries(stepEntries(step), stepStock(pool, step), overrides[position], routedOptions(options, routes, position), supply);
+    planned.plans.push(planInStock(pool, products, step, position, overrides[position], stepOptions, supply));
+    planned.laterParts.push(laterPartPlans(pool, products, progress, position, overrides[position], stepOptions, supply));
     dropMadeForStep(pool, progress.made, position);
-    countFinishedProducts(plans, products);
-    keepProducts(pool, step, position);
-    keepSpareParts(pool, plans, String(position));
-    planned.plans.push(plans);
   });
   return planned;
 }
@@ -235,11 +252,15 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
   const doneSteps = steps.map(function donePartOrStep(step, position) {
     return progress.doneParts[position] || step;
   });
+  const laterSteps = steps.map(function laterPartOrStep(step, position) {
+    return progress.laterParts[position] || step;
+  });
   let planned = planSteps(steps, overrides, options, routes, progress, supply);
   for (let round = 0; round < MAX_RECIPE_DEPTH; round += 1) {
     const stepsChanged = buyInstead(planned.plans, steps, canCraft, overrides, supply);
     const donePartsChanged = buyInstead(planned.doneParts, doneSteps, canCraft, overrides, supply);
-    if (!stepsChanged && !donePartsChanged) {
+    const laterPartsChanged = buyInstead(planned.laterParts, laterSteps, canCraft, overrides, supply);
+    if (!stepsChanged && !donePartsChanged && !laterPartsChanged) {
       break;
     }
     planned = planSteps(steps, overrides, options, routes, progress, supply);
