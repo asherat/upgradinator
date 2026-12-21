@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { chooseProfession, guideForm, perksText, refreshGuideForm, startGuidePage } from "../web/src/ui/profession-page.ts";
+import { chooseProfession, guideForm, isBoughtTick, perksText, refreshGuideForm, startGuidePage, toggleBought } from "../web/src/ui/profession-page.ts";
 import { checklistGroups } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, LessonRow, MaterialRow } from "../web/src/ui/profession-checklist.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
@@ -85,7 +85,7 @@ function patternRow(recipeId: number, fromVendor: boolean): LessonRow {
 }
 
 function materialRow(itemId: number, fromVendor: boolean): MaterialRow {
-  return { key: "Artisan:" + itemId, itemId: itemId, inputId: "material-" + itemId, count: 10, quantity: "10×", cost: 1000, hasPrice: true, fromVendor: fromVendor, bought: false, buyer: "" };
+  return { key: "Artisan:" + itemId, itemId: itemId, inputId: "material-" + itemId, count: 10, quantity: "10×", cost: 1000, hasPrice: true, fromVendor: fromVendor, bought: false, moreLater: false, buyer: "" };
 }
 
 function shopGroupOf(materials: MaterialRow[], patterns: LessonRow[], vendorTips: VendorTip[]): ChecklistGroup | undefined {
@@ -105,6 +105,32 @@ test("the crafter's shopping heading names the vendor when a pattern is sold by 
   assert.equal(shopHeading([], [patternRow(51429, true)]), "· vendor");
   assert.equal(shopHeading([materialRow(11176, false)], [patternRow(51429, false)]), "· auction house");
   assert.equal(shopHeading([], [patternRow(51429, false)]), "· auction house");
+});
+
+test("a buy line says there's more to buy later when a costly step buys the rest after a /reload", function saysMoreLater() {
+  const later = Object.assign(materialRow(11176, false), { moreLater: true });
+  const shop = shopGroupOf([later, materialRow(2840, true)], [], []);
+  assert.ok(shop);
+  assert.deepEqual(shop.lines.map(function noteOf(line) { return line.note; }), ["on the auction house, more later", "from a vendor"]);
+});
+
+test("a buy tick counts until the buyer's save is newer than the tick, and a tick without a time always counts", function buyTicksEndAtNewerSave() {
+  const saved = Object.assign(savedGuideOf("Enchanting", 225, 300), { boughtMaterials: ["a", "b", "c"], boughtAt: { a: 2000, b: 500 } });
+  assert.equal(isBoughtTick(saved, "a", 1000), true);
+  assert.equal(isBoughtTick(saved, "b", 1000), false);
+  assert.equal(isBoughtTick(saved, "b", 0), true);
+  assert.equal(isBoughtTick(saved, "c", 1000), true);
+  assert.equal(isBoughtTick(saved, "d", 0), false);
+});
+
+test("ticking a buy that a newer save ended ticks it again with a new time, and unticking forgets it", function retickEndedBuy() {
+  const saved = Object.assign(savedGuideOf("Enchanting", 225, 300), { boughtMaterials: ["b"], boughtAt: { b: 500 } });
+  toggleBought(saved, "b", false);
+  assert.deepEqual(saved.boughtMaterials, ["b"]);
+  assert.ok((saved.boughtAt || {}).b > 500);
+  assert.equal(isBoughtTick(saved, "b", 1000), true);
+  toggleBought(saved, "b", true);
+  assert.deepEqual([saved.boughtMaterials, saved.boughtAt], [[], {}]);
 });
 
 test("the crafter's shopping group takes only its own vendor tips, names the vendor only for one that says buy, and isn't made by tips alone", function shoppingHeadingForVendorTips() {

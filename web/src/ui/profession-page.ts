@@ -248,7 +248,7 @@ interface ReplacedPlan {
 
 const replacedPlan = ref<ReplacedPlan | null>(null);
 
-export function savePlanChange(): void {
+function savePlanChange(): void {
   replacedPlan.value = null;
   saveSettings();
 }
@@ -494,9 +494,36 @@ export function toggleSteps(saved: SavedGuide, indexes: number[]): void {
   savePlanChange();
 }
 
-export function toggleBought(saved: SavedGuide, key: string): void {
-  saved.boughtMaterials = toggled(saved.boughtMaterials, key);
+export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
+  if (saved.boughtMaterials.indexOf(key) === -1) {
+    return false;
+  }
+  const tickedAt = (saved.boughtAt || {})[key];
+  return tickedAt === undefined || savedAt <= 0 || tickedAt > savedAt;
+}
+
+export function setBoughtTicks(saved: SavedGuide, keys: string[], bought: boolean): void {
+  const tickedAt = Object.assign({}, saved.boughtAt || {});
+  const others = saved.boughtMaterials.filter(function isOtherKey(key) {
+    return keys.indexOf(key) === -1;
+  });
+  for (const key of keys) {
+    delete tickedAt[key];
+    if (bought) {
+      tickedAt[key] = Date.now();
+    }
+  }
+  if (bought) {
+    saved.boughtMaterials = others.concat(keys);
+  } else {
+    saved.boughtMaterials = others;
+  }
+  saved.boughtAt = tickedAt;
   savePlanChange();
+}
+
+export function toggleBought(saved: SavedGuide, key: string, bought: boolean): void {
+  setBoughtTicks(saved, [key], !bought);
 }
 
 export interface ProfessionChoice {
@@ -613,11 +640,11 @@ function canCraftFor(character: Character | null, profession: string): CraftChec
   };
 }
 
-function crafterSaveWrittenAt(character: Character | null): number {
+export function saveWrittenAt(name: string): number {
   if (state.inventory === null) {
     return 0;
   }
-  const own = state.inventory.characters[nameOf(character)];
+  const own = state.inventory.characters[name];
   if (own === undefined) {
     return 0;
   }
@@ -625,7 +652,7 @@ function crafterSaveWrittenAt(character: Character | null): number {
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
-  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: crafterSaveWrittenAt(character) };
+  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)) };
 }
 
 export function nameClassOf(classKey: string): string {

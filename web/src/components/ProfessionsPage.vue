@@ -106,10 +106,10 @@ function prepToggled(ticks: PrepTick[]): void {
   }
 }
 
-function materialToggled(key: string): void {
+function materialToggled(key: string, bought: boolean): void {
   const saved = savedPlan();
   if (saved !== null) {
-    toggleBought(saved, key);
+    toggleBought(saved, key, bought);
   }
 }
 

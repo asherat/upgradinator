@@ -229,7 +229,7 @@ function sayStep(row: StepRow, context: ReviewContext): void {
     say("    " + lineText(first.line));
     sayTree(first.materialTree, 0, context);
   }
-  let text = "    " + row.from + " → " + row.step.to + "  " + row.craftsText + " " + stepLabel(row) + "  cost " + money(row.step.cost);
+  let text = "    " + row.from + " → " + row.step.to + "  " + row.craftsText + optionalText(" · ", row.firstBatch) + " " + stepLabel(row) + "  cost " + money(row.step.cost);
   if (row.moneyBack) {
     text += " | " + row.moneyBack.label + " " + money(row.moneyBack.total) + " | net " + money(row.moneyBack.net);
     checkText(context, row.moneyBack.detail);
