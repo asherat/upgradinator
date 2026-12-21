@@ -281,7 +281,7 @@ function markUncraftable(planned: Plan[][], steps: GuideStep[], canCraft: StepCr
     for (const plan of plans) {
       for (const node of collectNodes(plan.root, [])) {
         const recipe = craftRecipeOf(node, supply);
-        if (recipe !== null && !canCraft(recipe, steps[position])) {
+        if (node.craftCount === 0 && recipe !== null && !canCraft(recipe, steps[position])) {
           node.canCraft = false;
         }
       }
