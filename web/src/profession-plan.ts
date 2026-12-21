@@ -168,7 +168,7 @@ function craftedComponents(plans: Plan[], profession: string): CraftedComponent[
   return Array.from(components.values());
 }
 
-function isAfterInventory(tickedAt: number | undefined, inventoryAt: number): boolean {
+export function isAfterInventory(tickedAt: number | undefined, inventoryAt: number): boolean {
   if (inventoryAt <= 0) {
     return true;
   }
@@ -362,12 +362,12 @@ function partDone(step: GuideStep, left: GuideStep): GuideStep | null {
   return Object.assign({}, step, { to: left.from, crafts: step.crafts - left.crafts, cost: step.cost - left.cost, tools: [], extraCrafts: [] });
 }
 
-function firstBatchPart(step: GuideStep, first: number): GuideStep {
-  return Object.assign({}, step, { crafts: first, cost: step.cost * first / step.crafts });
+function batchPart(step: GuideStep, crafts: number): GuideStep {
+  return Object.assign({}, step, { crafts: crafts, cost: step.cost * crafts / step.crafts });
 }
 
 function laterBatchPart(step: GuideStep, first: number): GuideStep {
-  return Object.assign({}, step, { crafts: step.crafts - first, cost: step.cost * (step.crafts - first) / step.crafts, tools: [], extraCrafts: [] });
+  return Object.assign(batchPart(step, step.crafts - first), { tools: [], extraCrafts: [] });
 }
 
 function firstBatchOf(planned: PlannedStep, step: GuideStep, chanceBonus: number): number | null {
@@ -377,26 +377,11 @@ function firstBatchOf(planned: PlannedStep, step: GuideStep, chanceBonus: number
   return firstBatch(step, chanceBonus);
 }
 
-function buysAnything(plans: Plan[]): boolean {
-  for (const plan of plans) {
-    for (const node of collectNodes(plan.root, [])) {
-      if (node.buyQuantity > 0) {
-        return true;
-      }
-    }
+function firstBatchIfLater(first: number | null, laterPlans: Plan[]): number | null {
+  if (laterPlans.length === 0) {
+    return null;
   }
-  return false;
-}
-
-function dropBatchesBuyingNothing(steps: PlannedStep[], planned: StepPlans): boolean {
-  let dropped = false;
-  steps.forEach(function dropIfNothingToBuy(entry, index) {
-    if (entry.firstBatch !== null && !buysAnything(planned.laterParts[index])) {
-      entry.firstBatch = null;
-      dropped = true;
-    }
-  });
-  return dropped;
+  return first;
 }
 
 function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill: number | null, stepLeft: GuideStep): PlannedStep {
@@ -437,9 +422,10 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     return partLeft(step, context.skill, chanceBonus);
   });
   const steps = saved.guide.steps.map(function stepOf(step, index) {
-    const entry = unplannedStep(saved, step, index, context.skill, lefts[index]);
-    entry.firstBatch = firstBatchOf(entry, step, chanceBonus);
-    return entry;
+    return unplannedStep(saved, step, index, context.skill, lefts[index]);
+  });
+  const batches = steps.map(function batchOf(entry, index) {
+    return firstBatchOf(entry, saved.guide.steps[index], chanceBonus);
   });
   const finished = steps.map(function isFinished(entry) {
     return isShownBySave(saved, entry, context);
@@ -453,27 +439,20 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
   const doneParts = saved.guide.steps.map(function donePartOf(step, index) {
     return partDone(step, planning[index]);
   });
-  const made = madeForSteps(saved, finished, context.inventoryAt || 0);
-  function planBatches(): StepPlans {
-    const laterParts = steps.map(function laterPartOf(entry, index) {
-      if (entry.firstBatch === null) {
-        return null;
-      }
-      return laterBatchPart(planning[index], entry.firstBatch);
-    });
-    const batched = planning.map(function firstPartOf(step, index) {
-      const first = steps[index].firstBatch;
-      if (first === null) {
-        return step;
-      }
-      return firstBatchPart(step, first);
-    });
-    return planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: made, finished: finished, doneParts: doneParts, laterParts: laterParts });
-  }
-  let planned = planBatches();
-  if (dropBatchesBuyingNothing(steps, planned)) {
-    planned = planBatches();
-  }
+  const laterParts = batches.map(function laterPartOf(first, index) {
+    if (first === null) {
+      return null;
+    }
+    return laterBatchPart(planning[index], first);
+  });
+  const batched = planning.map(function firstPartOf(step, index) {
+    const first = batches[index];
+    if (first === null) {
+      return step;
+    }
+    return batchPart(step, first);
+  });
+  const planned = planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts, laterParts: laterParts });
   steps.forEach(function attach(entry, index) {
     if (entry.done) {
       return;
@@ -484,6 +463,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     noteKeptProducts(steps, finished, entry, plans.concat(planned.laterParts[index]));
     entry.plans = plans;
     entry.laterPlans = planned.laterParts[index];
+    entry.firstBatch = firstBatchIfLater(batches[index], entry.laterPlans);
   });
   return { steps: steps, plans: planned.plans, doneParts: planned.doneParts, laterParts: planned.laterParts };
 }

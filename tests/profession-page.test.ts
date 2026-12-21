@@ -127,7 +127,7 @@ test("a buy tick counts until the buyer's save is newer than the tick, and a tic
 
 test("a vendor buy is seen in the next save, an auction house buy only once the mailbox was read too", function buysSeenAt() {
   resetPlanner();
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { writtenAt: 5000, mailReadAt: 3 })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { writtenAt: 5000, mailReadAt: 3000 })]);
   assert.deepEqual([boughtSeenAt("Test Hero", false), boughtSeenAt("Test Hero", true), boughtSeenAt("Nobody", true)], [5000, 3000, 0]);
 });
 
