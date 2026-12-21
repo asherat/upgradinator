@@ -61,6 +61,7 @@ export interface InventoryCharacter {
   professions: InventoryProfession[];
   classKey: string;
   writtenAt: number;
+  mailReadAt: number;
 }
 
 export interface UnboundGear {

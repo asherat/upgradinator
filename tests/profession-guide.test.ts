@@ -2713,6 +2713,86 @@ test("a step part-way through buys only what's left but keeps its whole cost in 
   assert.equal(planTotals(saved, 108, character).total, 19 * 10);
 });
 
+function costlyLinenFrom100To115(): SavedGuide {
+  const saved = linenFrom100To115([1, 100, 120, 140], 19);
+  saved.guide.steps[0].unitCost = 20000;
+  return saved;
+}
+
+function linenBought(plans: PlannedStep["plans"]): number {
+  let bought = 0;
+  for (const plan of plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      if (node.itemId === LINEN) {
+        bought += node.buyQuantity;
+      }
+    }
+  }
+  return bought;
+}
+
+test("a costly step not started yet buys for the crafts you'd need 3 times in 4 first, and the rest after a /reload", function buysCostlyStepInBatches() {
+  const character = setUp(LINEN_FROM_70_TO_80);
+  const saved = costlyLinenFrom100To115();
+  const planned = planSteps(saved, heroAt(100), currentSupply()).steps[0];
+  assert.deepEqual([planned.step.crafts, planned.firstBatch, linenBought(planned.plans), linenBought(planned.laterPlans)], [19, 17, 17, 2]);
+  assert.deepEqual(stepMaterials(planned).map(materialOf), [[LINEN, 17, false]]);
+  const stage = stageRows(saved, 100, character)[0];
+  assert.deepEqual(stage.toBuy, [{ itemId: LINEN, quantity: 17, fromVendor: false }]);
+  assert.equal(stage.materials[0].moreLater, true);
+  assert.equal(stage.steps[0].firstBatch, "17 first");
+  assert.equal(stage.stillToBuy, 19 * 10);
+  assert.equal(planTotals(saved, 100, character).total, 19 * 10);
+});
+
+test("a costly step your characters hold the materials for is planned whole: only buying comes in batches", function heldStockNeedsNoBatch() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroHolding({ [LINEN]: 25 }, 1000) }));
+  const whole = planSteps(costlyLinenFrom100To115(), heroAt(100), planSupply()).steps[0];
+  assert.deepEqual([whole.firstBatch, linenBought(whole.plans), whole.laterPlans.length], [null, 0, 0]);
+  assert.deepEqual(stepMaterials(whole).map(materialOf), [[LINEN, 19, false]]);
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroHolding({ [LINEN]: 18 }, 1000) }));
+  const partly = planSteps(costlyLinenFrom100To115(), heroAt(100), planSupply()).steps[0];
+  assert.deepEqual([partly.firstBatch, linenBought(partly.plans), linenBought(partly.laterPlans)], [17, 0, 1]);
+});
+
+test("a costly step part-way through buys all it still needs at once", function buysRestAtOnce() {
+  const character = setUp(LINEN_FROM_70_TO_80);
+  const saved = costlyLinenFrom100To115();
+  const planned = planSteps(saved, heroAt(108), currentSupply()).steps[0];
+  assert.deepEqual([planned.firstBatch, linenBought(planned.plans), planned.laterPlans.length], [null, 10, 0]);
+  const stage = stageRows(saved, 108, character)[0];
+  assert.deepEqual(stage.toBuy, [{ itemId: LINEN, quantity: 10, fromVendor: false }]);
+  assert.deepEqual([stage.materials[0].moreLater, stage.steps[0].firstBatch], [false, ""]);
+});
+
+function heroSavedWithMail(writtenAt: number, mailReadAt: number): Inventory {
+  return inventoryOf([inventoryCharacter("Test Hero", { writtenAt: writtenAt, mailReadAt: mailReadAt })]);
+}
+
+test("an auction house buy ticked before a save that also read the mailbox no longer counts, so the rest to buy after a /reload shows unticked", function endsOldBuyTicks() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(1000, 2000) }));
+  const saved = costlyLinenFrom100To115();
+  saved.boughtMaterials = ["Journeyman:" + LINEN];
+  saved.boughtAt = { ["Journeyman:" + LINEN]: 500 };
+  assert.equal(stageRows(saved, 108, character)[0].materials[0].bought, false);
+  saved.boughtAt = { ["Journeyman:" + LINEN]: 2000 };
+  assert.equal(stageRows(saved, 108, character)[0].materials[0].bought, true);
+});
+
+test("an auction house buy stays ticked after a /reload until the mailbox it arrives in is opened", function keepsTickUntilMailRead() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(3000, 1000) }));
+  const saved = costlyLinenFrom100To115();
+  saved.boughtMaterials = ["Journeyman:" + LINEN];
+  saved.boughtAt = { ["Journeyman:" + LINEN]: 2000 };
+  assert.equal(stageRows(saved, 108, character)[0].materials[0].bought, true);
+});
+
+test("a cheap step not started yet buys all it needs at once", function buysCheapStepAtOnce() {
+  setUp(LINEN_FROM_70_TO_80);
+  const planned = planSteps(linenFrom100To115([1, 100, 120, 140], 19), heroAt(100), currentSupply()).steps[0];
+  assert.deepEqual([planned.firstBatch, linenBought(planned.plans)], [null, 19]);
+});
+
 test("a step whose parts give points first stays whole part-way through, since the parts come before its crafts", function keepsBundleStepWhole() {
   setUp(SHIRTS_FROM_OWN_BOLTS);
   const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());

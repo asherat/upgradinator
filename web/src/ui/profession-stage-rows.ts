@@ -23,7 +23,7 @@ import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
-import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savePlanChange, savedGuide, savesEnough, skippedRecipeRows } from "./profession-page.ts";
+import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, isBoughtTick, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savedGuide, savesEnough, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
 import type { ComparisonRow } from "./profession-comparison.ts";
@@ -97,9 +97,11 @@ function buyerSuffix(buyer: string): string {
   return ":" + buyer;
 }
 
-function materialRow(saved: SavedGuide, rank: SkillRank, line: ShoppingLine): MaterialRow {
+function materialRow(saved: SavedGuide, planned: PlannedStage, line: ShoppingLine, crafterName: string): MaterialRow {
+  const rank = planned.rank;
   const key = boughtKey(rank, line.itemId) + buyerSuffix(line.buyer);
-  return { key: key, itemId: line.itemId, inputId: "material-" + rank.name + "-" + line.itemId + buyerSuffix(line.buyer).replace(/\W/g, "-"), count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: line.offer !== null && line.offer.where === "vendor", bought: saved.boughtMaterials.indexOf(key) !== -1, buyer: line.buyer };
+  const fromVendor = line.offer !== null && line.offer.where === "vendor";
+  return { key: key, itemId: line.itemId, inputId: "material-" + rank.name + "-" + line.itemId + buyerSuffix(line.buyer).replace(/\W/g, "-"), count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: fromVendor, bought: isBoughtTick(saved, key, boughtSeenAt(line.buyer || crafterName, !fromVendor)), moreLater: planned.boughtLater.indexOf(line.itemId) !== -1, buyer: line.buyer };
 }
 
 export interface BuyGroup<Row> {
@@ -366,9 +368,9 @@ function stageFrom(rank: SkillRank, guide: Guide): number {
   return Math.max(rank.from, guide.from);
 }
 
-function stageMaterialRows(saved: SavedGuide, planned: PlannedStage): MaterialRow[] {
+function stageMaterialRows(saved: SavedGuide, planned: PlannedStage, crafterName: string): MaterialRow[] {
   return planned.shopping.map(function rowOf(line) {
-    return materialRow(saved, planned.rank, line);
+    return materialRow(saved, planned, line, crafterName);
   }).sort(compareByCost);
 }
 
@@ -462,7 +464,7 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
     altCrafts: planned.altCrafts,
     allBought: allBought,
     tickAllLabel: tickAllLabel(allBought),
-    stillToBuy: materials.reduce(addUnboughtCost, 0) + unpaidPostage(groups) + unboughtPatterns(groups) + fees,
+    stillToBuy: materials.reduce(addUnboughtCost, 0) + planned.laterCost + unpaidPostage(groups) + unboughtPatterns(groups) + fees,
     exportName: guide.profession + " " + planned.rank.name,
     toBuy: materials.filter(isNotBoughtRow).map(exportLine),
     hasToBuy: !allBought && materials.length > 0
@@ -495,7 +497,7 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const stages = planStages(saved, context, supply);
   const stillCrafted = recipesStillCrafted(stages);
   const alts = stages.map(function altsOf(planned): StageAlts {
-    return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isDoneStep), tallies: planned.tallies, materials: stageMaterialRows(saved, planned), vendorTips: planned.vendorTips };
+    return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isDoneStep), tallies: planned.tallies, materials: stageMaterialRows(saved, planned, context.name), vendorTips: planned.vendorTips };
   });
   const parts = altPartsByStage(alts, context.name);
   stages.forEach(function addRow(planned, index) {
@@ -512,14 +514,7 @@ function keyOfRow(row: MaterialRow): string {
 }
 
 export function toggleStageBought(saved: SavedGuide, stage: StageRow): void {
-  const keys = stage.materials.map(keyOfRow);
-  saved.boughtMaterials = saved.boughtMaterials.filter(function isOtherStage(key) {
-    return keys.indexOf(key) === -1;
-  });
-  if (!stage.allBought) {
-    saved.boughtMaterials = saved.boughtMaterials.concat(keys);
-  }
-  savePlanChange();
+  setBoughtTicks(saved, stage.materials.map(keyOfRow), !stage.allBought);
 }
 
 export interface ShoppingRow {

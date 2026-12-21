@@ -9,11 +9,11 @@ beforeEach(function setGlobals() {
   window.FOREVER_RECIPE_NAMES = { 1: "Green Silk Pack" };
 });
 
-function step(moneyBack: StepMoneyBackView | null) {
+function step(moneyBack: StepMoneyBackView | null, firstBatch = "") {
   return mount(ProfessionGuideStep, {
     props: {
       step: { recipeId: 1, itemId: 100, from: 170, to: 180, crafts: 17, unitCost: 0, cost: 91375, color: "yellow", reagents: [] },
-      from: 170, craftsText: "about 17×", craftsHint: "", bar: { background: "", title: "", name: "", ranges: [], sureText: "" }, done: false, keep: "", uses: "", moneyBack: moneyBack, cooldown: "", recipe: { title: "", titleClass: "", subtitle: "", lines: [] }, materialTree: []
+      from: 170, craftsText: "about 17×", craftsHint: "", firstBatch: firstBatch, firstBatchHint: "Buy for 14 crafts first", bar: { background: "", title: "", name: "", ranges: [], sureText: "" }, done: false, keep: "", uses: "", moneyBack: moneyBack, cooldown: "", recipe: { title: "", titleClass: "", subtitle: "", lines: [] }, materialTree: []
     },
     global: { stubs: { ProfessionGuideSkillBar: true, CraftingItemLabel: true, ComparisonTooltip: true, ProfessionGuideMaterialTree: true, MoneyAmount: true } }
   });
@@ -34,6 +34,13 @@ test("a step that earns money shows its net in green", function stepEarns() {
   expect(earning.find(".guide-step-net .gain-positive").exists()).toBe(true);
   const costing = step({ total: 89516, label: "Money back (vendor)", net: 1859, detail: "", hover: "" });
   expect(costing.find(".guide-step-net .gain-positive").exists()).toBe(false);
+});
+
+test("a step bought in two batches says how many to buy for first, with how it works on hover", function stepFirstBatch() {
+  const batch = step(null, "14 first").find(".guide-step-batch");
+  expect(batch.text()).toBe("· 14 first");
+  expect(batch.attributes("title")).toBe("Buy for 14 crafts first");
+  expect(step(null).find(".guide-step-batch").exists()).toBe(false);
 });
 
 test("a step without money back shows only its cost", function stepCostOnly() {

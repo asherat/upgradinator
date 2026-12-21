@@ -2280,6 +2280,10 @@ legend {
   margin-left: auto;
 }
 
+.guide-step-batch {
+  margin-left: -6px;
+}
+
 .guide-step-end {
   margin-left: auto;
   display: inline-flex;

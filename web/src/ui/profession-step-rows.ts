@@ -174,6 +174,8 @@ export interface StepRow {
   from: number;
   craftsText: string;
   craftsHint: string;
+  firstBatch: string;
+  firstBatchHint: string;
   learn: LearnRow[];
   prep: PrepRow[];
   bar: SkillBar;
@@ -635,6 +637,20 @@ function craftsHint(sureness: Sureness, planned: PlannedStep): string {
   return "Yellow and green crafts don't always give a point: this is the average, craft until you reach " + planned.step.to;
 }
 
+function firstBatchText(planned: PlannedStep): string {
+  if (planned.firstBatch === null) {
+    return "";
+  }
+  return planned.firstBatch + " first";
+}
+
+function firstBatchHint(planned: PlannedStep): string {
+  if (planned.firstBatch === null) {
+    return "";
+  }
+  return "Buy for " + planned.firstBatch + " crafts first. When they're used up, /reload: the plan then shows what's left to buy";
+}
+
 export function stepRow(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): StepRow {
   const profession = saved.guide.profession;
   const step = planned.step;
@@ -648,6 +664,8 @@ export function stepRow(saved: SavedGuide, planned: PlannedStep, context: Crafte
     from: planned.from,
     craftsText: craftsText(sureness, planned),
     craftsHint: craftsHint(sureness, planned),
+    firstBatch: firstBatchText(planned),
+    firstBatchHint: firstBatchHint(planned),
     learn: [],
     prep: planned.prep.map(function rowOf(part) {
       return prepRow(part, planned, context, profession, chanceBonus);

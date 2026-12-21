@@ -32,6 +32,8 @@ export interface PlannedStage {
   salesBack: number;
   runningTotal: number;
   shopping: ShoppingLine[];
+  boughtLater: number[];
+  laterCost: number;
   taking: TakingLine[];
   altCrafts: AltCraft[];
   tallies: CharacterTally[];
@@ -129,9 +131,9 @@ function heldValueTaken(plans: Plan[], supply: Supply): number {
 }
 
 function stepsToday(saved: SavedGuide, supply: Supply, steps: GuideStep[], planned: StepPlans): StepToday[] {
-  const backs = stepMoneyBacks(steps, planned.plans.concat(planned.doneParts), supply, Boolean(saved.guide.countsAuctionSales));
+  const backs = stepMoneyBacks(steps, planned.plans.concat(planned.doneParts, planned.laterParts), supply, Boolean(saved.guide.countsAuctionSales));
   return planned.plans.map(function todayOf(stepPlans, index): StepToday {
-    const plans = stepPlans.concat(planned.doneParts[index] || []);
+    const plans = stepPlans.concat(planned.doneParts[index] || [], planned.laterParts[index] || []);
     const totals = aggregatePlans(plans);
     let cost: number | null = totals.total + heldValueTaken(plans, supply);
     if (totals.missing) {
@@ -175,7 +177,7 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   }).map(function partLeftOf(step) {
     return remainingPart(step, fromSkill, chanceBonus);
   });
-  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, {}, { made: [], finished: [], doneParts: [] }));
+  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, {}, { made: [], finished: [], doneParts: [], laterParts: [] }));
   let total = 0;
   remaining.forEach(function addRemaining(step, index) {
     const today = todays[index];
@@ -335,12 +337,24 @@ function stageCost(stageSteps: PlannedStep[], lessons: PlannedLesson[], training
   return stageSteps.reduce(addStepCost, 0) + lessons.reduce(addLessonCost, 0) + trainingCost;
 }
 
-function stagePlans(stageSteps: PlannedStep[]): Plan[] {
-  const plans: Plan[] = [];
-  for (const planned of stageSteps) {
-    plans.push(...planned.plans);
-  }
-  return plans;
+function plansOfStep(planned: PlannedStep): Plan[] {
+  return planned.plans;
+}
+
+function laterPlansOfStep(planned: PlannedStep): Plan[] {
+  return planned.laterPlans;
+}
+
+function stagePlans(stageSteps: PlannedStep[], plansOf: (planned: PlannedStep) => Plan[]): Plan[] {
+  return stageSteps.flatMap(plansOf);
+}
+
+function addLineCost(total: number, line: ShoppingLine): number {
+  return total + line.cost;
+}
+
+function itemIdOfLine(line: ShoppingLine): number {
+  return line.itemId;
 }
 
 function isBoughtOrCrafted(node: PlanNode): boolean {
@@ -398,8 +412,9 @@ function vendorTipsOf(stageSteps: PlannedStep[], supply: Supply): VendorTip[] {
 }
 
 function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: PlannedLesson[], money: StageMoney, training: RankTraining, crafterName: string, supply: Supply): PlannedStage {
-  const plans = stagePlans(stageSteps);
+  const plans = stagePlans(stageSteps, plansOfStep);
   const totals = aggregatePlans(plans);
+  const later = aggregatePlans(stagePlans(stageSteps, laterPlansOfStep)).shopping;
   return {
     rank: rank,
     steps: mergeSameCraftSteps(stageSteps),
@@ -411,6 +426,8 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
     salesBack: stageSteps.reduce(addStepSalesBack, 0),
     runningTotal: money.runningTotal,
     shopping: totals.shopping,
+    boughtLater: later.map(itemIdOfLine),
+    laterCost: later.reduce(addLineCost, 0),
     taking: totals.taking,
     altCrafts: altCraftsOf(plans, crafterName),
     tallies: characterTallies(plans, crafterName, totals.shopping, mailedPatternsOf(lessons, crafterName).concat(mailedBookOf(training, crafterName))),

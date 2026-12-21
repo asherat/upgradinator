@@ -18,6 +18,7 @@ export interface MaterialRow {
   hasPrice: boolean;
   fromVendor: boolean;
   bought: boolean;
+  moreLater: boolean;
   buyer: string;
 }
 
@@ -209,6 +210,9 @@ function buyLine(row: MaterialRow): ChecklistLine {
   let note = "on the auction house";
   if (row.fromVendor) {
     note = "from a vendor";
+  }
+  if (row.moreLater) {
+    note += ", more later";
   }
   return { key: row.key, tick: "bought", done: row.bought, label: "Buy", labelStart: "Buy", person: "", personClass: "", labelEnd: "", note: note, items: [{ key: row.key, itemId: row.itemId, quantity: row.quantity, detail: "" }], hasCost: true, hasPrice: row.hasPrice, cost: row.cost, postage: 0, pattern: null };
 }

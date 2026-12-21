@@ -8,8 +8,8 @@ import { buildGuideCheckingPatterns } from "../profession-patterns.ts";
 import type { Guide, GuideOptions } from "../profession-guide.ts";
 import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
-import type { CrafterLookup, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
-import { skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
+import type { CrafterLookup, InventoryCharacter, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
+import { isAfterInventory, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
 import { materialRoutes, remainingNetCost } from "../profession-stages.ts";
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
@@ -248,7 +248,7 @@ interface ReplacedPlan {
 
 const replacedPlan = ref<ReplacedPlan | null>(null);
 
-export function savePlanChange(): void {
+function savePlanChange(): void {
   replacedPlan.value = null;
   saveSettings();
 }
@@ -494,9 +494,37 @@ export function toggleSteps(saved: SavedGuide, indexes: number[]): void {
   savePlanChange();
 }
 
-export function toggleBought(saved: SavedGuide, key: string): void {
-  saved.boughtMaterials = toggled(saved.boughtMaterials, key);
+export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
+  if (saved.boughtMaterials.indexOf(key) === -1) {
+    return false;
+  }
+  const tickedAt = (saved.boughtAt || {})[key];
+  return tickedAt === undefined || isAfterInventory(tickedAt, savedAt);
+}
+
+export function setBoughtTicks(saved: SavedGuide, keys: string[], bought: boolean): void {
+  const tickedAt = Object.assign({}, saved.boughtAt || {});
+  const others = saved.boughtMaterials.filter(function isOtherKey(key) {
+    return keys.indexOf(key) === -1;
+  });
+  for (const key of keys) {
+    if (bought) {
+      tickedAt[key] = Date.now();
+    } else {
+      delete tickedAt[key];
+    }
+  }
+  if (bought) {
+    saved.boughtMaterials = others.concat(keys);
+  } else {
+    saved.boughtMaterials = others;
+  }
+  saved.boughtAt = tickedAt;
   savePlanChange();
+}
+
+export function toggleBought(saved: SavedGuide, key: string, bought: boolean): void {
+  setBoughtTicks(saved, [key], !bought);
 }
 
 export interface ProfessionChoice {
@@ -613,19 +641,34 @@ function canCraftFor(character: Character | null, profession: string): CraftChec
   };
 }
 
-function crafterSaveWrittenAt(character: Character | null): number {
+function savedCharacter(name: string): InventoryCharacter | null {
   if (state.inventory === null) {
-    return 0;
+    return null;
   }
-  const own = state.inventory.characters[nameOf(character)];
-  if (own === undefined) {
+  return state.inventory.characters[name] || null;
+}
+
+function saveWrittenAt(name: string): number {
+  const own = savedCharacter(name);
+  if (own === null) {
     return 0;
   }
   return own.writtenAt;
 }
 
+export function boughtSeenAt(name: string, byMail: boolean): number {
+  const own = savedCharacter(name);
+  if (own === null) {
+    return 0;
+  }
+  if (!byMail) {
+    return own.writtenAt;
+  }
+  return Math.min(own.writtenAt, own.mailReadAt);
+}
+
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
-  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: crafterSaveWrittenAt(character) };
+  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)) };
 }
 
 export function nameClassOf(classKey: string): string {

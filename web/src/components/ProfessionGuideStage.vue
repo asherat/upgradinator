@@ -14,7 +14,7 @@ import ProfessionGuideStep from "./ProfessionGuideStep.vue";
 import RecipeSourceLines from "./RecipeSourceLines.vue";
 
 const props = defineProps<{ stage: StageRow; showsTotals: boolean }>();
-const emit = defineEmits<{ toggleStep: [indexes: number[]]; togglePreps: [ticks: PrepTick[]]; toggleBought: [key: string]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number] }>();
+const emit = defineEmits<{ toggleStep: [indexes: number[]]; togglePreps: [ticks: PrepTick[]]; toggleBought: [key: string, bought: boolean]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function stageView() {
   return professionGuideStageView(props.stage);
@@ -28,8 +28,8 @@ function prepToggled(ticks: PrepTick[]): void {
   emit("togglePreps", ticks);
 }
 
-function materialToggled(key: string): void {
-  emit("toggleBought", key);
+function materialToggled(key: string, bought: boolean): void {
+  emit("toggleBought", key, bought);
 }
 
 function taskToggled(key: string): void {
@@ -70,7 +70,7 @@ function recipeSkipped(recipeId: number): void {
         <ProfessionGuideLearnStep v-for="learn in row.learn" :key="learn.key" :learn="learn" @toggle="taskToggled(learn.tickKey)" />
         <ProfessionGuideChecklistLine v-for="craft in row.firstCrafts" :key="craft.line.key" :line="craft.line" class="panel guide-first-craft" @toggle="prepToggled(craft.ticks)"><ProfessionGuideMaterialTree :rows="craft.materialTree" class="guide-first-craft-tree" /></ProfessionGuideChecklistLine>
         <ProfessionGuidePrepStep v-for="prep in row.prep" :key="prep.key" :prep="prep" @toggle="prepToggled([prep.tick])" />
-        <ProfessionGuideStep :step="row.step" :from="row.from" :crafts-text="row.craftsText" :crafts-hint="row.craftsHint" :bar="row.bar" :done="row.done" :keep="row.keep" :uses="row.uses" :money-back="row.moneyBack" :cooldown="row.cooldown" :recipe="row.recipe" :material-tree="row.materialTree" @toggle="stepToggled(row.indexes)" @skip-recipe="recipeSkipped" />
+        <ProfessionGuideStep :step="row.step" :from="row.from" :crafts-text="row.craftsText" :crafts-hint="row.craftsHint" :first-batch="row.firstBatch" :first-batch-hint="row.firstBatchHint" :bar="row.bar" :done="row.done" :keep="row.keep" :uses="row.uses" :money-back="row.moneyBack" :cooldown="row.cooldown" :recipe="row.recipe" :material-tree="row.materialTree" @toggle="stepToggled(row.indexes)" @skip-recipe="recipeSkipped" />
       </template>
     </ol>
   </component>

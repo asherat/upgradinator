@@ -44,7 +44,7 @@ export function candidateOf(item: Item, fields?: Partial<Candidate>): Candidate 
 }
 
 export function inventoryCharacter(name: string, fields?: Partial<InventoryCharacter>): InventoryCharacter {
-  return Object.assign({ name: name, faction: "Horde", ruleset: "Normal", bags: {}, bank: {}, mail: {}, auctions: {}, money: 0, professions: [], classKey: "", writtenAt: 0 }, fields);
+  return Object.assign({ name: name, faction: "Horde", ruleset: "Normal", bags: {}, bank: {}, mail: {}, auctions: {}, money: 0, professions: [], classKey: "", writtenAt: 0, mailReadAt: 0 }, fields);
 }
 
 export function inventoryOf(characters: InventoryCharacter[]): Inventory {
