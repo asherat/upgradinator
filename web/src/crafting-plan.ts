@@ -865,6 +865,10 @@ export function sourceTotal(node: PlanNode, source: MaterialSource): number | nu
   return node.craftTotal;
 }
 
+export function craftRecipeOf(node: PlanNode, supply: Supply): Recipe | null {
+  return node.recipe || cheapestRecipeFor(node.itemId, supply);
+}
+
 export function restTotal(node: PlanNode, source: MaterialSource, supply: Supply): number | null {
   const total = sourceTotal(node, source);
   const rest = node.quantity - node.ownUsed;
@@ -874,7 +878,7 @@ export function restTotal(node: PlanNode, source: MaterialSource, supply: Supply
   if (source !== "craft") {
     return Math.round(total * rest / node.quantity);
   }
-  const recipe = node.recipe || cheapestRecipeFor(node.itemId, supply);
+  const recipe = craftRecipeOf(node, supply);
   if (recipe === null) {
     return Math.round(total * rest / node.quantity);
   }
