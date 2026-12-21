@@ -640,7 +640,7 @@ function canCraftFor(character: Character | null, profession: string): CraftChec
   };
 }
 
-export function saveWrittenAt(name: string): number {
+function saveWrittenAt(name: string): number {
   if (state.inventory === null) {
     return 0;
   }
@@ -649,6 +649,18 @@ export function saveWrittenAt(name: string): number {
     return 0;
   }
   return own.writtenAt;
+}
+
+export function boughtSeenAt(name: string, byMail: boolean): number {
+  const written = saveWrittenAt(name);
+  if (!byMail || state.inventory === null) {
+    return written;
+  }
+  const own = state.inventory.characters[name];
+  if (own === undefined) {
+    return written;
+  }
+  return Math.min(written, own.mailReadAt * 1000);
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {

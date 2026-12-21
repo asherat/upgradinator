@@ -2741,7 +2741,18 @@ test("a costly step not started yet buys for the crafts you'd need 3 times in 4 
   assert.deepEqual(stage.toBuy, [{ itemId: LINEN, quantity: 17, fromVendor: false }]);
   assert.equal(stage.materials[0].moreLater, true);
   assert.equal(stage.steps[0].firstBatch, "17 first");
+  assert.equal(stage.stillToBuy, 19 * 10);
   assert.equal(planTotals(saved, 100, character).total, 19 * 10);
+});
+
+test("a costly step your characters hold the materials for is planned whole: only buying comes in batches", function heldStockNeedsNoBatch() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroHolding({ [LINEN]: 25 }, 1000) }));
+  const whole = planSteps(costlyLinenFrom100To115(), heroAt(100), planSupply()).steps[0];
+  assert.deepEqual([whole.firstBatch, linenBought(whole.plans), whole.laterPlans.length], [null, 0, 0]);
+  assert.deepEqual(stepMaterials(whole).map(materialOf), [[LINEN, 19, false]]);
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroHolding({ [LINEN]: 18 }, 1000) }));
+  const partly = planSteps(costlyLinenFrom100To115(), heroAt(100), planSupply()).steps[0];
+  assert.deepEqual([partly.firstBatch, linenBought(partly.plans), linenBought(partly.laterPlans)], [17, 0, 1]);
 });
 
 test("a costly step part-way through buys all it still needs at once", function buysRestAtOnce() {
@@ -2754,12 +2765,24 @@ test("a costly step part-way through buys all it still needs at once", function 
   assert.deepEqual([stage.materials[0].moreLater, stage.steps[0].firstBatch], [false, ""]);
 });
 
-test("a buy ticked before the crafter's last save no longer counts, so the rest to buy after a /reload shows unticked", function endsOldBuyTicks() {
-  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroHolding({}, 1000) }));
+function heroSavedWithMail(writtenAt: number, mailReadAt: number): Inventory {
+  return inventoryOf([inventoryCharacter("Test Hero", { writtenAt: writtenAt, mailReadAt: mailReadAt })]);
+}
+
+test("an auction house buy ticked before a save that also read the mailbox no longer counts, so the rest to buy after a /reload shows unticked", function endsOldBuyTicks() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(1000, 2) }));
   const saved = costlyLinenFrom100To115();
   saved.boughtMaterials = ["Journeyman:" + LINEN];
   saved.boughtAt = { ["Journeyman:" + LINEN]: 500 };
   assert.equal(stageRows(saved, 108, character)[0].materials[0].bought, false);
+  saved.boughtAt = { ["Journeyman:" + LINEN]: 2000 };
+  assert.equal(stageRows(saved, 108, character)[0].materials[0].bought, true);
+});
+
+test("an auction house buy stays ticked after a /reload until the mailbox it arrives in is opened", function keepsTickUntilMailRead() {
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(3000, 1) }));
+  const saved = costlyLinenFrom100To115();
+  saved.boughtMaterials = ["Journeyman:" + LINEN];
   saved.boughtAt = { ["Journeyman:" + LINEN]: 2000 };
   assert.equal(stageRows(saved, 108, character)[0].materials[0].bought, true);
 });

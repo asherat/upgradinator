@@ -26,12 +26,12 @@
 - Patterns the trade camps sell for Merchant's Favor aren't bought with gold: a plan uses one only once you know its recipe or hold the pattern.
 - A pattern one of your characters already has counts at what it would sell for, and the list says to take it from the bank, or which alt mails it, instead of buying it.
 - **Skip this pattern** makes the plan again without it, and says first what that costs. **Skip** on a step does the same for any craft, even one you know, such as one that needs a workstation you can't reach. Skips can be undone.
-- The side list starts with what's still to buy: materials, patterns, postage and trainer fees you haven't paid yet. When your crafter has less gold than that, a red coin shows what they have.
+- The side list starts with what's still to buy: materials, patterns, postage and trainer fees you haven't paid yet, and what steps bought in two batches buy later. When your crafter has less gold than that, a red coin shows what they have.
 - Buy lists can be copied for TSM, Auctionator or as plain text.
 - The price date under the heading turns orange once your prices are more than 3 days old: let the TSM desktop app sync.
 
 ## Saved plans
 
 - Your plan is saved per character and profession, so you can buy first and craft later. Its costs follow today's prices after every Refresh, with what you already have counted at what it would sell for, and if a new plan would cost clearly less, the page says so. Making that plan can be undone until you change it. New plans, skips and suggested plans use the Working Overtime rank the addon read last. A part you could buy is crafted from materials you already have when that costs less. Once made, a plan keeps how it gets each material at each step when prices change; when another way would save at least 1g and a tenth of what the plan still has to buy, the plan says so and Switch changes it. A way you picked yourself stays.
-- After a Refresh, steps below your skill and patterns you know tick themselves. A step you're partway through lists only the crafts and materials still needed from your skill; its cost stays the whole step's, as a finished step's does. A buy you ticked before the buyer's last save no longer counts, since the bags now show it: what's still missing shows unticked.
+- After a Refresh, steps below your skill and patterns you know tick themselves. A step you're partway through lists only the crafts and materials still needed from your skill; its cost stays the whole step's, as a finished step's does. A buy you ticked before the buyer's last save no longer counts, since the bags now show it: what's still missing shows unticked. For the auction house that waits until you've also opened the mailbox, where your buys arrive.
 - A character with two primary professions only plans its own, plus Cooking and First Aid.

@@ -33,6 +33,7 @@ export interface PlannedStage {
   runningTotal: number;
   shopping: ShoppingLine[];
   boughtLater: number[];
+  laterCost: number;
   taking: TakingLine[];
   altCrafts: AltCraft[];
   tallies: CharacterTally[];
@@ -358,6 +359,22 @@ function boughtLaterIn(stageSteps: PlannedStep[]): number[] {
   return Array.from(itemIds);
 }
 
+function laterPlansOf(stageSteps: PlannedStep[]): Plan[] {
+  const plans: Plan[] = [];
+  for (const planned of stageSteps) {
+    plans.push(...planned.laterPlans);
+  }
+  return plans;
+}
+
+function addLineCost(total: number, line: ShoppingLine): number {
+  return total + line.cost;
+}
+
+function laterCostOf(stageSteps: PlannedStep[]): number {
+  return aggregatePlans(laterPlansOf(stageSteps)).shopping.reduce(addLineCost, 0);
+}
+
 function isBoughtOrCrafted(node: PlanNode): boolean {
   return node.buyQuantity > 0 || node.craftCount > 0;
 }
@@ -427,6 +444,7 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
     runningTotal: money.runningTotal,
     shopping: totals.shopping,
     boughtLater: boughtLaterIn(stageSteps),
+    laterCost: laterCostOf(stageSteps),
     taking: totals.taking,
     altCrafts: altCraftsOf(plans, crafterName),
     tallies: characterTallies(plans, crafterName, totals.shopping, mailedPatternsOf(lessons, crafterName).concat(mailedBookOf(training, crafterName))),

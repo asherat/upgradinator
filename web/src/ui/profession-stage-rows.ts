@@ -23,7 +23,7 @@ import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
-import { PLAN_PATHS, boughtKey, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, isBoughtTick, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, saveWrittenAt, savedGuide, savesEnough, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
+import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, isBoughtTick, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savedGuide, savesEnough, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
 import type { ComparisonRow } from "./profession-comparison.ts";
@@ -97,12 +97,13 @@ function buyerSuffix(buyer: string): string {
   return ":" + buyer;
 }
 
-type SaveTime = (buyer: string) => number;
+type SaveTime = (buyer: string, byMail: boolean) => number;
 
 function materialRow(saved: SavedGuide, planned: PlannedStage, line: ShoppingLine, savedAt: SaveTime): MaterialRow {
   const rank = planned.rank;
   const key = boughtKey(rank, line.itemId) + buyerSuffix(line.buyer);
-  return { key: key, itemId: line.itemId, inputId: "material-" + rank.name + "-" + line.itemId + buyerSuffix(line.buyer).replace(/\W/g, "-"), count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: line.offer !== null && line.offer.where === "vendor", bought: isBoughtTick(saved, key, savedAt(line.buyer)), moreLater: planned.boughtLater.indexOf(line.itemId) !== -1, buyer: line.buyer };
+  const fromVendor = line.offer !== null && line.offer.where === "vendor";
+  return { key: key, itemId: line.itemId, inputId: "material-" + rank.name + "-" + line.itemId + buyerSuffix(line.buyer).replace(/\W/g, "-"), count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: fromVendor, bought: isBoughtTick(saved, key, savedAt(line.buyer, !fromVendor)), moreLater: planned.boughtLater.indexOf(line.itemId) !== -1, buyer: line.buyer };
 }
 
 export interface BuyGroup<Row> {
@@ -465,7 +466,7 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
     altCrafts: planned.altCrafts,
     allBought: allBought,
     tickAllLabel: tickAllLabel(allBought),
-    stillToBuy: materials.reduce(addUnboughtCost, 0) + unpaidPostage(groups) + unboughtPatterns(groups) + fees,
+    stillToBuy: materials.reduce(addUnboughtCost, 0) + planned.laterCost + unpaidPostage(groups) + unboughtPatterns(groups) + fees,
     exportName: guide.profession + " " + planned.rank.name,
     toBuy: materials.filter(isNotBoughtRow).map(exportLine),
     hasToBuy: !allBought && materials.length > 0
@@ -497,8 +498,8 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const supply = planSupply();
   const stages = planStages(saved, context, supply);
   const stillCrafted = recipesStillCrafted(stages);
-  function buyerSavedAt(buyer: string): number {
-    return saveWrittenAt(buyer || context.name);
+  function buyerSavedAt(buyer: string, byMail: boolean): number {
+    return boughtSeenAt(buyer || context.name, byMail);
   }
   const alts = stages.map(function altsOf(planned): StageAlts {
     return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isDoneStep), tallies: planned.tallies, materials: stageMaterialRows(saved, planned, buyerSavedAt), vendorTips: planned.vendorTips };

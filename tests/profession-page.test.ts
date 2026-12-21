@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { chooseProfession, guideForm, isBoughtTick, perksText, refreshGuideForm, startGuidePage, toggleBought } from "../web/src/ui/profession-page.ts";
+import { inventoryCharacter, inventoryOf } from "./helpers/fixtures.ts";
+import { state } from "../web/src/state.ts";
+import { boughtSeenAt, chooseProfession, guideForm, isBoughtTick, perksText, refreshGuideForm, startGuidePage, toggleBought } from "../web/src/ui/profession-page.ts";
 import { checklistGroups } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, LessonRow, MaterialRow } from "../web/src/ui/profession-checklist.ts";
 import type { VendorTip } from "../web/src/profession-stages.ts";
@@ -121,6 +123,12 @@ test("a buy tick counts until the buyer's save is newer than the tick, and a tic
   assert.equal(isBoughtTick(saved, "b", 0), true);
   assert.equal(isBoughtTick(saved, "c", 1000), true);
   assert.equal(isBoughtTick(saved, "d", 0), false);
+});
+
+test("a vendor buy is seen in the next save, an auction house buy only once the mailbox was read too", function buysSeenAt() {
+  resetPlanner();
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { writtenAt: 5000, mailReadAt: 3 })]);
+  assert.deepEqual([boughtSeenAt("Test Hero", false), boughtSeenAt("Test Hero", true), boughtSeenAt("Nobody", true)], [5000, 3000, 0]);
 });
 
 test("ticking a buy that a newer save ended ticks it again with a new time, and unticking forgets it", function retickEndedBuy() {
