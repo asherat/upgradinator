@@ -1,4 +1,4 @@
-import { cheapestRecipeFor, chosenSource, collectNodes, recommendedSource, restTotal } from "./crafting-plan.ts";
+import { chosenSource, collectNodes, craftRecipeOf, recommendedSource, restTotal } from "./crafting-plan.ts";
 import type { MaterialSource, Plan, PlanNode, Supply } from "./crafting-plan.ts";
 import { tickedPrepCount } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
@@ -171,8 +171,8 @@ function sourceCandidates(node: PlanNode, context: CrafterContext, profession: s
   } else if (node.auctionTotal !== null) {
     candidates.push({ source: "ah", crafter: null, total: node.auctionTotal });
   }
-  const recipe = node.recipe || cheapestRecipeFor(node.itemId, supply);
-  if (recipe !== null && recipe.profession !== profession && node.craftTotal !== null && context.canCraft(recipe)) {
+  const recipe = craftRecipeOf(node, supply);
+  if (recipe !== null && recipe.profession !== profession && node.craftTotal !== null && node.canCraft && context.canCraft(recipe)) {
     candidates.push({ source: "craft", crafter: context.crafterElsewhere(recipe), total: node.craftTotal });
   }
   return candidates;
