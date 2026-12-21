@@ -1,4 +1,4 @@
-import { MADE_EARLIER, MAX_RECIPE_DEPTH, buyOffer, collectNodes, createStockPool, keepSpareParts, planEntries } from "./crafting-plan.ts";
+import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, collectNodes, createStockPool, keepSpareParts, planEntries } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
 import { toolCategory } from "./profession-tools.ts";
@@ -183,12 +183,52 @@ function planInStock(pool: StockPool, products: StockPool, step: GuideStep, posi
   return plans;
 }
 
-function laterPartPlans(pool: StockPool, products: StockPool, progress: StepProgress, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
-  const part = progress.laterParts[position];
-  if (part === undefined || part === null) {
-    return [];
+interface Batches {
+  plans: Plan[];
+  later: Plan[];
+}
+
+function copiedHolding(holding: Holding): Holding {
+  return Object.assign({}, holding);
+}
+
+function copiedPool(pool: StockPool): StockPool {
+  const copy: StockPool = new Map();
+  pool.forEach(function copyHoldings(holdings, itemId) {
+    copy.set(itemId, holdings.map(copiedHolding));
+  });
+  return copy;
+}
+
+function restorePool(pool: StockPool, saved: StockPool): void {
+  pool.clear();
+  saved.forEach(function putBack(holdings, itemId) {
+    pool.set(itemId, holdings);
+  });
+}
+
+function buysAnything(plans: Plan[]): boolean {
+  return aggregatePlans(plans).shopping.length > 0;
+}
+
+function wholeStep(first: GuideStep, later: GuideStep): GuideStep {
+  return Object.assign({}, first, { crafts: first.crafts + later.crafts, cost: first.cost + later.cost });
+}
+
+function planInBatches(pool: StockPool, products: StockPool, step: GuideStep, later: GuideStep | null, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Batches {
+  if (later === null) {
+    return { plans: planInStock(pool, products, step, position, overrides, options, supply), later: [] };
   }
-  return planInStock(pool, products, part, position, overrides, options, supply);
+  const poolBefore = copiedPool(pool);
+  const productsBefore = copiedPool(products);
+  const plans = planInStock(pool, products, step, position, overrides, options, supply);
+  const laterPlans = planInStock(pool, products, later, position, overrides, options, supply);
+  if (buysAnything(laterPlans)) {
+    return { plans: plans, later: laterPlans };
+  }
+  restorePool(pool, poolBefore);
+  restorePool(products, productsBefore);
+  return { plans: planInStock(pool, products, wholeStep(step, later), position, overrides, options, supply), later: [] };
 }
 
 function routedOptions(options: PlanOptions, routes: StepRoutes, position: number): PlanOptions {
@@ -213,8 +253,9 @@ function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], op
     planned.doneParts.push(donePartPlans(products, progress, position, overrides[position], options, supply));
     const stepOptions = routedOptions(options, routes, position);
     addMadeForStep(pool, progress.made, position);
-    planned.plans.push(planInStock(pool, products, step, position, overrides[position], stepOptions, supply));
-    planned.laterParts.push(laterPartPlans(pool, products, progress, position, overrides[position], stepOptions, supply));
+    const batches = planInBatches(pool, products, step, progress.laterParts[position] || null, position, overrides[position], stepOptions, supply);
+    planned.plans.push(batches.plans);
+    planned.laterParts.push(batches.later);
     dropMadeForStep(pool, progress.made, position);
   });
   return planned;
@@ -252,14 +293,11 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
   const doneSteps = steps.map(function donePartOrStep(step, position) {
     return progress.doneParts[position] || step;
   });
-  const laterSteps = steps.map(function laterPartOrStep(step, position) {
-    return progress.laterParts[position] || step;
-  });
   let planned = planSteps(steps, overrides, options, routes, progress, supply);
   for (let round = 0; round < MAX_RECIPE_DEPTH; round += 1) {
     const stepsChanged = buyInstead(planned.plans, steps, canCraft, overrides, supply);
     const donePartsChanged = buyInstead(planned.doneParts, doneSteps, canCraft, overrides, supply);
-    const laterPartsChanged = buyInstead(planned.laterParts, laterSteps, canCraft, overrides, supply);
+    const laterPartsChanged = buyInstead(planned.laterParts, steps, canCraft, overrides, supply);
     if (!stepsChanged && !donePartsChanged && !laterPartsChanged) {
       break;
     }

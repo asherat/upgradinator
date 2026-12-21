@@ -97,13 +97,11 @@ function buyerSuffix(buyer: string): string {
   return ":" + buyer;
 }
 
-type SaveTime = (buyer: string, byMail: boolean) => number;
-
-function materialRow(saved: SavedGuide, planned: PlannedStage, line: ShoppingLine, savedAt: SaveTime): MaterialRow {
+function materialRow(saved: SavedGuide, planned: PlannedStage, line: ShoppingLine, crafterName: string): MaterialRow {
   const rank = planned.rank;
   const key = boughtKey(rank, line.itemId) + buyerSuffix(line.buyer);
   const fromVendor = line.offer !== null && line.offer.where === "vendor";
-  return { key: key, itemId: line.itemId, inputId: "material-" + rank.name + "-" + line.itemId + buyerSuffix(line.buyer).replace(/\W/g, "-"), count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: fromVendor, bought: isBoughtTick(saved, key, savedAt(line.buyer, !fromVendor)), moreLater: planned.boughtLater.indexOf(line.itemId) !== -1, buyer: line.buyer };
+  return { key: key, itemId: line.itemId, inputId: "material-" + rank.name + "-" + line.itemId + buyerSuffix(line.buyer).replace(/\W/g, "-"), count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: fromVendor, bought: isBoughtTick(saved, key, boughtSeenAt(line.buyer || crafterName, !fromVendor)), moreLater: planned.boughtLater.indexOf(line.itemId) !== -1, buyer: line.buyer };
 }
 
 export interface BuyGroup<Row> {
@@ -370,9 +368,9 @@ function stageFrom(rank: SkillRank, guide: Guide): number {
   return Math.max(rank.from, guide.from);
 }
 
-function stageMaterialRows(saved: SavedGuide, planned: PlannedStage, savedAt: SaveTime): MaterialRow[] {
+function stageMaterialRows(saved: SavedGuide, planned: PlannedStage, crafterName: string): MaterialRow[] {
   return planned.shopping.map(function rowOf(line) {
-    return materialRow(saved, planned, line, savedAt);
+    return materialRow(saved, planned, line, crafterName);
   }).sort(compareByCost);
 }
 
@@ -498,11 +496,8 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const supply = planSupply();
   const stages = planStages(saved, context, supply);
   const stillCrafted = recipesStillCrafted(stages);
-  function buyerSavedAt(buyer: string, byMail: boolean): number {
-    return boughtSeenAt(buyer || context.name, byMail);
-  }
   const alts = stages.map(function altsOf(planned): StageAlts {
-    return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isDoneStep), tallies: planned.tallies, materials: stageMaterialRows(saved, planned, buyerSavedAt), vendorTips: planned.vendorTips };
+    return { rankName: planned.rank.name, stepsDone: planned.steps.length > 0 && planned.steps.every(isDoneStep), tallies: planned.tallies, materials: stageMaterialRows(saved, planned, context.name), vendorTips: planned.vendorTips };
   });
   const parts = altPartsByStage(alts, context.name);
   stages.forEach(function addRow(planned, index) {

@@ -8,8 +8,8 @@ import { buildGuideCheckingPatterns } from "../profession-patterns.ts";
 import type { Guide, GuideOptions } from "../profession-guide.ts";
 import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
-import type { CrafterLookup, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
-import { skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
+import type { CrafterLookup, InventoryCharacter, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
+import { isAfterInventory, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
 import { materialRoutes, remainingNetCost } from "../profession-stages.ts";
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
@@ -499,7 +499,7 @@ export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): b
     return false;
   }
   const tickedAt = (saved.boughtAt || {})[key];
-  return tickedAt === undefined || savedAt <= 0 || tickedAt > savedAt;
+  return tickedAt === undefined || isAfterInventory(tickedAt, savedAt);
 }
 
 export function setBoughtTicks(saved: SavedGuide, keys: string[], bought: boolean): void {
@@ -508,9 +508,10 @@ export function setBoughtTicks(saved: SavedGuide, keys: string[], bought: boolea
     return keys.indexOf(key) === -1;
   });
   for (const key of keys) {
-    delete tickedAt[key];
     if (bought) {
       tickedAt[key] = Date.now();
+    } else {
+      delete tickedAt[key];
     }
   }
   if (bought) {
@@ -640,27 +641,30 @@ function canCraftFor(character: Character | null, profession: string): CraftChec
   };
 }
 
-function saveWrittenAt(name: string): number {
+function savedCharacter(name: string): InventoryCharacter | null {
   if (state.inventory === null) {
-    return 0;
+    return null;
   }
-  const own = state.inventory.characters[name];
-  if (own === undefined) {
+  return state.inventory.characters[name] || null;
+}
+
+function saveWrittenAt(name: string): number {
+  const own = savedCharacter(name);
+  if (own === null) {
     return 0;
   }
   return own.writtenAt;
 }
 
 export function boughtSeenAt(name: string, byMail: boolean): number {
-  const written = saveWrittenAt(name);
-  if (!byMail || state.inventory === null) {
-    return written;
+  const own = savedCharacter(name);
+  if (own === null) {
+    return 0;
   }
-  const own = state.inventory.characters[name];
-  if (own === undefined) {
-    return written;
+  if (!byMail) {
+    return own.writtenAt;
   }
-  return Math.min(written, own.mailReadAt * 1000);
+  return Math.min(own.writtenAt, own.mailReadAt);
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {

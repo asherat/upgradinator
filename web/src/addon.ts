@@ -570,7 +570,7 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     professions: inventoryProfessions(record.professions),
     classKey: textOf(identity.classFile),
     writtenAt: character.writtenAt || character.savedAt,
-    mailReadAt: numberOf(record.mailReadAt)
+    mailReadAt: numberOf(record.mailReadAt) * 1000
   };
 }
 

@@ -28,12 +28,7 @@ function tailLength(chance: number): number {
 function withOnePoint(distribution: number[], chance: number): number[] {
   const next = new Array<number>(distribution.length + tailLength(chance)).fill(0);
   for (let crafts = 1; crafts < next.length; crafts += 1) {
-    const before = distribution[crafts - 1] || 0;
-    if (chance >= 1) {
-      next[crafts] = before;
-    } else {
-      next[crafts] = chance * before + (1 - chance) * next[crafts - 1];
-    }
+    next[crafts] = chance * (distribution[crafts - 1] || 0) + (1 - chance) * next[crafts - 1];
   }
   return next;
 }

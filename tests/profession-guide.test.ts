@@ -2770,7 +2770,7 @@ function heroSavedWithMail(writtenAt: number, mailReadAt: number): Inventory {
 }
 
 test("an auction house buy ticked before a save that also read the mailbox no longer counts, so the rest to buy after a /reload shows unticked", function endsOldBuyTicks() {
-  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(1000, 2) }));
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(1000, 2000) }));
   const saved = costlyLinenFrom100To115();
   saved.boughtMaterials = ["Journeyman:" + LINEN];
   saved.boughtAt = { ["Journeyman:" + LINEN]: 500 };
@@ -2780,7 +2780,7 @@ test("an auction house buy ticked before a save that also read the mailbox no lo
 });
 
 test("an auction house buy stays ticked after a /reload until the mailbox it arrives in is opened", function keepsTickUntilMailRead() {
-  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(3000, 1) }));
+  const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroSavedWithMail(3000, 1000) }));
   const saved = costlyLinenFrom100To115();
   saved.boughtMaterials = ["Journeyman:" + LINEN];
   saved.boughtAt = { ["Journeyman:" + LINEN]: 2000 };
