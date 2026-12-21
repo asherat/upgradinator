@@ -1,4 +1,4 @@
-import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, collectNodes, createStockPool, keepSpareParts, planEntries } from "./crafting-plan.ts";
+import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, collectNodes, craftRecipeOf, createStockPool, keepSpareParts, planEntries } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
 import { toolCategory } from "./profession-tools.ts";
@@ -276,6 +276,19 @@ function buyInstead(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCh
   return hasChanged;
 }
 
+function markUncraftable(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCheck, supply: Supply): void {
+  planned.forEach(function mark(plans, position) {
+    for (const plan of plans) {
+      for (const node of collectNodes(plan.root, [])) {
+        const recipe = craftRecipeOf(node, supply);
+        if (recipe !== null && !canCraft(recipe, steps[position])) {
+          node.canCraft = false;
+        }
+      }
+    }
+  });
+}
+
 export function itemsCraftedForSkill(step: GuideStep): number[] {
   return step.craftedForPoints || [];
 }
@@ -303,5 +316,8 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
     }
     planned = planSteps(steps, overrides, options, routes, progress, supply);
   }
+  markUncraftable(planned.plans, steps, canCraft, supply);
+  markUncraftable(planned.doneParts, doneSteps, canCraft, supply);
+  markUncraftable(planned.laterParts, steps, canCraft, supply);
   return planned;
 }
