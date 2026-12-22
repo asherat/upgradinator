@@ -294,7 +294,11 @@ function withPartsMadeEarly(basis: PlanBasis, from: number, to: number, options:
   if (wanted.size === 0) {
     return guides;
   }
-  return guides.concat([planGuide(basis, from, to, options, Object.assign({}, chosen.inputs, { wanted: wanted }), supply).guide]);
+  const early = [false, true].map(function withStockStyle(valuesStock) {
+    const style = { valuesStock: valuesStock, moneyBackShare: chosen.inputs.style.moneyBackShare };
+    return planGuide(basis, from, to, options, Object.assign({}, chosen.inputs, { style: style, wanted: wanted }), supply).guide;
+  });
+  return guides.concat(early);
 }
 
 export function guideVariants(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide[] {

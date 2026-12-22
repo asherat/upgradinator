@@ -2508,6 +2508,21 @@ test("makes a component while it still gives points when a later step needs more
   assert.deepEqual(guide.steps.map(function span(step) { return [step.recipeId, step.from, step.to]; }), [[5, 10, 20], [2, 20, 30]]);
 });
 
+test("components made early are kept for the step that needs them, not used up by another recipe on the way", function keepsEarlyComponents() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[WOOL, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 3]] },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] }
+    ],
+    levels: { 1: [1, 30, 30, 30], 2: [30, 50, 55, 60], 3: [20, 30, 30, 30], 5: [10, 10, 15, 20] },
+    prices: { [LINEN]: auction(10), [WOOL]: auction(15) }
+  });
+  const guide = buildGuide("Tailoring", 10, 40, { knownRecipeIds: [1, 2, 3, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(guide.steps.map(function span(step) { return [step.recipeId, step.from, step.to]; }), [[5, 10, 20], [1, 20, 30], [2, 30, 40]]);
+});
+
 test("crafts a component it could buy cheaper when the extra skill makes up for it", function craftsComponentForSkill() {
   const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(15) } }));
   const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
