@@ -38,6 +38,7 @@ export interface PlannedStage {
   altCrafts: AltCraft[];
   tallies: CharacterTally[];
   vendorTips: VendorTip[];
+  leftOut: string[];
 }
 
 export interface VendorTip {
@@ -411,7 +412,7 @@ function vendorTipsOf(stageSteps: PlannedStep[], supply: Supply): VendorTip[] {
   return Array.from(tips.values());
 }
 
-function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: PlannedLesson[], money: StageMoney, training: RankTraining, crafterName: string, supply: Supply): PlannedStage {
+function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: PlannedLesson[], money: StageMoney, training: RankTraining, crafterName: string, leftOut: string[], supply: Supply): PlannedStage {
   const plans = stagePlans(stageSteps, plansOfStep);
   const totals = aggregatePlans(plans);
   const later = aggregatePlans(stagePlans(stageSteps, laterPlansOfStep)).shopping;
@@ -431,7 +432,8 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
     taking: totals.taking,
     altCrafts: altCraftsOf(plans, crafterName),
     tallies: characterTallies(plans, crafterName, totals.shopping, mailedPatternsOf(lessons, crafterName).concat(mailedBookOf(training, crafterName))),
-    vendorTips: vendorTipsOf(stageSteps, supply)
+    vendorTips: vendorTipsOf(stageSteps, supply),
+    leftOut: leftOut
   };
 }
 
@@ -462,9 +464,18 @@ export function materialRoutes(saved: SavedGuide, context: CrafterContext, suppl
   return stepRoutesOf(planSteps(saved, context, supply).steps, context, saved.guide.profession, supply);
 }
 
-function pricedSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStep[] {
+interface PricedPlan {
+  steps: PlannedStep[];
+  leftOut: string[];
+}
+
+function pricedPlan(saved: SavedGuide, context: CrafterContext, supply: Supply): PricedPlan {
   const planned = planSteps(saved, context, supply);
-  return pricedToday(planned.steps, stepsToday(saved, supply, saved.guide.steps, planned));
+  return { steps: pricedToday(planned.steps, stepsToday(saved, supply, saved.guide.steps, planned)), leftOut: planned.leftOut };
+}
+
+function pricedSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStep[] {
+  return pricedPlan(saved, context, supply).steps;
 }
 
 export function openNetCost(steps: PlannedStep[]): number {
@@ -495,7 +506,8 @@ export function routeSwitch(saved: SavedGuide, context: CrafterContext, supply: 
 
 export function planStages(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedStage[] {
   const guide = saved.guide;
-  const steps = pricedSteps(saved, context, supply);
+  const priced = pricedPlan(saved, context, supply);
+  const steps = priced.steps;
   const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   const stages: PlannedStage[] = [];
   let runningTotal = 0;
@@ -509,7 +521,7 @@ export function planStages(saved: SavedGuide, context: CrafterContext, supply: S
     const cost = stageCost(stageSteps, lessons, training.cost);
     const moneyBack = stageSteps.reduce(addStepMoneyBack, 0);
     runningTotal += cost - moneyBack;
-    stages.push(plannedStage(rank, stageSteps, lessons, { cost: cost, moneyBack: moneyBack, runningTotal: runningTotal }, training, context.name, supply));
+    stages.push(plannedStage(rank, stageSteps, lessons, { cost: cost, moneyBack: moneyBack, runningTotal: runningTotal }, training, context.name, priced.leftOut, supply));
   }
   return stages;
 }
