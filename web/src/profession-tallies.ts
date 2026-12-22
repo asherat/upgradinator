@@ -1,4 +1,4 @@
-import { MADE_EARLIER, aggregatePlans, collectNodes, marketCost, stackSize } from "./crafting-plan.ts";
+import { MADE_EARLIER, collectNodes, marketCost, stackSize } from "./crafting-plan.ts";
 import type { Holding, Plan, PlanNode, ShoppingLine, Supply, TakingLine } from "./crafting-plan.ts";
 import { madeBy } from "./profession-material-tree.ts";
 
@@ -231,8 +231,15 @@ export function altsWithSmallMails(plans: Plan[], ownName: string, supply: Suppl
       addAltMails(mails, node, ownName, supply);
     }
   }
-  const enough = Math.min(SMALL_MAIL_LIMIT, aggregatePlans(plans).total * SMALL_MAIL_SHARE);
   const small: string[] = [];
+  if (mails.size === 0) {
+    return small;
+  }
+  let bought = 0;
+  for (const plan of plans) {
+    bought += plan.root.cost;
+  }
+  const enough = Math.min(SMALL_MAIL_LIMIT, bought * SMALL_MAIL_SHARE);
   for (const [name, mail] of mails) {
     if (!mail.crafts && mail.worth - mailPostage(mail.items).cost < enough) {
       small.push(name);

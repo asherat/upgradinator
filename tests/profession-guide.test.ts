@@ -703,6 +703,14 @@ test("an alt is left out of a plan when its mail saves less than 1g and less tha
   assert.deepEqual(woolPlanWithAlt(20000, 1), [["Alt"], [29]], "1 wool for 2g saves more than 1g");
 });
 
+test("a material's owners leave out an alt whose mail saves too little, as its count does", function hoverLeavesOutSmallMails() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [WOOL]: 1 } })]);
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventory }));
+  const guide = buildGuide("Tailoring", 70, 100, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const row = stageRows(savedPlan(guide), null, character)[0].steps[0].materialTree[0];
+  assert.deepEqual([row.count, row.owners.lines.map(function textOf(line) { return line.text; })], ["0 / 5 ×", ["None of your characters has any."]]);
+});
+
 test("a new plan isn't shaped by what an alt holds when mailing it saves too little", function plansWithoutSmallMails() {
   const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 2 } })]) }));
   startTailoringAt70(character);

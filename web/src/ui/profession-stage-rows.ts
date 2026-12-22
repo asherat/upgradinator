@@ -381,8 +381,9 @@ function patternLessonRows(guide: Guide, planned: PlannedStage): LessonRow[] {
 }
 
 function stageStepRows(saved: SavedGuide, planned: PlannedStage, context: CrafterContext): StepRow[] {
+  const stockContext = Object.assign({}, context, { ignoredCharacters: context.ignoredCharacters.concat(planned.leftOut) });
   const steps = planned.steps.map(function rowOf(step) {
-    return stepRow(saved, step, context);
+    return stepRow(saved, step, stockContext);
   });
   attachLearnRows(steps, learnRows(saved, planned.rank, planned.lessons.filter(isFromTrainer), context.knownRecipeIds));
   mergeNoSkillFirstCrafts(saved, steps, context);

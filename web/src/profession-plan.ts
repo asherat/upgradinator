@@ -493,7 +493,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     entry.laterPlans = planned.laterParts[index];
     entry.firstBatch = firstBatchIfLater(batches[index], entry.laterPlans);
   });
-  return { steps: steps, plans: planned.plans, doneParts: planned.doneParts, laterParts: planned.laterParts, leftOut: planned.leftOut };
+  return Object.assign({}, planned, { steps: steps });
 }
 
 function keptKey(entry: KeptFor): string {

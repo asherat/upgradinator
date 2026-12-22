@@ -93,9 +93,11 @@ export interface GuideSkipCost {
 const EASY_SPEND_MARGIN = 0.25;
 const COUNTED_BACK_SHARE = 0.75;
 const STEP_BACK_SHARES = [0, 0.5, COUNTED_BACK_SHARE];
-const PLAN_STYLES: PlanStyle[] = STEP_BACK_SHARES.flatMap(function stylesWith(share) {
+function stylesWithShare(share: number): PlanStyle[] {
   return [{ valuesStock: false, moneyBackShare: share }, { valuesStock: true, moneyBackShare: share }];
-});
+}
+
+const PLAN_STYLES: PlanStyle[] = STEP_BACK_SHARES.flatMap(stylesWithShare);
 
 function startsNewStep(step: GuideStep, recipeId: number, skill: number, craftedForPoints: number[]): boolean {
   return step.recipeId !== recipeId || skillRankAt(step.from) !== skillRankAt(skill) || (step.craftedForPoints || []).join() !== craftedForPoints.join();
@@ -294,8 +296,7 @@ function withPartsMadeEarly(basis: PlanBasis, from: number, to: number, options:
   if (wanted.size === 0) {
     return guides;
   }
-  const early = [false, true].map(function withStockStyle(valuesStock) {
-    const style = { valuesStock: valuesStock, moneyBackShare: chosen.inputs.style.moneyBackShare };
+  const early = stylesWithShare(chosen.inputs.style.moneyBackShare).map(function withStockStyle(style) {
     return planGuide(basis, from, to, options, Object.assign({}, chosen.inputs, { style: style, wanted: wanted }), supply).guide;
   });
   return guides.concat(early);
