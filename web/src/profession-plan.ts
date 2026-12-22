@@ -11,6 +11,7 @@ import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
 import { TICKED_PREP, planStepMaterials, stepCraftCheck } from "./profession-step-materials.ts";
 import { firstBatch } from "./profession-batches.ts";
 import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
+import { altsWithSmallMails } from "./profession-tallies.ts";
 
 
 export interface CrafterContext {
@@ -87,7 +88,11 @@ export interface PlannedStep {
   moneyBack: StepMoneyBack | null;
 }
 
-export interface PlannedSteps extends StepPlans {
+export interface MailedPlans extends StepPlans {
+  leftOut: string[];
+}
+
+export interface PlannedSteps extends MailedPlans {
   steps: PlannedStep[];
 }
 
@@ -406,13 +411,36 @@ function unplannedStep(saved: SavedGuide, step: GuideStep, index: number, skill:
   };
 }
 
-export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): StepPlans {
+function openPlans(planned: StepPlans, progress: StepProgress): Plan[] {
+  const plans: Plan[] = [];
+  planned.plans.forEach(function addOpen(stepPlans, index) {
+    if (progress.finished[index] !== true) {
+      plans.push(...stepPlans, ...(planned.laterParts[index] || []));
+    }
+  });
+  return plans;
+}
+
+export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): MailedPlans {
   const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
   function stockValue(itemId: number): number {
     return heldValueOf(itemId, supply);
   }
-  const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: Object.assign({}, saved.materialChoices || {}), ignoredCharacters: context.ignoredCharacters, stockValue: stockValue };
-  return planStepMaterials(steps, craftCheck, options, routes, progress, supply);
+  function plannedWithout(leftOut: string[]): StepPlans {
+    const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: Object.assign({}, saved.materialChoices || {}), ignoredCharacters: context.ignoredCharacters.concat(leftOut), stockValue: stockValue };
+    return planStepMaterials(steps, craftCheck, options, routes, progress, supply);
+  }
+  let leftOut: string[] = [];
+  let planned = plannedWithout(leftOut);
+  for (let round = 0; round < supply.stock.length; round += 1) {
+    const small = altsWithSmallMails(openPlans(planned, progress), context.name, supply);
+    if (small.length === 0) {
+      break;
+    }
+    leftOut = leftOut.concat(small);
+    planned = plannedWithout(leftOut);
+  }
+  return Object.assign({}, planned, { leftOut: leftOut });
 }
 
 export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Supply): PlannedSteps {
@@ -465,7 +493,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     entry.laterPlans = planned.laterParts[index];
     entry.firstBatch = firstBatchIfLater(batches[index], entry.laterPlans);
   });
-  return { steps: steps, plans: planned.plans, doneParts: planned.doneParts, laterParts: planned.laterParts };
+  return Object.assign({}, planned, { steps: steps });
 }
 
 function keptKey(entry: KeptFor): string {

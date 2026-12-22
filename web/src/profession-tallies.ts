@@ -1,5 +1,5 @@
-import { MADE_EARLIER, collectNodes, stackSize } from "./crafting-plan.ts";
-import type { Holding, Plan, PlanNode, ShoppingLine, TakingLine } from "./crafting-plan.ts";
+import { MADE_EARLIER, collectNodes, marketCost, stackSize } from "./crafting-plan.ts";
+import type { Holding, Plan, PlanNode, ShoppingLine, Supply, TakingLine } from "./crafting-plan.ts";
 import { madeBy } from "./profession-material-tree.ts";
 
 export interface CraftedItem {
@@ -180,6 +180,72 @@ export function mailPostage(items: Map<string, CountedItem>): Postage {
     stacks += Math.ceil(item.count / stackSize(Number(key)));
   }
   return { stacks: stacks, mails: Math.ceil(stacks / ATTACHMENTS_PER_MAIL), cost: stacks * POSTAGE_PER_STACK };
+}
+
+const SMALL_MAIL_LIMIT = 10000;
+const SMALL_MAIL_SHARE = 0.1;
+
+interface AltMail {
+  items: Map<string, CountedItem>;
+  worth: number;
+  crafts: boolean;
+}
+
+function altMailOf(mails: Map<string, AltMail>, name: string): AltMail {
+  const known = mails.get(name);
+  if (known !== undefined) {
+    return known;
+  }
+  const mail: AltMail = { items: new Map(), worth: 0, crafts: false };
+  mails.set(name, mail);
+  return mail;
+}
+
+function worthBought(itemId: number, count: number, supply: Supply): number {
+  const price = marketCost(itemId, supply);
+  if (price === null) {
+    return Infinity;
+  }
+  return price * count;
+}
+
+function addAltMails(mails: Map<string, AltMail>, node: PlanNode, ownName: string, supply: Supply): void {
+  const consumer = node.stockOwner || ownName;
+  if (isCraftedByAlt(node, ownName) && node.crafter !== null) {
+    altMailOf(mails, node.crafter).crafts = true;
+  }
+  for (const holding of node.taken) {
+    if (holding.character === MADE_EARLIER || holding.character === consumer || holding.character === ownName) {
+      continue;
+    }
+    const mail = altMailOf(mails, holding.character);
+    addCounted(mail.items, String(node.itemId), holding.count, holding.place);
+    mail.worth += worthBought(node.itemId, holding.count, supply);
+  }
+}
+
+export function altsWithSmallMails(plans: Plan[], ownName: string, supply: Supply): string[] {
+  const mails = new Map<string, AltMail>();
+  for (const plan of plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      addAltMails(mails, node, ownName, supply);
+    }
+  }
+  const small: string[] = [];
+  if (mails.size === 0) {
+    return small;
+  }
+  let bought = 0;
+  for (const plan of plans) {
+    bought += plan.root.cost;
+  }
+  const enough = Math.min(SMALL_MAIL_LIMIT, bought * SMALL_MAIL_SHARE);
+  for (const [name, mail] of mails) {
+    if (!mail.crafts && mail.worth - mailPostage(mail.items).cost < enough) {
+      small.push(name);
+    }
+  }
+  return small;
 }
 
 function addCountedItems(total: Map<string, CountedItem>, added: Map<string, CountedItem>): void {

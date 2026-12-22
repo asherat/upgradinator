@@ -688,6 +688,56 @@ function startTailoringAt70(character: Character): void {
   guideForm.to = 80;
 }
 
+function woolPlanWithAlt(woolPrice: number, altWool: number): [string[], number[]] {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [WOOL]: altWool } })]);
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [LINEN]: auction(woolPrice * 2), [WOOL]: auction(woolPrice) }, inventory: inventory }));
+  const guide = buildGuide("Tailoring", 70, 100, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const stages = stageRows(savedPlan(guide), null, character);
+  const mailers = otherCharacterTaking(stages, character, []).map(function nameOf(group) { return group.character; });
+  return [mailers, shoppingRows(stages).map(function countOf(row) { return row.count; })];
+}
+
+test("an alt is left out of a plan when its mail saves less than 1g and less than a tenth of what the plan buys", function leavesOutSmallMails() {
+  assert.deepEqual(woolPlanWithAlt(200, 1), [[], [30]], "1 wool for 2s, less its postage, against 60s to buy");
+  assert.deepEqual(woolPlanWithAlt(200, 5), [["Alt"], [25]], "5 wool save a tenth of what the plan buys");
+  assert.deepEqual(woolPlanWithAlt(20000, 1), [["Alt"], [29]], "1 wool for 2g saves more than 1g");
+});
+
+test("a material's owners leave out an alt whose mail saves too little, as its count does", function hoverLeavesOutSmallMails() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [WOOL]: 1 } })]);
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventory }));
+  const guide = buildGuide("Tailoring", 70, 100, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const row = stageRows(savedPlan(guide), null, character)[0].steps[0].materialTree[0];
+  assert.deepEqual([row.count, row.owners.lines.map(function textOf(line) { return line.text; })], ["0 / 5 ×", ["None of your characters has any."]]);
+});
+
+test("a new plan isn't shaped by what an alt holds when mailing it saves too little", function plansWithoutSmallMails() {
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 2 } })]) }));
+  startTailoringAt70(character);
+  guideForm.to = 110;
+  makeGuide("easy");
+  assert.deepEqual(stepSpans(tailoringGuide(character, "easy").guide), [[2, 70, 75], [2, 75, 110]]);
+});
+
+test("a new plan still counts a pattern held by an alt whose materials aren't worth mailing", function keepsLeftOutAltsPattern() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 2, [PATTERN]: 1 } })]);
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
+    ],
+    levels: { 1: [1, 150, 160, 170], 2: [1, 150, 160, 170] },
+    prices: { [LINEN]: auction(100), [WOOL]: auction(200), [PATTERN]: auction(50000) },
+    inventory: inventory
+  });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 75, recipeIds: [2] }];
+  guideForm.profession = "Tailoring";
+  guideForm.from = 75;
+  guideForm.to = 150;
+  makeGuide("easy");
+  assert.deepEqual(stepSpans(tailoringGuide(character, "easy").guide), [[1, 75, 150]]);
+});
+
 test("a new plan uses what your characters hold in bags, bank and mailbox before buying", function usesHeldMaterials() {
   const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 4 } }), inventoryCharacter("Alt", { mail: { [LINEN]: 3 } })]) }));
   startTailoringAt70(character);
@@ -1877,7 +1927,7 @@ function firstCraftsOf(row: StepRow): (string | number)[][] {
 
 test("an alt crafts with its own stock, another alt mails it the rest, the rest is bought, and the lists say who does what", function splitsWorkBetweenAlts() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [BOLT]: 1 } }), inventoryCharacter("Alt Smith", { bank: { [BOLT]: 2 } }), inventoryCharacter("Other", { bags: { [LINEN]: 1 } })]);
-  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(100), [BOLT]: auction(1000) } }));
   addMiner("Horde");
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const stages = stageRows(savedPlan(guide), null, character);
@@ -2506,6 +2556,21 @@ test("makes a component while it still gives points when a later step needs more
   });
   const guide = buildGuide("Tailoring", 10, 30, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   assert.deepEqual(guide.steps.map(function span(step) { return [step.recipeId, step.from, step.to]; }), [[5, 10, 20], [2, 20, 30]]);
+});
+
+test("components made early are kept for the step that needs them, not used up by another recipe on the way", function keepsEarlyComponents() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[WOOL, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 3]] },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] }
+    ],
+    levels: { 1: [1, 30, 30, 30], 2: [30, 50, 55, 60], 3: [20, 30, 30, 30], 5: [10, 10, 15, 20] },
+    prices: { [LINEN]: auction(10), [WOOL]: auction(15) }
+  });
+  const guide = buildGuide("Tailoring", 10, 40, { knownRecipeIds: [1, 2, 3, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(guide.steps.map(function span(step) { return [step.recipeId, step.from, step.to]; }), [[5, 10, 20], [1, 20, 30], [2, 30, 40]]);
 });
 
 test("crafts a component it could buy cheaper when the extra skill makes up for it", function craftsComponentForSkill() {

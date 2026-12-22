@@ -1,6 +1,6 @@
 import { reactive, ref } from "vue";
 import "../legacy.ts";
-import { patternOf, recipeById, skillRankAt, stepName } from "../profession-recipes.ts";
+import { patternOf, professionRecipes, recipeById, skillRankAt, stepName } from "../profession-recipes.ts";
 import type { CraftCheck, SkillRank } from "../profession-recipes.ts";
 import { toolCategoryOfItem } from "../profession-tools.ts";
 import { buildGuide } from "../profession-guide.ts";
@@ -9,7 +9,7 @@ import type { Guide, GuideOptions } from "../profession-guide.ts";
 import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
 import type { CrafterLookup, InventoryCharacter, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
-import { isAfterInventory, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
+import { isAfterInventory, planSteps, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
 import { materialRoutes, remainingNetCost } from "../profession-stages.ts";
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
@@ -226,13 +226,48 @@ function heldStock(pool: StockPool): Map<number, number> {
   return held;
 }
 
-function guideOptions(character: Character, request: GuideRequest, ignored: string[], supply: Supply): GuideOptions {
-  const pool = createStockPool(nameOf(character), ignored, supply);
-  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(pool), trainedTo: trainedSkillCap(character, request.profession) };
+function addPatternsOf(held: Map<number, number>, everyone: StockPool, profession: string): void {
+  for (const recipe of professionRecipes(profession)) {
+    const pattern = patternOf(recipe);
+    if (pattern !== null && everyone.has(pattern)) {
+      held.set(pattern, stockAvailable(everyone, pattern));
+    }
+  }
 }
 
-function plannedGuide(character: Character, request: GuideRequest, ignored: string[], supply: Supply): Guide {
-  return buildGuide(request.profession, request.from, request.to, guideOptions(character, request, ignored, supply), supply);
+function guideOptions(character: Character, request: GuideRequest, ignored: string[], smallMailAlts: string[], supply: Supply): GuideOptions {
+  const pool = createStockPool(nameOf(character), ignored.concat(smallMailAlts), supply);
+  const held = heldStock(pool);
+  if (smallMailAlts.length > 0) {
+    addPatternsOf(held, createStockPool(nameOf(character), ignored, supply), request.profession);
+  }
+  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: held, trainedTo: trainedSkillCap(character, request.profession) };
+}
+
+type GuideBuilder = typeof buildGuide;
+type MaterialChoices = NonNullable<SavedGuide["materialChoices"]>;
+
+function altsLeftOut(character: Character, guide: Guide, ignored: string[], choices: MaterialChoices, supply: Supply): string[] {
+  const saved: SavedGuide = { createdAt: 0, guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: choices, ignoredCharacters: ignored };
+  const profession = guide.profession;
+  return planSteps(saved, crafterContext(character, profession, characterSkill(character, profession), ignored), supply).leftOut;
+}
+
+function guideWithoutSmallMails(character: Character, request: GuideRequest, previous: SavedGuide | null, supply: Supply, build: GuideBuilder): Guide {
+  const ignored = ignoredCharactersOf(previous);
+  const guide = build(request.profession, request.from, request.to, guideOptions(character, request, ignored, [], supply), supply);
+  const leftOut = altsLeftOut(character, guide, ignored, materialChoicesOf(previous), supply);
+  if (leftOut.length === 0) {
+    return guide;
+  }
+  return build(request.profession, request.from, request.to, guideOptions(character, request, ignored, leftOut, supply), supply);
+}
+
+function materialChoicesOf(saved: SavedGuide | null): MaterialChoices {
+  if (saved !== null && saved.materialChoices) {
+    return saved.materialChoices;
+  }
+  return {};
 }
 
 function previousGuide(character: Character, profession: string, path: PlanPath): SavedGuide | null {
@@ -258,12 +293,8 @@ function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
   const previous = previousGuide(character, request.profession, path);
   const ignored = ignoredCharactersOf(previous);
   const supply = planSupply();
-  const guide = buildGuideCheckingPatterns(request.profession, request.from, request.to, guideOptions(character, request, ignored, supply), supply);
-  let materialChoices = {};
-  if (previous !== null && previous.materialChoices) {
-    materialChoices = previous.materialChoices;
-  }
-  const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoices, ignoredCharacters: ignored };
+  const guide = guideWithoutSmallMails(character, request, previous, supply, buildGuideCheckingPatterns);
+  const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignored };
   saved.stepRoutes = routesOf(character, saved, supply);
   writableGuidesOf(character, path)[request.profession] = saved;
   savePlanChange();
@@ -356,7 +387,7 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   }
   const ignored = ignoredCharactersOf(saved);
   const context = crafterContext(character, saved.guide.profession, skill, ignored);
-  const fresh = plannedGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)), ignored, supply);
+  const fresh = guideWithoutSmallMails(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)), saved, supply, buildGuide);
   const current = remainingNetCost(saved, context, supply, from);
   const renewed = remainingNetCost(Object.assign({}, saved, { guide: fresh }), context, supply, from);
   const saving = current - renewed;
