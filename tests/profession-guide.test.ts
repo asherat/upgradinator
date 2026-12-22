@@ -711,6 +711,25 @@ test("a new plan isn't shaped by what an alt holds when mailing it saves too lit
   assert.deepEqual(stepSpans(tailoringGuide(character, "easy").guide), [[2, 70, 75], [2, 75, 110]]);
 });
 
+test("a new plan still counts a pattern held by an alt whose materials aren't worth mailing", function keepsLeftOutAltsPattern() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 2, [PATTERN]: 1 } })]);
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
+    ],
+    levels: { 1: [1, 150, 160, 170], 2: [1, 150, 160, 170] },
+    prices: { [LINEN]: auction(100), [WOOL]: auction(200), [PATTERN]: auction(50000) },
+    inventory: inventory
+  });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 75, recipeIds: [2] }];
+  guideForm.profession = "Tailoring";
+  guideForm.from = 75;
+  guideForm.to = 150;
+  makeGuide("easy");
+  assert.deepEqual(stepSpans(tailoringGuide(character, "easy").guide), [[1, 75, 150]]);
+});
+
 test("a new plan uses what your characters hold in bags, bank and mailbox before buying", function usesHeldMaterials() {
   const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 4 } }), inventoryCharacter("Alt", { mail: { [LINEN]: 3 } })]) }));
   startTailoringAt70(character);

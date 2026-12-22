@@ -1,6 +1,6 @@
 import { reactive, ref } from "vue";
 import "../legacy.ts";
-import { patternOf, recipeById, skillRankAt, stepName } from "../profession-recipes.ts";
+import { patternOf, professionRecipes, recipeById, skillRankAt, stepName } from "../profession-recipes.ts";
 import type { CraftCheck, SkillRank } from "../profession-recipes.ts";
 import { toolCategoryOfItem } from "../profession-tools.ts";
 import { buildGuide } from "../profession-guide.ts";
@@ -226,9 +226,31 @@ function heldStock(pool: StockPool): Map<number, number> {
   return held;
 }
 
-function guideOptions(character: Character, request: GuideRequest, ignored: string[], supply: Supply): GuideOptions {
-  const pool = createStockPool(nameOf(character), ignored, supply);
-  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: heldStock(pool), trainedTo: trainedSkillCap(character, request.profession) };
+function patternItemIds(profession: string): Set<number> {
+  const itemIds = new Set<number>();
+  for (const recipe of professionRecipes(profession)) {
+    const pattern = patternOf(recipe);
+    if (pattern !== null) {
+      itemIds.add(pattern);
+    }
+  }
+  return itemIds;
+}
+
+function withPatternsOf(held: Map<number, number>, everyone: StockPool, profession: string): Map<number, number> {
+  const patterns = patternItemIds(profession);
+  for (const itemId of everyone.keys()) {
+    if (patterns.has(itemId)) {
+      held.set(itemId, stockAvailable(everyone, itemId));
+    }
+  }
+  return held;
+}
+
+function guideOptions(character: Character, request: GuideRequest, ignored: string[], smallMailAlts: string[], supply: Supply): GuideOptions {
+  const pool = createStockPool(nameOf(character), ignored.concat(smallMailAlts), supply);
+  const held = withPatternsOf(heldStock(pool), createStockPool(nameOf(character), ignored, supply), request.profession);
+  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: held, trainedTo: trainedSkillCap(character, request.profession) };
 }
 
 type GuideBuilder = (profession: string, from: number, to: number, options: GuideOptions, supply: Supply) => Guide;
@@ -240,12 +262,12 @@ function altsLeftOut(character: Character, guide: Guide, ignored: string[], supp
 }
 
 function guideWithoutSmallMails(character: Character, request: GuideRequest, ignored: string[], supply: Supply, build: GuideBuilder): Guide {
-  const guide = build(request.profession, request.from, request.to, guideOptions(character, request, ignored, supply), supply);
+  const guide = build(request.profession, request.from, request.to, guideOptions(character, request, ignored, [], supply), supply);
   const leftOut = altsLeftOut(character, guide, ignored, supply);
   if (leftOut.length === 0) {
     return guide;
   }
-  return build(request.profession, request.from, request.to, guideOptions(character, request, ignored.concat(leftOut), supply), supply);
+  return build(request.profession, request.from, request.to, guideOptions(character, request, ignored, leftOut, supply), supply);
 }
 
 function plannedGuide(character: Character, request: GuideRequest, ignored: string[], supply: Supply): Guide {
