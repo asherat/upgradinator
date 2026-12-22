@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
-import { aggregatePlans, cheapestRecipeFor, craftingAndPatternItemIds, createStockPool, defaultCraftingList, marketCost, planEntries, planList, recipesByItem } from "../web/src/crafting-plan.ts";
+import { aggregatePlans, cheapestRecipeFor, craftingAndPatternItemIds, createStockPool, defaultCraftingList, marketCost, planEntries, planList, recipesByItem, restTotal } from "../web/src/crafting-plan.ts";
 import type { CraftingEntry, Inventory, PlanMode, Recipe } from "../web/src/crafting-plan.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
@@ -309,6 +309,30 @@ test("a material you hold never makes a plan craft a whole batch to save buying 
   const options = { crafterName: "Test Hero", crafters: noOtherCrafter, restChoices: {}, ignoredCharacters: [], stockValue: heldLeatherValue };
   const root = planEntries([{ itemId: POTION, quantity: 1 }], createStockPool("Test Hero", [], supply), {}, options, supply)[0].root;
   assert.deepEqual([root.craftCount, root.buyQuantity, root.cost, root.craftTotal], [0, 1, 100, 280]);
+});
+
+test("a material you hold never makes a plan craft a whole batch for the few your bags don't cover", function heldMaterialCountsOnlyTheRest() {
+  setUp({ entries: [], recipes: [{ id: 2, profession: "Alchemy", itemId: POTION, quantity: 5, reagents: [[LEATHER, 1]] }], prices: { [LEATHER]: auction(300), [POTION]: auction(100) }, inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [LEATHER]: 2, [POTION]: 5 } })]) });
+  const supply = currentSupply();
+  const options = { crafterName: "Test Hero", crafters: noOtherCrafter, restChoices: {}, ignoredCharacters: [], stockValue: heldLeatherValue };
+  const root = planEntries([{ itemId: POTION, quantity: 6 }], createStockPool("Test Hero", [], supply), {}, options, supply)[0].root;
+  assert.deepEqual([root.ownUsed, root.craftCount, root.buyQuantity, root.cost], [5, 0, 1, 100]);
+});
+
+function cheapHeldLeatherValue(itemId: number): number {
+  if (itemId === LEATHER) {
+    return 50;
+  }
+  return 0;
+}
+
+test("materials you hold are crafted into the few your bags don't cover when that beats buying those", function craftsTheRestFromHeldMaterials() {
+  setUp({ entries: [], recipes: [{ id: 2, profession: "Alchemy", itemId: POTION, quantity: 1, reagents: [[LEATHER, 1]] }], prices: { [LEATHER]: auction(300), [POTION]: auction(100) }, inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [LEATHER]: 5, [POTION]: 15 } })]) });
+  const supply = currentSupply();
+  const options = { crafterName: "Test Hero", crafters: noOtherCrafter, restChoices: {}, ignoredCharacters: [], stockValue: cheapHeldLeatherValue };
+  const root = planEntries([{ itemId: POTION, quantity: 20 }], createStockPool("Test Hero", [], supply), {}, options, supply)[0].root;
+  assert.deepEqual([root.ownUsed, root.craftCount, root.buyQuantity, root.cost], [15, 5, 0, 0]);
+  assert.equal(restTotal(root, "craft", supply), 250);
 });
 
 test("market costs follow new auction prices without clearing anything", function marketCostsFollow() {
