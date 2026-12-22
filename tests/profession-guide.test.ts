@@ -688,6 +688,29 @@ function startTailoringAt70(character: Character): void {
   guideForm.to = 80;
 }
 
+function woolPlanWithAlt(woolPrice: number, altWool: number): [string[], number[]] {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [WOOL]: altWool } })]);
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [LINEN]: auction(woolPrice * 2), [WOOL]: auction(woolPrice) }, inventory: inventory }));
+  const guide = buildGuide("Tailoring", 70, 100, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const stages = stageRows(savedPlan(guide), null, character);
+  const mailers = otherCharacterTaking(stages, character, []).map(function nameOf(group) { return group.character; });
+  return [mailers, shoppingRows(stages).map(function countOf(row) { return row.count; })];
+}
+
+test("an alt is left out of a plan when its mail saves less than 1g and less than a tenth of what the plan buys", function leavesOutSmallMails() {
+  assert.deepEqual(woolPlanWithAlt(200, 1), [[], [30]], "1 wool for 2s, less its postage, against 60s to buy");
+  assert.deepEqual(woolPlanWithAlt(200, 5), [["Alt"], [25]], "5 wool save a tenth of what the plan buys");
+  assert.deepEqual(woolPlanWithAlt(20000, 1), [["Alt"], [29]], "1 wool for 2g saves more than 1g");
+});
+
+test("a new plan isn't shaped by what an alt holds when mailing it saves too little", function plansWithoutSmallMails() {
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 2 } })]) }));
+  startTailoringAt70(character);
+  guideForm.to = 110;
+  makeGuide("easy");
+  assert.deepEqual(stepSpans(tailoringGuide(character, "easy").guide), [[2, 70, 75], [2, 75, 110]]);
+});
+
 test("a new plan uses what your characters hold in bags, bank and mailbox before buying", function usesHeldMaterials() {
   const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 4 } }), inventoryCharacter("Alt", { mail: { [LINEN]: 3 } })]) }));
   startTailoringAt70(character);
@@ -1877,7 +1900,7 @@ function firstCraftsOf(row: StepRow): (string | number)[][] {
 
 test("an alt crafts with its own stock, another alt mails it the rest, the rest is bought, and the lists say who does what", function splitsWorkBetweenAlts() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [BOLT]: 1 } }), inventoryCharacter("Alt Smith", { bank: { [BOLT]: 2 } }), inventoryCharacter("Other", { bags: { [LINEN]: 1 } })]);
-  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(100), [BOLT]: auction(1000) } }));
   addMiner("Horde");
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const stages = stageRows(savedPlan(guide), null, character);
