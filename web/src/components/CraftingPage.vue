@@ -8,6 +8,7 @@ import MissingDataNotices from "./MissingDataNotices.vue";
 import DataStatusChip from "./DataStatusChip.vue";
 import CraftingEntry from "./CraftingEntry.vue";
 import CraftingSummary from "./CraftingSummary.vue";
+import ClassIcon from "./ClassIcon.vue";
 
 const view = computed(function pageView() {
   return craftingPageView();
@@ -22,6 +23,7 @@ function sharingToggled(event: Event): void {
 <template>
   <header class="page-heading">
     <h1>Crafting</h1>
+    <p v-if="view.crafter" id="crafting-crafter" class="muted">{{ "Crafter: " }}<ClassIcon :url="view.crafter.iconUrl" /><span :class="view.crafter.nameClass">{{ view.crafter.name }}</span></p>
     <DataStatusChip id="crafting-data-status" />
   </header>
   <FolderPermissionNotice />

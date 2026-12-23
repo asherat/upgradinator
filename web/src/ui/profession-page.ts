@@ -22,7 +22,7 @@ import { toggledTaskKeys } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
 import { planning, planningLabel } from "./planning.ts";
-import { characterOptions, nameOf } from "./character-choice.ts";
+import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
 import { reportFolderError } from "./folder-error.ts";
 
@@ -700,13 +700,6 @@ export function boughtSeenAt(name: string, byMail: boolean): number {
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
   return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)) };
-}
-
-export function nameClassOf(classKey: string): string {
-  if (classKey === "") {
-    return "class-name";
-  }
-  return "class-name class-name-" + classKey.toLowerCase();
 }
 
 export function characterLook(name: string): CharacterLook {
