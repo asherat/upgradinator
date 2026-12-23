@@ -75,8 +75,9 @@ function breaks(rule: (file: string, imported: Import) => boolean): string[] {
 
 test("every import in the source is one this test understands", function readsEveryImport() {
   for (const file of FILES) {
-    const written = (readFileSync(file, "utf8").match(/^\s*import\s/gm) || []).length;
-    const read = [...readFileSync(file, "utf8").matchAll(IMPORT_PATTERN)].length;
+    const text = readFileSync(file, "utf8");
+    const written = (text.match(/^\s*import\s/gm) || []).length;
+    const read = [...text.matchAll(IMPORT_PATTERN)].length;
     assert.equal(read, written, relative(file) + " has an import this test can't read: keep each import on one line");
   }
 });

@@ -1,7 +1,7 @@
 import "./legacy.ts";
-import { beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "./scoring.ts";
+import { beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
-import { equippedItemIds } from "./sources.ts";
+import { equippedItemIds, itemById } from "./sources.ts";
 import type { Character, Item, PlanPick, Snapshot, Weights } from "./types.ts";
 
 export type StoredPlan = Record<string, PlanPick[] | PlanPick>;
@@ -41,7 +41,20 @@ export function setSlotPicks(plan: Record<string, PlanPick[]>, slotKey: string, 
   }
 }
 
-function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string, weights: Weights, snapshot: Snapshot, pickedItem: (pick: PlanPick) => Item | null): number | null {
+export function pickedItem(pick: PlanPick): Item | null {
+  const item = itemById(pick.itemId);
+  if (item === null || !pick.suffixName) {
+    return item;
+  }
+  for (const suffix of item.randomSuffixes || []) {
+    if (suffix.name === pick.suffixName) {
+      return itemWithSuffix(item, suffix);
+    }
+  }
+  return item;
+}
+
+function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string, weights: Weights, snapshot: Snapshot): number | null {
   const slotDefinition = slotDefinitionByKey(slotKey);
   let best: number | null = null;
   for (const pick of slotPicks(plan, slotKey)) {
@@ -56,11 +69,11 @@ function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string
   return best;
 }
 
-function plannedPartners(plan: Record<string, PlanPick[]>, weights: Weights, snapshot: Snapshot, pickedItem: (pick: PlanPick) => Item | null): WeaponPartners {
+function plannedPartners(plan: Record<string, PlanPick[]>, weights: Weights, snapshot: Snapshot): WeaponPartners {
   if (!isTwoHanded(snapshot.equipment.MAIN_HAND)) {
     return NO_WEAPON_PARTNERS;
   }
-  return { mainHand: Math.max(0, bestOneHandedPickGain(plan, "OFF_HAND", weights, snapshot, pickedItem) || 0), offHand: bestOneHandedPickGain(plan, "MAIN_HAND", weights, snapshot, pickedItem) };
+  return { mainHand: Math.max(0, bestOneHandedPickGain(plan, "OFF_HAND", weights, snapshot) || 0), offHand: bestOneHandedPickGain(plan, "MAIN_HAND", weights, snapshot) };
 }
 
 interface PruneContext {
@@ -113,13 +126,14 @@ function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[], re
   }
 }
 
-export function prunePlans(plans: SpecPlans, character: Character, snapshot: Snapshot, pickedItem: (pick: PlanPick) => Item | null): string[] {
+export function prunePlans(character: Character, snapshot: Snapshot): string[] {
+  const plans: SpecPlans = character.plans || {};
   const equipped = equippedItemIds(snapshot);
   const removedNames: string[] = [];
   for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
     const plan = plans[specKey];
     const weights = weightsForSpec(character, snapshot, specKey);
-    const context: PruneContext = { equipped: equipped, weights: weights, snapshot: snapshot, partners: plannedPartners(plan, weights, snapshot, pickedItem) };
+    const context: PruneContext = { equipped: equipped, weights: weights, snapshot: snapshot, partners: plannedPartners(plan, weights, snapshot) };
     const moved: MovedPick[] = [];
     for (const slotKey of Object.keys(plan)) {
       const kept: PlanPick[] = [];
