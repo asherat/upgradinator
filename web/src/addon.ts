@@ -576,7 +576,7 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     money: numberOf(record.money),
     professions: inventoryProfessions(record.professions),
     classKey: textOf(identity.classFile),
-    writtenAt: character.writtenAt || character.savedAt,
+    writtenAt: lastWrittenAt(character),
     mailReadAt: numberOf(record.mailReadAt) * 1000
   };
 }

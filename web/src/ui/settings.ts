@@ -48,6 +48,10 @@ export function showSettingsTab(tabKey: string): void {
 
 const TAB_STEPS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
 
+export function settingsTabId(tabKey: string): string {
+  return "settings-tab-" + tabKey;
+}
+
 export function settingsTabAfterKey(openTab: string, pressedKey: string): string | null {
   const keys = SETTINGS_TABS.map(function keyOf(tab) {
     return tab.key;
@@ -81,7 +85,7 @@ function settingsTabRows(openTab: string): SettingsTabRow[] {
     if (selected) {
       tabIndex = 0;
     }
-    return { key: tab.key, label: tab.label, id: "settings-tab-" + tab.key, panel: "settings-panel-" + tab.key, selected: selected, tabIndex: tabIndex };
+    return { key: tab.key, label: tab.label, id: settingsTabId(tab.key), panel: "settings-panel-" + tab.key, selected: selected, tabIndex: tabIndex };
   });
 }
 

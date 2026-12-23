@@ -808,6 +808,9 @@ function questChain(details: QuestieDetails, questId: number): ChainStep[] {
 
 function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[]): QuestieDetails {
   const index = indexToc(text);
+  if (index.entries.size === 0) {
+    throw new Error("QuestieDB holds no records the planner can read.");
+  }
   const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, bossDrops: bossDrops || [] };
   const items: Record<string, QuestieItemDetail> = {};
   for (const itemId of itemIds) {

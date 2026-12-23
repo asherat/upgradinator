@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick } from "vue";
-import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, settingsTabAfterKey, showSettingsTab, undoSettingsLoad } from "../ui/settings.ts";
+import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, settingsTabAfterKey, settingsTabId, showSettingsTab, undoSettingsLoad } from "../ui/settings.ts";
 import SettingsCharacters from "./SettingsCharacters.vue";
 import SettingsFolder from "./SettingsFolder.vue";
 
@@ -24,7 +24,7 @@ async function tabKeyPressed(event: KeyboardEvent): Promise<void> {
   event.preventDefault();
   showSettingsTab(tabKey);
   await nextTick();
-  const tab = document.getElementById("settings-tab-" + tabKey);
+  const tab = document.getElementById(settingsTabId(tabKey));
   if (tab !== null) {
     tab.focus();
   }

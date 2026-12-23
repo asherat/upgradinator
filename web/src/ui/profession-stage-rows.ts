@@ -456,7 +456,7 @@ function unpaidFees(requirements: RequirementRow[], steps: StepRow[], stillCraft
   return unpaidTraining(requirements, steps) + unpaidLessonFees(steps, stillCrafted);
 }
 
-function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number, stillCrafted: Set<number>): StageShopping {
+function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {
   const allBought = materials.length > 0 && materials.every(isBoughtRow);
   return {
     materials: materials,
@@ -465,7 +465,7 @@ function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialR
     altCrafts: planned.altCrafts,
     allBought: allBought,
     tickAllLabel: tickAllLabel(allBought),
-    stillToBuy: materials.reduce(addUnboughtCost, 0) + planned.laterCost + unpaidPostage(groups) + unboughtPatterns(groups, stillCrafted) + fees,
+    stillToBuy: materials.reduce(addUnboughtCost, 0) + planned.laterCost + unpaidPostage(groups) + fees,
     exportName: guide.profession + " " + planned.rank.name,
     toBuy: materials.filter(isNotBoughtRow).map(exportLine),
     hasToBuy: !allBought && materials.length > 0
@@ -480,7 +480,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
   const steps = stageStepRows(saved, planned, context);
   const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, ownTally: planned.tallies.find(isOwnTally(context.name)), altParts: altParts, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, firstNumber: firstNumber });
   const requirements = stageRequirements(guide, planned, context.skill, training, trainers);
-  const shopping = stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, stillCrafted), stillCrafted);
+  const shopping = stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, stillCrafted) + unboughtPatterns(groups, stillCrafted));
   return Object.assign(
     stageHeading(guide, planned, training),
     { steps: steps, requirements: requirements, hasRequirements: requirements.length > 0, groups: groups },
