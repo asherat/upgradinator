@@ -4,6 +4,7 @@ import type { Candidate, CandidateInput, Part, RecipeInfo } from "./profession-c
 import { givesAPointEveryCraft } from "./profession-recipes.ts";
 import { missingTools, missingToolsCost } from "./profession-tools.ts";
 
+const LOWEST_CHANCE = 0.1;
 const SWITCH_SAVING = 0.1;
 const LOOKAHEAD_POINTS = 5;
 
@@ -253,20 +254,33 @@ function costWorthSwitchingFor(currentCost: number): number {
   return currentCost * (1 - SWITCH_SAVING);
 }
 
-export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, supply: Supply): Candidate | null {
+function pointsPerCraft(candidate: Candidate, skill: number, progress: PlanProgress): number {
+  if (chanceOf(candidate.info, skill) <= 0) {
+    return 0;
+  }
+  return bundleAt(candidate, skill, progress).points;
+}
+
+function cheapestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, lowestChance: number, supply: Supply): Candidate | null {
   let best: Candidate | null = null;
   let bestCost = Infinity;
   for (const candidate of candidates) {
     const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, supply);
-    if (cost !== null && cost < bestCost) {
+    if (cost !== null && cost < bestCost && bundleAt(candidate, skill, progress).points >= lowestChance) {
       best = candidate;
       bestCost = cost;
     }
   }
+  return best;
+}
+
+export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, supply: Supply): Candidate | null {
+  const oftenEnough = cheapestCandidate(candidates, skill, progress, LOWEST_CHANCE, supply);
+  const best = oftenEnough || cheapestCandidate(candidates, skill, progress, 0, supply);
   if (best === null) {
     return null;
   }
-  if (current !== null && best !== current) {
+  if (current !== null && best !== current && (oftenEnough === null || pointsPerCraft(current, skill, progress) >= LOWEST_CHANCE)) {
     const currentCost = costPerPoint(current, skill, progress, 1, supply);
     const bestCostNow = costPerPoint(best, skill, progress, 1, supply);
     if (currentCost !== null && bestCostNow !== null && costWorthSwitchingFor(currentCost) <= bestCostNow) {
