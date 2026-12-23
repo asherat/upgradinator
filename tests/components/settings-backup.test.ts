@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { STORAGE_KEYS, defaultSettings, state } from "../../web/src/state.ts";
-import { closeSettings, exportSettings, importSettings, settingsLoad, undoSettingsLoad } from "../../web/src/ui/settings.ts";
+import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, undoSettingsLoad } from "../../web/src/ui/settings.ts";
 import { usePageRedraw } from "../../web/src/ui/page-redraw.ts";
 import type { Settings } from "../../web/src/types.ts";
 
@@ -128,14 +128,14 @@ test("loading a file can be undone until Settings closes, and the earlier settin
   const other = { characters: [{ slug: "mira-stonebrook", displayName: "Mira Stonebrook" }], selectedCharacterSlug: "mira-stonebrook", lookaheadLevels: 1 };
   await importSettings(new File([JSON.stringify(other)], "upgradinator-settings.json"));
   expect(state.settings.characters.map(function slugOf(character) { return character.slug; })).toEqual(["mira-stonebrook"]);
-  expect(settingsLoad.canUndo).toBe(true);
+  expect(canUndoSettingsLoad()).toBe(true);
   undoSettingsLoad();
   expect(state.settings).toEqual(backedUpSettings());
   expect(savedSettings()).toEqual(backedUpSettings());
-  expect(settingsLoad.canUndo).toBe(false);
+  expect(canUndoSettingsLoad()).toBe(false);
   await importSettings(new File([JSON.stringify(other)], "upgradinator-settings.json"));
   closeSettings();
-  expect(settingsLoad.canUndo).toBe(false);
+  expect(canUndoSettingsLoad()).toBe(false);
 });
 
 test("a file whose path, plans or profession plans are broken loses only those parts, and a repeated character counts once", async function dropsBrokenParts() {
