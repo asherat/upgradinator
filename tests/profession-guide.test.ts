@@ -23,7 +23,7 @@ import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { crafterContext, switchRoutes } from "../web/src/ui/profession-page.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
-import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
+import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
@@ -1641,7 +1641,7 @@ const PATTERN_THAT_DOES_NOT_PAY_OFF: ProfessionData = {
     { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] }
   ],
   levels: { 1: [1, 100, 120, 140], 2: [1, 50, 60, 70], 3: [10, 60, 70, 80] },
-  prices: { [LINEN]: auction(15), [WOOL]: auction(10), [BOLT]: auction(5), [PATTERN]: auction(100) }
+  prices: { [LINEN]: auction(15), [WOOL]: auction(10), [BOLT]: auction(5), [PATTERN]: auction(60) }
 };
 
 test("a plan leaves out a pattern that doesn't pay for itself, and says nothing about it", function leavesOutUnpaidPattern() {
@@ -1649,7 +1649,7 @@ test("a plan leaves out a pattern that doesn't pay for itself, and says nothing 
   const options = { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] };
   const greedy = buildGuide("Tailoring", 1, 20, options, currentSupply());
   assert.deepEqual(greedy.steps.map(function recipeOf(step) { return step.recipeId; }), [2, 3]);
-  assert.equal(greedy.total, 100 + 9 * 10 + 10 * 5);
+  assert.equal(greedy.total, 60 + 9 * 10 + 10 * 5);
   const checked = buildGuideCheckingPatterns("Tailoring", 1, 20, options, currentSupply());
   assert.deepEqual(checked.steps.map(function recipeOf(step) { return step.recipeId; }), [1, 3]);
   assert.equal(checked.total, 9 * 15 + 10 * 5);
@@ -1657,6 +1657,12 @@ test("a plan leaves out a pattern that doesn't pay for itself, and says nothing 
   assert.deepEqual(checked.skippedRecipeIds, []);
   assert.deepEqual(checked.lessons.map(function idOf(lesson) { return lesson.recipeId; }), [3]);
   assert.deepEqual(checked.skipCosts, []);
+});
+
+test("a pattern's price is spread over the points left in the plan, so a short plan doesn't start a pattern it can't pay off", function spreadsPatternToPlanEnd() {
+  setUp(Object.assign({}, PATTERN_THAT_DOES_NOT_PAY_OFF, { prices: { [LINEN]: auction(15), [WOOL]: auction(10), [BOLT]: auction(5), [PATTERN]: auction(100) } }));
+  const options = { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] };
+  assert.deepEqual(buildGuide("Tailoring", 1, 20, options, currentSupply()).steps.map(function recipeOf(step) { return step.recipeId; }), [1, 3]);
 });
 
 test("easy leveling leaves out two patterns together when leaving out the first alone is a poor trade", function leavesOutPatternPair() {
@@ -2178,6 +2184,14 @@ test("compares every primary crafting profession for any character, with the one
   assert.deepEqual(rows.filter(function isChoosable(row) { return row.choosable; }).map(function nameOf(row) { return row.name; }), ["Leatherworking"]);
   state.tsm = auctionHouse(LINEN_FROM_70_TO_80.prices, { scope: "Normal Alliance" });
   assert.deepEqual(comparisonRows(character), []);
+});
+
+test("Compare professions lists a profession that earns gold before the ones that cost gold, and one without a price last", function sortsBySignedCost() {
+  function row(name: string, copper: number, hasCost: boolean, earns: boolean): ComparisonRow {
+    return { key: name, name: name, cells: [{ key: 300, copper: copper, hasCost: hasCost, earns: earns }], choosable: false };
+  }
+  const rows = [row("Costs little", 500, true, false), row("No price", 0, false, false), row("Earns a lot", 9000, true, true), row("Earns little", 100, true, true)];
+  assert.deepEqual(rows.sort(compareRowsByCost).map(function nameOf(entry) { return entry.name; }), ["Earns a lot", "Earns little", "Costs little", "No price"]);
 });
 
 test("Compare professions counts no Bartering and no disenchanting, so its numbers are the same for any player", function comparesWithoutPerks() {
