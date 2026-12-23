@@ -1,7 +1,7 @@
 import { folderPriceScope, sourceStatus } from "../folder-data.ts";
 import type { SourceStatus } from "../folder-data.ts";
 import { shortDateTime } from "../dates.ts";
-import { state } from "../state.ts";
+import { listedCharacters, state } from "../state.ts";
 import type { IconName } from "./icons.ts";
 
 const QUESTIE_DB_URL = "https://www.curseforge.com/wow/addons/questiedb";
@@ -17,6 +17,7 @@ export interface MissingDataNotice {
   text: string;
   linkLabel: string;
   linkUrl: string;
+  linkTarget?: string;
   after: string;
 }
 
@@ -54,6 +55,7 @@ function questieNotice(status: SourceStatus): MissingDataNotice | null {
     text: QUESTIE_MISSING_PARTS,
     linkLabel: linkLabel,
     linkUrl: QUESTIE_DB_URL,
+    linkTarget: "_blank",
     after: ", then press Refresh."
   };
 }
@@ -71,6 +73,7 @@ function noPricesNotice(): MissingDataNotice {
     text: " Install ",
     linkLabel: "TradeSkillMaster",
     linkUrl: TRADE_SKILL_MASTER_URL,
+    linkTarget: "_blank",
     after: " and its desktop app, then press Refresh."
   };
 }
@@ -117,6 +120,30 @@ export function missingDataNotices(): MissingDataNotice[] {
     return [];
   }
   return [questieNotice(sourceStatus("questie")), pricesNotice(sourceStatus("tsm"))].filter(isNotice);
+}
+
+function noCharacterNotice(): MissingDataNotice | null {
+  if (listedCharacters().length > 0 || (state.wowFolderConnected && !state.folderRead)) {
+    return null;
+  }
+  return {
+    key: "no-character",
+    className: "data-notice data-notice-warning",
+    icon: "warning",
+    title: "No character yet.",
+    text: " Set up on the ",
+    linkLabel: "Gear page",
+    linkUrl: "index.html",
+    after: " first."
+  };
+}
+
+export function toolPageNotices(): MissingDataNotice[] {
+  const noCharacter = noCharacterNotice();
+  if (noCharacter !== null) {
+    return [noCharacter];
+  }
+  return missingDataNotices();
 }
 
 export interface DataStatusView {

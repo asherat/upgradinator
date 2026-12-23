@@ -9,7 +9,7 @@ import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
 import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
-import { missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { missingDataNotices, toolPageNotices } from "../web/src/ui/missing-data.ts";
 import { useFolderScope } from "../web/src/folder-data.ts";
 import { isPvpRuleset } from "../web/src/scoring.ts";
 import { readFileSync } from "node:fs";
@@ -609,4 +609,21 @@ test("a Spanish client's save reads the same: names with accents, and profession
   assert.equal(cloak.name, "Capa de halcón");
   assert.equal(cloak.slot, "CLOAK");
   assert.deepEqual(cloak.stats, { STAMINA: 5 });
+});
+
+test("a tool page without a saved character says so and points to the Gear page, once the folder was read", function toolPageWithoutCharacter() {
+  const { state } = resetPlanner(CATALOG);
+  function keys(): string[] {
+    return toolPageNotices().map(function keyOf(notice) { return notice.key; });
+  }
+  assert.deepEqual(keys(), []);
+  state.snapshots = {};
+  assert.deepEqual(toolPageNotices().map(function lineOf(notice) { return notice.title + notice.text + notice.linkLabel + notice.after; }), ["No character yet. Set up on the Gear page first."]);
+  assert.equal(toolPageNotices()[0].linkUrl, "index.html");
+  state.wowFolderConnected = true;
+  state.folderRead = false;
+  assert.deepEqual(keys(), []);
+  state.folderRead = true;
+  assert.deepEqual(keys(), ["no-character"]);
+  state.wowFolderConnected = false;
 });

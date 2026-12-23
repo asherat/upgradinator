@@ -99,6 +99,14 @@ async function readTsmFromFolder(places: FolderPlaces): Promise<void> {
   state.tsm = TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction);
 }
 
+export function hasPricesOfAnotherScope(): boolean {
+  if (state.tsm === null || state.tsm.readFor === undefined) {
+    return false;
+  }
+  const scope = pageScope.currentPriceScope();
+  return state.tsm.readFor.ruleset !== scope.ruleset || state.tsm.readFor.faction !== scope.faction;
+}
+
 async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
   const addons = await places.addons;
   const [disenchantFile, excludedFile] = await Promise.all([

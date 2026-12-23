@@ -173,7 +173,7 @@ function discard(): void {
     <DataStatusChip />
   </header>
   <FolderPermissionNotice />
-  <MissingDataNotices />
+  <MissingDataNotices needs-character />
 
   <section class="panel guide-form">
     <label>Character

@@ -4,6 +4,7 @@ import { computed, isReactive } from "vue";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { STORAGE_KEYS, knowsRecipe, loadState, professionOf, snapshotOf, state } from "../web/src/state.ts";
+import { HANDLE_DATABASE_NAME, HANDLE_DATABASE_VERSION, HANDLE_STORE_NAME, WOW_FOLDER_KEY } from "../web/src/wow-folder.ts";
 import type { Candidate, UpgradeOptions } from "../web/src/types.ts";
 
 function sampleOptions(): UpgradeOptions {
@@ -70,4 +71,9 @@ test("stored settings that skip or route through a split instance load with its 
   assert.deepEqual(character.route?.legs.map(function zoneOf(leg) { return leg.zone; }), [null, "Dire Maul (East)"]);
   assert.deepEqual(character.route?.legs[0].removedZones, ["Dire Maul (East)", "Dire Maul (North)", "Dire Maul (West)"]);
   localStorage.clear();
+});
+
+test("the names players' settings and folder access are stored under never change", function storageNamesStay() {
+  assert.deepEqual(STORAGE_KEYS, { settings: "upgradinator.settings", addonCharacters: "upgradinator.addonCharacters", crafting: "upgradinator.crafting" });
+  assert.deepEqual([HANDLE_DATABASE_NAME, HANDLE_DATABASE_VERSION, HANDLE_STORE_NAME, WOW_FOLDER_KEY], ["upgradinatorFiles", 1, "handles", "wowFolder"]);
 });

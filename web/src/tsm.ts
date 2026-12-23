@@ -11,6 +11,7 @@ interface TsmPriceSet {
 export interface TsmPrices {
   prices: Record<string, TsmPriceRow>;
   scope: string | null;
+  readFor?: { ruleset: string; faction: string };
   downloadedAt: number;
   saleRates?: Record<string, number>;
   soldPerDay?: Record<string, number>;
@@ -241,7 +242,9 @@ function parseDisenchantTable(disenchantText: string, nonDisenchantableText: str
 
 function readTsmPrices(text: string, rulesetName: string, factionName: string): TsmPrices {
   const sets = parseTsmAppData(text);
-  return mergePrices(sets, scopeForCharacter(sets, rulesetName, factionName));
+  const prices = mergePrices(sets, scopeForCharacter(sets, rulesetName, factionName));
+  prices.readFor = { ruleset: rulesetName, faction: factionName };
+  return prices;
 }
 
 export const TSM = {

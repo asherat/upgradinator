@@ -4,13 +4,11 @@ import { shortDateTime } from "../dates.ts";
 import { dropFinishedZones } from "../route.ts";
 import { pruneNotInterested } from "./not-interested.ts";
 import { pruneGearPlan } from "./gear-plan.ts";
-import { readWowFolder } from "../folder-data.ts";
 import { routeEditor, saveSettings, selectedPlayer, setStatus, state } from "../state.ts";
 import type { Character, Snapshot } from "../types.ts";
 import { characterOptions } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
-import { reportFolderError } from "./folder-error.ts";
-import { useFolderPage } from "./folder-actions.ts";
+import { readFolderQuietly, useFolderPage } from "./folder-actions.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { isSetupShown } from "./setup-steps.ts";
 
@@ -37,7 +35,7 @@ export function selectCharacter(slug: string): void {
   routeEditor.pendingGap = null;
   saveSettings();
   redrawPage();
-  readWowFolder(false).then(redrawPage, reportFolderError);
+  readFolderQuietly();
 }
 
 function listText(names: string[]): string {

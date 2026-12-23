@@ -1,7 +1,7 @@
-import { leaveOutRemovedCharacters } from "../folder-data.ts";
 import { STORAGE_KEYS, reloadSettings, state } from "../state.ts";
 import { reloadCraftingList } from "./crafting-settings.ts";
 import { redrawPage } from "./page-redraw.ts";
+import { followCharacterChange } from "./folder-actions.ts";
 
 function slugOf(character: { slug: string }): string {
   return character.slug;
@@ -16,7 +16,7 @@ export function takeChangeFromOtherTab(key: string | null): void {
     const charactersBefore = charactersText();
     reloadSettings();
     if (charactersText() !== charactersBefore) {
-      leaveOutRemovedCharacters();
+      followCharacterChange();
     }
     redrawPage();
   } else if (key === STORAGE_KEYS.crafting) {
