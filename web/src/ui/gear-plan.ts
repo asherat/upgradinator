@@ -1,13 +1,14 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
-import { activeSpec, beatsWornItem, exactSlotGain, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
+import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import type { WeaponPartners } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questLogQuests, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
+import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem, sourceOnPath } from "../upgrades.ts";
+import type { PathSource } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
 import { patternReputationText, reachNote, weaponTrainingText } from "./upgrade-card.ts";
 
@@ -316,7 +317,14 @@ function firstOfType(sources: ItemSource[], type: string): ItemSource | null {
 }
 
 function pathPlacement(item: Item, snapshot: Snapshot, character: Character): Placement | null {
-  const onPath = freeSourceOnPath(item, snapshot, character, state);
+  return placementOnPath(freeSourceOnPath(item, snapshot, character, state), snapshot, character);
+}
+
+function paidPathPlacement(item: Item, snapshot: Snapshot, character: Character): Placement | null {
+  return placementOnPath(sourceOnPath(item, snapshot, character, state), snapshot, character);
+}
+
+function placementOnPath(onPath: PathSource | null, snapshot: Snapshot, character: Character): Placement | null {
   if (onPath === null) {
     return null;
   }
@@ -419,7 +427,7 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   }
   const ordered = questLogFirst(sources, snapshot);
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character) || questLogPlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
+    return pathPlacement(item, snapshot, character) || questLogPlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
   }
   return questOrDropPlacement(freeSources(ordered, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
 }
@@ -656,7 +664,7 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
   const plans = specPlans(character);
   const equipped = equippedItemIds(snapshot);
   const removedNames: string[] = [];
-  for (const specKey of Object.keys(plans)) {
+  for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
     const plan = plans[specKey];
     const weights = weightsForSpec(character, snapshot, specKey);
     const context: PruneContext = { equipped: equipped, weights: weights, snapshot: snapshot, partners: plannedPartners(plan, weights, snapshot) };
@@ -666,6 +674,7 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
       for (const pick of slotPicks(plan, slotKey)) {
         const item = pickedItem(pick);
         if (item === null) {
+          kept.push(pick);
           continue;
         }
         const slot = keptSlot(slotKey, item, context);

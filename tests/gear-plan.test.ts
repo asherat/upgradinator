@@ -245,6 +245,23 @@ test("Refresh drops picks you equipped or outgrew", function dropsEquippedPicks(
   assert.equal(Object.keys(characterPlan(character)).length, 1);
 });
 
+test("Refresh keeps a pick whose item left the game data, and leaves a plan of a spec the planner no longer knows alone", function keepsPicksItCantJudge() {
+  const helm = sampleItem({ id: 20, name: "Picked Helm", slot: "HEAD", stats: { AGILITY: 10 } });
+  const { character, snapshot } = resetPlanner([helm]);
+  togglePick("HEAD", helm);
+  const plans = character.plans as Record<string, Record<string, { itemId: number }[]>>;
+  plans["renamed-spec"] = { HEAD: [{ itemId: 20 }] };
+  window.FOREVER_ITEMS = [];
+  resetSourceCaches();
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  assert.deepEqual(characterPlan(character).HEAD, [{ itemId: 20 }]);
+  assert.deepEqual(planGroups(character, snapshot), []);
+  assert.deepEqual(plans["renamed-spec"], { HEAD: [{ itemId: 20 }] });
+  window.FOREVER_ITEMS = [helm];
+  resetSourceCaches();
+  assert.equal(planGroups(character, snapshot).length, 1);
+});
+
 test("Refresh keeps a ring pick while it beats either worn ring, filed under the one it beats", function keepsPairPickBeatingOtherSlot() {
   const ring = sampleItem({ id: 71, name: "Middling Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot } = resetPlanner([ring]);

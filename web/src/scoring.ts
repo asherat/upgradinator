@@ -157,6 +157,10 @@ export function isPvpRuleset(snapshot: Snapshot): boolean {
   return [rules().pvpRuleset, rules().rpPvpRuleset, rules().hardcorePvpRuleset].indexOf(snapshot.ruleset) !== -1;
 }
 
+export function isKnownSpec(specKey: string): boolean {
+  return rules().specs[specKey] !== undefined;
+}
+
 export function specPreset(specKey: string) {
   return rules().specPresets[rules().specs[specKey].preset];
 }
