@@ -265,12 +265,10 @@ function cheapestCandidate(candidates: Candidate[], skill: number, progress: Pla
   let best: Candidate | null = null;
   let bestCost = Infinity;
   for (const candidate of candidates) {
-    if (lowestChance <= 0 || pointsPerCraft(candidate, skill, progress) >= lowestChance) {
-      const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, supply);
-      if (cost !== null && cost < bestCost) {
-        best = candidate;
-        bestCost = cost;
-      }
+    const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, supply);
+    if (cost !== null && cost < bestCost && bundleAt(candidate, skill, progress).points >= lowestChance) {
+      best = candidate;
+      bestCost = cost;
     }
   }
   return best;
