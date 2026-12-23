@@ -11,6 +11,7 @@ interface TsmPriceSet {
 export interface TsmPrices {
   prices: Record<string, TsmPriceRow>;
   scope: string | null;
+  readFor?: { ruleset: string; faction: string };
   downloadedAt: number;
   saleRates?: Record<string, number>;
   soldPerDay?: Record<string, number>;

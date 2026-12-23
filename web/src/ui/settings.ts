@@ -10,6 +10,7 @@ import type { FolderSource } from "../state.ts";
 import type { Settings, Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
+import { dropPricesOfAnotherScope } from "./folder-actions.ts";
 import { auctionHouseName } from "./missing-data.ts";
 import { FOLDER_REFUSALS } from "./folder-picker.ts";
 
@@ -136,6 +137,7 @@ export function characterRows(): CharacterRow[] {
 function showCharacterChange(): void {
   saveSettings();
   leaveOutRemovedCharacters();
+  dropPricesOfAnotherScope();
   redrawPage();
 }
 
@@ -293,6 +295,7 @@ function importedSettings(text: string): Settings | null {
 function showSettings(settings: Settings): void {
   adoptSettings(settings);
   leaveOutRemovedCharacters();
+  dropPricesOfAnotherScope();
   redrawPage();
 }
 
