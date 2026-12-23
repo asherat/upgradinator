@@ -121,14 +121,21 @@ function savedAddonVersion(text: string): string {
   return match[1];
 }
 
-export function oldestAddonVersion(characters: AddonCharacter[]): string | null {
-  let oldest: string | null = null;
+function lastWrittenAt(character: AddonCharacter): number {
+  return character.writtenAt || character.savedAt;
+}
+
+export function installedAddonVersion(characters: AddonCharacter[]): string | null {
+  let latest: AddonCharacter | null = null;
   for (const character of characters) {
-    if (oldest === null || isOlderVersion(character.addonVersion, oldest)) {
-      oldest = character.addonVersion;
+    if (latest === null || lastWrittenAt(character) > lastWrittenAt(latest)) {
+      latest = character;
     }
   }
-  return oldest;
+  if (latest === null) {
+    return null;
+  }
+  return latest.addonVersion;
 }
 
 export interface SaveReading {
@@ -569,7 +576,7 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     money: numberOf(record.money),
     professions: inventoryProfessions(record.professions),
     classKey: textOf(identity.classFile),
-    writtenAt: character.writtenAt || character.savedAt,
+    writtenAt: lastWrittenAt(character),
     mailReadAt: numberOf(record.mailReadAt) * 1000
   };
 }

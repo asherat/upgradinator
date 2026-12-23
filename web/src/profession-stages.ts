@@ -178,7 +178,12 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   }).map(function partLeftOf(step) {
     return remainingPart(step, fromSkill, chanceBonus);
   });
-  const todays = stepsToday(saved, supply, remaining, planMaterials(saved, context, supply, remaining, {}, { made: [], finished: [], doneParts: [], laterParts: [] }));
+  const materials = planMaterials(saved, context, supply, remaining, {}, { made: [], finished: [], doneParts: [], laterParts: [] });
+  const todays = stepsToday(saved, supply, remaining, materials);
+  const stillCrafted = new Set<number>();
+  remaining.forEach(function addStepRecipes(step, index) {
+    addCraftedRecipes(stillCrafted, step.recipeId, materials.plans[index] || []);
+  });
   let total = 0;
   remaining.forEach(function addRemaining(step, index) {
     const today = todays[index];
@@ -194,7 +199,7 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   });
   const pool = createStockPool(context.name, context.ignoredCharacters, supply);
   for (const lesson of guide.lessons) {
-    if (context.knownRecipeIds.indexOf(lesson.recipeId) === -1) {
+    if (context.knownRecipeIds.indexOf(lesson.recipeId) === -1 && stillCrafted.has(lesson.recipeId)) {
       total += lessonCostToday(lesson, patternHolding(lesson, pool), supply);
     }
   }
@@ -437,9 +442,9 @@ function plannedStage(rank: SkillRank, stageSteps: PlannedStep[], lessons: Plann
   };
 }
 
-function addCraftedRecipes(recipeIds: Set<number>, planned: PlannedStep): void {
-  recipeIds.add(planned.step.recipeId);
-  for (const plan of planned.plans) {
+function addCraftedRecipes(recipeIds: Set<number>, recipeId: number, plans: Plan[]): void {
+  recipeIds.add(recipeId);
+  for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
       if (node.recipe !== null && node.craftCount > 0) {
         recipeIds.add(node.recipe.id);
@@ -453,7 +458,7 @@ export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
   for (const stage of stages) {
     for (const planned of stage.steps) {
       if (!planned.done) {
-        addCraftedRecipes(recipeIds, planned);
+        addCraftedRecipes(recipeIds, planned.step.recipeId, planned.plans);
       }
     }
   }

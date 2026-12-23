@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, showSettingsTab, undoSettingsLoad } from "../ui/settings.ts";
+import { computed, nextTick } from "vue";
+import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, settingsTabAfterKey, settingsTabId, showSettingsTab, undoSettingsLoad } from "../ui/settings.ts";
 import SettingsCharacters from "./SettingsCharacters.vue";
 import SettingsFolder from "./SettingsFolder.vue";
 
@@ -14,6 +14,20 @@ function enterPressed(event: KeyboardEvent): void {
     return;
   }
   event.preventDefault();
+}
+
+async function tabKeyPressed(event: KeyboardEvent): Promise<void> {
+  const tabKey = settingsTabAfterKey(settingsForm.tab, event.key);
+  if (tabKey === null) {
+    return;
+  }
+  event.preventDefault();
+  showSettingsTab(tabKey);
+  await nextTick();
+  const tab = document.getElementById(settingsTabId(tabKey));
+  if (tab !== null) {
+    tab.focus();
+  }
 }
 
 function fileChosen(event: Event): void {
@@ -33,7 +47,7 @@ function fileChosen(event: Event): void {
         <h2 id="settings-title">Settings</h2>
         <button id="settings-save-button" type="submit" class="settings-close" aria-label="Close settings">×</button>
       </div>
-      <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+      <div class="settings-tabs" role="tablist" aria-label="Settings sections" @keydown="tabKeyPressed">
         <button v-for="tab in view.tabs" :id="tab.id" :key="tab.key" type="button" role="tab" :aria-controls="tab.panel" :aria-selected="tab.selected" :tabindex="tab.tabIndex" :data-settings-tab="tab.key" @click="showSettingsTab(tab.key)">{{ tab.label }}</button>
       </div>
 

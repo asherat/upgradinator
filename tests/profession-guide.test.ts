@@ -2939,6 +2939,15 @@ test("the new-plan hint counts a step part-way through by the same crafts left",
   assert.equal(remainingNetCost(saved, heroAt(108), currentSupply(), 108), 10 * 10);
 });
 
+test("a pattern whose steps are all behind you counts neither in Still to buy nor in the new-plan hint", function passedPatternCostsNothing() {
+  const character = setUp(WOOL_FROM_PATTERN);
+  const saved = savedPlan(buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
+  assert.equal(stageRows(saved, 1, character)[0].stillToBuy, 10 * 10 + 500);
+  assert.equal(remainingNetCost(saved, heroAt(1), currentSupply(), 1), 10 * 10 + 500);
+  assert.equal(stageRows(saved, 11, character)[0].stillToBuy, 0);
+  assert.equal(remainingNetCost(saved, heroAt(11), currentSupply(), 11), 0);
+});
+
 test("the new-plan hint counts a step whose parts give points by the share of points left", function hintSharesBundleStep() {
   setUp(SHIRTS_FROM_OWN_BOLTS);
   const saved = savedPlan(buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));

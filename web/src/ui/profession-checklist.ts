@@ -331,17 +331,14 @@ export function unpaidPostage(groups: ChecklistGroup[]): number {
   return total;
 }
 
-function addUnboughtPattern(total: number, line: ChecklistLine): number {
-  if (line.pattern === null || line.done || !line.hasCost) {
-    return total;
-  }
-  return total + line.cost;
-}
-
-export function unboughtPatterns(groups: ChecklistGroup[]): number {
+export function unboughtPatterns(groups: ChecklistGroup[], stillCrafted: Set<number>): number {
   let total = 0;
   for (const group of groups) {
-    total = group.lines.reduce(addUnboughtPattern, total);
+    for (const line of group.lines) {
+      if (line.pattern !== null && !line.done && line.hasCost && stillCrafted.has(line.pattern.key)) {
+        total += line.cost;
+      }
+    }
   }
   return total;
 }
