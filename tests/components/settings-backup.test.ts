@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { STORAGE_KEYS, defaultSettings, state } from "../../web/src/state.ts";
-import { exportSettings, importSettings } from "../../web/src/ui/settings.ts";
+import { closeSettings, exportSettings, importSettings, settingsLoad, undoSettingsLoad } from "../../web/src/ui/settings.ts";
+import { usePageRedraw } from "../../web/src/ui/page-redraw.ts";
 import type { Settings } from "../../web/src/types.ts";
 
 interface Download {
@@ -91,7 +92,7 @@ test("a file that isn't JSON is refused and the settings stay as they were", asy
   await importSettings(new File(["{ \"characters\": [ "], "upgradinator-settings.json"));
   expect(state.settings).toEqual(backedUpSettings());
   expect(savedSettings()).toBe(null);
-  expect(line.textContent).toBe("That file is not a valid settings file.");
+  expect(line.textContent).toBe("That file is not a valid settings file. Nothing was changed.");
   expect(line.dataset.kind).toBe("error");
 });
 
@@ -120,4 +121,54 @@ test("a backup with an unknown plan tab or a bad removal time keeps only what is
   expect(state.settings.professionPlanPath).toBe(undefined);
   expect(state.settings.removedCharacters).toEqual({ "mira-stonebrook": 1795956253000 });
   expect(line.dataset.kind).toBe("success");
+});
+
+test("loading a file can be undone until Settings closes, and the earlier settings come back", async function undoesLoad() {
+  statusLine();
+  const other = { characters: [{ slug: "mira-stonebrook", displayName: "Mira Stonebrook" }], selectedCharacterSlug: "mira-stonebrook", lookaheadLevels: 1 };
+  await importSettings(new File([JSON.stringify(other)], "upgradinator-settings.json"));
+  expect(state.settings.characters.map(function slugOf(character) { return character.slug; })).toEqual(["mira-stonebrook"]);
+  expect(settingsLoad.canUndo).toBe(true);
+  undoSettingsLoad();
+  expect(state.settings).toEqual(backedUpSettings());
+  expect(savedSettings()).toEqual(backedUpSettings());
+  expect(settingsLoad.canUndo).toBe(false);
+  await importSettings(new File([JSON.stringify(other)], "upgradinator-settings.json"));
+  closeSettings();
+  expect(settingsLoad.canUndo).toBe(false);
+});
+
+test("a file whose path, plans or profession plans are broken loses only those parts, and a repeated character counts once", async function dropsBrokenParts() {
+  const line = statusLine();
+  const sound = { slug: "nella-brightwater", displayName: "Nella Brightwater", spec: "holy", route: { startLevel: 10, legs: [{ zone: "Westfall", toLevel: 15 }] }, plans: { holy: { head: [{ itemId: 5 }, { item: 6 }], neck: "ring" }, shadow: 3 }, professionGuides: { Tailoring: { guide: {} }, Cooking: 4 } };
+  const broken = { slug: "mira-stonebrook", displayName: "Mira Stonebrook", spec: 7, route: {}, plans: [], profitGuides: "none" };
+  await importSettings(new File([JSON.stringify({ characters: [sound, broken, sound], selectedCharacterSlug: "mira-stonebrook", lookaheadLevels: 3 })], "upgradinator-settings.json"));
+  expect(line.dataset.kind).toBe("success");
+  expect(state.settings.characters.length).toBe(2);
+  const [first, second] = state.settings.characters;
+  expect(first.route).toEqual({ startLevel: 10, legs: [{ zone: "Westfall", toLevel: 15 }] });
+  expect(first.plans).toEqual({ holy: { head: [{ itemId: 5 }] } });
+  expect(first.professionGuides).toEqual({});
+  expect(second.spec).toBe(undefined);
+  expect(second.route).toBe(undefined);
+  expect(second.plans).toEqual({});
+  expect(second.profitGuides).toEqual({});
+});
+
+test("a file the page can't draw is refused and the settings stay as they were", async function refusesUndrawableFile() {
+  const line = statusLine();
+  let draws = 0;
+  usePageRedraw(function failsOnce() {
+    draws += 1;
+    if (draws === 1) {
+      throw new Error("can't draw");
+    }
+  });
+  await importSettings(new File([JSON.stringify({ characters: [{ slug: "mira-stonebrook", displayName: "Mira Stonebrook" }], selectedCharacterSlug: "mira-stonebrook", lookaheadLevels: 1 })], "upgradinator-settings.json"));
+  usePageRedraw(function nothing() {
+    return;
+  });
+  expect(state.settings).toEqual(backedUpSettings());
+  expect(savedSettings()).toBe(null);
+  expect(line.textContent).toBe("That file is not a valid settings file. Nothing was changed.");
 });
