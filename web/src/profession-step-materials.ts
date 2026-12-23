@@ -109,19 +109,47 @@ function isMadeEarlier(holding: Holding): boolean {
   return holding.character === MADE_EARLIER;
 }
 
-function withoutHeld(pool: StockPool, itemIds: number[]): StockPool {
-  const view: StockPool = new Map(pool);
-  for (const itemId of itemIds) {
-    view.set(itemId, (pool.get(itemId) || []).filter(isMadeEarlier));
-  }
-  return view;
+interface SetAside {
+  holding: Holding;
+  count: number;
 }
 
-function stepStock(pool: StockPool, step: GuideStep): StockPool {
-  if (!step.keptToSell || step.keptToSell.length === 0) {
-    return pool;
+function keptCountOf(step: GuideStep, itemId: number): number {
+  for (const [keptId, count] of step.keptHeld || []) {
+    if (keptId === itemId) {
+      return count;
+    }
   }
-  return withoutHeld(pool, step.keptToSell);
+  return Infinity;
+}
+
+function setAsideFrom(holdings: Holding[], count: number, aside: SetAside[]): void {
+  let left = count;
+  for (const holding of holdings.slice().reverse()) {
+    if (isMadeEarlier(holding)) {
+      continue;
+    }
+    const kept = Math.min(left, holding.count);
+    if (kept > 0) {
+      holding.count -= kept;
+      left -= kept;
+      aside.push({ holding: holding, count: kept });
+    }
+  }
+}
+
+function setAsideKept(pool: StockPool, step: GuideStep): SetAside[] {
+  const aside: SetAside[] = [];
+  for (const itemId of step.keptToSell || []) {
+    setAsideFrom(pool.get(itemId) || [], keptCountOf(step, itemId), aside);
+  }
+  return aside;
+}
+
+function returnKept(aside: SetAside[]): void {
+  for (const kept of aside) {
+    kept.holding.count += kept.count;
+  }
 }
 
 function takenAsProducts(holding: Holding, products: Holding[]): Holding[] {
@@ -176,7 +204,9 @@ function donePartPlans(products: StockPool, progress: StepProgress, position: nu
 }
 
 function planInStock(pool: StockPool, products: StockPool, step: GuideStep, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
-  const plans = planEntries(stepEntries(step), stepStock(pool, step), overrides, options, supply);
+  const aside = setAsideKept(pool, step);
+  const plans = planEntries(stepEntries(step), pool, overrides, options, supply);
+  returnKept(aside);
   countFinishedProducts(plans, products);
   keepProducts(pool, step, position);
   keepSpareParts(pool, plans, String(position));

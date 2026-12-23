@@ -7,7 +7,7 @@ import type { DataSource, SourceStatus } from "../folder-data.ts";
 import { keptAddonCharacters } from "../addon.ts";
 import { adoptSettings, findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
-import type { Snapshot } from "../types.ts";
+import type { Settings, Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { auctionHouseName } from "./missing-data.ts";
@@ -24,6 +24,16 @@ export const settingsForm = reactive({
 });
 
 export const removal = reactive({ slug: "", name: "" });
+
+const settingsLoad: { before: Settings | null } = reactive({ before: null });
+
+export function canUndoSettingsLoad(): boolean {
+  return settingsLoad.before !== null;
+}
+
+function forgetSettingsLoad(): void {
+  settingsLoad.before = null;
+}
 
 const STALE_AFTER_MILLISECONDS = 30 * 24 * 60 * 60 * 1000;
 
@@ -83,6 +93,7 @@ export function openSettings(): void {
 }
 
 export function closeSettings(): void {
+  forgetSettingsLoad();
   saveSettings();
   redrawPage();
 }
@@ -271,19 +282,47 @@ export function exportSettings(): void {
   URL.revokeObjectURL(link.href);
 }
 
-function applyImportedText(text: string): void {
+function importedSettings(text: string): Settings | null {
   try {
-    const imported = validatedSettings(JSON.parse(text));
-    if (imported === null) {
-      setStatus("That file is not a valid settings file. Nothing was changed.", "error");
-      return;
-    }
-    adoptSettings(imported);
-    showCharacterChange();
-    setStatus("Settings loaded.", "success");
+    return validatedSettings(JSON.parse(text));
   } catch {
-    setStatus("That file is not a valid settings file.", "error");
+    return null;
   }
+}
+
+function showSettings(settings: Settings): void {
+  adoptSettings(settings);
+  leaveOutRemovedCharacters();
+  redrawPage();
+}
+
+function applyImportedText(text: string): void {
+  const imported = importedSettings(text);
+  if (imported === null) {
+    setStatus("That file is not a valid settings file. Nothing was changed.", "error");
+    return;
+  }
+  const before = state.settings;
+  try {
+    showSettings(imported);
+  } catch {
+    showSettings(before);
+    setStatus("That file is not a valid settings file. Nothing was changed.", "error");
+    return;
+  }
+  saveSettings();
+  settingsLoad.before = before;
+  setStatus("Settings loaded.", "success");
+}
+
+export function undoSettingsLoad(): void {
+  if (settingsLoad.before === null) {
+    return;
+  }
+  showSettings(settingsLoad.before);
+  saveSettings();
+  forgetSettingsLoad();
+  setStatus("Your settings are as they were before.", "success");
 }
 
 export async function importSettings(file: File): Promise<void> {

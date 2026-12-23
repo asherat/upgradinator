@@ -139,6 +139,16 @@ class RecipeCooldownsTest(unittest.TestCase):
         self.assertNotIn("cooldown", recipes[2])
 
 
+
+class NotFoundTest(unittest.TestCase):
+    def test_refuses_a_fetch_battle_net_mostly_did_not_have(self):
+        self.assertIsNone(build.not_found_problem("quests", 100, 50))
+        self.assertIsNone(build.not_found_problem("races", 10, 0))
+        self.assertEqual(build.not_found_problem("quests", 100, 49), "Battle.net didn't have 51 of 100 quests: the data isn't rebuilt from that.")
+        with self.assertRaises(RuntimeError):
+            build.refuse_mostly_not_found("quests", 100, 10)
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -67,6 +67,15 @@ local function characterKey()
   return firstName
 end
 
+local function isAnotherCharacter(record)
+  if type(record) ~= "table" or type(record.character) ~= "table" then
+    return false
+  end
+  local savedGuid = record.character.guid
+  local guid = UnitGUID("player")
+  return savedGuid ~= nil and guid ~= nil and savedGuid ~= guid
+end
+
 local function attachToSavedVariables()
   if type(UpgradinatorDB) ~= "table" or UpgradinatorDB.dataVersion ~= DATA_VERSION then
     UpgradinatorDB = { dataVersion = DATA_VERSION, characters = {} }
@@ -74,6 +83,9 @@ local function attachToSavedVariables()
   UpgradinatorDB.addonVersion = ADDON_VERSION
   UpgradinatorDB.rejectedEvents = rejectedEvents
   local key = characterKey()
+  if isAnotherCharacter(UpgradinatorDB.characters[key]) then
+    UpgradinatorDB.characters[key] = nil
+  end
   isNewCharacter = UpgradinatorDB.characters[key] == nil
   UpgradinatorDB.characters[key] = UpgradinatorDB.characters[key] or {}
   current = UpgradinatorDB.characters[key]

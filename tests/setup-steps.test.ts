@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { connectSetupFolder, recheckSetupOnReturn, setupStepsView } from "../web/src/ui/setup-steps.ts";
+import { checkSetupAgain, connectSetupFolder, recheckSetupOnReturn, setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import { connectFolder, disconnectFolder } from "../web/src/ui/folder-actions.ts";
 import { useGearFolderPage } from "../web/src/ui/top-bar.ts";
+import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
+import { reportPageError } from "../web/src/ui/page-errors.ts";
 import type { AddonCharacter } from "../web/src/addon.ts";
 
 function stepSummary(): string[][] {
@@ -243,4 +245,33 @@ test("a refused folder is said once: in the status bar on a page without setup, 
   assert.equal(setupStepsView().steps[0].note, "That isn't the World of Warcraft folder. Pick the one that holds _forever_.");
   assert.equal(statusLine.textContent, "");
   Reflect.deleteProperty(globalThis, "document");
+});
+
+test("a page that fails to redraw after a good read isn't reported as a folder error", async function redrawFailureIsNoFolderError() {
+  setUp();
+  WOW_FOLDER.loadHandle = async function noFolder() {
+    return null;
+  };
+  const statusLine = { textContent: "", dataset: {} as Record<string, string> };
+  globalThis.document = { getElementById: function findStatusLine() { return statusLine; } } as unknown as Document;
+  usePageRedraw(function brokenRedraw() {
+    throw new Error("broken view");
+  });
+  const logged = console.error;
+  console.error = function quiet() {
+    return;
+  };
+  try {
+    await assert.rejects(checkSetupAgain(), /broken view/);
+    assert.equal(statusLine.textContent, "");
+    reportPageError(new Error("broken view"));
+    assert.equal(statusLine.textContent, "Something went wrong (broken view). Reload the page, and report it if it happens again.");
+    assert.equal(statusLine.dataset.kind, "error");
+  } finally {
+    console.error = logged;
+    usePageRedraw(function nothing() {
+      return;
+    });
+    Reflect.deleteProperty(globalThis, "document");
+  }
 });

@@ -29,13 +29,15 @@ V=X.Y.Z; node tools/git-guard.ts lock "release/$V"
 
 If another branch holds it, wait for it as in `finish-feature` step 3, then start again at step 1: the version may have moved. The lock's name must match the release branch: if the version changes later (patch to minor), release the lock and start again at step 1 under the new version. **From here until step 7, release the lock before any stop:** `V=X.Y.Z; node tools/git-guard.ts unlock "release/$V"`.
 
-Check that the data refresh isn't running, with one request in PowerShell:
+Check that the data refresh isn't running, and how its last run and the last deploy ended, with one request in PowerShell:
 
 ```powershell
-(Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/actions/runs?per_page=30").workflow_runs | Where-Object { $_.status -ne "completed" -and $_.name -eq "Refresh game data" } | Select-Object name, status, created_at
+$runs = (Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/actions/runs?per_page=30").workflow_runs; $runs | Where-Object { $_.status -ne "completed" -and $_.name -eq "Refresh game data" } | Select-Object name, status, created_at; "Refresh game data", "Publish planner" | ForEach-Object { $name = $_; $runs | Where-Object { $_.name -eq $name -and $_.status -eq "completed" } | Select-Object -First 1 name, conclusion, created_at }
 ```
 
-If it lists a run, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. The refresh releases by itself, and the two once raced for the same version.
+If it lists a run that isn't completed, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. The refresh releases by itself, and the two once raced for the same version.
+
+If the last completed refresh or deploy didn't end in `success`, tell the user before going on, with the failed job's annotation (step 7 says how to read it): a refresh, addon update or deploy that fails by itself tells nobody else, and a failed refresh starts again every day.
 
 Then bring the main folder up to date as in `finish-feature` step 3, and `main` too: `git fetch origin main:main`.
 
