@@ -231,6 +231,8 @@ SOLID, translated to functional TypeScript + Vue (no classes, no DI container):
 - **Closed sets of strings are union types** (`SourceType`, `PlanMode`, `RecipeColor`).
 - **Exports are the module's interface**; knip keeps unused ones out. A name used only by tests stays exported.
 
+`tests/structure.test.ts` holds these rules: logic imports no view or component and no `state`, views import no components, the two tool pages' views stay apart, no import cycles, no watchers, no `innerHTML`. Keep each import on one line so it can read it.
+
 A refactor must not change anything a player sees: compare the built site with the built `develop` on the same inputs and get 0 differences.
 
 ## Code conventions
