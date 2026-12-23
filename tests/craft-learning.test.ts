@@ -96,7 +96,7 @@ test("a pattern a reputation vendor sells counts only within one standing of wha
   withLeatherworking(snapshot, []);
   state.questie = questieDetails({ items: { [PATTERN]: questieItem([{ type: "vendor", npcId: 5, npc: "Quartermaster", friendlyTo: "AH" }]) } });
   window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, patterns: { [PATTERN]: [576, 5] } };
-  window.FOREVER_REPUTATIONS["Timbermaw Hold"] = { id: 576, side: null };
+  window.FOREVER_REPUTATIONS = Object.assign({}, window.FOREVER_REPUTATIONS, { "Timbermaw Hold": { id: 576, side: null } });
   try {
     resetSourceCaches();
     assert.equal(craftOf(boots, snapshot, character), null);

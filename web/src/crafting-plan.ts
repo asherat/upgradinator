@@ -567,8 +567,8 @@ function remainderMode(cost: MarketCost, recipe: Recipe | null): PlanMode {
   return "buy";
 }
 
-function plannersRest(known: NodeRecipe, rest: number, market: ItemMarket): PlanMode {
-  if (known.recommended === "craft" && isWholeBatchDearerThanBuying(rest, known.cheapest, usualOffer(market))) {
+function plannersRest(known: NodeRecipe, rest: number, market: ItemMarket, supply: Supply): PlanMode {
+  if (known.recommended === "craft" && isWholeBatchDearerThanBuying(rest, known.cheapest, usualOffer(market), supply)) {
     return "buy";
   }
   return known.recommended;
@@ -634,15 +634,44 @@ function craftRemainder(node: PlanNode, remaining: number, recipe: Recipe, depth
   }
 }
 
-function wholeBatchCost(cheapest: CheapestRecipe, quantity: number): number {
-  return cheapest.unitCost * cheapest.recipe.quantity * Math.ceil(quantity / cheapest.recipe.quantity);
+function partBatchCost(itemId: number, quantity: number, path: number[], supply: Supply): number | null {
+  const market = marketUnitCost(itemId, path.length, path, supply);
+  if (market === null) {
+    return null;
+  }
+  if (market.mode !== "craft" || market.cheapest === null) {
+    return market.cost * quantity;
+  }
+  const crafted = batchesCost(market.cheapest, quantity, path.concat([itemId]), supply);
+  const offer = buyOffer(itemId, supply);
+  if (offer !== null && offer.price * quantity < crafted) {
+    return offer.price * quantity;
+  }
+  return crafted;
 }
 
-function isWholeBatchDearerThanBuying(quantity: number, cheapest: CheapestRecipe | null, offer: Offer | null): boolean {
-  if (cheapest === null || offer === null || cheapest.recipe.quantity === 1) {
+function batchesCost(cheapest: CheapestRecipe, quantity: number, path: number[], supply: Supply): number {
+  const batches = Math.ceil(quantity / cheapest.recipe.quantity);
+  let total = 0;
+  for (const [reagentId, count] of cheapest.recipe.reagents) {
+    const part = partBatchCost(reagentId, count * batches, path, supply);
+    if (part === null) {
+      return cheapest.unitCost * cheapest.recipe.quantity * batches;
+    }
+    total += part;
+  }
+  return total;
+}
+
+function wholeBatchCost(cheapest: CheapestRecipe, quantity: number, supply: Supply): number {
+  return batchesCost(cheapest, quantity, [cheapest.recipe.itemId as number], supply);
+}
+
+function isWholeBatchDearerThanBuying(quantity: number, cheapest: CheapestRecipe | null, offer: Offer | null, supply: Supply): boolean {
+  if (cheapest === null || offer === null || quantity <= 0) {
     return false;
   }
-  return offer.price * quantity < wholeBatchCost(cheapest, quantity);
+  return offer.price * quantity < wholeBatchCost(cheapest, quantity, supply);
 }
 
 function followsChoice(itemId: number, overrides: Record<string, PlanMode>, options: PlanOptions, known: NodeRecipe): boolean {
@@ -661,11 +690,11 @@ function startMode(itemId: number, available: number, overrides: Record<string, 
   return mode;
 }
 
-function addOfferTotals(node: PlanNode, cheapest: CheapestRecipe | null, market: ItemMarket): void {
+function addOfferTotals(node: PlanNode, cheapest: CheapestRecipe | null, market: ItemMarket, supply: Supply): void {
   node.vendorTotal = totalFor(market.vendor, node.quantity);
   node.auctionTotal = totalFor(market.auction, node.quantity);
   if (cheapest !== null) {
-    node.craftTotal = wholeBatchCost(cheapest, node.quantity);
+    node.craftTotal = wholeBatchCost(cheapest, node.quantity, supply);
   }
 }
 
@@ -752,7 +781,7 @@ function heldCraftTotal(cheapest: CheapestRecipe | null, quantity: number, plann
   if (total === null) {
     return null;
   }
-  return Math.min(total, wholeBatchCost(cheapest, quantity));
+  return Math.min(total, wholeBatchCost(cheapest, quantity, planning.supply));
 }
 
 function totalAtBatchCostOf(restTotal: number, rest: number, quantity: number, recipe: Recipe): number {
@@ -771,13 +800,13 @@ function planNode(itemId: number, quantity: number, market: ItemMarket, depth: n
   const available = stockAvailable(planning.pool, itemId);
   const known = nodeRecipe(itemId, market, depth, path, planning.supply);
   const rest = quantity - Math.min(available, quantity);
-  known.recommended = plannersRest(known, rest, market);
+  known.recommended = plannersRest(known, rest, market, planning.supply);
   const heldTotal = heldCraftTotal(known.cheapest, rest, planning);
   known.recommended = withHeldMaterials(known, heldTotal, rest, market);
   const node = emptyNode(itemId, quantity, available, startMode(itemId, available, planning.overrides, known), known);
   node.stockOwner = owner;
   const isChosen = followsChoice(itemId, planning.overrides, planning.options, known);
-  addOfferTotals(node, known.cheapest, market);
+  addOfferTotals(node, known.cheapest, market, planning.supply);
   if (heldTotal !== null && known.cheapest !== null) {
     node.craftTotal = totalAtBatchCostOf(heldTotal, rest, quantity, known.cheapest.recipe);
   }

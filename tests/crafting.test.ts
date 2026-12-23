@@ -179,6 +179,23 @@ test("a price worked out at the top of a recipe cycle doesn't make a deeper step
   assert.equal(leather.children[0].buyQuantity, 1);
 });
 
+test("a craft whose part comes in batches is priced as the plan gets that part, so Craft isn't picked when buying costs less", function nestedBatchPrice() {
+  const recipes: Recipe[] = [
+    { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[POTION, 1]] },
+    { id: 2, profession: "Leatherworking", itemId: POTION, quantity: 5, reagents: [[LEATHER, 1]] }
+  ];
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], prices: { [LEATHER]: auction(50), [POTION]: auction(12), [ARMOR]: listed(11) }, recipes: recipes });
+  const armor = planList(crafting.list, "Test Hero", currentSupply())[0].root;
+  assert.equal(armor.craftTotal, 12, "one part is bought at 12, since a batch of five costs 50");
+  assert.equal(armor.recommended, "buy");
+  assert.equal(armor.cost, 11);
+  setUp({ entries: [{ itemId: ARMOR, quantity: 5 }], prices: { [LEATHER]: auction(50), [POTION]: auction(12), [ARMOR]: listed(11) }, recipes: recipes });
+  const five = planList(crafting.list, "Test Hero", currentSupply())[0].root;
+  assert.equal(five.craftTotal, 50, "five parts are one batch");
+  assert.equal(five.recommended, "craft");
+  assert.equal(five.cost, 50);
+});
+
 test("totals add up shopping, what to take from alts and the professions", function totalsAddUp() {
   const state = setUp({
     entries: [{ itemId: ARMOR, quantity: 2 }],

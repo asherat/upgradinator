@@ -366,10 +366,10 @@ test("a dungeon leg that starts before the dungeon opens counts its drops from t
   const keepCollar = sampleItem({ id: 64, name: "Keep Collar", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 10, stats: { AGILITY: 10 }, sources: [{ type: "drop", npcId: 3914, npc: "Rethilgore", zone: "Shadowfang Keep" }] });
   const { character, snapshot, state } = resetPlanner([keepCollar], { playstyle: "dungeons", route: { startLevel: 12, legs: [{ zone: "Shadowfang Keep", toLevel: 22 }] } });
   snapshot.level = 12;
-  assert.equal(routeAvailability(keepCollar, snapshot, character, state).level, 20);
+  assert.equal(routeAvailability(keepCollar, snapshot, character, state)?.level, 20);
   snapshot.level = 21;
   character.route = { startLevel: 21, legs: [{ zone: "Shadowfang Keep", toLevel: 24 }] };
-  assert.equal(routeAvailability(keepCollar, snapshot, character, state).level, 21);
+  assert.equal(routeAvailability(keepCollar, snapshot, character, state)?.level, 21);
 });
 
 test("while questing, a quest of your own class counts wherever you level, from its level; another class's, a city's, or one in Dungeons mode doesn't", function ownClassQuestsCountAnywhere() {
