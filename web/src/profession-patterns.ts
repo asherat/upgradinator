@@ -40,10 +40,9 @@ function patternIds(guide: Guide): number[] {
 }
 
 function patternsWorthLeavingOut(trial: PatternTrial, guide: Guide): number[] {
-  const countsAuctionSales = Boolean(trial.options.countsAuctionSales);
   return patternIds(guide).filter(function paysToLeaveOut(recipeId) {
     const without = variantsLeavingOut(trial, [recipeId]);
-    return chosenGuide([guide].concat(without), countsAuctionSales) !== guide;
+    return chosenGuide([guide].concat(without)) !== guide;
   });
 }
 
@@ -56,11 +55,10 @@ function tryWithoutEachPattern(trial: PatternTrial, guide: Guide): void {
 
 function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
   const leftOut = guide.leftOutRecipeIds || [];
-  const countsAuctionSales = Boolean(trial.options.countsAuctionSales);
   return patternIds(guide).map(function skipCostOf(recipeId) {
-    const without = chosenGuide(variantsLeavingOut(trial, leftOut.concat([recipeId])), countsAuctionSales);
+    const without = chosenGuide(variantsLeavingOut(trial, leftOut.concat([recipeId])));
     const skipCost: GuideSkipCost = { recipeId: recipeId, extra: Math.round(netCost(without) - netCost(guide)), stuckAt: without.stuckAt };
-    if (skipCost.extra < 0 && without.stuckAt === null && chosenGuide([guide, without], countsAuctionSales) === guide) {
+    if (skipCost.extra < 0 && without.stuckAt === null && chosenGuide([guide, without]) === guide) {
       skipCost.spendsMore = Math.round(spendOf(without) - spendOf(guide));
     }
     return skipCost;
@@ -69,18 +67,17 @@ function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
 
 export function buildGuideCheckingPatterns(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide {
   const trial: PatternTrial = { profession: profession, from: from, to: to, options: options, supply: supply, variantsByLeftOut: new Map() };
-  const countsAuctionSales = Boolean(options.countsAuctionSales);
-  const first = chosenGuide(variantsLeavingOut(trial, []), countsAuctionSales);
+  const first = chosenGuide(variantsLeavingOut(trial, []));
   const worthLeavingOut = patternsWorthLeavingOut(trial, first);
   if (worthLeavingOut.length > 1) {
     variantsLeavingOut(trial, worthLeavingOut);
   }
   for (let round = 0; round < MORE_PATTERN_ROUNDS; round += 1) {
     const guides = triedGuides(trial);
-    tryWithoutEachPattern(trial, chosenGuide(guides, countsAuctionSales));
-    tryWithoutEachPattern(trial, lowestNetGuide(guides, countsAuctionSales));
+    tryWithoutEachPattern(trial, chosenGuide(guides));
+    tryWithoutEachPattern(trial, lowestNetGuide(guides));
   }
-  const best = chosenGuide(triedGuides(trial), countsAuctionSales);
+  const best = chosenGuide(triedGuides(trial));
   best.skipCosts = skipCostsOf(trial, best);
   return best;
 }

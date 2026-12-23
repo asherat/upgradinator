@@ -6,7 +6,7 @@
 
 - Pick a character, a profession and a target skill (by default the end of your current trainer rank), then **Make a plan**. The plan uses your auction house's prices and picks the cheapest recipe for each skill point, leaving out recipes for items not in the game yet. Parts a later step needs are made early, while they still give points. Materials your characters already have in their bags, bank or mailbox count at what they would sell for, so cheap ones get used and expensive ones are kept for you to sell when a cheaper route exists.
 - Every plan comes as two tabs:
-  - **Sell to vendors** keeps what you spend low. It only counts what a vendor pays for what you make.
+  - **Sell to vendors** only counts what a vendor pays for what you make, so nothing depends on selling.
   - **Use the auction house** also counts selling on the auction house and disenchanting. It can cost less in the end, but you have to sell. Like the vendor plan, it spends extra only when that saves you at least a third of it. The tab says how much of what it pays back depends on auction house sales, or "same plan" when the auction house wouldn't change the plan.
 - The line under the form says whether to use crafts with a cooldown, and shows the Working Overtime and Bartering ranks your character has.
 - If QuestieDB or TradeSkillMaster is missing or couldn't be read, a note under the heading says what you're missing and where to get it.
