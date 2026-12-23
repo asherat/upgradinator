@@ -172,7 +172,7 @@ export function chooseCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
   saveSettings();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
-  readWowFolder(false).then(keepMaterialRoutes).catch(reportFolderError);
+  readWowFolder(false).then(keepMaterialRoutes, reportFolderError);
 }
 
 export function startGuidePage(): void {

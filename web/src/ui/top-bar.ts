@@ -37,7 +37,7 @@ export function selectCharacter(slug: string): void {
   routeEditor.pendingGap = null;
   saveSettings();
   redrawPage();
-  readWowFolder(false).then(redrawPage).catch(reportFolderError);
+  readWowFolder(false).then(redrawPage, reportFolderError);
 }
 
 function listText(names: string[]): string {

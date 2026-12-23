@@ -1,4 +1,3 @@
-import { createApp } from "vue";
 import type { Component } from "vue";
 import AddonNotice from "./components/AddonNotice.vue";
 import FolderTopControls from "./components/FolderTopControls.vue";
@@ -19,6 +18,7 @@ import { usePageRedraw } from "./ui/page-redraw.ts";
 import { followOtherTabs } from "./ui/other-tabs.ts";
 import { refreshOnReturn } from "./ui/folder-actions.ts";
 import SettingsDialog from "./components/SettingsDialog.vue";
+import { createPageApp, watchPageErrors } from "./ui/page-errors.ts";
 
 function questieItemIds(): number[] {
   return craftingAndPatternItemIds();
@@ -43,6 +43,7 @@ export function startToolPage(toolPage: ToolPage): void {
     }
   }
 
+  watchPageErrors();
   exposeForDebugging({ TSM: TSM, QUESTIE: QUESTIE });
   exposeForDebugging(plannerState);
   exposeForDebugging({ WOW_FOLDER: WOW_FOLDER, readWowFolder: readWowFolder });
@@ -54,11 +55,11 @@ export function startToolPage(toolPage: ToolPage): void {
   restoreAddonCharacters();
   loadCraftingList();
   toolPage.start();
-  createApp(toolPage.page).mount(toolPage.mountSelector);
-  createApp(FolderTopControls, { choosesScope: toolPage.choosesScope }).mount("#crafting-top-controls");
-  createApp(AddonNotice).mount("#addon-notice");
-  createApp(SettingsDialog).mount("#settings-root");
+  createPageApp(toolPage.page).mount(toolPage.mountSelector);
+  createPageApp(FolderTopControls, { choosesScope: toolPage.choosesScope }).mount("#crafting-top-controls");
+  createPageApp(AddonNotice).mount("#addon-notice");
+  createPageApp(SettingsDialog).mount("#settings-root");
   followOtherTabs();
   refreshOnReturn();
-  readWowFolder(false).then(folderRead).catch(reportFolderError);
+  readWowFolder(false).then(folderRead, reportFolderError);
 }
