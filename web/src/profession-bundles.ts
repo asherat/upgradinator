@@ -38,7 +38,6 @@ export interface PlanProgress {
   usedFromMade: Map<number, number>;
   bundles: Map<Candidate, Bundle[]>;
   usersOfItem: Map<number, Candidate[]>;
-  target: number;
 }
 
 export interface HeldStock {
@@ -69,8 +68,8 @@ function usersOfItems(candidates: Candidate[]): Map<number, Candidate[]> {
   return users;
 }
 
-export function startProgress(candidates: Candidate[], style: PlanStyle, learnedAnyway: number[], ownedTools: number[], held: HeldStock, wanted: Map<number, number>, target: number): PlanProgress {
-  return { style: style, learned: new Set(), learnedAnyway: new Set(learnedAnyway), obtained: ownedTools.slice(), made: new Map(), held: new Map(held.counts), heldValues: held.values, heldUsed: 0, wanted: new Map(wanted), idleParts: new Map(), usedFromMade: new Map(), bundles: new Map(), usersOfItem: usersOfItems(candidates), target: target };
+export function startProgress(candidates: Candidate[], style: PlanStyle, learnedAnyway: number[], ownedTools: number[], held: HeldStock, wanted: Map<number, number>): PlanProgress {
+  return { style: style, learned: new Set(), learnedAnyway: new Set(learnedAnyway), obtained: ownedTools.slice(), made: new Map(), held: new Map(held.counts), heldValues: held.values, heldUsed: 0, wanted: new Map(wanted), idleParts: new Map(), usedFromMade: new Map(), bundles: new Map(), usersOfItem: usersOfItems(candidates) };
 }
 
 function heldUnitValue(progress: PlanProgress, itemId: number): number {
@@ -244,7 +243,7 @@ function costPerPoint(candidate: Candidate, skill: number, progress: PlanProgres
       oneOff += info.learnCost || 0;
     }
   }
-  return averageBundleCost(candidate, skill, progress, bundle, points) + oneOff / Math.max(1, Math.min(candidate.info.levels[2], progress.target) - skill);
+  return averageBundleCost(candidate, skill, progress, bundle, points) + oneOff / Math.max(1, candidate.info.levels[2] - skill);
 }
 
 function costWorthSwitchingFor(currentCost: number): number {

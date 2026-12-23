@@ -1641,7 +1641,7 @@ const PATTERN_THAT_DOES_NOT_PAY_OFF: ProfessionData = {
     { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] }
   ],
   levels: { 1: [1, 100, 120, 140], 2: [1, 50, 60, 70], 3: [10, 60, 70, 80] },
-  prices: { [LINEN]: auction(15), [WOOL]: auction(10), [BOLT]: auction(5), [PATTERN]: auction(60) }
+  prices: { [LINEN]: auction(15), [WOOL]: auction(10), [BOLT]: auction(5), [PATTERN]: auction(100) }
 };
 
 test("a plan leaves out a pattern that doesn't pay for itself, and says nothing about it", function leavesOutUnpaidPattern() {
@@ -1649,7 +1649,7 @@ test("a plan leaves out a pattern that doesn't pay for itself, and says nothing 
   const options = { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] };
   const greedy = buildGuide("Tailoring", 1, 20, options, currentSupply());
   assert.deepEqual(greedy.steps.map(function recipeOf(step) { return step.recipeId; }), [2, 3]);
-  assert.equal(greedy.total, 60 + 9 * 10 + 10 * 5);
+  assert.equal(greedy.total, 100 + 9 * 10 + 10 * 5);
   const checked = buildGuideCheckingPatterns("Tailoring", 1, 20, options, currentSupply());
   assert.deepEqual(checked.steps.map(function recipeOf(step) { return step.recipeId; }), [1, 3]);
   assert.equal(checked.total, 9 * 15 + 10 * 5);
@@ -1657,12 +1657,6 @@ test("a plan leaves out a pattern that doesn't pay for itself, and says nothing 
   assert.deepEqual(checked.skippedRecipeIds, []);
   assert.deepEqual(checked.lessons.map(function idOf(lesson) { return lesson.recipeId; }), [3]);
   assert.deepEqual(checked.skipCosts, []);
-});
-
-test("a pattern's price is spread over the points left in the plan, so a short plan doesn't start a pattern it can't pay off", function spreadsPatternToPlanEnd() {
-  setUp(Object.assign({}, PATTERN_THAT_DOES_NOT_PAY_OFF, { prices: { [LINEN]: auction(15), [WOOL]: auction(10), [BOLT]: auction(5), [PATTERN]: auction(100) } }));
-  const options = { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] };
-  assert.deepEqual(buildGuide("Tailoring", 1, 20, options, currentSupply()).steps.map(function recipeOf(step) { return step.recipeId; }), [1, 3]);
 });
 
 test("easy leveling leaves out two patterns together when leaving out the first alone is a poor trade", function leavesOutPatternPair() {
