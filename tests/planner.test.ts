@@ -792,6 +792,23 @@ test("the weapon slots suggest one style: a two-hander, or a one-hander with an 
   assert.deepEqual(weaponBests([smallStaff, goodMace, goodOrb], wornMace, wornOrb), { MAIN_HAND: "Good Mace", OFF_HAND: "Good Orb" });
 });
 
+test("beside an off-hand suggestion the main hand's quicker pick is never a two-hander", function quickerFitsTheStyle() {
+  function weapon(id: number, name: string, slot: string, subclass: string, agility: number, level: number): Item {
+    return sampleItem({ id: id, name: name, slot: slot, itemClass: "Weapon", itemSubclass: subclass, requiredLevel: level, usableLevel: level, stats: { AGILITY: agility }, sources: [questSource(id, "Quest " + id, "Tanaris")] });
+  }
+  const goodMace = weapon(125, "Good Mace", "WEAPON", "Mace", 30, 45);
+  const smallStaff = weapon(124, "Small Staff", "TWOHWEAPON", "Staff", 20, 40);
+  const goodOrb = sampleItem({ id: 126, name: "Good Orb", slot: "HOLDABLE", itemSubclass: "Miscellaneous", stats: { AGILITY: 15 }, sources: [questSource(126, "Quest 126", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([goodMace, smallStaff, goodOrb]);
+  snapshot.equipment.MAIN_HAND = weapon(120, "Worn Mace", "WEAPON", "Mace", 10, 1);
+  snapshot.equipment.OFF_HAND = sampleItem({ id: 121, name: "Worn Orb", slot: "HOLDABLE", itemSubclass: "Miscellaneous", stats: { AGILITY: 5 } });
+  resetSourceCaches();
+  const options = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot;
+  assert.equal(options.MAIN_HAND.best.item.name, "Good Mace");
+  assert.equal(options.OFF_HAND.best.item.name, "Good Orb");
+  assert.equal(options.MAIN_HAND.quicker, null);
+});
+
 test("upgrades under 5% of the item they replace are not suggested, however big the weapon", function hidesSmallUpgrades() {
   function quest(questId: number): ItemSource[] {
     return [questSource(questId, "Quest " + questId, "Stranglethorn Vale")];

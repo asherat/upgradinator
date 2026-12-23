@@ -919,8 +919,11 @@ function weaponStyle(ranking: RankingRun, mainHand: SlotDefinition, offHand: Slo
   const found = weaponCandidates(context, ranking.lookaheadLevels, activeScale(context));
   const slots: WeaponSlots = { mainHand: mainHand, offHand: offHand, offCandidates: found.off };
   const anyStyle = weaponOptions(ranking, slots, found.main);
-  if (anyStyle.main === null || anyStyle.off === null || !isTwoHanded(anyStyle.main.best.item)) {
+  if (anyStyle.main === null || anyStyle.off === null) {
     return anyStyle;
+  }
+  if (!isTwoHanded(anyStyle.main.best.item)) {
+    return weaponOptions(ranking, slots, found.main.filter(isOneHanded));
   }
   if (wearsTwoHander(ranking.snapshot)) {
     return { main: optionsAmong(mainHand, found.main.filter(isTwoHandedCandidate), ranking.snapshot, ranking.character, emptyBlockList(), ranking.folder), off: null };
