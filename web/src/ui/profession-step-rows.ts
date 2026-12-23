@@ -19,7 +19,7 @@ import type { Tooltip, TooltipLine } from "./tooltip.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import { craftsNote, isTaskDone, partLine, skipPlanningKey, taskKey } from "./profession-checklist.ts";
 import type { ChecklistItem, ChecklistLine } from "./profession-checklist.ts";
-import { nameClassOf } from "./profession-page.ts";
+import { nameClassOf } from "./character-choice.ts";
 import { planSupply } from "./price-scope.ts";
 import { planning, planningLabel } from "./planning.ts";
 

@@ -53,7 +53,6 @@ function notInterested(): void {
       <li v-if="view.auctionOnly"><AppIcon name="auction" />{{ view.auctionOnly }}</li>
       <template v-else>
         <SourceLine v-for="row in view.shownSources" :key="row.key" :source="row.source" />
-        <li v-if="view.moreSources" class="muted">{{ view.moreSources }}</li>
       </template>
     </ul>
     <div class="upgrade-prices">

@@ -139,6 +139,7 @@ interface PriorityListView {
   character: Character;
   snapshot: Snapshot;
   entries: PriorityListEntry[];
+  isEmpty: boolean;
 }
 
 function priorityListEntry(options: UpgradeRow): PriorityListEntry {
@@ -151,9 +152,7 @@ export function priorityListView(): PriorityListView | null {
     return null;
   }
   const allOptions = (state.upgradeOptions || []) as (UpgradeOptions | PairedUpgradeOptions)[];
-  return {
-    character: player.character,
-    snapshot: player.snapshot,
-    entries: upgradeRows(allOptions, player.character, player.snapshot).map(priorityListEntry)
-  };
+  const entries = upgradeRows(allOptions, player.character, player.snapshot).map(priorityListEntry);
+  const isBeingRead = state.wowFolderConnected && !state.folderRead;
+  return { character: player.character, snapshot: player.snapshot, entries: entries, isEmpty: entries.length === 0 && !isBeingRead };
 }

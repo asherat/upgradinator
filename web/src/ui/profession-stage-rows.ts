@@ -23,7 +23,7 @@ import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
-import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, isBoughtTick, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, savedGuide, savesEnough, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
+import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, isBoughtTick, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, removedPlanNotice, savedGuide, savesEnough, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
 import type { ComparisonRow } from "./profession-comparison.ts";
@@ -945,6 +945,7 @@ interface PlanControlsView {
   busy: boolean;
   hasSkippedRecipes: boolean;
   skippedRecipes: SkippedRecipeView[];
+  removedPlan: string;
 }
 
 export function planControlsView(plan: ProfessionPlanView | null, otherTotals: PlanTotals | null): PlanControlsView {
@@ -964,6 +965,7 @@ export function planControlsView(plan: ProfessionPlanView | null, otherTotals: P
     freshPlanLabel: planningLabel("hint", "Make a new plan"),
     busy: planning.busy,
     hasSkippedRecipes: skippedRecipes.length > 0,
-    skippedRecipes: skippedRecipes
+    skippedRecipes: skippedRecipes,
+    removedPlan: removedPlanNotice(selectedCharacter())
   };
 }
