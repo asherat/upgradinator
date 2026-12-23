@@ -22,7 +22,7 @@ import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { crafterContext, switchRoutes } from "../web/src/ui/profession-page.ts";
-import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
+import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, removedPlanNotice, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
@@ -1075,7 +1075,42 @@ test("making the suggested plan can be undone until another plan is made", funct
   assert.equal(canUndoNewPlan(character), false);
   remakeFromSkill(old, 70);
   makeGuide("easy");
+  assert.equal(canUndoNewPlan(character), true, "a plan made over another can be undone too");
+});
+
+test("Make new plans can be undone on both tabs, and so can Remove this plan", function undoesMadeAndRemovedPlans() {
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [LINEN]: auction(300), [WOOL]: auction(3000) } }));
+  startTailoringAt70(character);
+  makeGuide("easy");
+  makeGuide("profit", true);
+  assert.equal(canUndoNewPlan(character), false, "nothing was replaced the first time");
+  const easy = tailoringGuide(character, "easy");
+  const profit = tailoringGuide(character, "profit");
+  toggleSteps(easy, [0]);
+  makeGuide("easy");
+  makeGuide("profit", true);
+  assert.notEqual(tailoringGuide(character, "easy"), easy);
+  choosePlanPath("profit");
+  assert.equal(canUndoNewPlan(character), true);
+  undoNewPlan();
+  assert.equal(tailoringGuide(character, "easy"), easy);
+  assert.equal(tailoringGuide(character, "profit"), profit);
+  assert.deepEqual(tailoringGuide(character, "easy").doneSteps, [0]);
+  choosePlanPath("easy");
+  assert.equal(removedPlanNotice(character), "");
+  discardGuide("Tailoring", "easy");
+  assert.equal(savedGuide(character, "Tailoring", "easy"), null);
+  assert.equal(removedPlanNotice(character), "Tailoring plan removed.");
   assert.equal(canUndoNewPlan(character), false);
+  choosePlanPath("profit");
+  assert.equal(removedPlanNotice(character), "", "the notice belongs to the tab whose plan was removed");
+  choosePlanPath("easy");
+  undoNewPlan();
+  assert.equal(tailoringGuide(character, "easy"), easy);
+  assert.equal(removedPlanNotice(character), "");
+  discardGuide("Tailoring", "easy");
+  toggleTask(tailoringGuide(character, "profit"), "trainer");
+  assert.equal(removedPlanNotice(character), "", "until the plans next change");
 });
 
 test("without anything to sell back, the plan is the one it was before", function keepsPlanWithoutSales() {
