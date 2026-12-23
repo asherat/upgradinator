@@ -87,6 +87,8 @@ When the release raises the addon's version (`## Version` in the `.toc`, `ADDON_
 
 ## 6. Merge, tag and push
 
+First make sure nothing was released while the checks ran: `git fetch origin && [ "$(git rev-parse origin/main)" = "$(git rev-parse main)" ] && [ "$(git rev-parse origin/develop)" = "$(git rev-parse develop)" ] && echo unchanged`. If it doesn't print `unchanged`, a data refresh or addon update released meanwhile: release the lock and start again at step 1, since the version has moved.
+
 In the main folder. The hooks refuse these merges anywhere else:
 
 ```bash

@@ -1,5 +1,5 @@
 name: Release a hotfix from main
-description: Commits the given files on hotfix/<version> from main, merges it into main with the tag, then merges main into develop. When that merge conflicts, develop is left alone and the next release merges main into develop first.
+description: Commits the given files on hotfix/<version> from main, merges it into the newest main with the tag, then merges main into the newest develop, trying again up to three times when a branch moved meanwhile. When the develop merge conflicts, develop is left alone and the next release merges main into develop first.
 inputs:
   version:
     description: The new version, without the v
@@ -29,16 +29,30 @@ runs:
         git checkout -b "hotfix/$VERSION"
         git add $PATHS
         git commit -m "$MESSAGE"
-        git checkout main
-        git merge --no-ff "hotfix/$VERSION" -m "merges hotfix/$VERSION into main"
-        git tag "v$VERSION"
-        for tag in $EXTRA_TAGS; do git tag "$tag"; done
-        git fetch origin develop
-        git checkout -B develop FETCH_HEAD
-        if git merge --no-ff main -m "merges hotfix/$VERSION into develop"; then
-          git push --atomic origin main develop "v$VERSION" $EXTRA_TAGS
-        else
-          git merge --abort
-          git push --atomic origin main "v$VERSION" $EXTRA_TAGS
-          echo "::warning title=Hotfix not on develop::Merging main into develop conflicts, so develop doesn't have v$VERSION yet; the next release merges main into develop first."
-        fi
+        release_on_newest_branches() {
+          git fetch origin main develop || return 1
+          git checkout -B main origin/main || return 1
+          if ! git merge --no-ff "hotfix/$VERSION" -m "merges hotfix/$VERSION into main"; then
+            git merge --abort
+            return 1
+          fi
+          git tag -f "v$VERSION" || return 1
+          for tag in $EXTRA_TAGS; do git tag -f "$tag" || return 1; done
+          git checkout -B develop origin/develop || return 1
+          if git merge --no-ff main -m "merges hotfix/$VERSION into develop"; then
+            git push --atomic origin main develop "v$VERSION" $EXTRA_TAGS || return 1
+          else
+            git merge --abort
+            git push --atomic origin main "v$VERSION" $EXTRA_TAGS || return 1
+            echo "::warning title=Hotfix not on develop::Merging main into develop conflicts, so develop doesn't have v$VERSION yet; the next release merges main into develop first."
+          fi
+        }
+        for attempt in 1 2 3; do
+          if release_on_newest_branches; then
+            exit 0
+          fi
+          echo "Attempt $attempt to release v$VERSION failed; main or develop may have moved."
+          sleep 5
+        done
+        echo "::error title=Hotfix not released::v$VERSION could not be merged and pushed in three attempts."
+        exit 1
