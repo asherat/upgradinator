@@ -6,7 +6,7 @@ import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import MissingDataNotices from "./MissingDataNotices.vue";
 import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, professionFormView, remakeFromSkill, skipRecipe, switchRoutes, toggleBought, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../ui/profession-page.ts";
 import { compareProfessions, hideComparison, refreshComparison } from "../ui/profession-comparison.ts";
-import { whilePlanning } from "../ui/planning.ts";
+import { planningLabel, whilePlanning } from "../ui/planning.ts";
 import { skipPlanningKey } from "../ui/profession-checklist.ts";
 import { otherPlanView, planControlsView, professionPlanView, toggleStageBought } from "../ui/profession-stage-rows.ts";
 import type { StageRow } from "../ui/profession-stage-rows.ts";
@@ -47,6 +47,10 @@ function characterToggled(name: string): void {
   if (saved !== null) {
     toggleIgnoredCharacter(saved, name);
   }
+}
+
+function comparisonAsked(): void {
+  whilePlanning("compare", compareProfessions);
 }
 
 async function formPlanMade(): Promise<void> {
@@ -190,7 +194,7 @@ function discard(): void {
       <span class="guide-skill-range"><input v-model.number="guideForm.from" type="number" min="1" :max="form.maxFrom" aria-label="From skill">→<input v-model.number="guideForm.to" type="number" min="2" :max="form.maxTo" aria-label="To skill"></span>
     </label>
     <button type="button" class="primary" :disabled="form.makeDisabled" @click="formPlanMade">{{ form.makeLabel }}</button>
-    <button type="button" class="link" :disabled="form.hasNoPrices" @click="compareProfessions">Compare professions</button>
+    <button type="button" class="link" :disabled="form.hasNoPrices" @click="comparisonAsked">{{ planningLabel("compare", "Compare professions") }}</button>
     <p class="guide-options"><label class="checkbox-line"><input v-model="guideForm.usesCooldowns" type="checkbox"> Use crafts with a cooldown</label><span v-if="form.perksLine" class="muted">{{ form.perksLine }}</span></p>
   </section>
 

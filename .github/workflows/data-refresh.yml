@@ -152,7 +152,12 @@ jobs:
       - name: Use the latest wowsims database
         id: simulator
         run: |
+          set -eo pipefail
           COMMIT=$(curl -fsSL https://api.github.com/repos/wowsims/forever/commits/master | jq -r .sha)
+          if ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Couldn't read wowsims' latest commit"
+            exit 1
+          fi
           sed -i "s/^SIMULATOR_COMMIT = \".*\"/SIMULATOR_COMMIT = \"${COMMIT}\"/" data/build.py
           echo "commit=${COMMIT}" >> "$GITHUB_OUTPUT"
       - name: Rebuild the game data

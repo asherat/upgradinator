@@ -7,7 +7,7 @@ type View = Record<string, unknown>;
 const calls = vi.hoisted(function sharedCalls() {
   const log: unknown[][] = [];
   const controlsArguments: unknown[][] = [];
-  const shared: { log: unknown[][]; controlsArguments: unknown[][]; openPath: string; form: Record<string, unknown>; plan: Record<string, unknown> | null; otherPlan: Record<string, unknown> | null; controls: Record<string, unknown> } = { log: log, controlsArguments: controlsArguments, openPath: "easy", form: {}, plan: null, otherPlan: null, controls: {} };
+  const shared: { log: unknown[][]; controlsArguments: unknown[][]; openPath: string; form: Record<string, unknown>; plan: Record<string, unknown> | null; otherPlan: Record<string, unknown> | null; controls: Record<string, unknown>; busyKey: string } = { busyKey: "", log: log, controlsArguments: controlsArguments, openPath: "easy", form: {}, plan: null, otherPlan: null, controls: {} };
   return shared;
 });
 
@@ -53,6 +53,12 @@ vi.mock("../../web/src/ui/profession-comparison.ts", function comparisonMock() {
 });
 vi.mock("../../web/src/ui/planning.ts", function planningMock() {
   return {
+    planningLabel: function label(key: string, text: string) {
+      if (key === calls.busyKey) {
+        return "Making the plan…";
+      }
+      return text;
+    },
     whilePlanning: function planning(key: string, work: () => void) {
       calls.log.push(["whilePlanning", key]);
       work();
@@ -217,9 +223,16 @@ test("Make new plans with the auction house tab open makes that one first and th
   expect(calls.log).toEqual([["whilePlanning", "form"], ["makeGuide", "profit", undefined], ["whilePlanning", "tab:easy"], ["makeGuide", "easy", true]]);
 });
 
-test("Compare professions compares them and makes no plan", async function compares() {
+test("Compare professions compares them as planning work and makes no plan", async function compares() {
   await page().find(".guide-form button.link").trigger("click");
-  expect(calls.log).toEqual([["compareProfessions"]]);
+  expect(calls.log).toEqual([["whilePlanning", "compare"], ["compareProfessions"]]);
+});
+
+test("Compare professions says it's working while it compares", function comparingLabel() {
+  expect(page().find(".guide-form button.link").text()).toBe("Compare professions");
+  calls.busyKey = "compare";
+  expect(page().find(".guide-form button.link").text()).toBe("Making the plan…");
+  calls.busyKey = "";
 });
 
 test("the make button is off while the form can't make a plan, and Compare professions without prices", function disabledButtons() {
