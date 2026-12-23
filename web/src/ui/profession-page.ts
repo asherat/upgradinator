@@ -9,8 +9,8 @@ import type { Guide, GuideOptions } from "../profession-guide.ts";
 import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
 import type { CrafterLookup, InventoryCharacter, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
-import { boughtKeyOf, isAfterInventory, planSteps, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
-import { materialRoutes, remainingNetCost } from "../profession-stages.ts";
+import { boughtKeyOf, planSteps, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
+import { materialRoutes, remainingNetCost, savesEnough } from "../profession-stages.ts";
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
 import type { CrafterContext } from "../profession-plan.ts";
@@ -380,13 +380,6 @@ function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void 
   saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipeIds));
 }
 
-const NEW_PLAN_MIN_SAVING = 10000;
-const NEW_PLAN_MIN_SHARE = 0.1;
-
-export function savesEnough(saving: number, base: number): boolean {
-  return saving >= NEW_PLAN_MIN_SAVING && saving >= base * NEW_PLAN_MIN_SHARE;
-}
-
 export interface NewPlanHint {
   from: number;
   text: string;
@@ -564,14 +557,6 @@ export function toggleSteps(saved: SavedGuide, indexes: number[]): void {
   }
   saved.doneStepsAt = tickedAt;
   savePlanChange();
-}
-
-export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
-  if (saved.boughtMaterials.indexOf(key) === -1) {
-    return false;
-  }
-  const tickedAt = (saved.boughtAt || {})[key];
-  return tickedAt === undefined || isAfterInventory(tickedAt, savedAt);
 }
 
 export function setBoughtTicks(saved: SavedGuide, keys: string[], bought: boolean): void {

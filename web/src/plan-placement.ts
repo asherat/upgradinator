@@ -1,0 +1,207 @@
+import "./legacy.ts";
+import { dungeonZoneIn } from "./dungeon-places.ts";
+import { isAuctionPreferred, unitCost } from "./prices.ts";
+import { activeRouteLegs, dungeonOfSource, routeLegs } from "./route.ts";
+import { firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, obtainableSources, questLogQuests, questsThenDrops, sourceCost } from "./sources.ts";
+import type { Character, FolderData, Item, ItemSource, RouteLeg, Snapshot } from "./types.ts";
+import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, sourceOnPath } from "./upgrades.ts";
+import type { PathSource } from "./upgrades.ts";
+
+export type PlanKind = "owned" | "quest" | "drop" | "vendor" | "craft" | "auction" | "unknown";
+
+export interface Placement {
+  key: string;
+  title: string;
+  order: number;
+  sortName: string;
+  kind: PlanKind;
+  source: ItemSource | null;
+}
+
+const OWNED_ORDER = -1;
+const BUY_ORDER = 0;
+const CRAFT_ORDER = 1;
+const ROUTE_ORDER = 1000;
+const ELSEWHERE_ORDER = 2000;
+const OTHER_ORDER = 4000;
+const DUNGEON_AFTER_ZONE = 0.5;
+
+function routeLegIndex(character: Character, snapshot: Snapshot, leg: RouteLeg): number {
+  const legs = routeLegs(character, snapshot);
+  for (let index = 0; index < legs.length; index += 1) {
+    if (legs[index].zone === leg.zone && legs[index].fromLevel === leg.fromLevel) {
+      return index;
+    }
+  }
+  return 0;
+}
+
+function firstOfType(sources: ItemSource[], type: string): ItemSource | null {
+  for (const source of sources) {
+    if (source.type === type) {
+      return source;
+    }
+  }
+  return null;
+}
+
+function pathPlacement(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  return placementOnPath(freeSourceOnPath(item, snapshot, character, folder), snapshot, character, folder);
+}
+
+function paidPathPlacement(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  return placementOnPath(sourceOnPath(item, snapshot, character, folder), snapshot, character, folder);
+}
+
+function placementOnPath(onPath: PathSource | null, snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  if (onPath === null) {
+    return null;
+  }
+  if (onPath.leg.anywhere) {
+    return dungeonPlacement(String(onPath.leg.zone), onPath.source, snapshot, character, folder);
+  }
+  return legPlacement(onPath.leg, character, snapshot, onPath.source);
+}
+
+function legPlacement(leg: RouteLeg, character: Character, snapshot: Snapshot, source: ItemSource): Placement {
+  return {
+    key: "route:" + leg.zone + ":" + leg.fromLevel,
+    title: leg.zone + " (" + leg.fromLevel + "–" + leg.toLevel + ")",
+    order: ROUTE_ORDER + routeLegIndex(character, snapshot, leg),
+    sortName: leg.zone as string,
+    kind: source.type as PlanKind,
+    source: source
+  };
+}
+
+function zonePlacement(zoneName: string, source: ItemSource, snapshot: Snapshot, character: Character): Placement {
+  const leg = routeLegOfZone(character, snapshot, zoneName);
+  if (leg !== null) {
+    return legPlacement(leg, character, snapshot, source);
+  }
+  return { key: "place:" + zoneName, title: zoneName, order: ELSEWHERE_ORDER, sortName: zoneName, kind: source.type as PlanKind, source: source };
+}
+
+function vendorPlacement(vendor: ItemSource, snapshot: Snapshot, character: Character): Placement {
+  if (!vendor.zone) {
+    return { key: "vendors", title: "Vendors", order: ELSEWHERE_ORDER, sortName: "~Vendors", kind: "vendor", source: vendor };
+  }
+  return zonePlacement(vendor.zone, vendor, snapshot, character);
+}
+
+function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string): RouteLeg | null {
+  for (const leg of activeRouteLegs(character, snapshot)) {
+    if (leg.zone === zoneName) {
+      return leg;
+    }
+  }
+  return null;
+}
+
+function dungeonPlacement(dungeonName: string, source: ItemSource, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+  const dungeonLeg = routeLegOfZone(character, snapshot, dungeonName);
+  if (dungeonLeg !== null) {
+    return legPlacement(dungeonLeg, character, snapshot, source);
+  }
+  const zoneName = dungeonZoneIn(folder.questie, dungeonName);
+  const key = "dungeon:" + dungeonName;
+  if (zoneName === null) {
+    return { key: key, title: dungeonName + " (dungeon)", order: ELSEWHERE_ORDER, sortName: dungeonName, kind: source.type as PlanKind, source: source };
+  }
+  const title = dungeonName + " (dungeon in " + zoneName + ")";
+  const leg = routeLegOfZone(character, snapshot, zoneName);
+  if (leg === null) {
+    return { key: key, title: title, order: ELSEWHERE_ORDER, sortName: zoneName + " ~" + dungeonName, kind: source.type as PlanKind, source: source };
+  }
+  return { key: key, title: title, order: ROUTE_ORDER + routeLegIndex(character, snapshot, leg) + DUNGEON_AFTER_ZONE, sortName: title, kind: source.type as PlanKind, source: source };
+}
+
+function questOrDropPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  const source = questsThenDrops(sources)[0];
+  if (source === undefined || !source.zone) {
+    return null;
+  }
+  const dungeon = dungeonOfSource(source);
+  if (dungeon !== null) {
+    return dungeonPlacement(dungeon.name, source, snapshot, character, folder);
+  }
+  return zonePlacement(source.zone, source, snapshot, character);
+}
+
+function isAuctionHouseMuchCheaper(item: Item, vendor: ItemSource, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+  if (!isBuyableOnAuctionHouse(item, character, folder)) {
+    return false;
+  }
+  const vendorPrice = sourceCost(vendor, snapshot, folder);
+  const auctionPrice = unitCost(folder.tsm, item.id);
+  return vendorPrice !== null && auctionPrice !== null && isAuctionPreferred(vendorPrice, auctionPrice);
+}
+
+function auctionPlacement(): Placement {
+  return { key: "buy", title: "Buy on the auction house", order: BUY_ORDER, sortName: "Buy", kind: "auction", source: null };
+}
+
+function vendorOrAuctionPlacement(item: Item, vendor: ItemSource, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+  if (isAuctionHouseMuchCheaper(item, vendor, snapshot, character, folder)) {
+    return auctionPlacement();
+  }
+  return vendorPlacement(vendor, snapshot, character);
+}
+
+export function placement(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+  const sources = obtainableSources(item, snapshot, character, folder);
+  const owned = firstOfType(sources, "owned");
+  if (owned !== null) {
+    return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
+  }
+  const ordered = questLogFirst(sources, snapshot);
+  if (countsOnlyPathSources(character)) {
+    return pathPlacement(item, snapshot, character, folder) || questLogPlacement(sources, snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement();
+  }
+  return questOrDropPlacement(freeSources(ordered, snapshot, folder), snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement();
+}
+
+function questLogFirst(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
+  const carried = questLogQuests(sources, snapshot);
+  return carried.concat(sources.filter(function isNotCarried(source) {
+    return carried.indexOf(source) === -1;
+  }));
+}
+
+function questLogPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  return questOrDropPlacement(freeSources(questLogQuests(sources, snapshot), snapshot, folder), snapshot, character, folder);
+}
+
+function freeSources(sources: ItemSource[], snapshot: Snapshot, folder: FolderData): ItemSource[] {
+  return sources.filter(function isFree(source) {
+    return isFreeSource(source, snapshot, folder);
+  });
+}
+
+function classQuestPlacement(sources: ItemSource[], snapshot: Snapshot, character: Character): Placement | null {
+  const quest = ownClassQuests(sources, snapshot, character)[0];
+  if (quest === undefined) {
+    return null;
+  }
+  return zonePlacement(String(quest.zone), quest, snapshot, character);
+}
+
+function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  const vendor = firstOfType(sources, "vendor");
+  if (vendor !== null) {
+    return vendorOrAuctionPlacement(item, vendor, snapshot, character, folder);
+  }
+  const craft = firstCraftSource(sources);
+  if (craft !== null) {
+    return { key: "craft", title: "Craft", order: CRAFT_ORDER, sortName: "Craft", kind: "craft", source: craft };
+  }
+  if (isBuyableOnAuctionHouse(item, character, folder)) {
+    return auctionPlacement();
+  }
+  return null;
+}
+
+function otherPlacement(): Placement {
+  return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: "unknown", source: null };
+}
+

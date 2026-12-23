@@ -1,5 +1,6 @@
 import { state } from "../state.ts";
-import { instanceNameOf } from "../route.ts";
+import { dungeonEntranceIn, guideZoneOfDungeon } from "../dungeon-places.ts";
+import type { DungeonEntrance } from "../dungeon-places.ts";
 import type { MapZone } from "../types.ts";
 
 const MAP_POPOVER_GAP = 8;
@@ -169,48 +170,8 @@ export function enableMapPopovers(): void {
   document.addEventListener("focusout", handleMapPointerOut);
 }
 
-export function dungeonEntrance(dungeonName: string | undefined): { zone: string; x: number; y: number } | null {
-  if (state.questie === null || !state.questie.dungeonEntrances || !dungeonName) {
-    return null;
-  }
-  const entrances = state.questie.dungeonEntrances;
-  const instanceName = instanceNameOf(dungeonName);
-  if (entrances[instanceName]) {
-    return entrances[instanceName];
-  }
-  for (const name of Object.keys(entrances)) {
-    if (name.startsWith(instanceName + ":")) {
-      return entrances[name];
-    }
-  }
-  return null;
-}
-
-function guideZoneOfDungeon(dungeonName: string): string | null {
-  if (!window.ZONE_GUIDE) {
-    return null;
-  }
-  const instanceName = instanceNameOf(dungeonName);
-  for (const zone of window.ZONE_GUIDE.zones) {
-    for (const dungeon of zone.dungeons || []) {
-      if (dungeon.name === instanceName) {
-        return zone.name;
-      }
-    }
-  }
-  return null;
-}
-
-export function dungeonZone(dungeonName: string): string | null {
-  const guideZone = guideZoneOfDungeon(dungeonName);
-  if (guideZone !== null) {
-    return guideZone;
-  }
-  const entrance = dungeonEntrance(dungeonName);
-  if (entrance === null || !entrance.zone) {
-    return null;
-  }
-  return entrance.zone;
+export function dungeonEntrance(dungeonName: string | undefined): DungeonEntrance | null {
+  return dungeonEntranceIn(state.questie, dungeonName);
 }
 
 export function placeForSource(source: PlaceSource): Place {

@@ -170,6 +170,13 @@ function remainingPart(step: GuideStep, fromSkill: number, chanceBonus: number):
   return partLeft(step, fromSkill, chanceBonus);
 }
 
+const NEW_PLAN_MIN_SAVING = 10000;
+const NEW_PLAN_MIN_SHARE = 0.1;
+
+export function savesEnough(saving: number, base: number): boolean {
+  return saving >= NEW_PLAN_MIN_SAVING && saving >= base * NEW_PLAN_MIN_SHARE;
+}
+
 export function remainingNetCost(saved: SavedGuide, context: CrafterContext, supply: Supply, fromSkill: number): number {
   const guide = saved.guide;
   const chanceBonus = workingOvertimeBonus(guide.workingOvertimeRank);
