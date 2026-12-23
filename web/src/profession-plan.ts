@@ -355,16 +355,22 @@ export function boughtKeyOf(rankName: string, itemId: number): string {
   return rankName + ":" + itemId;
 }
 
-function boughtKeptOf(saved: SavedGuide): number[][] {
-  return saved.guide.steps.map(function boughtOf(step) {
-    const rankName = skillRankAt(step.from).name;
-    return (step.keptToSell || []).filter(function isTicked(itemId) {
-      const key = boughtKeyOf(rankName, itemId);
-      return saved.boughtMaterials.some(function isItsTick(ticked) {
-        return ticked === key || ticked.indexOf(key + ":") === 0;
-      });
-    });
+function hasBuyTick(saved: SavedGuide, key: string): boolean {
+  return saved.boughtMaterials.some(function isItsTick(ticked) {
+    return ticked === key || ticked.indexOf(key + ":") === 0;
   });
+}
+
+function withoutBoughtKept(saved: SavedGuide, step: GuideStep): GuideStep {
+  const kept = step.keptToSell || [];
+  const rankName = skillRankAt(step.from).name;
+  const stillKept = kept.filter(function isNotBought(itemId) {
+    return !hasBuyTick(saved, boughtKeyOf(rankName, itemId));
+  });
+  if (stillKept.length === kept.length) {
+    return step;
+  }
+  return Object.assign({}, step, { keptToSell: stillKept });
 }
 
 export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
@@ -487,16 +493,16 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     if (first === null) {
       return null;
     }
-    return laterBatchPart(planning[index], first);
+    return withoutBoughtKept(saved, laterBatchPart(planning[index], first));
   });
   const batched = planning.map(function firstPartOf(step, index) {
     const first = batches[index];
     if (first === null) {
-      return step;
+      return withoutBoughtKept(saved, step);
     }
-    return batchPart(step, first);
+    return withoutBoughtKept(saved, batchPart(step, first));
   });
-  const planned = planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts, laterParts: laterParts, boughtKept: boughtKeptOf(saved) });
+  const planned = planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts, laterParts: laterParts });
   steps.forEach(function attach(entry, index) {
     if (entry.done) {
       return;

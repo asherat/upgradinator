@@ -25,11 +25,14 @@ export const settingsForm = reactive({
 
 export const removal = reactive({ slug: "", name: "" });
 
-export const settingsLoad: { before: Settings | null; canUndo: boolean } = reactive({ before: null, canUndo: false });
+const settingsLoad: { before: Settings | null } = reactive({ before: null });
+
+export function canUndoSettingsLoad(): boolean {
+  return settingsLoad.before !== null;
+}
 
 function forgetSettingsLoad(): void {
   settingsLoad.before = null;
-  settingsLoad.canUndo = false;
 }
 
 const STALE_AFTER_MILLISECONDS = 30 * 24 * 60 * 60 * 1000;
@@ -309,7 +312,6 @@ function applyImportedText(text: string): void {
   }
   saveSettings();
   settingsLoad.before = before;
-  settingsLoad.canUndo = true;
   setStatus("Settings loaded.", "success");
 }
 
@@ -317,9 +319,9 @@ export function undoSettingsLoad(): void {
   if (settingsLoad.before === null) {
     return;
   }
-  adoptSettings(settingsLoad.before);
+  showSettings(settingsLoad.before);
+  saveSettings();
   forgetSettingsLoad();
-  showCharacterChange();
   setStatus("Your settings are as they were before.", "success");
 }
 

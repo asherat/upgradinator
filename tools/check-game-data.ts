@@ -149,32 +149,44 @@ export function gameDataSummary(now: GameData, before: GameData): string {
   return counts(now, before).concat([gapCount(now, before)]).map(changeText).join(", ");
 }
 
-function dungeonQuestCount(dungeons: { questIds: number[] }[]): number {
+function listLength(list: unknown): number {
+  return (list as unknown[]).length;
+}
+
+function keyCount(record: unknown): number {
+  return Object.keys(record as object).length;
+}
+
+function dungeonQuestCount(dungeons: unknown): number {
   let count = 0;
-  for (const dungeon of dungeons) {
+  for (const dungeon of dungeons as { questIds: number[] }[]) {
     count += dungeon.questIds.length;
   }
   return count;
 }
 
+interface OtherCount {
+  name: string;
+  fileName: string;
+  global: "FOREVER_ELITE_QUEST_IDS" | "FOREVER_DUNGEONS" | "FOREVER_ZONES" | "FOREVER_RECIPE_LEVELS";
+  count: (data: unknown) => number;
+}
+
+const OTHER_COUNTS: OtherCount[] = [
+  { name: "Elite quests", fileName: "quests.js", global: "FOREVER_ELITE_QUEST_IDS", count: listLength },
+  { name: "Dungeons", fileName: "dungeons.js", global: "FOREVER_DUNGEONS", count: listLength },
+  { name: "Dungeon quests", fileName: "dungeons.js", global: "FOREVER_DUNGEONS", count: dungeonQuestCount },
+  { name: "Zones", fileName: "zones.js", global: "FOREVER_ZONES", count: keyCount },
+  { name: "Recipe levels", fileName: "recipe-levels.js", global: "FOREVER_RECIPE_LEVELS", count: keyCount }
+];
+
 function otherData(read: (fileName: string) => string | null): Record<string, number> {
   const others: Record<string, number> = {};
-  const quests = read("quests.js");
-  if (quests !== null) {
-    others["Elite quests"] = dataGlobal(quests, "FOREVER_ELITE_QUEST_IDS").length;
-  }
-  const dungeons = read("dungeons.js");
-  if (dungeons !== null) {
-    others["Dungeons"] = dataGlobal(dungeons, "FOREVER_DUNGEONS").length;
-    others["Dungeon quests"] = dungeonQuestCount(dataGlobal(dungeons, "FOREVER_DUNGEONS"));
-  }
-  const zones = read("zones.js");
-  if (zones !== null) {
-    others["Zones"] = Object.keys(dataGlobal(zones, "FOREVER_ZONES")).length;
-  }
-  const levels = read("recipe-levels.js");
-  if (levels !== null) {
-    others["Recipe levels"] = Object.keys(dataGlobal(levels, "FOREVER_RECIPE_LEVELS")).length;
+  for (const other of OTHER_COUNTS) {
+    const text = read(other.fileName);
+    if (text !== null) {
+      others[other.name] = other.count(dataGlobal(text, other.global));
+    }
   }
   return others;
 }
