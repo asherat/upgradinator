@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
+import { priorityListView } from "../web/src/ui/upgrade-rows.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { state } from "../web/src/state.ts";
 import { characterHeader, gearPageView } from "../web/src/ui/character-header.ts";
@@ -423,6 +424,19 @@ test("an upgrade shows two sources, the one that counts first: what you have, th
   assert.deepEqual(shown(), [sand, far]);
   snapshot.questLog = [{ questId: 802, complete: false }];
   assert.deepEqual(shown(), [frost, sand]);
+});
+
+test("the list says it's empty only once a connected folder has been read", function emptyOnlyAfterRead() {
+  const { state } = resetPlanner([]);
+  state.upgradeOptions = [];
+  state.wowFolderConnected = false;
+  assert.equal(priorityListView()?.isEmpty, true);
+  state.wowFolderConnected = true;
+  state.folderRead = false;
+  assert.equal(priorityListView()?.isEmpty, false);
+  state.folderRead = true;
+  assert.equal(priorityListView()?.isEmpty, true);
+  state.wowFolderConnected = false;
 });
 
 test("an upgrade's prices are per unit of the active spec", function optionPriceList() {

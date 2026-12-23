@@ -153,5 +153,6 @@ export function priorityListView(): PriorityListView | null {
   }
   const allOptions = (state.upgradeOptions || []) as (UpgradeOptions | PairedUpgradeOptions)[];
   const entries = upgradeRows(allOptions, player.character, player.snapshot).map(priorityListEntry);
-  return { character: player.character, snapshot: player.snapshot, entries: entries, isEmpty: entries.length === 0 };
+  const isBeingRead = state.wowFolderConnected && !state.folderRead;
+  return { character: player.character, snapshot: player.snapshot, entries: entries, isEmpty: entries.length === 0 && !isBeingRead };
 }
