@@ -48,12 +48,18 @@ export function readFolderQuietly(): Promise<void> {
   return readWowFolder(false).then(redrawPage, reportFolderError);
 }
 
-export function dropPricesOfAnotherScope(): void {
+export function forgetPricesOfAnotherScope(): boolean {
   if (!hasPricesOfAnotherScope()) {
-    return;
+    return false;
   }
   state.tsm = null;
-  readFolderQuietly();
+  return true;
+}
+
+export function dropPricesOfAnotherScope(): void {
+  if (forgetPricesOfAnotherScope()) {
+    readFolderQuietly();
+  }
 }
 
 export function followCharacterChange(): void {

@@ -11,7 +11,7 @@ import { readWowFolder, useFolderScope } from "./folder-data.ts";
 import { enableMapPopovers } from "./ui/map-popover.ts";
 import * as plannerState from "./state.ts";
 import { restoreAddonCharacters } from "./addon.ts";
-import { loadState } from "./state.ts";
+import { loadState, setStatus } from "./state.ts";
 import { reportFolderError } from "./ui/folder-error.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
@@ -44,6 +44,10 @@ export function startToolPage(toolPage: ToolPage): void {
   }
 
   watchPageErrors();
+  if (!window.FOREVER_RECIPES) {
+    setStatus("Game data didn't load. Reload the page.", "error");
+    return;
+  }
   exposeForDebugging({ TSM: TSM, QUESTIE: QUESTIE });
   exposeForDebugging(plannerState);
   exposeForDebugging({ WOW_FOLDER: WOW_FOLDER, readWowFolder: readWowFolder });
