@@ -1708,6 +1708,33 @@ test("a plan leaves out two patterns together when leaving out the first alone i
   }
 });
 
+test("a plan tries leaving out a pattern only its other variants use, since that can uncover a better plan", function leavesOutUnchosenPattern() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140], 3: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(50), [WOOL]: auction(200), [BOLT]: auction(62), [PATTERN]: auction(500) },
+    trainingCosts: { recipes: { 2: 100 }, ranks: {} }
+  });
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [190, 1, 10, ""], 102: [0, 1, 10, ""] };
+  try {
+    const options = { knownRecipeIds: [3], canCraft: ANYONE, ownedTools: [] };
+    const greedy = buildGuide("Tailoring", 70, 80, options, currentSupply());
+    assert.deepEqual(greedy.steps.map(function recipeOf(step) { return step.recipeId; }), [2, 2]);
+    assert.equal(greedy.total, 2100);
+    assert.equal(netCost(greedy), 200);
+    const checked = buildGuideCheckingPatterns("Tailoring", 70, 80, options, currentSupply());
+    assert.deepEqual(checked.steps.map(function recipeOf(step) { return step.recipeId; }), [3, 3]);
+    assert.deepEqual(checked.leftOutRecipeIds, [1]);
+    assert.equal(checked.total, 620);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
 test("a plan keeps a pattern it can't do without, even when the plan without it would cost less because it stops early", function keepsNeededPattern() {
   setUp({
     recipes: [
