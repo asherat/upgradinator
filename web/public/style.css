@@ -638,6 +638,11 @@ button:disabled {
   padding-left: 1.6em;
 }
 
+.priority-empty {
+  margin-left: -1.6em;
+  list-style: none;
+}
+
 .priority::marker {
   font-family: var(--font-display);
   font-weight: 600;
