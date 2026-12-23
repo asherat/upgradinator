@@ -987,6 +987,13 @@ export function planList(list: CraftingList, crafterName: string, supply: Supply
   return plannedInOrder(list, shownOrder, crafterName, supply);
 }
 
+export function planListForTotals(list: CraftingList, plans: Plan[], crafterName: string, supply: Supply): Plan[] {
+  if (list.sharesMaterials) {
+    return plans;
+  }
+  return planList(Object.assign({}, list, { sharesMaterials: true }), crafterName, supply);
+}
+
 export function collectNodes(node: PlanNode, collected: PlanNode[]): PlanNode[] {
   collected.push(node);
   for (const child of node.children) {

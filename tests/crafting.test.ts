@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
-import { aggregatePlans, cheapestRecipeFor, craftingAndPatternItemIds, createStockPool, defaultCraftingList, marketCost, planEntries, planList, recipesByItem, restTotal } from "../web/src/crafting-plan.ts";
+import { aggregatePlans, cheapestRecipeFor, craftingAndPatternItemIds, createStockPool, defaultCraftingList, marketCost, planEntries, planList, planListForTotals, recipesByItem, restTotal } from "../web/src/crafting-plan.ts";
 import type { CraftingEntry, Inventory, PlanMode, Recipe } from "../web/src/crafting-plan.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
@@ -252,6 +252,9 @@ test("in list order the first craft takes your materials; switched off, each cra
   plans = planList(crafting.list, "Test Hero", currentSupply());
   assert.equal(plans[0].root.children[0].ownUsed, 4);
   assert.equal(plans[1].root.children[0].ownUsed, 4);
+  const totals = aggregatePlans(planListForTotals(crafting.list, plans, "Test Hero", currentSupply()));
+  assert.deepEqual(totals.taking.map(function takenOf(line) { return [line.character, line.itemId, line.count]; }), [["Alt", LEATHER, 4]], "the totals count your materials once");
+  assert.deepEqual(totals.shopping.filter(function isLeather(line) { return line.itemId === LEATHER; }).map(function boughtOf(line) { return line.quantity; }), [4]);
 });
 
 function setUpTwoCraftsSharingLeather(): void {
