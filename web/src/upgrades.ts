@@ -158,7 +158,7 @@ function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: 
   return best;
 }
 
-function freeSourceOnPathOf(item: Item, context: PathContext, countsLeg: (leg: RouteLeg) => boolean, countsSource: (source: ItemSource, context: PathContext) => boolean): PathSource | null {
+function pathSourceOf(item: Item, context: PathContext, countsLeg: (leg: RouteLeg) => boolean, countsSource: (source: ItemSource, context: PathContext) => boolean): PathSource | null {
   const sources = obtainableSources(item, context.snapshot, context.character, context.folder).filter(function isCountedSource(source) {
     return countsSource(source, context);
   });
@@ -169,24 +169,20 @@ export function routeAvailability(item: Item, snapshot: Snapshot, character: Cha
   return availabilityOnPath(item, pathContext(snapshot, character, folder));
 }
 
-export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): PathSource | null {
+function countedSourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData, countsSource: (source: ItemSource, context: PathContext) => boolean): PathSource | null {
   if (!countsOnlyPathSources(character)) {
     return null;
   }
   const context = pathContext(snapshot, character, folder);
-  return freeSourceOnPathOf(item, context, context.countsLeg, isFreeInContext);
+  return pathSourceOf(item, context, context.countsLeg, countsSource);
 }
 
-function isAnySource(): boolean {
-  return true;
+export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): PathSource | null {
+  return countedSourceOnPath(item, snapshot, character, folder, isFreeInContext);
 }
 
 export function sourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): PathSource | null {
-  if (!countsOnlyPathSources(character)) {
-    return null;
-  }
-  const context = pathContext(snapshot, character, folder);
-  return freeSourceOnPathOf(item, context, context.countsLeg, isAnySource);
+  return countedSourceOnPath(item, snapshot, character, folder, isQuestOrDrop);
 }
 
 function isFreeInContext(source: ItemSource, context: PathContext): boolean {
@@ -278,12 +274,16 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
   return candidates.sort(compareCandidates);
 }
 
+function onTheWaySource(item: Item, context: PathContext): PathSource | null {
+  return pathSourceOf(item, context, isPathLeg, isOnTheWaySource);
+}
+
 function isFreeOnPath(item: Item, context: PathContext): boolean {
-  return freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource) !== null;
+  return onTheWaySource(item, context) !== null;
 }
 
 function isFreeOnPathBy(item: Item, context: PathContext, level: number): boolean {
-  const free = freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource);
+  const free = onTheWaySource(item, context);
   return free !== null && free.level <= level;
 }
 
@@ -934,14 +934,12 @@ function weaponStyle(ranking: RankingRun, mainHand: SlotDefinition, offHand: Slo
   if (anyStyle.main === null || anyStyle.off === null) {
     return anyStyle;
   }
-  if (!isTwoHanded(anyStyle.main.best.item)) {
-    return weaponOptions(ranking, slots, found.main.filter(isOneHanded));
-  }
-  if (wearsTwoHander(ranking.snapshot)) {
+  const isBestTwoHanded = isTwoHanded(anyStyle.main.best.item);
+  if (isBestTwoHanded && wearsTwoHander(ranking.snapshot)) {
     return { main: optionsAmong(mainHand, found.main.filter(isTwoHandedCandidate), ranking.snapshot, ranking.character, emptyBlockList(), ranking.folder), off: null };
   }
   const oneHanded = weaponOptions(ranking, slots, found.main.filter(isOneHanded));
-  if (bestGainOf(oneHanded.main) + bestGainOf(oneHanded.off) > anyStyle.main.best.gain) {
+  if (!isBestTwoHanded || bestGainOf(oneHanded.main) + bestGainOf(oneHanded.off) > anyStyle.main.best.gain) {
     return oneHanded;
   }
   return { main: anyStyle.main, off: null };
