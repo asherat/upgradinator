@@ -362,6 +362,16 @@ test("in Dungeons mode with a path, only the dungeons on it count", function dun
   assert.equal(isOffPath(keepCollar, snapshot, character, state), false);
 });
 
+test("a dungeon leg that starts before the dungeon opens counts its drops from the level it opens", function earlyDungeonLegCountsFromOpening() {
+  const keepCollar = sampleItem({ id: 64, name: "Keep Collar", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 10, stats: { AGILITY: 10 }, sources: [{ type: "drop", npcId: 3914, npc: "Rethilgore", zone: "Shadowfang Keep" }] });
+  const { character, snapshot, state } = resetPlanner([keepCollar], { playstyle: "dungeons", route: { startLevel: 12, legs: [{ zone: "Shadowfang Keep", toLevel: 22 }] } });
+  snapshot.level = 12;
+  assert.equal(routeAvailability(keepCollar, snapshot, character, state).level, 20);
+  snapshot.level = 21;
+  character.route = { startLevel: 21, legs: [{ zone: "Shadowfang Keep", toLevel: 24 }] };
+  assert.equal(routeAvailability(keepCollar, snapshot, character, state).level, 21);
+});
+
 test("while questing, a quest of your own class counts wherever you level, from its level; another class's, a city's, or one in Dungeons mode doesn't", function ownClassQuestsCountAnywhere() {
   const classCloak = sampleItem({ id: 182, name: "Grove Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [{ type: "quest", questId: 902, quest: "Grove Lesson", zone: "Druid", level: 44 }] });
   const otherClassCloak = sampleItem({ id: 183, name: "Shield Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 9 }, sources: [questSource(903, "Shield Lesson", "Warrior")] });
