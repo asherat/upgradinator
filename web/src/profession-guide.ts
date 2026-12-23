@@ -91,7 +91,6 @@ export interface GuideSkipCost {
   spendsMore?: number;
 }
 
-const EASY_SPEND_MARGIN = 0.25;
 const COUNTED_BACK_SHARE = 0.75;
 const STEP_BACK_SHARES = [0, 0.5, COUNTED_BACK_SHARE];
 function stylesWithShare(share: number): PlanStyle[] {
@@ -231,23 +230,12 @@ function furthestReaching(guides: Guide[]): Guide[] {
   });
 }
 
-function guidesWithinLimit(guides: Guide[], countsAuctionSales: boolean): Guide[] {
-  const reaching = furthestReaching(guides);
-  if (countsAuctionSales) {
-    return reaching;
-  }
-  const spendLimit = spendOf(lowestBy(reaching, spendOf)) * (1 + EASY_SPEND_MARGIN);
-  return reaching.filter(function isWithinLimit(guide) {
-    return spendOf(guide) <= spendLimit;
-  });
+export function lowestNetGuide(guides: Guide[]): Guide {
+  return lowestBy(furthestReaching(guides), netCost);
 }
 
-export function lowestNetGuide(guides: Guide[], countsAuctionSales: boolean): Guide {
-  return lowestBy(guidesWithinLimit(guides, countsAuctionSales), netCost);
-}
-
-export function chosenGuide(guides: Guide[], countsAuctionSales: boolean): Guide {
-  return lowestBy(guidesWithinLimit(guides, countsAuctionSales), weighedCost);
+export function chosenGuide(guides: Guide[]): Guide {
+  return lowestBy(furthestReaching(guides), weighedCost);
 }
 
 function unlearnedRecipeIds(options: GuideOptions): number[] {
@@ -292,7 +280,7 @@ function partsWorthMakingEarly(planned: PlannedGuide, candidates: Candidate[], f
 
 function withPartsMadeEarly(basis: PlanBasis, from: number, to: number, options: GuideOptions, supply: Supply, plans: PlannedGuide[]): Guide[] {
   const guides = plans.map(guideOf);
-  const chosen = plans[guides.indexOf(chosenGuide(guides, Boolean(options.countsAuctionSales)))];
+  const chosen = plans[guides.indexOf(chosenGuide(guides))];
   const wanted = partsWorthMakingEarly(chosen, basis.candidates, from);
   if (wanted.size === 0) {
     return guides;
@@ -313,7 +301,7 @@ export function guideVariants(profession: string, from: number, to: number, opti
 }
 
 export function buildGuide(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide {
-  return chosenGuide(guideVariants(profession, from, to, options, supply), Boolean(options.countsAuctionSales));
+  return chosenGuide(guideVariants(profession, from, to, options, supply));
 }
 
 function leftoverValue(made: Map<number, number>, values: Map<number, MoneyBack>, supply: Supply, sellsOnAuctionHouse: boolean): number {
