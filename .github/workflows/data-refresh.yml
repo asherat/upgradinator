@@ -195,6 +195,7 @@ jobs:
             mkdir -p refreshed
             git diff --name-only -- web/public/data addons/UpgradinatorScanner/ScanList.lua | xargs -I{} cp --parents {} refreshed/
             echo "$SIMULATOR_COMMIT" > refreshed/simulator-commit
+            git rev-parse HEAD > refreshed/base-commit
           fi
       - name: Keep the new data for the release job
         if: steps.changes.outputs.changed == 'true'
@@ -234,7 +235,12 @@ jobs:
       - name: Put the new data in place
         run: |
           COMMIT=$(cat refreshed/simulator-commit)
-          rm refreshed/simulator-commit
+          BASE=$(cat refreshed/base-commit)
+          rm refreshed/simulator-commit refreshed/base-commit
+          if ! git diff --quiet "$BASE" HEAD -- data tools web/public/data web/src/profession-recipes.ts addons/UpgradinatorScanner/ScanList.lua; then
+            echo "::error title=Rebuild is out of date::main's builders or game data changed since this rebuild started, so its files aren't released. Start the refresh again."
+            exit 1
+          fi
           cp -r refreshed/. .
           rm -rf refreshed
           sed -i "s/^SIMULATOR_COMMIT = \".*\"/SIMULATOR_COMMIT = \"${COMMIT}\"/" data/build.py

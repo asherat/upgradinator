@@ -1,0 +1,160 @@
+import "./legacy.ts";
+import { beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "./scoring.ts";
+import type { WeaponPartners } from "./scoring.ts";
+import { equippedItemIds, itemById } from "./sources.ts";
+import type { Character, Item, PlanPick, Snapshot, Weights } from "./types.ts";
+
+export type StoredPlan = Record<string, PlanPick[] | PlanPick>;
+
+export type SpecPlans = Record<string, Record<string, PlanPick[]>>;
+
+export function slotPicks(plan: StoredPlan, slotKey: string): PlanPick[] {
+  const picks = plan[slotKey];
+  if (!picks) {
+    return [];
+  }
+  if (Array.isArray(picks)) {
+    return picks;
+  }
+  return [picks];
+}
+
+export function isSamePick(pick: PlanPick, item: Item): boolean {
+  return pick.itemId === item.id && (pick.suffixName || "") === ((item.suffix && item.suffix.name) || "");
+}
+
+export function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
+  return slotPicks(plan, slotKey).some(function matches(pick) {
+    return isSamePick(pick, item);
+  });
+}
+
+export function addPick(plan: Record<string, PlanPick[]>, slotKey: string, pick: PlanPick): void {
+  setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pick]));
+}
+
+export function setSlotPicks(plan: Record<string, PlanPick[]>, slotKey: string, picks: PlanPick[]): void {
+  if (picks.length === 0) {
+    delete plan[slotKey];
+  } else {
+    plan[slotKey] = picks;
+  }
+}
+
+export function pickedItem(pick: PlanPick): Item | null {
+  const item = itemById(pick.itemId);
+  if (item === null || !pick.suffixName) {
+    return item;
+  }
+  for (const suffix of item.randomSuffixes || []) {
+    if (suffix.name === pick.suffixName) {
+      return itemWithSuffix(item, suffix);
+    }
+  }
+  return item;
+}
+
+function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string, weights: Weights, snapshot: Snapshot): number | null {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  let best: number | null = null;
+  for (const pick of slotPicks(plan, slotKey)) {
+    const item = pickedItem(pick);
+    if (slotDefinition !== null && item !== null && !isTwoHanded(item)) {
+      const gain = exactSlotGain(slotDefinition, snapshot, item, weights);
+      if (best === null || gain > best) {
+        best = gain;
+      }
+    }
+  }
+  return best;
+}
+
+function plannedPartners(plan: Record<string, PlanPick[]>, weights: Weights, snapshot: Snapshot): WeaponPartners {
+  if (!isTwoHanded(snapshot.equipment.MAIN_HAND)) {
+    return NO_WEAPON_PARTNERS;
+  }
+  return { mainHand: Math.max(0, bestOneHandedPickGain(plan, "OFF_HAND", weights, snapshot) || 0), offHand: bestOneHandedPickGain(plan, "MAIN_HAND", weights, snapshot) };
+}
+
+interface PruneContext {
+  equipped: Set<number>;
+  weights: Weights;
+  snapshot: Snapshot;
+  partners: WeaponPartners;
+}
+
+function keptSlot(slotKey: string, item: Item, context: PruneContext): string | null {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (context.equipped.has(item.id) || slotDefinition === null) {
+    return null;
+  }
+  const partnerGain = partnerGainOf(slotDefinition, context.snapshot, item, context.partners);
+  if (partnerGain === null) {
+    return null;
+  }
+  return upgradedSlot(slotKey, item, context, partnerGain);
+}
+
+function upgradedSlot(slotKey: string, item: Item, context: PruneContext, partnerGain: number): string | null {
+  for (const key of pairKeys(slotKey)) {
+    if (beatsWornItem(key, item, context.weights, context.snapshot, partnerGain)) {
+      return key;
+    }
+  }
+  return null;
+}
+
+interface MovedPick {
+  slotKey: string;
+  pick: PlanPick;
+  item: Item;
+}
+
+function addRemovedName(removedNames: string[], item: Item): void {
+  if (removedNames.indexOf(item.name) === -1) {
+    removedNames.push(item.name);
+  }
+}
+
+function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[], removedNames: string[]): void {
+  for (const move of moved) {
+    if (holdsPick(plan, move.slotKey, move.item)) {
+      addRemovedName(removedNames, move.item);
+    } else {
+      addPick(plan, move.slotKey, move.pick);
+    }
+  }
+}
+
+export function prunePlans(character: Character, snapshot: Snapshot): string[] {
+  const plans: SpecPlans = character.plans || {};
+  const equipped = equippedItemIds(snapshot);
+  const removedNames: string[] = [];
+  for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
+    const plan = plans[specKey];
+    const weights = weightsForSpec(character, snapshot, specKey);
+    const context: PruneContext = { equipped: equipped, weights: weights, snapshot: snapshot, partners: plannedPartners(plan, weights, snapshot) };
+    const moved: MovedPick[] = [];
+    for (const slotKey of Object.keys(plan)) {
+      const kept: PlanPick[] = [];
+      for (const pick of slotPicks(plan, slotKey)) {
+        const item = pickedItem(pick);
+        if (item === null) {
+          kept.push(pick);
+          continue;
+        }
+        const slot = keptSlot(slotKey, item, context);
+        if (slot === slotKey) {
+          kept.push(pick);
+        } else if (slot !== null) {
+          moved.push({ slotKey: slot, pick: pick, item: item });
+        } else {
+          addRemovedName(removedNames, item);
+        }
+      }
+      setSlotPicks(plan, slotKey, kept);
+    }
+    fileMovedPicks(plan, moved, removedNames);
+  }
+  return removedNames;
+}
