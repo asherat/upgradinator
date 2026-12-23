@@ -130,6 +130,40 @@ test("each source is read by itself: one that fails leaves the others, and an un
   assert.deepEqual(state.folderCheck, { isGameFolder: true, addons: ["QuestieDB"] });
 });
 
+test("a QuestieDB with no records the planner can read counts as unreadable, not as found", async function emptyQuestieIsUnreadable() {
+  const { state } = resetPlanner();
+  function gameWith(toc: string): FakeFolder {
+    return folder("_forever_", { Interface: folder("Interface", { AddOns: folder("AddOns", { QuestieDB: folder("QuestieDB", { "QuestieDB_Forever.toc": file(toc) }) }) }) });
+  }
+  let root = gameWith("## Interface: 16001\r\n## Version: 9.9\r\n## X-Other-1: abc\r\n");
+  WOW_FOLDER.loadHandle = async function fakeHandle() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  await readWowFolder(false);
+  assert.equal(state.questie, null);
+  assert.equal(state.folderErrors.questie, "QuestieDB holds no records the planner can read.");
+  assert.equal(sourceStatus("questie"), "unreadable");
+  root = gameWith("## Version: 9.9\r\n## X-Item-25-S: abc\r\n");
+  await readWowFolder(false);
+  assert.equal(state.folderErrors.questie, undefined);
+  assert.equal(sourceStatus("questie"), "found");
+});
+
+test("a folder that is there but can't be opened is a read error, not a missing addon", async function unopenableFolderIsReadError() {
+  const { state } = resetPlanner();
+  const addons = folder("AddOns", {});
+  addons.getDirectoryHandle = async function locked() {
+    throw Object.assign(new Error("the folder is locked"), { name: "NoModificationAllowedError" });
+  };
+  const root = folder("_forever_", { Interface: folder("Interface", { AddOns: addons }) });
+  WOW_FOLDER.loadHandle = async function fakeHandle() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  await readWowFolder(false);
+  assert.equal(state.folderErrors.questie, "the folder is locked");
+  assert.equal(sourceStatus("questie"), "unreadable");
+});
+
 test("a known folder Chrome wants permission for again is told apart from no folder, with a notice to allow it", async function needsPermissionAgain() {
   const { state } = resetPlanner();
   const root = folder("_forever_", {});
@@ -219,10 +253,10 @@ test("characters removed in the settings don't decide the addon version or the c
   usePageRedraw(function noRedraw() {
     return;
   });
-  useFolder(gameWithSaves({ Main: save("New", NEW_SAVED_AT, "0.6.0"), Old: save("Old", OLD_SAVED_AT, "0.4.0") }, {}));
+  useFolder(gameWithSaves({ Main: save("New", NEW_SAVED_AT, "0.4.0"), Old: save("Old", OLD_SAVED_AT, "0.6.0") }, {}));
   await readWowFolder(false);
-  assert.equal(state.addonVersion, "0.4.0");
-  removeCharacter("old-hero");
+  assert.equal(state.addonVersion, "0.4.0", "the addon that wrote the newest save");
+  removeCharacter("new-hero");
   assert.equal(state.addonVersion, "0.6.0");
   await readWowFolder(false);
   assert.equal(state.addonVersion, "0.6.0");

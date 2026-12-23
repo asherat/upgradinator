@@ -80,6 +80,9 @@ async function readQuestieFile(places: FolderPlaces): Promise<void> {
     return;
   }
   const details = QUESTIE.buildDetails(questieText, pageScope.questieItemIds(), window.FOREVER_ZONES, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS) as QuestieDetails;
+  if (details.reader.entries.size === 0) {
+    throw new Error("QuestieDB holds no records the planner can read.");
+  }
   details.modifiedAt = questieFile.lastModified;
   details.dungeonEntrances = {};
   const dungeonFile = await WOW_FOLDER.readAddonFile(addons, QUESTIE.addonName, QUESTIE.dungeonFile);
