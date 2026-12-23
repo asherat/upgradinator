@@ -4,7 +4,7 @@ import { redrawPage } from "./page-redraw.ts";
 import { selectedPlayer, state } from "../state.ts";
 import { FOLDER_REFUSALS, canReadFolders } from "./folder-picker.ts";
 import { reportFolderError } from "./folder-error.ts";
-import { pickFolderAndRead } from "./folder-actions.ts";
+import { pickFolderAndRead, readFolderQuietly } from "./folder-actions.ts";
 
 type SetupStepState = "done" | "now" | "later";
 type SetupStepKey = "folder" | "addon" | "save";
@@ -161,7 +161,7 @@ function checkOnReturn(): void {
     return;
   }
   returnCheck.isRunning = true;
-  readWowFolder(false).then(redrawPage, reportFolderError).finally(finishReturnCheck);
+  readFolderQuietly().finally(finishReturnCheck);
 }
 
 export function recheckSetupOnReturn(): void {

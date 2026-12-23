@@ -15,7 +15,7 @@ import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
 import type { CrafterContext } from "../profession-plan.ts";
 import { readWowFolder, sourceStatus } from "../folder-data.ts";
-import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
+import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
 import { toggledTaskKeys } from "./profession-checklist.ts";
@@ -758,7 +758,7 @@ export function professionFormView(): ProfessionFormView {
     maxTo: MAX_SKILL,
     hasNoPrices: hasNoPrices,
     makeLabel: makePlansLabel(savedGuide(character, guideForm.profession, path), savedGuide(character, guideForm.profession, otherPlanPath(path))),
-    makeDisabled: hasNoPrices || planning.busy || character === null,
+    makeDisabled: hasNoPrices || planning.busy || selectedPlayer() === null,
     perksLine: perksLine(character)
   };
 }

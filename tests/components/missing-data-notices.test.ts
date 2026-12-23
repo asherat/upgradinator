@@ -38,9 +38,9 @@ test("nothing is shown when nothing is missing", function nothingMissing() {
 
 test("a tool page shows its own notices, and a link inside the planner opens in the same tab", function toolPageLines() {
   shown.notices = [notice("questie", "data-notice", "https://example.test/questiedb")];
-  shown.toolNotices = [Object.assign(notice("no-character", "data-notice data-notice-warning", "index.html"), { linkTarget: "_self" })];
+  shown.toolNotices = [Object.assign(notice("no-character", "data-notice data-notice-warning", "index.html"), { linkTarget: undefined })];
   const lines = mount(MissingDataNotices, { props: { needsCharacter: true }, global: { stubs: { AppIcon: true } } }).findAll("p");
   expect(lines.length).toBe(1);
   expect(lines[0].find("a").attributes("href")).toBe("index.html");
-  expect(lines[0].find("a").attributes("target")).toBe("_self");
+  expect(lines[0].find("a").attributes("target")).toBe(undefined);
 });

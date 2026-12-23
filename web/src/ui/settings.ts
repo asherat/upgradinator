@@ -2,7 +2,7 @@ import { reactive } from "vue";
 import "../legacy.ts";
 import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
-import { leaveOutRemovedCharacters, sourceStatus } from "../folder-data.ts";
+import { sourceStatus } from "../folder-data.ts";
 import type { DataSource, SourceStatus } from "../folder-data.ts";
 import { keptAddonCharacters } from "../addon.ts";
 import { adoptSettings, findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
@@ -10,7 +10,7 @@ import type { FolderSource } from "../state.ts";
 import type { Settings, Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
-import { dropPricesOfAnotherScope } from "./folder-actions.ts";
+import { followCharacterChange } from "./folder-actions.ts";
 import { auctionHouseName } from "./missing-data.ts";
 import { FOLDER_REFUSALS } from "./folder-picker.ts";
 
@@ -136,8 +136,7 @@ export function characterRows(): CharacterRow[] {
 
 function showCharacterChange(): void {
   saveSettings();
-  leaveOutRemovedCharacters();
-  dropPricesOfAnotherScope();
+  followCharacterChange();
   redrawPage();
 }
 
@@ -294,8 +293,7 @@ function importedSettings(text: string): Settings | null {
 
 function showSettings(settings: Settings): void {
   adoptSettings(settings);
-  leaveOutRemovedCharacters();
-  dropPricesOfAnotherScope();
+  followCharacterChange();
   redrawPage();
 }
 
