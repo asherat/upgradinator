@@ -421,6 +421,30 @@ test("choosing a character on the gear page redraws through the page's own redra
   localStorage.clear();
 });
 
+function allianceScope(): { ruleset: string; faction: string } {
+  return { ruleset: "Normal", faction: "Alliance" };
+}
+
+function noIds(): number[] {
+  return [];
+}
+
+test("choosing a character of another auction house drops the old prices at once", async function selectDropsOtherPrices() {
+  const { state } = resetPlanner();
+  usePageRedraw(function noRedraw() {
+    return;
+  });
+  useFolder(null);
+  useFolderScope({ currentPriceScope: allianceScope, questieItemIds: noIds, questieQuestIds: noIds });
+  state.tsm = tsmPrices({ scope: "Normal-Horde", readFor: { ruleset: "Normal", faction: "Horde" } });
+  selectCharacter("test-hero");
+  assert.equal(state.tsm, null);
+  await new Promise(function settled(resolve) {
+    setTimeout(resolve, 0);
+  });
+  localStorage.clear();
+});
+
 test("a gear page Refresh that Chrome isn't allowed to read says nothing was updated and leaves the plan alone", async function refusedRefresh() {
   const helm = sampleItem({ id: 20, name: "Picked Helm", slot: "HEAD", stats: { AGILITY: 10 } });
   const { state, character } = resetPlanner([helm], { hiddenItemIds: [999] });
