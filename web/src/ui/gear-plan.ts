@@ -1,13 +1,13 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { activeSpec, itemWithSuffix, slotDefinitionByKey } from "../scoring.ts";
-import { itemById, sourceCost } from "../sources.ts";
+import { activeSpec, slotDefinitionByKey } from "../scoring.ts";
+import { sourceCost } from "../sources.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, Snapshot, UpgradeOptions } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { placement } from "../plan-placement.ts";
-import { addPick, holdsPick, isSamePick, prunePlans, setSlotPicks, slotPicks } from "../plan-pruning.ts";
+import { addPick, holdsPick, isSamePick, pickedItem, prunePlans, setSlotPicks, slotPicks } from "../plan-pruning.ts";
 import type { SpecPlans } from "../plan-pruning.ts";
 import type { PlanKind } from "../plan-placement.ts";
 import { patternReputationText, reachNote, weaponTrainingText } from "./upgrade-card.ts";
@@ -211,19 +211,6 @@ export function removePick(slotKey: string, item: Item): void {
   saveSettings();
 }
 
-export function pickedItem(pick: PlanPick): Item | null {
-  const item = itemById(pick.itemId);
-  if (item === null || !pick.suffixName) {
-    return item;
-  }
-  for (const suffix of item.randomSuffixes || []) {
-    if (suffix.name === pick.suffixName) {
-      return itemWithSuffix(item, suffix);
-    }
-  }
-  return item;
-}
-
 function isKnownItem(item: Item | null): item is Item {
   return item !== null;
 }
@@ -354,7 +341,7 @@ export function gearPlanView(): GearPlanView | null {
 }
 
 export function pruneGearPlan(character: Character, snapshot: Snapshot): string[] {
-  const removedNames = prunePlans(specPlans(character), character, snapshot, pickedItem);
+  const removedNames = prunePlans(character, snapshot);
   saveSettings();
   return removedNames;
 }

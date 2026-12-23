@@ -237,7 +237,7 @@ jobs:
           COMMIT=$(cat refreshed/simulator-commit)
           BASE=$(cat refreshed/base-commit)
           rm refreshed/simulator-commit refreshed/base-commit
-          if ! git diff --quiet "$BASE" HEAD -- data tools web/public/data addons/UpgradinatorScanner/ScanList.lua; then
+          if ! git diff --quiet "$BASE" HEAD -- data tools web/public/data web/src/profession-recipes.ts addons/UpgradinatorScanner/ScanList.lua; then
             echo "::error title=Rebuild is out of date::main's builders or game data changed since this rebuild started, so its files aren't released. Start the refresh again."
             exit 1
           fi
