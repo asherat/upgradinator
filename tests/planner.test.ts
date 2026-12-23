@@ -868,6 +868,18 @@ test("a free upgrade on your leveling path shows as 'On your way' when the other
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
 });
 
+test("a small upgrade you could buy now doesn't get the lower bar for a free drop that is further along your path than you look ahead", function lowerBarNeedsFreeSourceInReach() {
+  const pendant = sampleItem({ id: 133, name: "Later Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 40, usableLevel: 40, stats: { AGILITY: 103 }, sources: [{ type: "drop", npcId: 8, npc: "Sand Stalker", zone: "Tanaris" }] });
+  const { character, snapshot, state } = resetPlanner([pendant]);
+  snapshot.equipment.NECK = sampleItem({ id: 134, name: "Worn Pendant", slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
+  state.tsm = tsmPrices({ prices: { 133: tsmPrice(50000, 50000, 3) } });
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 48 }, { zone: "Tanaris", toLevel: 50 }] };
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
+  character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }, { zone: "Tanaris", toLevel: 50 }] };
+  resetSourceCaches();
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Later Pendant"]);
+});
+
 function questWithMaterials(questId: number, itemId: number): QuestieDetails {
   window.FOREVER_CRAFTING_ITEMS = { [itemId]: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
   return QUESTIE.buildDetails(buildToc([

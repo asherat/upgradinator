@@ -270,6 +270,11 @@ function isFreeOnPath(item: Item, context: PathContext): boolean {
   return freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource) !== null;
 }
 
+function isFreeOnPathBy(item: Item, context: PathContext, level: number): boolean {
+  const free = freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource);
+  return free !== null && free.level <= level;
+}
+
 function countsAsUpgrade(gain: number, baseline: number, item: Item, context: PathContext): boolean {
   return isWorthwhileGain(gain, baseline) || (context.routeActive && isWorthwhileOnPath(gain, baseline) && isFreeOnPath(item, context));
 }
@@ -406,6 +411,9 @@ function placedCandidate(search: SlotSearch, item: Item, upgrade: ValuedUpgrade)
   }
   if (available.level > search.maximumLevel) {
     return "beyond-look-ahead";
+  }
+  if (!isWorthwhileGain(upgrade.gain, upgrade.baseline) && !isFreeOnPathBy(upgrade.variant, search, search.maximumLevel)) {
+    return "small-gain";
   }
   const candidate: Candidate = { item: upgrade.variant, availableLevel: available.level, routeLeg: available.leg, gain: oneDecimal(upgrade.gain) };
   if (available.inQuestLog) {
