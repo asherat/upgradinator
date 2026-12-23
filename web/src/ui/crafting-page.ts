@@ -10,6 +10,7 @@ import { classKeyOf, knowsRecipe, professionOf, setStatus, state } from "../stat
 import { recipeSource } from "./recipe-sources.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import { nameClassOf, nameOf } from "./character-choice.ts";
+import { firstNameOf } from "../addon.ts";
 import { learnCost } from "../profession-recipes.ts";
 import { countedChoice, pricedChoice } from "./material-choice.ts";
 import type { MaterialChoice } from "./material-choice.ts";
@@ -688,7 +689,7 @@ function crafterShortName(): string {
   if (crafter === null) {
     return "the crafting character";
   }
-  return crafter.displayName.split(" ")[0];
+  return firstNameOf(crafter.displayName);
 }
 
 interface CraftingPageView {

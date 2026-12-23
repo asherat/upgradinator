@@ -594,7 +594,7 @@ function sentMailOf(character: AddonCharacter): SentMail[] {
   });
 }
 
-function firstNameOf(displayName: string): string {
+export function firstNameOf(displayName: string): string {
   return displayName.split(" ")[0];
 }
 
