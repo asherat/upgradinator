@@ -28,7 +28,7 @@ Several sessions may work at once. The rules below, and the git hooks that enfor
 `F` is the feature branch: the argument, else the current branch.
 
 1. Run the `code-review` skill on the diff `origin/develop...$F` and fix every real finding on `$F`.
-2. Make sure the docs page for the feature (`docs/`) and CLAUDE.md say what changed.
+2. Make sure the docs page for the feature (`docs/`), the area's decisions page (`docs/decisions/`, listed in CLAUDE.md under Settled decisions) and CLAUDE.md say what changed. Check the diff against that decisions page too: the code review reads only CLAUDE.md by itself.
 3. Commit the fixes on `$F`.
 
 ## 2. Checks
