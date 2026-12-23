@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, keptAddonCharacters, oldestAddonVersion, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, keptAddonCharacters, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
 import { QUESTIE } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { state } from "./state.ts";
@@ -125,7 +125,7 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
 }
 
 function noteAddonVersion(): void {
-  state.addonVersion = oldestAddonVersion(keptAddonCharacters());
+  state.addonVersion = installedAddonVersion(keptAddonCharacters());
 }
 
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {

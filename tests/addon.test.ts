@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, tsmPrices } from "./helpers/fixtures.ts";
 import type { Item, Snapshot } from "../web/src/types.ts";
-import { NEWEST_ADDON_VERSION, addonInventory, addonSnapshot, applyAddonCharacters, charactersFromSaves, isOlderVersion, oldestAddonVersion, parseAddonSave, parseItemLink, readAddonSaves, rememberAddonCharacters, restoreAddonCharacters, withEarlierCharacters } from "../web/src/addon.ts";
+import { NEWEST_ADDON_VERSION, installedAddonVersion, addonInventory, addonSnapshot, applyAddonCharacters, charactersFromSaves, isOlderVersion, parseAddonSave, parseItemLink, readAddonSaves, rememberAddonCharacters, restoreAddonCharacters, withEarlierCharacters } from "../web/src/addon.ts";
 import { STORAGE_KEYS, barteringRankOf, listedCharacters, workingOvertimeRankOf } from "../web/src/state.ts";
 import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
 import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
@@ -462,27 +462,27 @@ test("the site's newest addon version is the version in the addon's own files", 
   assert.match(readFileSync("addons/Upgradinator/Upgradinator.lua", "utf8"), new RegExp("local ADDON_VERSION = \"" + NEWEST_ADDON_VERSION.replace(/\./g, "\\.") + "\""));
 });
 
-test("each character comes from its newest save, and the oldest addon in use decides the notice", function eachCharacterComesFromIts() {
+test("each character comes from its newest save, and the addon that wrote the newest save decides the notice", function eachCharacterComesFromIts() {
   const oldSave = savedFile([heroRecord("Test", "true"), heroRecord("Other", "true")]).replace("[\"addonVersion\"] = \"0.1.2\"", "[\"addonVersion\"] = \"0.3.1\"");
   const newSave = savedFile([heroRecord("Test", "true")]).replace("[\"savedAt\"] = 1795956253", "[\"savedAt\"] = 1795959999").replace("[\"addonVersion\"] = \"0.1.2\"", "[\"addonVersion\"] = \"0.4.0\"");
   const characters = charactersFromSaves([newSave, oldSave]);
   assert.deepEqual(characters.map(function versionOf(character) { return character.displayName + " " + character.addonVersion; }).sort(), ["Other Hero 0.3.1", "Test Hero 0.4.0"]);
-  assert.equal(oldestAddonVersion(characters), "0.3.1");
-  assert.equal(oldestAddonVersion(charactersFromSaves([oldSave.replace("[\"savedAt\"] = 1795956253", "[\"savedAt\"] = 1"), newSave]).filter(function isTest(character) { return character.displayName === "Test Hero"; })), "0.4.0");
-  assert.equal(oldestAddonVersion(charactersFromSaves([savedFile([])])), null);
+  assert.equal(installedAddonVersion(characters), "0.4.0", "an account not played since the update doesn't keep the notice up");
+  assert.equal(installedAddonVersion(charactersFromSaves([oldSave.replace("[\"savedAt\"] = 1795956253", "[\"savedAt\"] = 1"), newSave]).filter(function isTest(character) { return character.displayName === "Test Hero"; })), "0.4.0");
+  assert.equal(installedAddonVersion(charactersFromSaves([savedFile([])])), null);
 });
 
-test("the oldest addon among the saves with characters decides whether the addon is out of date", function theOldestAddonAmongThe() {
+test("the addon of the newest save with characters decides whether the addon is out of date", function theNewestSaveSAddon() {
   assert.equal(isOlderVersion("0.2.0", "0.3.1"), true);
   assert.equal(isOlderVersion("0.10.0", "0.3.1"), false);
   assert.equal(isOlderVersion("0.3.1", "0.3.1"), false);
   assert.equal(isOlderVersion("", "0.3.1"), true);
   const oldSave = savedFile([heroRecord("Test", "true")]);
-  const newSave = oldSave.replace("[\"addonVersion\"] = \"0.1.2\"", "[\"addonVersion\"] = \"0.3.1\"");
+  const newSave = savedFile([heroRecord("Other", "true")]).replace("[\"addonVersion\"] = \"0.1.2\"", "[\"addonVersion\"] = \"0.3.1\"").replace("[\"savedAt\"] = 1795956253", "[\"savedAt\"] = 1795959999");
   const emptySave = savedFile([]).replace("[\"addonVersion\"] = \"0.1.2\"", "[\"addonVersion\"] = \"0.0.1\"");
-  assert.equal(oldestAddonVersion(charactersFromSaves([newSave, oldSave, emptySave])), "0.3.1");
-  assert.equal(oldestAddonVersion(charactersFromSaves([oldSave, emptySave])), "0.1.2");
-  assert.equal(oldestAddonVersion(charactersFromSaves([emptySave])), null);
+  assert.equal(installedAddonVersion(charactersFromSaves([newSave, oldSave, emptySave])), "0.3.1");
+  assert.equal(installedAddonVersion(charactersFromSaves([oldSave, emptySave])), "0.1.2");
+  assert.equal(installedAddonVersion(charactersFromSaves([emptySave])), null);
 });
 
 test("the gear page says when QuestieDB or auction house prices are missing, but only once a folder is connected", function theGearPageSaysWhen() {
