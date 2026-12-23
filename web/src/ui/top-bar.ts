@@ -58,7 +58,7 @@ function pruneMessages(character: Character, snapshot: Snapshot): string[] {
   }
   const removedNames = pruneGearPlan(character, snapshot);
   if (removedNames.length > 0) {
-    messages.push("Removed from your lists because you equipped or outgrew them: " + listText(removedNames) + ".");
+    messages.push("Removed from your gear plan because you equipped or outgrew them: " + listText(removedNames) + ".");
   }
   const noLongerHidden = pruneNotInterested(character, snapshot);
   if (noLongerHidden.items.length > 0) {

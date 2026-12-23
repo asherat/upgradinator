@@ -9,7 +9,7 @@ Code conventions and the architecture are in [CLAUDE.md](../CLAUDE.md), the desi
 The site is built with Vite from `web/`: TypeScript and Vue in `web/src/`; styles, the tab icon, hand-kept game rules and generated data in `web/public/`. It needs Node 26.
 
 ```
-npm install
+npm ci --ignore-scripts
 npm run dev
 ```
 

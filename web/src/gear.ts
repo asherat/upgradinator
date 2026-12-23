@@ -38,7 +38,7 @@ export function startGearPage(): void {
   loadState();
   restoreAddonCharacters();
   if (!window.FOREVER_ITEMS) {
-    setStatus("Game data is missing (web/data/items.js). Pull the latest version of the planner.", "error");
+    setStatus("Game data didn't load. Reload the page.", "error");
     return;
   }
   render();

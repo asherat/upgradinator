@@ -27,7 +27,7 @@ blank() { sed -E 's/Planned [0-9]+ [A-Za-z]+, [0-9:]+/Planned …/' "$1"; }
 ```bash
 git worktree remove --force "$BASE" 2>/dev/null
 git worktree add --detach "$BASE" "$REF"
-(cd "$BASE" && npm ci --no-audit --no-fund && npm run build)
+(cd "$BASE" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
 npm run build
 ```
 

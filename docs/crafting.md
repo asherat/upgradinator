@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-- Type two letters to search any craftable item that's in the game now, then add it with an amount. **Craft all** in your [gear plan](gear.md#your-gear-plan) fills the list for you.
+- Type two letters to search any craftable item that's in the game now, then add it with an amount. **Craft all** in your [gear plan](gear.md#your-gear-plan) fills the list for you. The list starts empty again when you reload the page.
 - Each craft opens into its materials. What your characters have is used first; for the rest, choose: buy from a vendor or the auction house, or craft it. Each button shows what the rest costs that way, and a green outline marks the planner's pick. For the craft itself you can also choose to buy or craft it when you already have one. The page shows the total, a shopping list, who has what and who can craft it.
 - A craft compares what it costs with buying the rest ready-made, beyond what your characters already have. Ready-made counts only when someone had it listed at your last TSM sync.
 - Each recipe says which of your characters knows it, or what learning it costs.

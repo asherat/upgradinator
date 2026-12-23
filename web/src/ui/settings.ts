@@ -243,16 +243,6 @@ function tsmStatusText(status: SourceStatus): string {
   return "TSM prices: not found. Install the TSM desktop app for auction prices.";
 }
 
-function inventoryStatusText(status: SourceStatus): string {
-  if (status === "found" && state.inventory !== null) {
-    return "Inventory: " + characterCountText(Object.keys(state.inventory.characters).length) + ", saved " + shortDateTime(state.inventory.modifiedAt) + ".";
-  }
-  if (status === "unreadable") {
-    return "Inventory: couldn't read the addon's saves.";
-  }
-  return "Inventory: not saved yet. The Upgradinator addon saves bags, bank and mail as you play.";
-}
-
 interface SourceStatusRow {
   key: string;
   text: string;
@@ -291,8 +281,7 @@ export function settingsFolderView(): SettingsFolderView {
     sources: [
       sourceStatusRow("addon", addonStatusText),
       sourceStatusRow("questie", questieStatusText),
-      sourceStatusRow("tsm", tsmStatusText),
-      sourceStatusRow("inventory", inventoryStatusText)
+      sourceStatusRow("tsm", tsmStatusText)
     ]
   };
 }

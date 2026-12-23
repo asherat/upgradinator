@@ -15,8 +15,7 @@ interface SourceRow {
 const CONNECTED_SOURCES: SourceRow[] = [
   { key: "addon-status", text: "Upgradinator addon: 3 characters", className: "source-found" },
   { key: "questie-status", text: "QuestieDB: found", className: "source-found" },
-  { key: "tsm-status", text: "TradeSkillMaster: couldn't be read", className: "" },
-  { key: "inventory-status", text: "Bags and bank: not found", className: "" }
+  { key: "tsm-status", text: "TradeSkillMaster: couldn't be read", className: "" }
 ];
 
 const folder = reactive({ status: "Connected.", sources: CONNECTED_SOURCES });
@@ -69,9 +68,9 @@ test("the folder status follows what the folder is: connected, not connected or 
 
 test("each source has its own line, marked only when it was found", function sourceRows() {
   const rows = settingsFolder().findAll(".source-checklist li");
-  expect(rows.map(function idOf(row) { return row.attributes("id"); })).toEqual(["addon-status", "questie-status", "tsm-status", "inventory-status"]);
-  expect(rows.map(function textOf(row) { return row.text(); })).toEqual(["Upgradinator addon: 3 characters", "QuestieDB: found", "TradeSkillMaster: couldn't be read", "Bags and bank: not found"]);
-  expect(rows.map(function foundOf(row) { return row.classes().includes("source-found"); })).toEqual([true, true, false, false]);
+  expect(rows.map(function idOf(row) { return row.attributes("id"); })).toEqual(["addon-status", "questie-status", "tsm-status"]);
+  expect(rows.map(function textOf(row) { return row.text(); })).toEqual(["Upgradinator addon: 3 characters", "QuestieDB: found", "TradeSkillMaster: couldn't be read"]);
+  expect(rows.map(function foundOf(row) { return row.classes().includes("source-found"); })).toEqual([true, true, false]);
 });
 
 test("a source that gets found on the next read turns green without reopening the tab", async function sourceFoundLater() {

@@ -307,7 +307,6 @@ test("a save that can't be read is flagged by itself, never as the addon's read 
   assert.equal(state.unreadableSave, true);
   assert.equal(state.folderErrors.addon, undefined);
   assert.equal(settingsFolderView().sources[0].text, "Upgradinator addon: a save couldn't be read.");
-  assert.equal(settingsFolderView().sources[3].text, "Inventory: couldn't read the addon's saves.");
   localStorage.clear();
 });
 
@@ -402,7 +401,7 @@ test("the gear page's Refresh says what it dropped: equipped or outgrown picks, 
   useGearFolderPage();
   await refreshFolderData();
   Reflect.deleteProperty(globalThis, "document");
-  assert.equal(statusLine.textContent, "Updated. Removed from your lists because you equipped or outgrew them: Picked Helm. No longer upgrades, so dropped from your not-interested list: item 999. No upgrades left in The Deadmines, so it's no longer skipped.");
+  assert.equal(statusLine.textContent, "Updated. Removed from your gear plan because you equipped or outgrew them: Picked Helm. No longer upgrades, so dropped from your not-interested list: item 999. No upgrades left in The Deadmines, so it's no longer skipped.");
   assert.deepEqual(character.skippedDungeons, []);
   localStorage.clear();
 });

@@ -204,7 +204,7 @@ test("the WoW folder settings tick each data source that was found", function so
   state.questie = questieDetails({});
   const rows = settingsFolderView().sources;
   assert.deepEqual(rows.map(function classOf(row) { return [row.key, row.className]; }), [
-    ["addon-status", ""], ["questie-status", "source-found"], ["tsm-status", ""], ["inventory-status", ""]
+    ["addon-status", ""], ["questie-status", "source-found"], ["tsm-status", ""]
   ]);
   assert.equal(rows[1].text, "QuestieDB test: sources for 0 items.");
 });
