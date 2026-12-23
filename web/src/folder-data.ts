@@ -96,9 +96,7 @@ async function readTsmFromFolder(places: FolderPlaces): Promise<void> {
     return;
   }
   const scope = pageScope.currentPriceScope();
-  const prices = TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction);
-  prices.readFor = { ruleset: scope.ruleset, faction: scope.faction };
-  state.tsm = prices;
+  state.tsm = TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction);
 }
 
 export function hasPricesOfAnotherScope(): boolean {

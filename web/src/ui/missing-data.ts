@@ -17,7 +17,7 @@ export interface MissingDataNotice {
   text: string;
   linkLabel: string;
   linkUrl: string;
-  linkTarget: string;
+  linkTarget?: string;
   after: string;
 }
 
@@ -33,7 +33,6 @@ export function folderPermissionNotice(): MissingDataNotice | null {
     text: " Until you allow it, drops, vendors, prices and some quest rewards are missing. ",
     linkLabel: "",
     linkUrl: "",
-    linkTarget: "_blank",
     after: ""
   };
 }
@@ -62,7 +61,7 @@ function questieNotice(status: SourceStatus): MissingDataNotice | null {
 }
 
 function priceNotice(key: string, title: string, text: string): MissingDataNotice {
-  return { key: key, className: "data-notice", icon: "auction", title: title, text: text, linkLabel: "", linkUrl: "", linkTarget: "_blank", after: "" };
+  return { key: key, className: "data-notice", icon: "auction", title: title, text: text, linkLabel: "", linkUrl: "", after: "" };
 }
 
 function noPricesNotice(): MissingDataNotice {
@@ -135,7 +134,6 @@ function noCharacterNotice(): MissingDataNotice | null {
     text: " Set up on the ",
     linkLabel: "Gear page",
     linkUrl: "index.html",
-    linkTarget: "_self",
     after: " first."
   };
 }
