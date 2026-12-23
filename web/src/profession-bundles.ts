@@ -246,6 +246,13 @@ function costPerPoint(candidate: Candidate, skill: number, progress: PlanProgres
   return averageBundleCost(candidate, skill, progress, bundle, points) + oneOff / Math.max(1, candidate.info.levels[2] - skill);
 }
 
+function costWorthSwitchingFor(currentCost: number): number {
+  if (currentCost < 0) {
+    return currentCost * (1 + SWITCH_SAVING);
+  }
+  return currentCost * (1 - SWITCH_SAVING);
+}
+
 export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, supply: Supply): Candidate | null {
   let best: Candidate | null = null;
   let bestCost = Infinity;
@@ -262,7 +269,7 @@ export function bestCandidate(candidates: Candidate[], skill: number, progress: 
   if (current !== null && best !== current) {
     const currentCost = costPerPoint(current, skill, progress, 1, supply);
     const bestCostNow = costPerPoint(best, skill, progress, 1, supply);
-    if (currentCost !== null && bestCostNow !== null && currentCost * (1 - SWITCH_SAVING) <= bestCostNow) {
+    if (currentCost !== null && bestCostNow !== null && costWorthSwitchingFor(currentCost) <= bestCostNow) {
       return current;
     }
   }

@@ -55,10 +55,13 @@ function fullCost(row: ComparisonRow): number {
   if (!last.hasCost) {
     return Infinity;
   }
+  if (last.earns) {
+    return -last.copper;
+  }
   return last.copper;
 }
 
-function compareRowsByCost(first: ComparisonRow, second: ComparisonRow): number {
+export function compareRowsByCost(first: ComparisonRow, second: ComparisonRow): number {
   return fullCost(first) - fullCost(second);
 }
 
