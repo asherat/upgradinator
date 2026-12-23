@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { buyOneListedOffer } from "./crafting-plan.ts";
+import { buyOneListedOffer, listedAuctionOffer } from "./crafting-plan.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
 import { isTaughtByTrainer, trainerFee } from "./profession-recipes.ts";
 import type { ReputationRequirement } from "./types.ts";
@@ -41,6 +41,14 @@ export function goldLearning(patternId: number, supply: Supply): CraftLearning |
   }
   if (offer.where === "vendor") {
     return vendorLearning(patternId, offer.price);
+  }
+  return { way: "auction", price: offer.price };
+}
+
+export function auctionLearning(patternId: number, supply: Supply): CraftLearning | null {
+  const offer = listedAuctionOffer(patternId, supply);
+  if (offer === null) {
+    return null;
   }
   return { way: "auction", price: offer.price };
 }

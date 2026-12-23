@@ -313,7 +313,7 @@ function auctionOffer(itemId: number, supply: Supply): Offer | null {
   return null;
 }
 
-function listedAuctionOffer(itemId: number, supply: Supply): Offer | null {
+export function listedAuctionOffer(itemId: number, supply: Supply): Offer | null {
   if (!isListed(supply.tsm, itemId)) {
     return null;
   }

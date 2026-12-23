@@ -101,6 +101,9 @@ test("a pattern a reputation vendor sells counts only within one standing of wha
     resetSourceCaches();
     assert.equal(craftOf(boots, snapshot, character), null);
     assert.deepEqual(reachProblem(boots, snapshot, character, state), { kind: "source-reputation", factionId: 576, tier: 5 });
+    state.tsm = tsmPrices({ prices: { [PATTERN]: listed(3000) } });
+    assert.equal(wayOf(craftOf(boots, snapshot, character)), "auction", "a pattern listed on the auction house still counts");
+    state.tsm = tsmPrices({});
     snapshot.reputations = { 576: 4 };
     resetSourceCaches();
     assert.equal(wayOf(craftOf(boots, snapshot, character)), "vendor");
