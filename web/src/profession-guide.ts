@@ -32,6 +32,7 @@ export interface GuideStep {
   colorTo?: RecipeColor;
   craftedForPoints?: number[];
   keptToSell?: number[];
+  keptHeld?: [number, number][];
   extraCrafts?: [number, number][];
   backSoFar?: number;
 }
@@ -387,19 +388,20 @@ function finishedWholeCrafts(planning: GuidePlanning, finished: GuideStep): Guid
   return finishedCrafts(planning, finished, Math.floor(planning.expectedCrafts + WHOLE_TOLERANCE));
 }
 
-function noteKeptToSell(step: GuideStep, bundle: Bundle): void {
+function noteKeptToSell(step: GuideStep, bundle: Bundle, held: Map<number, number>): void {
   for (const itemId of bundle.keptToSell) {
     const kept = step.keptToSell || [];
     if (kept.indexOf(itemId) === -1) {
       step.keptToSell = kept.concat([itemId]);
+      step.keptHeld = (step.keptHeld || []).concat([[itemId, Math.max(0, held.get(itemId) || 0)]]);
     }
   }
 }
 
-function withLoneCraftFolded(folded: GuideStep, lone: LoneCraft, leftover: number): GuideStep {
+function withLoneCraftFolded(planning: GuidePlanning, folded: GuideStep, lone: LoneCraft, leftover: number): GuideStep {
   folded.extraCrafts = [[lone.candidate.info.recipe.itemId as number, leftover]];
   folded.cost += lone.bundle.cost * leftover;
-  noteKeptToSell(folded, lone.bundle);
+  noteKeptToSell(folded, lone.bundle, planning.progress.held);
   return folded;
 }
 
@@ -412,7 +414,7 @@ function withLoneCraftSplitOff(planning: GuidePlanning, finished: GuideStep, lon
   finished.to = end - leftover;
   const pairs = finishedWholeCrafts(planning, finished);
   const single = loneCraftStep(lone.candidate.info, finished.to, end);
-  noteKeptToSell(single, lone.bundle);
+  noteKeptToSell(single, lone.bundle, planning.progress.held);
   return [pairs, finishStep(single, leftover, lone.bundle.cost * leftover)];
 }
 
@@ -506,7 +508,7 @@ function partsFirstSteps(planning: GuidePlanning, finished: GuideStep): GuideSte
   if (lone === null) {
     return [made];
   }
-  return [withLoneCraftFolded(made, lone, count.leftover)];
+  return [withLoneCraftFolded(planning, made, lone, count.leftover)];
 }
 
 function finishedSteps(planning: GuidePlanning, finished: GuideStep): GuideStep[] {
@@ -516,7 +518,7 @@ function finishedSteps(planning: GuidePlanning, finished: GuideStep): GuideStep[
     return partsFirstSteps(planning, finished) || [finishStep(finished, planning.expectedCrafts, planning.expectedCost)];
   }
   if (isPartOf(lone.candidate.info, planning.lastBundle) && isOrangeFor(lone.candidate.info, finished.from, finished.to - finished.from)) {
-    return [withLoneCraftFolded(finishedWholeCrafts(planning, finished), lone, leftover)];
+    return [withLoneCraftFolded(planning, finishedWholeCrafts(planning, finished), lone, leftover)];
   }
   return withLoneCraftSplitOff(planning, finished, lone, leftover);
 }
@@ -580,7 +582,7 @@ function planSkillPoint(planning: GuidePlanning, candidate: Candidate, skill: nu
   if (!hasSameParts(planning.stepParts, bundle)) {
     planning.stepParts = null;
   }
-  noteKeptToSell(step, bundle);
+  noteKeptToSell(step, bundle, planning.progress.held);
   if (newTools.length > 0) {
     obtainTools(planning, step, recipe, newTools, skill);
   }
