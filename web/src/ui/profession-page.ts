@@ -758,7 +758,7 @@ export function professionFormView(): ProfessionFormView {
     maxTo: MAX_SKILL,
     hasNoPrices: hasNoPrices,
     makeLabel: makePlansLabel(savedGuide(character, guideForm.profession, path), savedGuide(character, guideForm.profession, otherPlanPath(path))),
-    makeDisabled: hasNoPrices || planning.busy,
+    makeDisabled: hasNoPrices || planning.busy || character === null,
     perksLine: perksLine(character)
   };
 }
