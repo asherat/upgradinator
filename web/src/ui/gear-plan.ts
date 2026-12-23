@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "../route.ts";
-import { activeSpec, beatsWornItem, exactSlotGain, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
+import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "../scoring.ts";
 import type { WeaponPartners } from "../scoring.ts";
 import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSource, itemById, obtainableSources, questLogQuests, questsThenDrops, sourceCost } from "../sources.ts";
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
@@ -656,7 +656,7 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
   const plans = specPlans(character);
   const equipped = equippedItemIds(snapshot);
   const removedNames: string[] = [];
-  for (const specKey of Object.keys(plans)) {
+  for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
     const plan = plans[specKey];
     const weights = weightsForSpec(character, snapshot, specKey);
     const context: PruneContext = { equipped: equipped, weights: weights, snapshot: snapshot, partners: plannedPartners(plan, weights, snapshot) };
@@ -666,6 +666,7 @@ export function pruneGearPlan(character: Character, snapshot: Snapshot): string[
       for (const pick of slotPicks(plan, slotKey)) {
         const item = pickedItem(pick);
         if (item === null) {
+          kept.push(pick);
           continue;
         }
         const slot = keptSlot(slotKey, item, context);
