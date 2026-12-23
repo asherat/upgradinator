@@ -23,7 +23,7 @@ import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { crafterContext, switchRoutes } from "../web/src/ui/profession-page.ts";
 import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
-import { compareProfessions, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
+import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
@@ -2178,6 +2178,14 @@ test("compares every primary crafting profession for any character, with the one
   assert.deepEqual(rows.filter(function isChoosable(row) { return row.choosable; }).map(function nameOf(row) { return row.name; }), ["Leatherworking"]);
   state.tsm = auctionHouse(LINEN_FROM_70_TO_80.prices, { scope: "Normal Alliance" });
   assert.deepEqual(comparisonRows(character), []);
+});
+
+test("Compare professions lists a profession that earns gold before the ones that cost gold, and one without a price last", function sortsBySignedCost() {
+  function row(name: string, copper: number, hasCost: boolean, earns: boolean): ComparisonRow {
+    return { key: name, name: name, cells: [{ key: 300, copper: copper, hasCost: hasCost, earns: earns }], choosable: false };
+  }
+  const rows = [row("Costs little", 500, true, false), row("No price", 0, false, false), row("Earns a lot", 9000, true, true), row("Earns little", 100, true, true)];
+  assert.deepEqual(rows.sort(compareRowsByCost).map(function nameOf(entry) { return entry.name; }), ["Earns a lot", "Earns little", "Costs little", "No price"]);
 });
 
 test("Compare professions counts no Bartering and no disenchanting, so its numbers are the same for any player", function comparesWithoutPerks() {
