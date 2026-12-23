@@ -683,6 +683,7 @@ interface CraftingPageView {
 export function craftingPageView(): CraftingPageView {
   const plans = plannedList();
   const groups = craftingGroups(plans);
+  const together = planListForTotals(crafting.list, plans, nameOf(crafterInScope()), currentSupply());
   return {
     hasPlans: plans.length > 0,
     hasBought: groups.readyMade.length > 0,
@@ -691,8 +692,8 @@ export function craftingPageView(): CraftingPageView {
     craftedRows: groups.toCraft,
     isShared: crafting.list.sharesMaterials,
     isLocked: !crafting.list.useInventory,
-    totals: aggregatePlans(planListForTotals(crafting.list, plans, nameOf(crafterInScope()), currentSupply())),
-    learning: recipesToLearnCost(plans)
+    totals: aggregatePlans(together),
+    learning: recipesToLearnCost(together)
   };
 }
 
