@@ -56,7 +56,7 @@ async function formPlanMade(): Promise<void> {
     makeGuide(first);
   });
   await whilePlanning("tab:" + second, function makeOtherPlan() {
-    makeGuide(second);
+    makeGuide(second, true);
   });
 }
 
@@ -193,6 +193,8 @@ function discard(): void {
     <button type="button" class="link" :disabled="form.hasNoPrices" @click="compareProfessions">Compare professions</button>
     <p class="guide-options"><label class="checkbox-line"><input v-model="guideForm.usesCooldowns" type="checkbox"> Use crafts with a cooldown</label><span v-if="form.perksLine" class="muted">{{ form.perksLine }}</span></p>
   </section>
+
+  <p v-if="controls.removedPlan" id="removed-plan-notice" class="undo-notice" role="status">{{ controls.removedPlan }} <button type="button" class="link" @click="undoNewPlan">Undo</button></p>
 
   <ProfessionPlanTabs v-if="controls.showsTabs" :tabs="controls.tabs" @choose="tabChosen" />
 

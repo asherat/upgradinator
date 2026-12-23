@@ -12,6 +12,13 @@ export function characterOptions(): CharacterOption[] {
   });
 }
 
+export function nameClassOf(classKey: string): string {
+  if (classKey === "") {
+    return "class-name";
+  }
+  return "class-name class-name-" + classKey.toLowerCase();
+}
+
 export function nameOf(character: Character | null): string {
   if (character === null) {
     return "";

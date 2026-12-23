@@ -1,6 +1,6 @@
 import "../legacy.ts";
 import { activeSpec, specPreset } from "../scoring.ts";
-import { firstCraftSource, questMaterialsPrice, skippableDungeons, unskippedSources } from "../sources.ts";
+import { firstCraftSource, isOwnedSource, questLogQuests, questMaterialsPrice, skippableDungeons, unskippedSources } from "../sources.ts";
 import { formatMoney } from "../prices.ts";
 import { state } from "../state.ts";
 import type { Candidate, Character, CraftSource, Item, ItemSource, SlotDefinition, Snapshot } from "../types.ts";
@@ -10,7 +10,7 @@ import { skipDungeon } from "./not-interested.ts";
 import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, patternReputationText, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
 import type { GainView, OptionKind, RowPrice } from "./upgrade-card.ts";
 import type { Tooltip } from "./tooltip.ts";
-import { isCountedDungeon } from "../upgrades.ts";
+import { freeSourceOnPath, isCountedDungeon, sourceOnPath } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
 
 const MAX_SOURCES_SHOWN = 2;
@@ -65,7 +65,6 @@ interface UpgradeOptionView {
   tooltip: Tooltip;
   auctionOnly: string;
   shownSources: SourceRow[];
-  moreSources: string;
   prices: RowPrice[];
   goldShortText: string;
   gain: GainView;
@@ -103,11 +102,31 @@ function shownSourceRows(sources: ItemSource[]): SourceRow[] {
   return sources.slice(0, MAX_SOURCES_SHOWN).map(sourceRow);
 }
 
-function moreSourcesText(sources: ItemSource[]): string {
-  if (sources.length <= MAX_SOURCES_SHOWN) {
-    return "";
+function countedFirst(sources: ItemSource[], item: Item, snapshot: Snapshot, character: Character): ItemSource[] {
+  if (sources.length < 2) {
+    return sources;
   }
-  return "+" + (sources.length - MAX_SOURCES_SHOWN) + " more";
+  const carried = questLogQuests(sources, snapshot);
+  const freeOnPath = freeSourceOnPath(item, snapshot, character, state);
+  const onPath = sourceOnPath(item, snapshot, character, state);
+  function rankOf(source: ItemSource): number {
+    if (isOwnedSource(source)) {
+      return 0;
+    }
+    if (freeOnPath !== null && freeOnPath.source === source) {
+      return 1;
+    }
+    if (carried.indexOf(source) !== -1) {
+      return 2;
+    }
+    if (onPath !== null && onPath.source === source) {
+      return 3;
+    }
+    return 4;
+  }
+  return sources.slice().sort(function byRank(first, second) {
+    return rankOf(first) - rankOf(second);
+  });
 }
 
 function optionPrices(candidate: Candidate, sources: ItemSource[], snapshot: Snapshot, character: Character): RowPrice[] {
@@ -181,8 +200,7 @@ export function upgradeOptionView(kind: OptionKind, candidate: Candidate, charac
     suffixName: suffixNameOf(item),
     tooltip: comparisonTooltip(slotDefinition, snapshot, character, candidate),
     auctionOnly: auctionOnlyText(item, snapshot, character),
-    shownSources: shownSourceRows(sources),
-    moreSources: moreSourcesText(sources),
+    shownSources: shownSourceRows(countedFirst(sources, item, snapshot, character)),
     prices: optionPrices(candidate, sources, snapshot, character),
     goldShortText: goldShortWarning(item, snapshot, character),
     gain: gainView(candidate, character, slotDefinition),

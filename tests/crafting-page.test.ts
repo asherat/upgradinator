@@ -11,7 +11,8 @@ import type { PlannerState } from "../web/src/state.ts";
 import { crafting, loadCraftingList, saveCraftingList } from "../web/src/ui/crafting-settings.ts";
 import { ICON_PATHS } from "../web/src/ui/icons.ts";
 import type { MaterialChoice } from "../web/src/ui/material-choice.ts";
-import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, includeCharacter, inventoryRows, materialModeChoices, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
+import { classIconUrl } from "../web/src/prices.ts";
+import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, craftingPageView, includeCharacter, inventoryRows, materialModeChoices, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
 
 const LEATHER = 2318;
 const THREAD = 2320;
@@ -213,11 +214,18 @@ test("a bind-on-pickup material nobody has is listed to gather on the crafter, a
   const coreKit: Recipe = { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 1, reagents: [[CORE_LEATHER, 1]] };
   const state = setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [coreArmor, coreKit], prices: { [CORE_LEATHER]: auction(900) } });
   let requirements = planRequirements(plannedList()[0]);
-  assert.deepEqual(requirements.bindOnPickup, [{ key: "bind-" + CORE_LEATHER, itemId: CORE_LEATHER, text: " ×3 bind on pickup: gather or craft it on the crafting character" }]);
+  assert.deepEqual(requirements.bindOnPickup, [{ key: "bind-" + CORE_LEATHER, itemId: CORE_LEATHER, text: " ×3 bind on pickup: gather or craft it on Test" }]);
   assert.equal(requirements.craftedIsBindOnPickup, false);
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [CORE_LEATHER]: 3 } })]);
   requirements = planRequirements(plannedList()[0]);
   assert.deepEqual(requirements.bindOnPickup, []);
+});
+
+test("the crafting page names its crafter with the class's icon and colour, and no one before a character is known", function namesCrafter() {
+  const state = setUp({ entries: [] });
+  assert.deepEqual(craftingPageView().crafter, { name: "Test Hero", iconUrl: classIconUrl("druid"), nameClass: "class-name class-name-druid" });
+  state.snapshots = {};
+  assert.equal(craftingPageView().crafter, null);
 });
 
 test("a crafted item that binds on pickup is flagged, since only the crafter can use it", function craftedBindOnPickup() {

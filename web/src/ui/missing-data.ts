@@ -122,8 +122,12 @@ export function missingDataNotices(): MissingDataNotice[] {
   return [questieNotice(sourceStatus("questie")), pricesNotice(sourceStatus("tsm"))].filter(isNotice);
 }
 
+export function isAwaitingFirstRead(): boolean {
+  return state.wowFolderConnected && !state.folderRead;
+}
+
 function noCharacterNotice(): MissingDataNotice | null {
-  if (listedCharacters().length > 0 || (state.wowFolderConnected && !state.folderRead)) {
+  if (listedCharacters().length > 0 || isAwaitingFirstRead()) {
     return null;
   }
   return {

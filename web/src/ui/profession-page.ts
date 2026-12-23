@@ -22,7 +22,7 @@ import { toggledTaskKeys } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
 import { planning, planningLabel } from "./planning.ts";
-import { characterOptions, nameOf } from "./character-choice.ts";
+import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
 import { reportFolderError } from "./folder-error.ts";
 
@@ -274,11 +274,13 @@ function previousGuide(character: Character, profession: string, path: PlanPath)
   return savedGuide(character, profession, path) || savedGuide(character, profession, otherPlanPath(path));
 }
 
+type ReplacedKind = "made" | "removed";
+
 interface ReplacedPlan {
   slug: string;
   profession: string;
-  path: PlanPath;
-  saved: SavedGuide;
+  kind: ReplacedKind;
+  before: Partial<Record<PlanPath, SavedGuide>>;
 }
 
 const replacedPlan = ref<ReplacedPlan | null>(null);
@@ -334,14 +336,39 @@ export function switchRoutes(saved: SavedGuide, choices: StepRoutes): void {
   savePlanChange();
 }
 
-export function makeGuide(path: PlanPath): void {
+function isSamePlanChange(replaced: ReplacedPlan | null, character: Character, profession: string, kind: ReplacedKind): replaced is ReplacedPlan {
+  return replaced !== null && replaced.slug === character.slug && replaced.profession === profession && replaced.kind === kind;
+}
+
+function noteReplaced(character: Character, profession: string, kind: ReplacedKind, path: PlanPath, previous: SavedGuide | null, earlier: ReplacedPlan | null): void {
+  const before: Partial<Record<PlanPath, SavedGuide>> = {};
+  if (isSamePlanChange(earlier, character, profession, kind)) {
+    Object.assign(before, earlier.before);
+  }
+  if (previous !== null) {
+    before[path] = previous;
+  }
+  if (Object.keys(before).length === 0) {
+    replacedPlan.value = null;
+    return;
+  }
+  replacedPlan.value = { slug: character.slug, profession: profession, kind: kind, before: before };
+}
+
+export function makeGuide(path: PlanPath, alongside?: boolean): void {
   const character = selectedCharacter();
   if (character === null) {
     return;
   }
   const from = Math.max(1, Math.min(MAX_SKILL - 1, Math.floor(guideForm.from)));
   const to = Math.max(from + 1, Math.min(MAX_SKILL, Math.floor(guideForm.to)));
-  saveNewGuide(character, { profession: guideForm.profession, from: from, to: to, usesCooldowns: guideForm.usesCooldowns, countsAuctionSales: countsSalesOn(path), workingOvertimeRank: workingOvertimeRankOf(character), skippedRecipeIds: skippedRecipesOf(savedGuide(character, guideForm.profession, path)) });
+  const previous = savedGuide(character, guideForm.profession, path);
+  let earlier: ReplacedPlan | null = null;
+  if (alongside === true) {
+    earlier = replacedPlan.value;
+  }
+  saveNewGuide(character, { profession: guideForm.profession, from: from, to: to, usesCooldowns: guideForm.usesCooldowns, countsAuctionSales: countsSalesOn(path), workingOvertimeRank: workingOvertimeRankOf(character), skippedRecipeIds: skippedRecipesOf(previous) });
+  noteReplaced(character, guideForm.profession, "made", path, previous, earlier);
 }
 
 function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void {
@@ -424,24 +451,36 @@ export function remakeFromSkill(saved: SavedGuide, from: number): void {
     return;
   }
   const path = saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)));
-  replacedPlan.value = { slug: character.slug, profession: saved.guide.profession, path: path, saved: saved };
+  noteReplaced(character, saved.guide.profession, "made", path, saved, null);
 }
 
-function isReplacedHere(replaced: ReplacedPlan | null, character: Character | null): replaced is ReplacedPlan {
-  return replaced !== null && character !== null && replaced.slug === character.slug && replaced.profession === guideForm.profession && replaced.path === openPlanPath();
+function isReplacedHere(replaced: ReplacedPlan | null, character: Character | null, kind: ReplacedKind): replaced is ReplacedPlan {
+  return replaced !== null && character !== null && isSamePlanChange(replaced, character, guideForm.profession, kind) && replaced.before[openPlanPath()] !== undefined;
 }
 
 export function canUndoNewPlan(character: Character | null): boolean {
-  return isReplacedHere(replacedPlan.value, character);
+  return isReplacedHere(replacedPlan.value, character, "made");
+}
+
+export function removedPlanNotice(character: Character | null): string {
+  if (!isReplacedHere(replacedPlan.value, character, "removed")) {
+    return "";
+  }
+  return guideForm.profession + " plan removed.";
 }
 
 export function undoNewPlan(): void {
   const character = selectedCharacter();
   const replaced = replacedPlan.value;
-  if (character === null || !isReplacedHere(replaced, character)) {
+  if (character === null || replaced === null || !isReplacedHere(replaced, character, replaced.kind)) {
     return;
   }
-  writableGuidesOf(character, replaced.path)[replaced.profession] = replaced.saved;
+  for (const path of PLAN_PATHS) {
+    const saved = replaced.before[path];
+    if (saved !== undefined) {
+      writableGuidesOf(character, path)[replaced.profession] = saved;
+    }
+  }
   savePlanChange();
 }
 
@@ -488,8 +527,10 @@ export function discardGuide(profession: string, path: PlanPath): void {
   if (character === null) {
     return;
   }
+  const previous = savedGuide(character, profession, path);
   delete writableGuidesOf(character, path)[profession];
   savePlanChange();
+  noteReplaced(character, profession, "removed", path, previous, null);
 }
 
 function toggled<Value>(list: Value[], value: Value): Value[] {
@@ -700,13 +741,6 @@ export function boughtSeenAt(name: string, byMail: boolean): number {
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
   return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)) };
-}
-
-export function nameClassOf(classKey: string): string {
-  if (classKey === "") {
-    return "class-name";
-  }
-  return "class-name class-name-" + classKey.toLowerCase();
 }
 
 export function characterLook(name: string): CharacterLook {

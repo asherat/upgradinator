@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
+import { priorityListView } from "../web/src/ui/upgrade-rows.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { state } from "../web/src/state.ts";
 import { characterHeader, gearPageView } from "../web/src/ui/character-header.ts";
@@ -407,16 +408,37 @@ test("a random-suffix upgrade names its suffix", function suffixNames() {
   assert.equal(upgradeOptionView("best", candidateOf(tiger), character, snapshot, back).suffixName, "of the Tiger");
 });
 
-test("an upgrade shows two sources and counts the rest", function sourceRows() {
-  const sources = [dropSource("First"), dropSource("Second"), dropSource("Third")];
-  const threeWays = sampleItem({ id: 54, name: "Dropped Helm", sources: sources });
-  const twoWays = sampleItem({ id: 55, name: "Rare Helm", sources: sources.slice(0, 2) });
-  const { character, snapshot } = resetPlanner([threeWays, twoWays]);
+test("an upgrade shows two sources, the one that counts first, in the plan's order: what you have, a free one on your path, then your quest log", function sourceRows() {
+  const far: ItemSource = { type: "quest", questId: 801, quest: "Far Errand", zone: "Winterspring" };
+  const frost: ItemSource = { type: "quest", questId: 802, quest: "Frost Errand", zone: "Winterspring" };
+  const sand: ItemSource = { type: "quest", questId: 803, quest: "Sand Quest", zone: "Tanaris" };
+  const helm = sampleItem({ id: 54, name: "Quest Helm", sources: [far, frost, sand] });
+  const { character, snapshot } = resetPlanner([helm]);
   const head = slotOf("HEAD");
-  const view = upgradeOptionView("best", candidateOf(threeWays), character, snapshot, head);
-  assert.deepEqual(view.shownSources, [{ key: 0, source: sources[0] }, { key: 1, source: sources[1] }]);
-  assert.equal(view.moreSources, "+1 more");
-  assert.equal(upgradeOptionView("best", candidateOf(twoWays), character, snapshot, head).moreSources, "");
+  function shown(): ItemSource[] {
+    resetSourceCaches();
+    return upgradeOptionView("best", candidateOf(helm), character, snapshot, head).shownSources.map(function sourceOf(row) { return row.source; });
+  }
+  assert.deepEqual(shown(), [far, frost]);
+  character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] };
+  assert.deepEqual(shown(), [sand, far]);
+  snapshot.questLog = [{ questId: 802, complete: false }];
+  assert.deepEqual(shown(), [sand, frost]);
+  character.route = { startLevel: null, legs: [] };
+  assert.deepEqual(shown(), [frost, far]);
+});
+
+test("the list says it's empty only once a connected folder has been read", function emptyOnlyAfterRead() {
+  const { state } = resetPlanner([]);
+  state.upgradeOptions = [];
+  state.wowFolderConnected = false;
+  assert.equal(priorityListView()?.isEmpty, true);
+  state.wowFolderConnected = true;
+  state.folderRead = false;
+  assert.equal(priorityListView()?.isEmpty, false);
+  state.folderRead = true;
+  assert.equal(priorityListView()?.isEmpty, true);
+  state.wowFolderConnected = false;
 });
 
 test("an upgrade's prices are per unit of the active spec", function optionPriceList() {

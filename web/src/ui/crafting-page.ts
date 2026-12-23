@@ -2,14 +2,15 @@ import "../legacy.ts";
 import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, planListForTotals, recipesByItem, recommendedSource, restTotal, sourceTotal, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
 import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
-import { qualityClass } from "../prices.ts";
+import { classIconUrl, qualityClass } from "../prices.ts";
 import type { ChoosableMode, CraftingEntry, InventoryCharacter, MaterialSource, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, Supply, TakingLine } from "../crafting-plan.ts";
 import { takingPlaces } from "./inventory-text.ts";
 import type { ExportLine } from "./shopping-export.ts";
-import { knowsRecipe, professionOf, setStatus, state } from "../state.ts";
+import { classKeyOf, knowsRecipe, professionOf, setStatus, state } from "../state.ts";
 import { recipeSource } from "./recipe-sources.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
-import { nameOf } from "./character-choice.ts";
+import { nameClassOf, nameOf } from "./character-choice.ts";
+import { firstNameOf } from "../addon.ts";
 import { learnCost } from "../profession-recipes.ts";
 import { countedChoice, pricedChoice } from "./material-choice.ts";
 import type { MaterialChoice } from "./material-choice.ts";
@@ -256,7 +257,7 @@ export function planRequirements(plan: Plan): Requirements {
   }
   const bindRows: BindOnPickupRequirement[] = [];
   for (const itemId of bindOnPickup.keys()) {
-    bindRows.push({ key: "bind-" + itemId, itemId: itemId, text: " ×" + bindOnPickup.get(itemId) + " bind on pickup: gather or craft it on the crafting character" });
+    bindRows.push({ key: "bind-" + itemId, itemId: itemId, text: " ×" + bindOnPickup.get(itemId) + " bind on pickup: gather or craft it on " + crafterShortName() });
   }
   return { recipes: recipeRows, bindOnPickup: bindRows, craftedIsBindOnPickup: isBindOnPickup(plan.entry.itemId) };
 }
@@ -668,7 +669,31 @@ export function craftingGroups(plans: Plan[]): CraftingGroups {
   return { readyMade: rows.filter(isReadyMadeRow), toCraft: withMoves(rows.filter(needsCrafting)) };
 }
 
+interface CrafterLine {
+  name: string;
+  iconUrl: string;
+  nameClass: string;
+}
+
+function crafterLine(): CrafterLine | null {
+  const crafter = crafterInScope();
+  if (crafter === null) {
+    return null;
+  }
+  const classKey = classKeyOf(crafter.displayName);
+  return { name: crafter.displayName, iconUrl: classIconUrl(classKey), nameClass: nameClassOf(classKey) };
+}
+
+function crafterShortName(): string {
+  const crafter = crafterInScope();
+  if (crafter === null) {
+    return "the crafting character";
+  }
+  return firstNameOf(crafter.displayName);
+}
+
 interface CraftingPageView {
+  crafter: CrafterLine | null;
   hasPlans: boolean;
   hasBought: boolean;
   boughtRows: CraftingRow[];
@@ -685,6 +710,7 @@ export function craftingPageView(): CraftingPageView {
   const groups = craftingGroups(plans);
   const together = planListForTotals(crafting.list, plans, nameOf(crafterInScope()), currentSupply());
   return {
+    crafter: crafterLine(),
     hasPlans: plans.length > 0,
     hasBought: groups.readyMade.length > 0,
     boughtRows: groups.readyMade,
