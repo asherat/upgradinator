@@ -408,7 +408,7 @@ test("a random-suffix upgrade names its suffix", function suffixNames() {
   assert.equal(upgradeOptionView("best", candidateOf(tiger), character, snapshot, back).suffixName, "of the Tiger");
 });
 
-test("an upgrade shows two sources, the one that counts first: what you have, then your quest log, then your path", function sourceRows() {
+test("an upgrade shows two sources, the one that counts first, in the plan's order: what you have, a free one on your path, then your quest log", function sourceRows() {
   const far: ItemSource = { type: "quest", questId: 801, quest: "Far Errand", zone: "Winterspring" };
   const frost: ItemSource = { type: "quest", questId: 802, quest: "Frost Errand", zone: "Winterspring" };
   const sand: ItemSource = { type: "quest", questId: 803, quest: "Sand Quest", zone: "Tanaris" };
@@ -423,7 +423,9 @@ test("an upgrade shows two sources, the one that counts first: what you have, th
   character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] };
   assert.deepEqual(shown(), [sand, far]);
   snapshot.questLog = [{ questId: 802, complete: false }];
-  assert.deepEqual(shown(), [frost, sand]);
+  assert.deepEqual(shown(), [sand, frost]);
+  character.route = { startLevel: null, legs: [] };
+  assert.deepEqual(shown(), [frost, far]);
 });
 
 test("the list says it's empty only once a connected folder has been read", function emptyOnlyAfterRead() {

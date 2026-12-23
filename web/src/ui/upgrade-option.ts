@@ -10,7 +10,7 @@ import { skipDungeon } from "./not-interested.ts";
 import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, patternReputationText, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
 import type { GainView, OptionKind, RowPrice } from "./upgrade-card.ts";
 import type { Tooltip } from "./tooltip.ts";
-import { isCountedDungeon, sourceOnPath } from "../upgrades.ts";
+import { freeSourceOnPath, isCountedDungeon, sourceOnPath } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
 
 const MAX_SOURCES_SHOWN = 2;
@@ -103,26 +103,29 @@ function shownSourceRows(sources: ItemSource[]): SourceRow[] {
 }
 
 function countedFirst(sources: ItemSource[], item: Item, snapshot: Snapshot, character: Character): ItemSource[] {
+  if (sources.length < 2) {
+    return sources;
+  }
   const carried = questLogQuests(sources, snapshot);
+  const freeOnPath = freeSourceOnPath(item, snapshot, character, state);
   const onPath = sourceOnPath(item, snapshot, character, state);
   function rankOf(source: ItemSource): number {
     if (isOwnedSource(source)) {
       return 0;
     }
-    if (carried.indexOf(source) !== -1) {
+    if (freeOnPath !== null && freeOnPath.source === source) {
       return 1;
     }
-    if (onPath !== null && onPath.source === source) {
+    if (carried.indexOf(source) !== -1) {
       return 2;
     }
-    return 3;
+    if (onPath !== null && onPath.source === source) {
+      return 3;
+    }
+    return 4;
   }
-  return sources.map(function withRank(source, index) {
-    return { source: source, rank: rankOf(source), index: index };
-  }).sort(function byRankThenOrder(first, second) {
-    return first.rank - second.rank || first.index - second.index;
-  }).map(function sourceOf(ranked) {
-    return ranked.source;
+  return sources.slice().sort(function byRank(first, second) {
+    return rankOf(first) - rankOf(second);
   });
 }
 

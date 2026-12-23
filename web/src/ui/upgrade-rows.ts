@@ -3,6 +3,7 @@ import type { Candidate, Character, Item, PairedUpgradeOptions, SlotDefinition, 
 import { compareUpgradeOptions, offPathCandidates } from "../upgrades.ts";
 import { plannedItemsBySlot } from "./gear-plan.ts";
 import { selectedPlayer, state } from "../state.ts";
+import { isAwaitingFirstRead } from "./missing-data.ts";
 
 export interface SlotUpgradeRow {
   slotDefinition: SlotDefinition;
@@ -153,6 +154,5 @@ export function priorityListView(): PriorityListView | null {
   }
   const allOptions = (state.upgradeOptions || []) as (UpgradeOptions | PairedUpgradeOptions)[];
   const entries = upgradeRows(allOptions, player.character, player.snapshot).map(priorityListEntry);
-  const isBeingRead = state.wowFolderConnected && !state.folderRead;
-  return { character: player.character, snapshot: player.snapshot, entries: entries, isEmpty: entries.length === 0 && !isBeingRead };
+  return { character: player.character, snapshot: player.snapshot, entries: entries, isEmpty: entries.length === 0 && !isAwaitingFirstRead() };
 }

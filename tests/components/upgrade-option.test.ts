@@ -55,7 +55,7 @@ vi.mock("../../web/src/ui/not-interested.ts", function notInterestedMock() {
   };
 });
 vi.mock("../../web/src/upgrades.ts", function upgradesMock() {
-  return { isCountedDungeon: function counted() { return true; }, sourceOnPath: function onPath() { return null; } };
+  return { isCountedDungeon: function counted() { return true; }, sourceOnPath: function onPath() { return null; }, freeSourceOnPath: function freeOnPath() { return null; } };
 });
 vi.mock("../../web/src/scoring.ts", function scoringMock() {
   return { activeSpec: function spec() { return "feral-cat"; }, specPreset: function preset() { return { unit: "attack power" }; } };
