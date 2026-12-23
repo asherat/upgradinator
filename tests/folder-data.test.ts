@@ -164,6 +164,21 @@ test("a folder that is there but can't be opened is a read error, not a missing 
   assert.equal(sourceStatus("questie"), "unreadable");
 });
 
+test("an account whose saved variables can't be opened is skipped, and the other accounts are still read", async function skipsUnopenableAccount() {
+  const { state } = resetPlanner();
+  const root = gameWithSaves({ Main: save("New", NEW_SAVED_AT, "0.6.0"), Locked: save("Old", OLD_SAVED_AT, "0.4.0") }, {});
+  const accounts = await (await root.getDirectoryHandle("WTF")).getDirectoryHandle("Account");
+  const locked = await accounts.getDirectoryHandle("Locked");
+  locked.getDirectoryHandle = async function held() {
+    throw Object.assign(new Error("the folder is in use"), { name: "InvalidStateError" });
+  };
+  useFolder(root);
+  await readWowFolder(false);
+  assert.equal(state.folderErrors.addon, undefined);
+  assert.deepEqual(Object.keys(state.snapshots), ["new-hero"]);
+  localStorage.clear();
+});
+
 test("a known folder Chrome wants permission for again is told apart from no folder, with a notice to allow it", async function needsPermissionAgain() {
   const { state } = resetPlanner();
   const root = folder("_forever_", {});
