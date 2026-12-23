@@ -2281,6 +2281,13 @@ const SHIRTS_FROM_OWN_BOLTS: ProfessionData = {
   prices: { [LINEN]: auction(10) }
 };
 
+test("a recipe that rarely gives a point still counts while the parts it is made from give points", function countsPartsPointsForRareRecipe() {
+  setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { levels: { 1: [1, 60, 80, 100], 5: [1, 150, 170, 190] } }));
+  const guide = buildGuide("Tailoring", 97, 99, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.equal(guide.stuckAt, null);
+  assert.ok(guide.steps.some(function makesShirts(step) { return step.recipeId === 1; }));
+});
+
 function stepsOf(guide: Guide): number[][] {
   return guide.steps.map(function summary(step) { return [step.recipeId, step.from, step.to, step.crafts]; });
 }

@@ -254,11 +254,18 @@ function costWorthSwitchingFor(currentCost: number): number {
   return currentCost * (1 - SWITCH_SAVING);
 }
 
+function pointsPerCraft(candidate: Candidate, skill: number, progress: PlanProgress): number {
+  if (chanceOf(candidate.info, skill) <= 0) {
+    return 0;
+  }
+  return bundleAt(candidate, skill, progress).points;
+}
+
 function cheapestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, lowestChance: number, supply: Supply): Candidate | null {
   let best: Candidate | null = null;
   let bestCost = Infinity;
   for (const candidate of candidates) {
-    if (chanceOf(candidate.info, skill) >= lowestChance) {
+    if (lowestChance <= 0 || pointsPerCraft(candidate, skill, progress) >= lowestChance) {
       const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, supply);
       if (cost !== null && cost < bestCost) {
         best = candidate;
@@ -270,11 +277,12 @@ function cheapestCandidate(candidates: Candidate[], skill: number, progress: Pla
 }
 
 export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, supply: Supply): Candidate | null {
-  const best = cheapestCandidate(candidates, skill, progress, LOWEST_CHANCE, supply) || cheapestCandidate(candidates, skill, progress, 0, supply);
+  const oftenEnough = cheapestCandidate(candidates, skill, progress, LOWEST_CHANCE, supply);
+  const best = oftenEnough || cheapestCandidate(candidates, skill, progress, 0, supply);
   if (best === null) {
     return null;
   }
-  if (current !== null && best !== current && chanceOf(current.info, skill) >= LOWEST_CHANCE) {
+  if (current !== null && best !== current && (oftenEnough === null || pointsPerCraft(current, skill, progress) >= LOWEST_CHANCE)) {
     const currentCost = costPerPoint(current, skill, progress, 1, supply);
     const bestCostNow = costPerPoint(best, skill, progress, 1, supply);
     if (currentCost !== null && bestCostNow !== null && costWorthSwitchingFor(currentCost) <= bestCostNow) {
