@@ -4,7 +4,7 @@ import { shortDateTime } from "../dates.ts";
 import { listedCharacters, state } from "../state.ts";
 import type { IconName } from "./icons.ts";
 
-const QUESTIE_DB_URL = "https://www.curseforge.com/wow/addons/questiedb";
+export const QUESTIE_DB_URL = "https://www.curseforge.com/wow/addons/questiedb";
 const STALE_PRICES_AFTER_MILLISECONDS = 3 * 24 * 60 * 60 * 1000;
 const TRADE_SKILL_MASTER_URL = "https://tradeskillmaster.com/";
 const QUESTIE_MISSING_PARTS = ", so drops, vendors and some quest rewards are missing. ";

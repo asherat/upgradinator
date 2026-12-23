@@ -34,6 +34,10 @@ function step(key: string, number: number, stepState: string, note: string): Sho
   return { key: key, number: number, isDone: stepState === "done", classes: "setup-step setup-step-" + stepState, note: note, showsConnect: false, showsCheckAgain: false };
 }
 
+function hrefOf(link: { attributes(name: string): string | undefined }): string | undefined {
+  return link.attributes("href");
+}
+
 function classesOf(item: { classes(): string[] }): string {
   return item.classes().join(" ");
 }
@@ -47,7 +51,8 @@ test("a passed step shows a tick, the current one its number and button, and lat
   expect(items.map(classesOf)).toEqual(["setup-step setup-step-done", "setup-step setup-step-done", "setup-step setup-step-now"]);
   expect(items[0].find(".setup-mark svg").exists()).toBe(true);
   expect(items[2].find(".setup-mark").text()).toBe("3");
-  expect(items[1].find("a").attributes("href")).toBe("https://www.curseforge.com/wow/addons/upgradinator");
+  expect(items[1].find(".setup-title").text()).toBe("Install the Upgradinator addon and QuestieDB");
+  expect(items[1].findAll("a").map(hrefOf)).toEqual(["https://www.curseforge.com/wow/addons/upgradinator", "https://www.curseforge.com/wow/addons/questiedb"]);
   expect(items[2].find(".setup-title").text()).toBe("Log in a character and type /reload");
   expect(items[2].find(".setup-note").text()).toBe("No save yet.");
   expect(items[0].find("button").exists()).toBe(false);
