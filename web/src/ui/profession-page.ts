@@ -9,7 +9,7 @@ import type { Guide, GuideOptions } from "../profession-guide.ts";
 import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
 import type { CrafterLookup, InventoryCharacter, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
-import { isAfterInventory, planSteps, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
+import { boughtKeyOf, isAfterInventory, planSteps, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
 import { materialRoutes, remainingNetCost } from "../profession-stages.ts";
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
@@ -165,7 +165,7 @@ export function chooseProfession(profession: string): void {
 }
 
 export function boughtKey(rank: SkillRank, itemId: number): string {
-  return rank.name + ":" + itemId;
+  return boughtKeyOf(rank.name, itemId);
 }
 
 export function chooseCharacter(slug: string): void {

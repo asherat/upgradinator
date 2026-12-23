@@ -311,6 +311,12 @@ test("a material the plan keeps to sell isn't asked for again once the bags hold
   assert.equal(bought.stillToBuy, 0);
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 12 } })]);
   assert.equal(stageRows(savedPlan(guide), null, character)[0].stillToBuy, 3 * 300);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 5 } })]);
+  const sold = savedPlan(guide);
+  assert.equal(stageRows(sold, null, character)[0].stillToBuy, 5 * 300, "5 wool could be what's left of the 10 to sell");
+  sold.boughtMaterials = ["Apprentice:" + WOOL];
+  sold.boughtAt = { ["Apprentice:" + WOOL]: 1 };
+  assert.equal(stageRows(sold, null, character)[0].stillToBuy, 0, "once the buy was ticked, the bags hold what was bought");
 });
 
 test("a pattern in your crafter's bags is just learned, says nowhere to buy it, and a bind-on-pickup one on an alt is bought", function learnsPatternInBags() {
