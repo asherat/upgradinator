@@ -8,7 +8,7 @@ import { routeEditor, saveSettings, selectedPlayer, setStatus, state } from "../
 import type { Character, Snapshot } from "../types.ts";
 import { characterOptions } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
-import { readFolderQuietly, useFolderPage } from "./folder-actions.ts";
+import { forgetPricesOfAnotherScope, readFolderQuietly, useFolderPage } from "./folder-actions.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { isSetupShown } from "./setup-steps.ts";
 
@@ -34,6 +34,7 @@ export function selectCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
   routeEditor.pendingGap = null;
   saveSettings();
+  forgetPricesOfAnotherScope();
   redrawPage();
   readFolderQuietly();
 }
