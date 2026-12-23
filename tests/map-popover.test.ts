@@ -5,7 +5,8 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
-import { dungeonEntrance, dungeonZone, enableMapPopovers, mapZone, placeForSource } from "../web/src/ui/map-popover.ts";
+import { dungeonEntrance, enableMapPopovers, mapZone, placeForSource } from "../web/src/ui/map-popover.ts";
+import { dungeonZoneIn } from "../web/src/dungeon-places.ts";
 import { mapTargetAttributes, placeMapAttributes, zoneChoiceAttributes, zoneMapAttributes } from "../web/src/ui/map-target.ts";
 import { waypointText } from "../web/src/ui/quest-steps.ts";
 import { sourcePlace } from "../web/src/ui/upgrade-card.ts";
@@ -114,8 +115,8 @@ test("a dungeon part has its instance's entrance and zone", function partOfInsta
   state.questie.dungeonEntrances = { "Scarlet Monastery": { zone: "Tirisfal Glades", x: 82.6, y: 33.8 } };
   assert.deepEqual(dungeonEntrance("Scarlet Library"), { zone: "Tirisfal Glades", x: 82.6, y: 33.8 });
   assert.deepEqual(placeForSource({ zone: "Scarlet Library" }).caption, "Scarlet Library entrance, Tirisfal Glades (82.6, 33.8)");
-  assert.equal(dungeonZone("Scarlet Library"), "Tirisfal Glades");
-  assert.equal(dungeonZone("Dire Maul (East)"), "Feralas", "the zone the guide names the instance in");
+  assert.equal(dungeonZoneIn(state.questie, "Scarlet Library"), "Tirisfal Glades");
+  assert.equal(dungeonZoneIn(state.questie, "Dire Maul (East)"), "Feralas", "the zone the guide names the instance in");
 });
 
 test("a dungeon's map caption ends with its note, and one without a note has only its entrance", function dungeonNoteInCaption() {

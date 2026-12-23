@@ -10,7 +10,8 @@ import { characterHeader, gearPageView } from "../web/src/ui/character-header.ts
 import { comparisonTooltipView } from "../web/src/ui/comparison-tooltip.ts";
 import { folderTopControlsView } from "../web/src/ui/folder-controls.ts";
 import { gearPlanView, togglePick } from "../web/src/ui/gear-plan.ts";
-import type { PlanEntry, PlanKind } from "../web/src/ui/gear-plan.ts";
+import type { PlanEntry } from "../web/src/ui/gear-plan.ts";
+import type { PlanKind } from "../web/src/plan-placement.ts";
 import { itemIconUrl } from "../web/src/ui/item-icon.ts";
 import { moneyAmountView } from "../web/src/ui/money-amount.ts";
 import { notInterestedView } from "../web/src/ui/not-interested.ts";

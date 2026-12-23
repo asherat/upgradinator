@@ -11,9 +11,11 @@ const plan = vi.hoisted(function sharedPlan() {
 vi.mock("../../web/src/ui/gear-plan.ts", function gearPlanMock() {
   return {
     characterPlan: function planOf() { return {}; },
-    slotPicks: function picksOf() { return plan.picks; },
     pickedItem: function itemOf(pick: { item: Item }) { return pick.item; }
   };
+});
+vi.mock("../../web/src/plan-pruning.ts", function planPruningMock() {
+  return { slotPicks: function picksOf() { return plan.picks; } };
 });
 vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
   return {

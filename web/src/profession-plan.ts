@@ -173,7 +173,7 @@ function craftedComponents(plans: Plan[], profession: string): CraftedComponent[
   return Array.from(components.values());
 }
 
-export function isAfterInventory(tickedAt: number | undefined, inventoryAt: number): boolean {
+function isAfterInventory(tickedAt: number | undefined, inventoryAt: number): boolean {
   if (inventoryAt <= 0) {
     return true;
   }
@@ -349,6 +349,14 @@ function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus:
 
 export function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
   return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
+}
+
+export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
+  if (saved.boughtMaterials.indexOf(key) === -1) {
+    return false;
+  }
+  const tickedAt = (saved.boughtAt || {})[key];
+  return tickedAt === undefined || isAfterInventory(tickedAt, savedAt);
 }
 
 export function boughtKeyOf(rankName: string, itemId: number): string {
