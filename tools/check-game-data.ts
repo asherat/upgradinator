@@ -9,6 +9,7 @@ export interface GameData {
   items: Item[];
   recipes: Recipe[];
   craftingItems: Record<string, unknown>;
+  others: Record<string, number>;
 }
 
 const LARGEST_DROP = 0.05;
@@ -72,12 +73,43 @@ interface Count {
   now: number;
 }
 
+function itemsWithSource(items: Item[]): number {
+  let count = 0;
+  for (const item of items) {
+    if ((item.sources || []).length > 0) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function sourceCount(items: Item[], type: string): number {
+  let count = 0;
+  for (const item of items) {
+    for (const source of item.sources || []) {
+      if (source.type === type) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+function otherCounts(now: GameData, before: GameData): Count[] {
+  return Object.keys(before.others).map(function countOf(name) {
+    return { name: name, before: before.others[name], now: now.others[name] || 0 };
+  });
+}
+
 function counts(now: GameData, before: GameData): Count[] {
   return [
     { name: "Items", before: before.items.length, now: now.items.length },
     { name: "Recipes", before: before.recipes.length, now: now.recipes.length },
-    { name: "Crafting items", before: Object.keys(before.craftingItems).length, now: Object.keys(now.craftingItems).length }
-  ];
+    { name: "Crafting items", before: Object.keys(before.craftingItems).length, now: Object.keys(now.craftingItems).length },
+    { name: "Items with a source", before: itemsWithSource(before.items), now: itemsWithSource(now.items) },
+    { name: "Quest rewards", before: sourceCount(before.items, "quest"), now: sourceCount(now.items, "quest") },
+    { name: "Crafted items", before: sourceCount(before.items, "craft"), now: sourceCount(now.items, "craft") }
+  ].concat(otherCounts(now, before));
 }
 
 function gapCount(now: GameData, before: GameData): Count {
@@ -117,6 +149,36 @@ export function gameDataSummary(now: GameData, before: GameData): string {
   return counts(now, before).concat([gapCount(now, before)]).map(changeText).join(", ");
 }
 
+function dungeonQuestCount(dungeons: { questIds: number[] }[]): number {
+  let count = 0;
+  for (const dungeon of dungeons) {
+    count += dungeon.questIds.length;
+  }
+  return count;
+}
+
+function otherData(read: (fileName: string) => string | null): Record<string, number> {
+  const others: Record<string, number> = {};
+  const quests = read("quests.js");
+  if (quests !== null) {
+    others["Elite quests"] = dataGlobal(quests, "FOREVER_ELITE_QUEST_IDS").length;
+  }
+  const dungeons = read("dungeons.js");
+  if (dungeons !== null) {
+    others["Dungeons"] = dataGlobal(dungeons, "FOREVER_DUNGEONS").length;
+    others["Dungeon quests"] = dungeonQuestCount(dataGlobal(dungeons, "FOREVER_DUNGEONS"));
+  }
+  const zones = read("zones.js");
+  if (zones !== null) {
+    others["Zones"] = Object.keys(dataGlobal(zones, "FOREVER_ZONES")).length;
+  }
+  const levels = read("recipe-levels.js");
+  if (levels !== null) {
+    others["Recipe levels"] = Object.keys(dataGlobal(levels, "FOREVER_RECIPE_LEVELS")).length;
+  }
+  return others;
+}
+
 function gameDataFrom(read: (fileName: string) => string | null): GameData | null {
   const items = read("items.js");
   const recipes = read("recipes.js");
@@ -124,11 +186,15 @@ function gameDataFrom(read: (fileName: string) => string | null): GameData | nul
   if (items === null || recipes === null || craftingItems === null) {
     return null;
   }
-  return { items: dataGlobal(items, "FOREVER_ITEMS"), recipes: dataGlobal(recipes, "FOREVER_RECIPES"), craftingItems: dataGlobal(craftingItems, "FOREVER_CRAFTING_ITEMS") };
+  return { items: dataGlobal(items, "FOREVER_ITEMS"), recipes: dataGlobal(recipes, "FOREVER_RECIPES"), craftingItems: dataGlobal(craftingItems, "FOREVER_CRAFTING_ITEMS"), others: otherData(read) };
 }
 
 function rebuiltFile(fileName: string): string | null {
-  return fs.readFileSync(path.join(DATA_DIRECTORY, fileName), "utf8");
+  const filePath = path.join(DATA_DIRECTORY, fileName);
+  if (!fs.existsSync(filePath)) {
+    return null;
+  }
+  return fs.readFileSync(filePath, "utf8");
 }
 
 function committedFile(fileName: string): string | null {

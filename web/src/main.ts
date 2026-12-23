@@ -1,4 +1,3 @@
-import { createApp } from "vue";
 import AddonNotice from "./components/AddonNotice.vue";
 import GearPage from "./components/GearPage.vue";
 import SettingsDialog from "./components/SettingsDialog.vue";
@@ -25,7 +24,9 @@ import { refreshOnReturn } from "./ui/folder-actions.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
 import { followOtherTabs } from "./ui/other-tabs.ts";
 import { useGearFolderPage } from "./ui/top-bar.ts";
+import { createPageApp, watchPageErrors } from "./ui/page-errors.ts";
 
+watchPageErrors();
 exposeForDebugging({ TSM: TSM, QUESTIE: QUESTIE });
 exposeForDebugging(plannerState);
 exposeForDebugging({ WOW_FOLDER: WOW_FOLDER });
@@ -47,7 +48,7 @@ gear.startGearPage();
 recheckSetupOnReturn();
 refreshOnReturn();
 followOtherTabs();
-createApp(GearPage).mount("#gear-page");
-createApp(SettingsDialog).mount("#settings-root");
-createApp(TopBarControls).mount("#topbar-controls");
-createApp(AddonNotice).mount("#addon-notice");
+createPageApp(GearPage).mount("#gear-page");
+createPageApp(SettingsDialog).mount("#settings-root");
+createPageApp(TopBarControls).mount("#topbar-controls");
+createPageApp(AddonNotice).mount("#addon-notice");

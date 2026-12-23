@@ -139,7 +139,7 @@ export async function connectSetupFolder(): Promise<void> {
 }
 
 export function checkSetupAgain(): Promise<void> {
-  return readWowFolder(true).then(redrawPage).catch(reportFolderError);
+  return readWowFolder(true).then(redrawPage, reportFolderError);
 }
 
 export function isSetupShown(): boolean {
@@ -161,7 +161,7 @@ function checkOnReturn(): void {
     return;
   }
   returnCheck.isRunning = true;
-  readWowFolder(false).then(redrawPage).catch(reportFolderError).finally(finishReturnCheck);
+  readWowFolder(false).then(redrawPage, reportFolderError).finally(finishReturnCheck);
 }
 
 export function recheckSetupOnReturn(): void {

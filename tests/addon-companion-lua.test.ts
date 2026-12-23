@@ -153,6 +153,23 @@ test("a character's first save says so once in chat, and a character saved befor
   known.close();
 });
 
+test("a new character under a saved name starts a fresh record, and the same character keeps its own", async function aNewCharacterUnderSavedName() {
+  const earlier = "UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { character = { guid = \"Player-1234-00AAAAAA\" }, bank = { [2589] = 5 }, money = 77 } } }";
+  const recreated = await playedCharacter(earlier);
+  await recreated.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  const fresh = await savedCharacter(recreated) as SavedCharacter & { bank?: unknown };
+  assert.equal(fresh.character.guid, "Player-1234-0012D687");
+  assert.equal(fresh.bank, undefined);
+  assert.equal(recreated.printed().length, 1);
+  recreated.close();
+  const same = await playedCharacter(earlier.replace("00AAAAAA", "0012D687"));
+  await same.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  const kept = await savedCharacter(same) as SavedCharacter & { bank?: unknown };
+  assert.notEqual(kept.bank, undefined);
+  assert.deepEqual(same.printed(), []);
+  same.close();
+});
+
 test("bags are saved after the loading screen and when they change; the bank and the mailbox only while they're open", async function bagsAreSavedAfterThe() {
   const wow = await playedCharacter();
   await wow.run([

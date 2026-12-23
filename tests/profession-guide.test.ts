@@ -294,6 +294,31 @@ test("a material the plan keeps to sell and buys instead isn't taken from the ba
   assert.equal(stage.cost, 5 * 300);
 });
 
+test("a material the plan keeps to sell isn't asked for again once the bags hold what you bought for the step", function countsBoughtBesideKept() {
+  const character = setUp({
+    recipes: [{ id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }],
+    levels: { 2: [1, 40, 45, 50] },
+    prices: {},
+    inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 10 } })])
+  });
+  window.FOREVER_CRAFTING_ITEMS[WOOL].vendorPrice = 300;
+  state.questie = questieDetails({ items: { [WOOL]: questieItem([{ type: "vendor", friendlyTo: "AH" }]) } });
+  state.tsm = auctionHouse({ [WOOL]: auction(3000) }, { saleRates: { [WOOL]: 1 }, soldPerDay: { [WOOL]: 100 } });
+  const guide = buildGuide("Tailoring", 1, 6, { knownRecipeIds: [2], canCraft: ANYONE, ownedTools: [], held: new Map([[WOOL, 10]]) }, currentSupply());
+  assert.deepEqual(guide.steps[0].keptHeld, [[WOOL, 10]]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 15 } })]);
+  const bought = stageRows(savedPlan(guide), null, character)[0];
+  assert.equal(bought.stillToBuy, 0);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 12 } })]);
+  assert.equal(stageRows(savedPlan(guide), null, character)[0].stillToBuy, 3 * 300);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 5 } })]);
+  const sold = savedPlan(guide);
+  assert.equal(stageRows(sold, null, character)[0].stillToBuy, 5 * 300, "5 wool could be what's left of the 10 to sell");
+  sold.boughtMaterials = ["Apprentice:" + WOOL];
+  sold.boughtAt = { ["Apprentice:" + WOOL]: 1 };
+  assert.equal(stageRows(sold, null, character)[0].stillToBuy, 0, "once the buy was ticked, the bags hold what was bought");
+});
+
 test("a pattern in your crafter's bags is just learned, says nowhere to buy it, and a bind-on-pickup one on an alt is bought", function learnsPatternInBags() {
   const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [PATTERN]: 1 } })]) }, WOOL_FROM_PATTERN));
   const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [], held: new Map([[PATTERN, 1]]) }, currentSupply());

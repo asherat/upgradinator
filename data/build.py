@@ -98,6 +98,8 @@ SIMULATOR_COMMIT = "ee039e047d7cf7066731fe8e70d8166e2d376ce7"
 SIMULATOR_DATABASE_URL = f"https://raw.githubusercontent.com/wowsims/forever/{SIMULATOR_COMMIT}/assets/database/db.json"
 ANSWER_MAX_AGE_SECONDS = 2 * 24 * 60 * 60
 DOWNLOAD_ATTEMPTS = 5
+SMALLEST_CHECKED_FETCH = 20
+LARGEST_NOT_FOUND_SHARE = 0.5
 RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
 SIMULATOR_CURRENT_PHASE = 1
 SIMULATOR_HEALING_POWER = "4"
@@ -241,6 +243,20 @@ def fetch_one(cache_prefix, path_template, identifier):
     return identifier, cached_get(f"{cache_prefix}/{identifier}", path_template.format(identifier))
 
 
+def not_found_problem(label, asked, found):
+    missing = asked - found
+    if asked >= SMALLEST_CHECKED_FETCH and missing > asked * LARGEST_NOT_FOUND_SHARE:
+        return f"Battle.net didn't have {missing} of {asked} {label}: the data isn't rebuilt from that."
+    return None
+
+
+def refuse_mostly_not_found(label, asked, found):
+    print(f"{label}: {asked - found} of {asked} not found", file=sys.stderr)
+    problem = not_found_problem(label, asked, found)
+    if problem is not None:
+        raise RuntimeError(problem)
+
+
 def fetch_many(cache_prefix, path_template, identifiers, label):
     results = {}
     identifier_list = sorted(set(identifiers))
@@ -251,6 +267,7 @@ def fetch_many(cache_prefix, path_template, identifiers, label):
         for identifier, payload in executor.map(fetch_one, prefixes, templates, identifier_list):
             if payload is not None:
                 results[identifier] = payload
+    refuse_mostly_not_found(label, len(identifier_list), len(results))
     return results
 
 
@@ -460,12 +477,15 @@ def battle_net_quests():
         containers.append(("category", category["id"], category["name"]))
 
     quest_zone = {}
+    found = 0
     for container_type, container_id, container_name in containers:
         payload = cached_get(f"quest-{container_type}/{container_id}", f"/data/wow/quest/{container_type}/{container_id}")
         if payload is None:
             continue
+        found += 1
         for quest in payload.get("quests", []):
             quest_zone.setdefault(quest["id"], container_name)
+    refuse_mostly_not_found("quest areas and categories", len(containers), found)
 
     quests = fetch_many("quest", "/data/wow/quest/{}", quest_zone.keys(), "quests")
     return quests, quest_zone

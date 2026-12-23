@@ -42,5 +42,5 @@ export function startGearPage(): void {
     return;
   }
   render();
-  readWowFolder(false).then(render).catch(reportFolderError);
+  readWowFolder(false).then(render, reportFolderError);
 }

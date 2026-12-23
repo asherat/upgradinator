@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, showSettingsTab } from "../ui/settings.ts";
+import { closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, settingsLoad, showSettingsTab, undoSettingsLoad } from "../ui/settings.ts";
 import SettingsCharacters from "./SettingsCharacters.vue";
 import SettingsFolder from "./SettingsFolder.vue";
 
@@ -17,10 +17,12 @@ function enterPressed(event: KeyboardEvent): void {
 }
 
 function fileChosen(event: Event): void {
-  const files = (event.target as HTMLInputElement).files;
+  const input = event.target as HTMLInputElement;
+  const files = input.files;
   if (files !== null && files.length > 0) {
     importSettings(files[0]);
   }
+  input.value = "";
 }
 </script>
 
@@ -50,6 +52,7 @@ function fileChosen(event: Event): void {
             <button id="export-button" type="button" @click="exportSettings">Save settings file</button>
             <label class="file-button">Load settings file<input id="import-input" type="file" accept="application/json" @change="fileChosen"></label>
           </div>
+          <p v-if="settingsLoad.canUndo" id="settings-load-undo" class="character-removed">Settings loaded. <button type="button" class="link" @click="undoSettingsLoad">Undo</button></p>
         </section>
       </div>
     </form>
