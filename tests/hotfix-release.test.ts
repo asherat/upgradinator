@@ -85,3 +85,37 @@ test("a hotfix lands on develop when a feature was merged there after the job ch
   git("seed", "merge-base", "--is-ancestor", feature, "origin/develop");
   git("seed", "merge-base", "--is-ancestor", "origin/main", "origin/develop");
 });
+
+test("a hotfix lands on main when a release was pushed there after the job checked out", function hotfixAfterARelease() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hotfix-release-"));
+  TEMPORARY_FOLDERS.push(root);
+  const environment = isolatedEnvironment(root);
+  const remote = path.join(root, "remote.git");
+  function git(folder: string, ...args: string[]): string {
+    const result = spawnSync("git", args, { cwd: path.join(root, folder), env: environment, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  spawnSync("git", ["init", "--quiet", "--bare", remote], { env: environment });
+  spawnSync("git", ["clone", "--quiet", remote, path.join(root, "seed")], { env: environment });
+  git("seed", "switch", "--quiet", "-c", "main");
+  git("seed", "commit", "--quiet", "--allow-empty", "-m", "starts");
+  git("seed", "branch", "develop");
+  git("seed", "push", "--quiet", "origin", "main", "develop");
+  spawnSync("git", ["clone", "--quiet", "--branch", "main", remote, path.join(root, "runner")], { env: environment });
+  git("seed", "commit", "--quiet", "--allow-empty", "-m", "merges release/1.1.0 into main");
+  git("seed", "push", "--quiet", "origin", "main");
+  const released = git("seed", "rev-parse", "HEAD");
+  fs.writeFileSync(path.join(root, "runner", "data.js"), "refreshed\n");
+  const release = spawnSync(bashCommand(), ["--noprofile", "--norc", "-eo", "pipefail", "-c", actionScript()], {
+    cwd: path.join(root, "runner"),
+    env: { ...environment, VERSION: "1.1.1", MESSAGE: "refreshes the game data", PATHS: "data.js", EXTRA_TAGS: "addon-v0.9.1" },
+    encoding: "utf8"
+  });
+  assert.equal(release.status, 0, release.stderr);
+  git("seed", "fetch", "--quiet", "--tags", "origin");
+  git("seed", "merge-base", "--is-ancestor", released, "origin/main");
+  assert.equal(git("seed", "rev-parse", "v1.1.1^{commit}"), git("seed", "rev-parse", "origin/main"));
+  assert.equal(git("seed", "rev-parse", "addon-v0.9.1^{commit}"), git("seed", "rev-parse", "origin/main"));
+  git("seed", "merge-base", "--is-ancestor", "origin/main", "origin/develop");
+});
