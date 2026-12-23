@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { folderReadsDone, forgetFolderData, hasChangedAddonSave, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
+import { folderReadsDone, forgetFolderData, hasChangedAddonSave, hasPricesOfAnotherScope, isFolderBeingRead, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
 import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
@@ -42,6 +42,14 @@ async function readFolderReportingErrors(): Promise<boolean> {
     reportFolderError(error as Error);
     return false;
   }
+}
+
+export function dropPricesOfAnotherScope(): void {
+  if (!hasPricesOfAnotherScope()) {
+    return;
+  }
+  state.tsm = null;
+  readWowFolder(false).then(redrawPage, reportFolderError);
 }
 
 export async function refreshFolderData(): Promise<void> {

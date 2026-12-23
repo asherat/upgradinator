@@ -25,7 +25,7 @@ function sharingToggled(event: Event): void {
     <DataStatusChip id="crafting-data-status" />
   </header>
   <FolderPermissionNotice />
-  <MissingDataNotices />
+  <MissingDataNotices needs-character />
 
   <section class="crafting-add">
     <label for="crafting-search">Add something to craft</label>

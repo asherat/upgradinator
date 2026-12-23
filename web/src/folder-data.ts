@@ -96,7 +96,17 @@ async function readTsmFromFolder(places: FolderPlaces): Promise<void> {
     return;
   }
   const scope = pageScope.currentPriceScope();
-  state.tsm = TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction);
+  const prices = TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction);
+  prices.readFor = { ruleset: scope.ruleset, faction: scope.faction };
+  state.tsm = prices;
+}
+
+export function hasPricesOfAnotherScope(): boolean {
+  if (state.tsm === null || state.tsm.readFor === undefined) {
+    return false;
+  }
+  const scope = pageScope.currentPriceScope();
+  return state.tsm.readFor.ruleset !== scope.ruleset || state.tsm.readFor.faction !== scope.faction;
 }
 
 async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {

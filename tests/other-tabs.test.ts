@@ -5,6 +5,10 @@ import { STORAGE_KEYS, state } from "../web/src/state.ts";
 import { takeChangeFromOtherTab } from "../web/src/ui/other-tabs.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
+import { dropPricesOfAnotherScope } from "../web/src/ui/folder-actions.ts";
+import { useFolderScope } from "../web/src/folder-data.ts";
+import { WOW_FOLDER } from "../web/src/wow-folder.ts";
+import { tsmPrices } from "./helpers/fixtures.ts";
 import { addonInventory, charactersFromSaves, rememberAddonCharacters } from "../web/src/addon.ts";
 
 test("settings another tab saved are taken over and the page redraws, keeping this tab's character", function takesOtherTabSettings() {
@@ -84,4 +88,31 @@ test("another tab's save that names a split instance is taken over with its part
   assert.deepEqual(state.settings.characters[0].skippedDungeons, ["Scarlet Graveyard", "Scarlet Library", "Scarlet Armory", "Scarlet Cathedral"]);
   assert.equal(state.settings.characters[0].route?.legs[0].zone, "Scarlet Graveyard");
   localStorage.clear();
+});
+
+test("prices read for another auction house are dropped when the page's changes without a read", function dropsOtherScopePrices() {
+  resetPlanner();
+  usePageRedraw(function noRedraw() {
+    return;
+  });
+  WOW_FOLDER.loadHandle = async function noFolder() {
+    return null;
+  };
+  const scope = { ruleset: "Normal", faction: "Horde" };
+  useFolderScope({
+    currentPriceScope: function pageScope() { return scope; },
+    questieItemIds: function noItems() { return []; },
+    questieQuestIds: function noQuests() { return []; }
+  });
+  const prices = tsmPrices({ scope: "Normal-Horde", readFor: { ruleset: "Normal", faction: "Horde" } });
+  state.tsm = prices;
+  dropPricesOfAnotherScope();
+  assert.equal(state.tsm, prices);
+  scope.faction = "Alliance";
+  dropPricesOfAnotherScope();
+  assert.equal(state.tsm, null);
+  const unknown = tsmPrices({ scope: "Normal-Horde" });
+  state.tsm = unknown;
+  dropPricesOfAnotherScope();
+  assert.equal(state.tsm, unknown);
 });
