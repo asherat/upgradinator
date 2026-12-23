@@ -26,7 +26,7 @@ interface Availability {
   inQuestLog?: boolean;
 }
 
-interface PathSource {
+export interface PathSource {
   level: number;
   leg: RouteLeg;
   source: ItemSource;
@@ -177,6 +177,18 @@ export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Char
   return freeSourceOnPathOf(item, context, context.countsLeg, isFreeInContext);
 }
 
+function isAnySource(): boolean {
+  return true;
+}
+
+export function sourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): PathSource | null {
+  if (!countsOnlyPathSources(character)) {
+    return null;
+  }
+  const context = pathContext(snapshot, character, folder);
+  return freeSourceOnPathOf(item, context, context.countsLeg, isAnySource);
+}
+
 function isFreeInContext(source: ItemSource, context: PathContext): boolean {
   return isFreeSource(source, context.snapshot, context.folder);
 }
@@ -268,6 +280,11 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
 
 function isFreeOnPath(item: Item, context: PathContext): boolean {
   return freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource) !== null;
+}
+
+function isFreeOnPathBy(item: Item, context: PathContext, level: number): boolean {
+  const free = freeSourceOnPathOf(item, context, isPathLeg, isOnTheWaySource);
+  return free !== null && free.level <= level;
 }
 
 function countsAsUpgrade(gain: number, baseline: number, item: Item, context: PathContext): boolean {
@@ -406,6 +423,9 @@ function placedCandidate(search: SlotSearch, item: Item, upgrade: ValuedUpgrade)
   }
   if (available.level > search.maximumLevel) {
     return "beyond-look-ahead";
+  }
+  if (!isWorthwhileGain(upgrade.gain, upgrade.baseline) && !isFreeOnPathBy(upgrade.variant, search, search.maximumLevel)) {
+    return "small-gain";
   }
   const candidate: Candidate = { item: upgrade.variant, availableLevel: available.level, routeLeg: available.leg, gain: oneDecimal(upgrade.gain) };
   if (available.inQuestLog) {
@@ -911,8 +931,11 @@ function weaponStyle(ranking: RankingRun, mainHand: SlotDefinition, offHand: Slo
   const found = weaponCandidates(context, ranking.lookaheadLevels, activeScale(context));
   const slots: WeaponSlots = { mainHand: mainHand, offHand: offHand, offCandidates: found.off };
   const anyStyle = weaponOptions(ranking, slots, found.main);
-  if (anyStyle.main === null || anyStyle.off === null || !isTwoHanded(anyStyle.main.best.item)) {
+  if (anyStyle.main === null || anyStyle.off === null) {
     return anyStyle;
+  }
+  if (!isTwoHanded(anyStyle.main.best.item)) {
+    return weaponOptions(ranking, slots, found.main.filter(isOneHanded));
   }
   if (wearsTwoHander(ranking.snapshot)) {
     return { main: optionsAmong(mainHand, found.main.filter(isTwoHandedCandidate), ranking.snapshot, ranking.character, emptyBlockList(), ranking.folder), off: null };
