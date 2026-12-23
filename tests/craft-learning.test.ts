@@ -90,6 +90,27 @@ test("a pattern a vendor sells for gold makes its craft count, priced with the p
   assert.deepEqual(rowPrices(boots, craft, snapshot, 10, "attack power", null), [{ key: "craft", label: "Craft", copper: 2000, note: "", title: "What its materials cost, plus learning the recipe" }]);
 });
 
+test("a pattern a reputation vendor sells counts only within one standing of what it needs", function reputationVendorPattern() {
+  const boots = tradeBoots("ON_ACQUIRE");
+  const { character, snapshot } = setUpPattern(boots);
+  withLeatherworking(snapshot, []);
+  state.questie = questieDetails({ items: { [PATTERN]: questieItem([{ type: "vendor", npcId: 5, npc: "Quartermaster", friendlyTo: "AH" }]) } });
+  window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, patterns: { [PATTERN]: [576, 5] } };
+  window.FOREVER_REPUTATIONS["Timbermaw Hold"] = { id: 576, side: null };
+  try {
+    resetSourceCaches();
+    assert.equal(craftOf(boots, snapshot, character), null);
+    assert.deepEqual(reachProblem(boots, snapshot, character, state), { kind: "source-reputation", factionId: 576, tier: 5 });
+    snapshot.reputations = { 576: 4 };
+    resetSourceCaches();
+    assert.equal(wayOf(craftOf(boots, snapshot, character)), "vendor");
+    assert.equal(patternReputationText(craftOf(boots, snapshot, character), snapshot), "Pattern: Requires Timbermaw Hold - Honored (you're Friendly)");
+  } finally {
+    window.FOREVER_VENDOR_REPUTATIONS = undefined;
+    resetSourceCaches();
+  }
+});
+
 test("a pattern the trade camp sells for Merchant's Favor makes its craft count, and the row says how much Favor", function favorPattern() {
   const boots = tradeBoots("ON_EQUIP");
   const { character, snapshot } = setUpPattern(boots);
