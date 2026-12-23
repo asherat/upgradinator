@@ -4,6 +4,7 @@ import type { Candidate, CandidateInput, Part, RecipeInfo } from "./profession-c
 import { givesAPointEveryCraft } from "./profession-recipes.ts";
 import { missingTools, missingToolsCost } from "./profession-tools.ts";
 
+const LOWEST_CHANCE = 0.1;
 const SWITCH_SAVING = 0.1;
 const LOOKAHEAD_POINTS = 5;
 
@@ -253,20 +254,27 @@ function costWorthSwitchingFor(currentCost: number): number {
   return currentCost * (1 - SWITCH_SAVING);
 }
 
-export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, supply: Supply): Candidate | null {
+function cheapestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, lowestChance: number, supply: Supply): Candidate | null {
   let best: Candidate | null = null;
   let bestCost = Infinity;
   for (const candidate of candidates) {
-    const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, supply);
-    if (cost !== null && cost < bestCost) {
-      best = candidate;
-      bestCost = cost;
+    if (chanceOf(candidate.info, skill) >= lowestChance) {
+      const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, supply);
+      if (cost !== null && cost < bestCost) {
+        best = candidate;
+        bestCost = cost;
+      }
     }
   }
+  return best;
+}
+
+export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, supply: Supply): Candidate | null {
+  const best = cheapestCandidate(candidates, skill, progress, LOWEST_CHANCE, supply) || cheapestCandidate(candidates, skill, progress, 0, supply);
   if (best === null) {
     return null;
   }
-  if (current !== null && best !== current) {
+  if (current !== null && best !== current && chanceOf(current.info, skill) >= LOWEST_CHANCE) {
     const currentCost = costPerPoint(current, skill, progress, 1, supply);
     const bestCostNow = costPerPoint(best, skill, progress, 1, supply);
     if (currentCost !== null && bestCostNow !== null && costWorthSwitchingFor(currentCost) <= bestCostNow) {

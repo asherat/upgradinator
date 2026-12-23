@@ -582,6 +582,28 @@ test("easy leveling takes the craft that pays back most, however much more it sp
   assert.equal(netCost(easy), 12000);
 });
 
+test("a recipe that gives a point less than one craft in ten is passed over, unless nothing else gives points", function passesOverRareSkillUps() {
+  const data: ProfessionData = {
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
+    ],
+    levels: { 1: [1, 60, 80, 100], 2: [1, 150, 170, 190] },
+    prices: { [LINEN]: auction(1), [WOOL]: auction(100) }
+  };
+  setUp(data);
+  const withBoth = buildGuide("Tailoring", 97, 99, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepSpans(withBoth), [[2, 97, 99]]);
+  assert.equal(withBoth.total, 200);
+  setUp(data);
+  const withOne = buildGuide("Tailoring", 97, 99, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [], skippedRecipeIds: [2] }, currentSupply());
+  assert.deepEqual(stepSpans(withOne), [[1, 97, 99]]);
+  assert.equal(withOne.stuckAt, null);
+  setUp(data);
+  const stillOften = buildGuide("Tailoring", 94, 96, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepSpans(stillOften), [[1, 94, 96]]);
+});
+
 test("profit spends more to sell on the auction house only when the sales save at least a third of it", function refusesPoorSales() {
   setUpCheapAndPaidBackCrafts(140);
   const options = { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [], countsAuctionSales: true };
