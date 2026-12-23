@@ -3,7 +3,7 @@ import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteAc
 import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isClosedOffHand, isTwoHanded, isWeaponPairPart, isWeaponSlot, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, slotsForItem, suitsSpec, wearsTwoHander, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
@@ -146,7 +146,7 @@ function bestSourceOnPath(sources: ItemSource[], usableLevel: number, pathLegs: 
       continue;
     }
     for (const leg of legsForSource(pathLegs, source).filter(countsLeg)) {
-      const level = Math.max(usableLevel, leg.fromLevel, source.level || 0);
+      const level = Math.max(usableLevel, leg.fromLevel, source.level || 0, dungeonEntryLevel(source));
       if (level > leg.toLevel + LEVELS_PAST_LEG_END) {
         continue;
       }

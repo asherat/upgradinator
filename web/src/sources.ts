@@ -4,7 +4,7 @@ import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, 
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
 import { canBeMailed, craftingAndPatternItemIds, itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
-import { favorLearning, goldLearning, trainerLearning } from "./craft-learning.ts";
+import { auctionLearning, favorLearning, goldLearning, trainerLearning } from "./craft-learning.ts";
 import { patternOf, recipeById } from "./profession-recipes.ts";
 import type { CraftLearning } from "./craft-learning.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
@@ -1043,7 +1043,8 @@ function learningWays(item: Item, recipe: Recipe, snapshot: Snapshot, ownName: s
   if (patternId === null) {
     return [trainerLearning(recipe)];
   }
-  return [heldLearning(item, patternId, ownName, holders, folder), goldLearning(patternId, materialSupply(snapshot, folder)), favorLearning(patternId, snapshot.factionType), questLearning(item, patternId, snapshot, folder)];
+  const supply = materialSupply(snapshot, folder);
+  return [heldLearning(item, patternId, ownName, holders, folder), goldLearning(patternId, supply), auctionLearning(patternId, supply), favorLearning(patternId, snapshot.factionType), questLearning(item, patternId, snapshot, folder)];
 }
 
 function isLearningWithinReach(learning: CraftLearning, snapshot: Snapshot): boolean {
@@ -1233,7 +1234,7 @@ export function isEasySource(source: ItemSource, snapshot: Snapshot, character: 
   return false;
 }
 
-function dungeonEntryLevel(source: ItemSource): number {
+export function dungeonEntryLevel(source: ItemSource): number {
   const dungeon = dungeonOfSource(source);
   if (dungeon === null) {
     return 0;

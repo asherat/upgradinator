@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, recipesByItem, recommendedSource, restTotal, sourceTotal, spareCount } from "../crafting-plan.ts";
+import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isBindOnPickup, isReadyMade, madeEarlierUsed, planList, planListForTotals, recipesByItem, recommendedSource, restTotal, sourceTotal, spareCount } from "../crafting-plan.ts";
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
 import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { qualityClass } from "../prices.ts";
@@ -683,6 +683,7 @@ interface CraftingPageView {
 export function craftingPageView(): CraftingPageView {
   const plans = plannedList();
   const groups = craftingGroups(plans);
+  const together = planListForTotals(crafting.list, plans, nameOf(crafterInScope()), currentSupply());
   return {
     hasPlans: plans.length > 0,
     hasBought: groups.readyMade.length > 0,
@@ -691,8 +692,8 @@ export function craftingPageView(): CraftingPageView {
     craftedRows: groups.toCraft,
     isShared: crafting.list.sharesMaterials,
     isLocked: !crafting.list.useInventory,
-    totals: aggregatePlans(plans),
-    learning: recipesToLearnCost(plans)
+    totals: aggregatePlans(together),
+    learning: recipesToLearnCost(together)
   };
 }
 
