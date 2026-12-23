@@ -12,7 +12,8 @@ function gameData(itemCount: number, reagents: [number, number][]): GameData {
   return {
     items: items,
     recipes: [{ id: 7, profession: "Tailoring", itemId: 100, quantity: 1, reagents: reagents }],
-    craftingItems: { 100: { name: "Shirt", quality: "COMMON", icon: 1 }, 2589: { name: "Linen Cloth", quality: "COMMON", icon: 2 } }
+    craftingItems: { 100: { name: "Shirt", quality: "COMMON", icon: 1 }, 2589: { name: "Linen Cloth", quality: "COMMON", icon: 2 } },
+    others: {}
   };
 }
 
@@ -20,7 +21,7 @@ test("rebuilt game data that holds together passes, with a short summary of what
   const before = gameData(100, [[2589, 2]]);
   const now = gameData(97, [[2589, 2]]);
   assert.deepEqual(gameDataProblems(now, before), []);
-  assert.equal(gameDataSummary(now, before), "Items 97 (-3), Recipes 1 (0), Crafting items 2 (0), Reagents crafting-items.js lacks 0 (0)");
+  assert.equal(gameDataSummary(now, before), "Items 97 (-3), Recipes 1 (0), Crafting items 2 (0), Items with a source 0 (0), Quest rewards 0 (0), Crafted items 0 (0), Reagents crafting-items.js lacks 0 (0)");
   assert.deepEqual(gameDataProblems(now, null), []);
 });
 
@@ -39,7 +40,7 @@ test("a reagent of no quantity, a reagent nobody lists, a recipe that makes noth
 test("a reagent crafting-items.js already lacked before is reported once, not as a new problem", function knownGapsStay() {
   const before = gameData(3, [[2589, 1], [4306, 1]]);
   assert.deepEqual(gameDataProblems(gameData(3, [[2589, 1], [4306, 1]]), before), []);
-  assert.equal(gameDataSummary(gameData(3, [[2589, 1], [4306, 1]]), before), "Items 3 (0), Recipes 1 (0), Crafting items 2 (0), Reagents crafting-items.js lacks 1 (0)");
+  assert.equal(gameDataSummary(gameData(3, [[2589, 1], [4306, 1]]), before), "Items 3 (0), Recipes 1 (0), Crafting items 2 (0), Items with a source 0 (0), Quest rewards 0 (0), Crafted items 0 (0), Reagents crafting-items.js lacks 1 (0)");
   assert.deepEqual(gameDataProblems(gameData(3, [[2589, 1], [4306, 1], [4307, 1]]), before), ["Recipe 7 needs item 4307, which crafting-items.js doesn't list."]);
 });
 
@@ -50,4 +51,22 @@ test("losing more than 5% of the items, recipes or crafting items since the last
   noRecipes.recipes = [];
   assert.deepEqual(gameDataProblems(noRecipes, before), ["Recipes fell from 1 to 0."]);
   assert.deepEqual(gameDataProblems(gameData(0, [[2589, 2]]), null), ["items.js has no items."]);
+});
+
+test("losing more than 5% of the quest rewards, or of another data file's records, is a problem though the items stay", function findsThinnedData() {
+  function withQuestRewards(count: number, eliteQuests: number): GameData {
+    const data = gameData(100, [[2589, 2]]);
+    for (let index = 0; index < count; index += 1) {
+      data.items[index].sources = [{ type: "quest", questId: index + 1, quest: "A Quest", zone: "Elwynn Forest" }];
+    }
+    data.others = { "Elite quests": eliteQuests };
+    return data;
+  }
+  const before = withQuestRewards(40, 100);
+  assert.deepEqual(gameDataProblems(withQuestRewards(39, 96), before), []);
+  assert.deepEqual(gameDataProblems(withQuestRewards(30, 100), before), ["Items with a source fell from 40 to 30.", "Quest rewards fell from 40 to 30."]);
+  assert.deepEqual(gameDataProblems(withQuestRewards(40, 90), before), ["Elite quests fell from 100 to 90."]);
+  const noFile = withQuestRewards(40, 100);
+  noFile.others = {};
+  assert.deepEqual(gameDataProblems(noFile, before), ["Elite quests fell from 100 to 0."]);
 });
