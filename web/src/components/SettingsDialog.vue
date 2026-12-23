@@ -61,7 +61,7 @@ function fileChosen(event: Event): void {
         </section>
 
         <section id="settings-panel-backup" role="tabpanel" aria-labelledby="settings-tab-backup" class="settings-panel" :hidden="view.hidden.backup">
-          <p class="muted">Saves your characters' leveling paths, gear plans and hidden items to a file.</p>
+          <p class="muted">Saves your characters' leveling paths, gear plans, profession plans and hidden items to a file.</p>
           <div class="inline-fields">
             <button id="export-button" type="button" @click="exportSettings">Save settings file</button>
             <label class="file-button">Load settings file<input id="import-input" type="file" accept="application/json" @change="fileChosen"></label>
