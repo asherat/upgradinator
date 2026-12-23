@@ -937,6 +937,23 @@ test("a pick whose path quest asks for items you buy goes where you would buy it
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris (43–48)"]);
 });
 
+test("a pick only quests give goes under the quest on your path, though it asks for items you buy and another quest is listed first", function placesUnderPathQuestWithMaterials() {
+  const boots = sampleItem({ id: 145, name: "Quest Boots", slot: "FEET", sources: [questSource(920, "Far Quest", "Winterspring"), questSource(913, "Sand Quest", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([boots], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  window.FOREVER_CRAFTING_ITEMS = { 5003: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
+  state.questie = QUESTIE.buildDetails(buildToc([
+    tocLine("Quest-920-S", encodeBase64({ 1: "Far Quest" })),
+    tocLine("Quest-913-S", encodeBase64({ 1: "Sand Quest" })),
+    tocLine("Quest-913-10", encodeBase64({ 3: [[5003, ""]] })),
+    tocLine("Quest-913-8", encodeBase64(["Bring 2 Arcane Crystals."])),
+    tocLine("Item-5003-S", encodeBase64({ 1: "Arcane Crystal" }))
+  ]), [], {}, [920, 913]);
+  state.tsm = tsmPrices({ prices: { 5003: tsmPrice(80000, 0, 0) } });
+  resetSourceCaches();
+  togglePick("FEET", boots);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris (43–48)"]);
+});
+
 test("without a path, a pick whose quest asks for items you buy goes where you would buy it; a free quest still goes under its zone, and so does one nothing else gives", function placesQuestWithMaterialsWithoutPath() {
   const boots = sampleItem({ id: 144, name: "Dune Boots", slot: "FEET", sources: [questSource(912, "Dune Quest", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([boots]);

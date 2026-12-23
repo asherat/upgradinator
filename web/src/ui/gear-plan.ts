@@ -7,7 +7,8 @@ import { equippedItemIds, firstCraftSource, isBuyableOnAuctionHouse, isFreeSourc
 import { isAuctionPreferred, moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, RouteLeg, Snapshot, UpgradeOptions, Weights } from "../types.ts";
-import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem } from "../upgrades.ts";
+import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, reachProblem, sourceOnPath } from "../upgrades.ts";
+import type { PathSource } from "../upgrades.ts";
 import { dungeonZone } from "./map-popover.ts";
 import { patternReputationText, reachNote, weaponTrainingText } from "./upgrade-card.ts";
 
@@ -316,7 +317,14 @@ function firstOfType(sources: ItemSource[], type: string): ItemSource | null {
 }
 
 function pathPlacement(item: Item, snapshot: Snapshot, character: Character): Placement | null {
-  const onPath = freeSourceOnPath(item, snapshot, character, state);
+  return placementOnPath(freeSourceOnPath(item, snapshot, character, state), snapshot, character);
+}
+
+function paidPathPlacement(item: Item, snapshot: Snapshot, character: Character): Placement | null {
+  return placementOnPath(sourceOnPath(item, snapshot, character, state), snapshot, character);
+}
+
+function placementOnPath(onPath: PathSource | null, snapshot: Snapshot, character: Character): Placement | null {
   if (onPath === null) {
     return null;
   }
@@ -419,7 +427,7 @@ function placement(item: Item, snapshot: Snapshot, character: Character): Placem
   }
   const ordered = questLogFirst(sources, snapshot);
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character) || questLogPlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
+    return pathPlacement(item, snapshot, character) || questLogPlacement(sources, snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
   }
   return questOrDropPlacement(freeSources(ordered, snapshot), snapshot, character) || otherWayPlacement(item, sources, snapshot, character) || questOrDropPlacement(ordered, snapshot, character) || otherPlacement();
 }

@@ -26,7 +26,7 @@ interface Availability {
   inQuestLog?: boolean;
 }
 
-interface PathSource {
+export interface PathSource {
   level: number;
   leg: RouteLeg;
   source: ItemSource;
@@ -175,6 +175,18 @@ export function freeSourceOnPath(item: Item, snapshot: Snapshot, character: Char
   }
   const context = pathContext(snapshot, character, folder);
   return freeSourceOnPathOf(item, context, context.countsLeg, isFreeInContext);
+}
+
+function isAnySource(): boolean {
+  return true;
+}
+
+export function sourceOnPath(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): PathSource | null {
+  if (!countsOnlyPathSources(character)) {
+    return null;
+  }
+  const context = pathContext(snapshot, character, folder);
+  return freeSourceOnPathOf(item, context, context.countsLeg, isAnySource);
 }
 
 function isFreeInContext(source: ItemSource, context: PathContext): boolean {
