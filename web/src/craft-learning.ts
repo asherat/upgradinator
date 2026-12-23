@@ -27,7 +27,7 @@ export function trainerLearning(recipe: Recipe): CraftLearning | null {
 }
 
 function vendorLearning(patternId: number, price: number): CraftLearning {
-  const standing = ((window.FOREVER_VENDOR_REPUTATIONS || { patterns: {} }).patterns || {})[patternId];
+  const standing = (window.FOREVER_VENDOR_REPUTATIONS?.patterns || {})[patternId];
   if (standing === undefined) {
     return { way: "vendor", price: price };
   }
@@ -42,7 +42,7 @@ export function goldLearning(patternId: number, supply: Supply): CraftLearning |
   if (offer.where === "vendor") {
     return vendorLearning(patternId, offer.price);
   }
-  return { way: "auction", price: offer.price };
+  return auctionLearning(patternId, supply);
 }
 
 export function auctionLearning(patternId: number, supply: Supply): CraftLearning | null {
