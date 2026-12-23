@@ -147,10 +147,10 @@ function fakeFolder(name: string, children: FakeFolder[]): FakeFolder {
           return candidate;
         }
       }
-      throw new Error("not found");
+      throw Object.assign(new Error("not found"), { name: "NotFoundError" });
     },
     getFileHandle: async function noFile(): Promise<never> {
-      throw new Error("not found");
+      throw Object.assign(new Error("not found"), { name: "NotFoundError" });
     },
     values: async function* none() {
       yield* [];

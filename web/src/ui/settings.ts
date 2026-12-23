@@ -46,6 +46,25 @@ export function showSettingsTab(tabKey: string): void {
   settingsForm.tab = tabKey;
 }
 
+const TAB_STEPS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+
+export function settingsTabAfterKey(openTab: string, pressedKey: string): string | null {
+  const keys = SETTINGS_TABS.map(function keyOf(tab) {
+    return tab.key;
+  });
+  if (pressedKey === "Home") {
+    return keys[0];
+  }
+  if (pressedKey === "End") {
+    return keys[keys.length - 1];
+  }
+  const step = TAB_STEPS[pressedKey];
+  if (step === undefined) {
+    return null;
+  }
+  return keys[(keys.indexOf(openTab) + step + keys.length) % keys.length];
+}
+
 interface SettingsTabRow {
   key: string;
   label: string;

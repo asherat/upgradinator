@@ -100,8 +100,8 @@ async function childDirectory(directoryHandle: FileSystemDirectoryHandle | null,
   }
   try {
     return await directoryHandle.getDirectoryHandle(name);
-  } catch {
-    return null;
+  } catch (error) {
+    return nullIfNotThere(error);
   }
 }
 
@@ -129,6 +129,13 @@ async function gameDirectory(rootHandle: FileSystemDirectoryHandle): Promise<Fil
     return rootHandle;
   }
   return null;
+}
+
+function nullIfNotThere(error: unknown): null {
+  if ((error as Error).name === "TypeMismatchError") {
+    return null;
+  }
+  return nullIfNotFound(error);
 }
 
 function nullIfNotFound(error: unknown): null {
@@ -179,9 +186,10 @@ interface AccountSave {
   handle: FileSystemFileHandle;
 }
 
-async function saveHandle(directory: FileSystemDirectoryHandle, fileName: string): Promise<FileSystemFileHandle | null> {
+async function accountSaveHandle(account: FileSystemDirectoryHandle, fileName: string): Promise<FileSystemFileHandle | null> {
   try {
-    return await directory.getFileHandle(fileName);
+    const savedVariables = await account.getDirectoryHandle("SavedVariables");
+    return await savedVariables.getFileHandle(fileName);
   } catch {
     return null;
   }
@@ -217,11 +225,7 @@ async function accountSaves(rootHandle: FileSystemDirectoryHandle, fileName: str
     if (entry.kind !== "directory") {
       continue;
     }
-    const savedVariables = await childDirectory(entry as FileSystemDirectoryHandle, "SavedVariables");
-    if (savedVariables === null) {
-      continue;
-    }
-    const handle = await saveHandle(savedVariables, fileName);
+    const handle = await accountSaveHandle(entry as FileSystemDirectoryHandle, fileName);
     if (handle !== null) {
       saves.push({ account: entry.name, handle: handle });
     }

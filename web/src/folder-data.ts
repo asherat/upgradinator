@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, keptAddonCharacters, oldestAddonVersion, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, keptAddonCharacters, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
 import { QUESTIE } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { state } from "./state.ts";
@@ -80,6 +80,9 @@ async function readQuestieFile(places: FolderPlaces): Promise<void> {
     return;
   }
   const details = QUESTIE.buildDetails(questieText, pageScope.questieItemIds(), window.FOREVER_ZONES, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS) as QuestieDetails;
+  if (details.reader.entries.size === 0) {
+    throw new Error("QuestieDB holds no records the planner can read.");
+  }
   details.modifiedAt = questieFile.lastModified;
   details.dungeonEntrances = {};
   const dungeonFile = await WOW_FOLDER.readAddonFile(addons, QUESTIE.addonName, QUESTIE.dungeonFile);
@@ -125,7 +128,7 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
 }
 
 function noteAddonVersion(): void {
-  state.addonVersion = oldestAddonVersion(keptAddonCharacters());
+  state.addonVersion = installedAddonVersion(keptAddonCharacters());
 }
 
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
