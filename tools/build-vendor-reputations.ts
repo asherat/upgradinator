@@ -1,3 +1,4 @@
+import type { Recipe } from "../web/src/crafting-plan.ts";
 import type { Item } from "../web/src/types.ts";
 import { latestBuild, wagoTable } from "./wago.ts";
 import type { WagoRow } from "./wago.ts";
@@ -9,6 +10,23 @@ const ANY_FACTION = "0";
 interface VendorReputations {
   items: Record<string, number>;
   templates: Record<string, [number, string]>;
+  patterns: Record<string, [number, number]>;
+}
+
+function patternStandings(recipes: Recipe[], sparseRows: WagoRow[]): Record<string, [number, number]> {
+  const patternIds = new Set<string>();
+  for (const recipe of recipes) {
+    if (recipe.teachingItemId) {
+      patternIds.add(String(recipe.teachingItemId));
+    }
+  }
+  const standings: Record<string, [number, number]> = {};
+  for (const row of sparseRows) {
+    if (patternIds.has(row.ID) && Number(row.MinReputation) > 0 && row.MinFactionID !== ANY_FACTION) {
+      standings[row.ID] = [Number(row.MinFactionID), Number(row.MinReputation)];
+    }
+  }
+  return standings;
 }
 
 function standingsFromVendor(items: Item[], sparseRows: WagoRow[]): Record<string, number> {
@@ -44,15 +62,15 @@ function reputationFactions(templateRows: WagoRow[], factionRows: WagoRow[]): Re
   return templates;
 }
 
-export function vendorReputations(items: Item[], sparseRows: WagoRow[], templateRows: WagoRow[], factionRows: WagoRow[]): VendorReputations {
-  return { items: standingsFromVendor(items, sparseRows), templates: reputationFactions(templateRows, factionRows) };
+export function vendorReputations(items: Item[], recipes: Recipe[], sparseRows: WagoRow[], templateRows: WagoRow[], factionRows: WagoRow[]): VendorReputations {
+  return { items: standingsFromVendor(items, sparseRows), templates: reputationFactions(templateRows, factionRows), patterns: patternStandings(recipes, sparseRows) };
 }
 
 async function main(): Promise<void> {
   const build = await latestBuild();
-  const reputations = vendorReputations(publicData("items.js", "FOREVER_ITEMS"), await wagoTable("ItemSparse", build), await wagoTable("FactionTemplate", build), await wagoTable("Faction", build));
+  const reputations = vendorReputations(publicData("items.js", "FOREVER_ITEMS"), publicData("recipes.js", "FOREVER_RECIPES"), await wagoTable("ItemSparse", build), await wagoTable("FactionTemplate", build), await wagoTable("Faction", build));
   writePublicData(OUTPUT_FILE, { FOREVER_VENDOR_REPUTATIONS: reputations });
-  console.log("Wrote the vendor's standing for " + Object.keys(reputations.items).length + " items and " + Object.keys(reputations.templates).length + " vendor factions to web/public/data/" + OUTPUT_FILE);
+  console.log("Wrote the vendor's standing for " + Object.keys(reputations.items).length + " items, " + Object.keys(reputations.templates).length + " vendor factions and the standing " + Object.keys(reputations.patterns).length + " patterns need to web/public/data/" + OUTPUT_FILE);
 }
 
 if (import.meta.main) {
