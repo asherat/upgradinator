@@ -12,7 +12,7 @@ import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { followCharacterChange } from "./folder-actions.ts";
 import { auctionHouseName } from "./missing-data.ts";
-import { FOLDER_REFUSALS } from "./folder-picker.ts";
+import { FOLDER_REFUSALS, isWrongFolder } from "./folder-picker.ts";
 
 const SETTINGS_TABS = [
   { key: "characters", label: "Characters" },
@@ -266,7 +266,7 @@ interface SettingsFolderView {
 }
 
 function folderStatusText(): string {
-  if (state.folderCheck !== null && !state.folderCheck.isGameFolder) {
+  if (isWrongFolder()) {
     return FOLDER_REFUSALS["wrong-folder"];
   }
   if (state.wowFolderConnected) {

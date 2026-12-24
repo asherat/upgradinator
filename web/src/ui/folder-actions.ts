@@ -3,7 +3,7 @@ import "../legacy.ts";
 import { folderReadsDone, forgetFolderData, hasChangedAddonSave, hasPricesOfAnotherScope, isFolderBeingRead, leaveOutRemovedCharacters, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
-import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
+import { FOLDER_REFUSALS, isWrongFolder, pickWowFolder } from "./folder-picker.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { reportFolderError } from "./folder-error.ts";
 
@@ -16,10 +16,12 @@ interface FolderPage {
 
 function showPricesUpdated(): void {
   redrawPage();
-  if (state.wowFolderConnected) {
-    setStatus("Prices and bags updated.", "success");
-  } else {
+  if (!state.wowFolderConnected) {
     setStatus("", "info");
+  } else if (isWrongFolder()) {
+    setStatus(FOLDER_REFUSALS["wrong-folder"], "error");
+  } else {
+    setStatus("Prices and bags updated.", "success");
   }
 }
 
