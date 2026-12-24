@@ -169,7 +169,7 @@ function isNotBoughtRow(row: MaterialRow): boolean {
   return !row.bought;
 }
 
-function exportLine(row: MaterialRow): ExportLine {
+function exportLine(row: MaterialRow | ShoppingRow): ExportLine {
   return { itemId: row.itemId, quantity: row.count, fromVendor: row.fromVendor };
 }
 
@@ -656,10 +656,6 @@ function toggleClasses(group: CharacterTaking): string {
   return "guide-buy-place guide-character-name guide-character-toggle guide-character-ignored";
 }
 
-function shoppingExportLine(row: ShoppingRow): ExportLine {
-  return { itemId: row.itemId, quantity: row.count, fromVendor: row.fromVendor };
-}
-
 interface GuideSidebar {
   total: number;
   moneyBack: number;
@@ -691,7 +687,7 @@ export function professionGuideSidebarView(sidebar: GuideSidebar): GuideSidebarV
     hasShopping: sidebar.shopping.length > 0,
     shoppingLabel: "Everything still to buy (" + sidebar.shopping.length + ")",
     shoppingGroups: buyGroups(sidebar.shopping),
-    shoppingExport: sidebar.shopping.map(shoppingExportLine),
+    shoppingExport: sidebar.shopping.map(exportLine),
     hasOtherCharacters: sidebar.otherCharacters.length > 0,
     otherCharactersLabel: "From your other characters (" + sidebar.otherCharacters.length + ")",
     otherCharacters: sidebar.otherCharacters.map(function withToggleClasses(group) {

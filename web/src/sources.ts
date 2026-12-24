@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
 import type { Character, CraftSource, FolderData, GuideDungeon, Item, ItemScan, ItemSource, QuestItem, QuestLogEntry, QuestieItemDetail, QuestieQuest, RandomSuffix, ReputationRequirement, Snapshot, SourceType, UnmetNeed } from "./types.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, isVendorSourceFor, unitCost } from "./prices.ts";
-import { canBeMailed, craftingAndPatternItemIds, itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
+import { INVENTORY_PLACES, canBeMailed, craftingAndPatternItemIds, itemIdsThatCantBeHad, marketCost } from "./crafting-plan.ts";
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { auctionLearning, favorLearning, goldLearning, trainerLearning } from "./craft-learning.ts";
 import { patternOf, recipeById } from "./profession-recipes.ts";
@@ -582,7 +582,6 @@ export function sourcesForCharacter(item: Item, snapshot: Snapshot, character: C
   return characterSources(item, snapshot, character, folder).all;
 }
 
-const OWNED_PLACES: ("bags" | "bank" | "mail")[] = ["bags", "bank", "mail"];
 const OWNED_PLACE_NAMES: Record<string, string> = { bags: "bags", bank: "bank", mail: "mailbox" };
 const ALT_GEAR_PLACES: ("bags" | "bank")[] = ["bags", "bank"];
 
@@ -670,7 +669,7 @@ function altGearSources(item: Item, snapshot: Snapshot, character: Character, fo
 function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
   const sources: ItemSource[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
-    for (const place of OWNED_PLACES) {
+    for (const place of INVENTORY_PLACES) {
       if (holder[place][item.id]) {
         sources.push({ type: "owned", place: OWNED_PLACE_NAMES[place] });
       }
@@ -685,7 +684,7 @@ function ownedSources(item: Item, snapshot: Snapshot, character: Character, fold
 function ownedCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
   let copies = 0;
   for (const holder of ownHolders(snapshot, character, folder)) {
-    for (const place of OWNED_PLACES) {
+    for (const place of INVENTORY_PLACES) {
       copies += holder[place][item.id] || 0;
     }
   }
@@ -1037,7 +1036,7 @@ function knowsCraft(item: Item, source: CraftSource, snapshot: Snapshot, holders
 }
 
 function holdsItem(holder: InventoryCharacter, itemId: number): boolean {
-  return OWNED_PLACES.some(function holdsThere(place) {
+  return INVENTORY_PLACES.some(function holdsThere(place) {
     return Boolean(holder[place][itemId]);
   });
 }
