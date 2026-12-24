@@ -15,6 +15,8 @@ const PASTE_HINTS: Record<ExportKind, string> = {
   text: "Paste it anywhere."
 };
 
+const AUCTIONATOR_EMPTY_FILTERS = ";;;;;;;;;;;#;;";
+
 function tsmSearchText(lines: ExportLine[]): string {
   return lines.map(function itemSearch(line) {
     return "i:" + line.itemId + "/x" + line.quantity;
@@ -22,8 +24,8 @@ function tsmSearchText(lines: ExportLine[]): string {
 }
 
 function auctionatorListText(listName: string, lines: ExportLine[]): string {
-  return [listName].concat(lines.map(function exactName(line) {
-    return "\"" + craftingItem(line.itemId).name + "\"";
+  return [listName].concat(lines.map(function exactNameAndQuantity(line) {
+    return "\"" + craftingItem(line.itemId).name + "\"" + AUCTIONATOR_EMPTY_FILTERS + line.quantity;
   })).join("^");
 }
 
