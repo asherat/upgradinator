@@ -111,6 +111,13 @@ test("plain data scripts and stylesheets carry the build stamp, and only the pag
   }
 });
 
+test("every page tells search engines what Upgradinator is", function pageDescriptions() {
+  for (const fileName of PAGES) {
+    const descriptions = attributeValues(pageText(fileName), /<meta name="description" content="([^"]+)">/g);
+    assert.deepEqual(descriptions, ["Gear, leveling and crafting planner for World of Warcraft: Forever characters."], fileName);
+  }
+});
+
 test("every page has the pin as its tab icon", function tabIcon() {
   for (const fileName of PAGES) {
     const icons = attributeValues(pageText(fileName), /<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/g);
