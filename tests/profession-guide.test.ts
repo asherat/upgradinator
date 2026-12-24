@@ -2102,6 +2102,15 @@ function addMiner(faction: string, recipeIds: number[] = [5]): void {
   state.snapshots["alt-smith"] = { level: 30, className: "Paladin", factionType: "HORDE", faction: faction, ruleset: "Normal", equipment: {}, professions: [{ name: "Mining", skillPoints: 100, recipeIds: recipeIds }], reputations: {} };
 }
 
+test("the new-plan hint follows the crafter's standings, which say what a vendor sells", function hintFollowsStandings() {
+  const character = setUpTimbermawPattern({ [LINEN]: auction(200), [BOLT]: auction(5000) });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }];
+  const saved = savedPlan(buildGuide("Tailoring", 1, 11, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] }, planSupply({})));
+  assert.equal(newPlanHint(saved, character, 1), null);
+  state.snapshots[character.slug].reputations = { [TIMBERMAW_HOLD]: FRIENDLY };
+  assert.equal(newPlanHint(saved, character, 1)?.text, "A new plan from 1 would cost about 4g 82s less with today's prices, counting the money back.");
+});
+
 test("the new-plan hint follows another character learning a recipe the plan could use", function hintFollowsOtherCrafters() {
   const character = setUp({
     recipes: [
