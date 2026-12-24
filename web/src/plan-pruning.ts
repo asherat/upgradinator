@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, weightsForSpec } from "./scoring.ts";
+import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
 import { itemById } from "./sources.ts";
 import type { Character, Item, PlanPick, Snapshot, Weights } from "./types.ts";
@@ -131,8 +131,17 @@ function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[], re
   }
 }
 
+function startFromPlanWithoutTalents(plans: SpecPlans, character: Character, snapshot: Snapshot): void {
+  const specKey = activeSpec(character, snapshot);
+  const earlierSpec = specWithoutTalents(snapshot.className);
+  if (plans[specKey] === undefined && plans[earlierSpec] !== undefined && talentSpecsOf(snapshot).indexOf(earlierSpec) === -1) {
+    plans[specKey] = Object.assign({}, plans[earlierSpec]);
+  }
+}
+
 export function prunePlans(character: Character, snapshot: Snapshot): string[] {
   const plans: SpecPlans = character.plans || {};
+  startFromPlanWithoutTalents(plans, character, snapshot);
   const removedNames: string[] = [];
   for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
     const plan = plans[specKey];

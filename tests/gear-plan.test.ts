@@ -74,6 +74,34 @@ test("each spec has its own plan, cat and bear included", function keepsPlanPerS
   assert.deepEqual(Object.keys(character.plans as object).sort(), ["druid-feral-cat", "druid-restoration"]);
 });
 
+test("a plan made before the first talent carries on in the spec the talents then give, and an emptied plan stays empty", function keepsPlanAtFirstTalent() {
+  const helm = sampleItem({ id: 5, name: "Fighter Helm", itemSubclass: "Mail", stats: { STRENGTH: 5 } });
+  const { character, snapshot } = resetPlanner([helm]);
+  snapshot.className = "Warrior";
+  snapshot.talentSpecs = [];
+  togglePick("HEAD", helm);
+  snapshot.talentSpecs = ["warrior-fury"];
+  assert.equal(isPicked(character, "HEAD", helm), false);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  assert.equal(isPicked(character, "HEAD", helm), true);
+  emptyPlan();
+  pruneGearPlan(character, snapshot);
+  assert.deepEqual(characterPlan(character), {});
+  snapshot.talentSpecs = ["warrior-arms"];
+  assert.equal(isPicked(character, "HEAD", helm), true, "the plan it came from is still there");
+});
+
+test("choosing bear for the first time doesn't take over the cat plan", function keepsBearPlanEmpty() {
+  const helm = sampleItem({ id: 5, name: "Cat Helm", stats: { AGILITY: 5 } });
+  const { character, snapshot } = resetPlanner([helm]);
+  togglePick("HEAD", helm);
+  character.feralForm = "bear";
+  pruneGearPlan(character, snapshot);
+  assert.deepEqual(characterPlan(character), {});
+  character.feralForm = "cat";
+  assert.equal(isPicked(character, "HEAD", helm), true);
+});
+
 test("a random-suffix pick remembers its suffix", function remembersSuffix() {
   const tigerSuffix: RandomSuffix = { name: "of the Tiger", bonusId: 1, stats: { AGILITY: 3 } };
   const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK", randomSuffixes: [tigerSuffix] });
