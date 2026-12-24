@@ -11,7 +11,7 @@ import { SKILL_RANKS, learnCost, patternOf, recipeColor, skillRankAt, skillUpCha
 import type { RecipeLevels, TrainingCosts } from "../web/src/profession-recipes.ts";
 import type { Guide, GuideStep, PlannedGuide } from "../web/src/profession-guide.ts";
 import { exportText } from "../web/src/ui/shopping-export.ts";
-import { combinedPart, mergeSameCraftSteps, planSteps } from "../web/src/profession-plan.ts";
+import { combinedPart, mergeSameCraftSteps, partLeft, planSteps } from "../web/src/profession-plan.ts";
 import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profession-material-tree.ts";
 import type { MaterialNode } from "../web/src/profession-material-tree.ts";
 import { mailPostage, summedTally } from "../web/src/profession-tallies.ts";
@@ -2804,6 +2804,14 @@ test("a saved plan crafts a part of its own profession only when the crafter kno
   assert.deepEqual(boltsOf({ lessons: [{ recipeId: 5, itemId: BOLT, learnAt: 11, teachingItemId: null, cost: 0 }] }), [10, 0]);
   state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [5] }];
   assert.deepEqual(boltsOf({}), [0, 10]);
+  assert.deepEqual(boltsOf({ skippedRecipeIds: [5] }), [10, 0]);
+});
+
+test("a saved plan crafts no part whose recipe is taught only partway through the step", function buysPartsTaughtMidStep() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { levels: { 1: [1, 100, 120, 140], 5: [6, 100, 120, 140] }, prices: { [LINEN]: auction(10), [BOLT]: auction(100) } }));
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 11, crafts: 10, reagents: [[BOLT, 1]] });
+  const saved = savedPlan(guideOf({ from: 1, to: 11, steps: [step], lessons: [{ recipeId: 5, itemId: BOLT, learnAt: 6, teachingItemId: null, cost: 0 }] }));
+  assert.equal(planSteps(saved, crafterContext(character, "Tailoring", 1, []), planSupply({})).steps[0].plans[0].root.craftCount, 0);
 });
 
 test("a point left over at a trainer rank's cap never goes to a recipe that can only be learned from there", function leftoverPointWaitsForLesson() {
@@ -3689,6 +3697,13 @@ test("a step whose parts give points leaves the same part bought for a later ste
 test("a step whose parts give points takes parts ticked before the save from your bags, however few points they gave", function takesTickedPartsFromBags() {
   const [, , , toBuy] = shirtsLeftAt(3, 5, { donePrep: [{ step: 0, itemId: BOLT, recipeId: 5, count: 5, at: 500 }] });
   assert.deepEqual(toBuy, []);
+});
+
+test("the rest of a step whose parts give points never costs more than the whole step, though its own recipe alone would take more crafts", function capsPartsStepCost() {
+  setUp(BOLTS_CHEAPER_TO_BUY);
+  const step = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()).steps[0];
+  assert.deepEqual([partLeft(step, 3, 0, currentSupply()).cost, partLeft(step, 6, 0, currentSupply()).cost], [step.cost, step.cost]);
+  assert.equal(partLeft(step, 8, 0, currentSupply()).cost, step.cost * 3 / 5);
 });
 
 test("the crafts done of a step whose parts give points keep the price of crafting those parts", function pricesPartsMadeForPoints() {
