@@ -1618,6 +1618,23 @@ test("a stage says which of its materials to buy if a limited-stock vendor has t
   assert.deepEqual(shopVendorTips(guide, character), []);
 });
 
+test("a limited-stock vendor's price is weighed against what crafting the few your bags don't cover costs", function vendorTipForTheRest() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 3, profession: "Tailoring", itemId: BOLT, quantity: 10, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 10, 15, 20], 3: [1, 10, 15, 20] },
+    prices: { [LINEN]: auction(100), [BOLT]: auction(300) },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [BOLT]: 8 } })])
+  });
+  window.FOREVER_CRAFTING_ITEMS[BOLT].vendorPrice = 50;
+  state.questie = questieDetails({ items: { [BOLT]: questieItem([{ type: "vendor", friendlyTo: "AH" }]) } });
+  window.FOREVER_VENDOR_LIMITS = { [BOLT]: { H: 4 } };
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 10, crafts: 9, reagents: [[BOLT, 1]] });
+  assert.deepEqual(shopVendorTips(guideOf({ from: 1, to: 10, steps: [step] }), character), [BOLT + " buy 50"], "the 1 still needed takes a batch costing 100");
+});
+
 test("skipping a pattern makes a new plan without it, and Undo brings it back", function skipsAndRestoresPattern() {
   const character = setUp({
     recipes: [
