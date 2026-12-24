@@ -1,7 +1,7 @@
 import "../legacy.ts";
 import { anyRecipeById, bySharedTrainer, givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
 import type { RecipeColor, RecipeLevels, SkillRank, TrainerGroup } from "../profession-recipes.ts";
-import type { GuideLesson, GuideStep } from "../profession-guide.ts";
+import type { Guide, GuideLesson, GuideStep } from "../profession-guide.ts";
 import { INVENTORY_PLACES, craftingItem, isIgnoredCharacter } from "../crafting-plan.ts";
 import { inventoryCharactersInScope } from "./price-scope.ts";
 import type { PlanNode, Supply } from "../crafting-plan.ts";
@@ -331,14 +331,14 @@ function withMadeAbovePart(row: MaterialTreeRow, made: MaterialNode, rest: Mater
   return Object.assign({}, row, { count: have + " / " + quantity + " ×", status: materialStatus(have, quantity), fixedSource: notes.join(" · ") });
 }
 
-function materialTreeRows(materials: MaterialNode[], context: CrafterContext, profession: string, keyPrefix: string): MaterialTreeRow[] {
+function materialTreeRows(materials: MaterialNode[], context: CrafterContext, guide: Guide, keyPrefix: string): MaterialTreeRow[] {
   const rows: MaterialTreeRow[] = [];
-  const supply = planSupply();
+  const supply = planSupply(guide);
   for (const material of materials) {
     if (hasRestOfSameItem(material, materials)) {
       continue;
     }
-    const row = materialTreeRow(material, context, profession, keyPrefix + material.group, supply);
+    const row = materialTreeRow(material, context, guide.profession, keyPrefix + material.group, supply);
     const made = madeAbovePartOf(material, materials);
     if (made === null) {
       rows.push(row);
@@ -400,7 +400,7 @@ function countsText(counts: CraftCount[]): string {
   }).join(", ");
 }
 
-function prepRow(part: PrepPart, planned: PlannedStep, context: CrafterContext, profession: string, chanceBonus: number): PrepRow {
+function prepRow(part: PrepPart, planned: PlannedStep, context: CrafterContext, guide: Guide, chanceBonus: number): PrepRow {
   const levels = recipeLevels(part.recipe.id) as RecipeLevels;
   return {
     key: "prep:" + part.itemId + ":" + part.ticked,
@@ -412,7 +412,7 @@ function prepRow(part: PrepPart, planned: PlannedStep, context: CrafterContext, 
       return reagent[1] * part.count + "× " + craftingItem(reagent[0]).name;
     }).join(", "),
     keep: "Keep them for the " + stepName(planned.step.recipeId, planned.step.itemId),
-    materialTree: materialTreeRows(prepMaterials(planned, part.itemId), context, profession, "prep:" + part.itemId + ":"),
+    materialTree: materialTreeRows(prepMaterials(planned, part.itemId), context, guide, "prep:" + part.itemId + ":"),
     done: part.ticked,
     tick: part.tick
   };
@@ -561,7 +561,7 @@ function firstCraftRow(saved: SavedGuide, crafts: CraftRun[], steps: PlannedStep
   return {
     line: partLine("first:" + steps[0].index + ":" + total.itemId + ":" + total.ticked, total.ticked, "First craft", note, [{ key: "first|" + total.itemId, itemId: total.itemId, quantity: total.crafts + "×", detail: "" }]),
     ticks: crafts.map(tickOf),
-    materialTree: materialTreeRows(stagePrepMaterials(steps, total.itemId), context, saved.guide.profession, "first:" + total.itemId + ":"),
+    materialTree: materialTreeRows(stagePrepMaterials(steps, total.itemId), context, saved.guide, "first:" + total.itemId + ":"),
     itemId: total.itemId,
     crafts: crafts,
     steps: steps
@@ -698,7 +698,7 @@ export function stepRow(saved: SavedGuide, planned: PlannedStep, context: Crafte
     firstBatchHint: firstBatchHint(planned),
     learn: [],
     prep: planned.prep.map(function rowOf(part) {
-      return prepRow(part, planned, context, profession, chanceBonus);
+      return prepRow(part, planned, context, saved.guide, chanceBonus);
     }),
     bar: skillBar(recipeLevels(step.recipeId), planned.from, step.to, step.color, stepName(step.recipeId, step.itemId), chanceBonus),
     done: planned.done,
@@ -708,7 +708,7 @@ export function stepRow(saved: SavedGuide, planned: PlannedStep, context: Crafte
     moneyBack: moneyBackView(planned.moneyBack, step.cost),
     cooldown: partCooldownText(part),
     recipe: recipeTooltip(profession, step),
-    materialTree: materialTreeRows(stepMaterials(planned), context, profession, "step:")
+    materialTree: materialTreeRows(stepMaterials(planned), context, saved.guide, "step:")
   };
 }
 

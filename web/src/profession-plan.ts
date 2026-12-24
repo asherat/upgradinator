@@ -462,7 +462,7 @@ function openStepsCost(steps: GuideStep[], progress: StepProgress): number {
 }
 
 export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): MailedPlans {
-  const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
+  const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, saved.guide.lessons, context.canCraft, unlearnedRecipesOf(saved), supply);
   function stockValue(itemId: number): number {
     return heldValueOf(itemId, supply);
   }

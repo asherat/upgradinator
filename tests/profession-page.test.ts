@@ -16,7 +16,7 @@ import type { SavedGuide, Snapshot } from "../web/src/types.ts";
 function savedGuideOf(profession: string, from: number, to: number): SavedGuide {
   return {
     createdAt: 1,
-    guide: { profession: profession, from: from, to: to, steps: [], lessons: [], materials: [], total: 0, stuckAt: null },
+    guide: { profession: profession, from: from, to: to, steps: [], lessons: [], total: 0, stuckAt: null },
     doneSteps: [],
     boughtMaterials: [],
     doneTasks: []

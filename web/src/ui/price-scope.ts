@@ -124,19 +124,19 @@ function hasEnchantingInBags(character: InventoryCharacter): boolean {
   });
 }
 
-function supplyWith(stock: InventoryCharacter[]): Supply {
+function supplyWith(stock: InventoryCharacter[], usesCooldowns: boolean): Supply {
   const hasEnchanter = snapshotsInScope().some(isEnchanter) || stock.some(hasEnchantingInBags);
-  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: barteringRankOf(crafterInScope()), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter };
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: barteringRankOf(crafterInScope()), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter, usesCooldowns: usesCooldowns };
 }
 
 export function currentSupply(): Supply {
-  return supplyWith(includedInventoryCharacters());
+  return supplyWith(includedInventoryCharacters(), false);
 }
 
-export function planSupply(): Supply {
-  return supplyWith(inventoryCharactersInScope());
+export function planSupply(plan: { usesCooldowns?: boolean }): Supply {
+  return supplyWith(inventoryCharactersInScope(), Boolean(plan.usesCooldowns));
 }
 
 export function anyPlayerSupply(): Supply {
-  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: 0, stock: [], disenchant: state.disenchant, hasEnchanter: false };
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: 0, stock: [], disenchant: state.disenchant, hasEnchanter: false, usesCooldowns: false };
 }

@@ -267,7 +267,7 @@ export function planRouteSwitch(saved: SavedGuide, stages: StageRow[], skill: nu
     return { saving: 0, choices: {} };
   }
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
-  return routeSwitch(saved, context, planSupply(), choices, stages.reduce(addStageOpenNet, 0));
+  return routeSwitch(saved, context, planSupply(saved.guide), choices, stages.reduce(addStageOpenNet, 0));
 }
 
 function trainingLine(rank: SkillRank, guide: Guide, trainedTo: number): string {
@@ -477,7 +477,7 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
   let nextNumber = 1;
-  const supply = planSupply();
+  const supply = planSupply(saved.guide);
   const stages = planStages(saved, context, supply);
   const stillCrafted = recipesStillCrafted(stages);
   const alts = stages.map(function altsOf(planned): StageAlts {
@@ -737,7 +737,7 @@ function stageTotals(stages: StageTotals[]): PlanTotals {
 
 export function planTotals(saved: SavedGuide, skill: number | null, character: Character | null): PlanTotals {
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
-  return stageTotals(planStages(saved, context, planSupply()));
+  return stageTotals(planStages(saved, context, planSupply(saved.guide)));
 }
 
 export interface PlanTab {

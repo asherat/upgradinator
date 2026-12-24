@@ -82,10 +82,11 @@ export interface Supply {
   stock: InventoryCharacter[];
   disenchant: DisenchantTable | null;
   hasEnchanter: boolean;
+  usesCooldowns: boolean;
 }
 
 export function supplyInputs(supply: Supply): unknown[] {
-  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.disenchant, supply.hasEnchanter];
+  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.disenchant, supply.hasEnchanter, supply.usesCooldowns];
   return inputs.concat(supply.stock);
 }
 
@@ -197,7 +198,7 @@ const recipeIndex = keyedCache<Recipe[]>();
 const leftOutItems = keyedCache<boolean>();
 
 function marketEntries(supply: Supply): Map<number, MarketCost> {
-  return entriesFor(marketCache, [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, window.FOREVER_RECIPES, window.FOREVER_CRAFTING_ITEMS, window.FOREVER_VENDOR_LIMITS, window.FOREVER_LATER_ITEMS, window.FOREVER_ITEM_SCAN]);
+  return entriesFor(marketCache, [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.usesCooldowns, window.FOREVER_RECIPES, window.FOREVER_CRAFTING_ITEMS, window.FOREVER_VENDOR_LIMITS, window.FOREVER_LATER_ITEMS, window.FOREVER_ITEM_SCAN]);
 }
 
 export function itemIdsThatCantBeHad(scan: ItemScan | undefined, laterItemIds: number[] | undefined): number[] {
@@ -361,6 +362,10 @@ function canStillCraft(itemId: number, depth: number, path: number[]): boolean {
   return depth < MAX_RECIPE_DEPTH && path.indexOf(itemId) === -1;
 }
 
+export function isOnAnUnusedCooldown(recipe: Recipe, supply: Supply): boolean {
+  return Boolean(recipe.cooldown) && !supply.usesCooldowns;
+}
+
 function cheaperWay(offer: Offer | null, recipe: CheapestRecipe | null): MarketCost {
   let best: MarketCost = null;
   if (offer !== null) {
@@ -372,12 +377,19 @@ function cheaperWay(offer: Offer | null, recipe: CheapestRecipe | null): MarketC
   return best;
 }
 
+function materialWay(offer: Offer | null, recipe: CheapestRecipe | null, supply: Supply): MarketCost {
+  if (offer !== null && recipe !== null && isOnAnUnusedCooldown(recipe.recipe, supply)) {
+    return { cost: offer.price, mode: "buy", cheapest: recipe };
+  }
+  return cheaperWay(offer, recipe);
+}
+
 function marketUnitCost(itemId: number, depth: number, path: number[], supply: Supply): MarketCost {
   const known = marketEntries(supply);
   if (canStillCraft(itemId, depth, path) && known.has(itemId)) {
     return known.get(itemId) || null;
   }
-  const best = cheaperWay(buyOffer(itemId, supply), cheapestRecipe(itemId, depth, path, supply));
+  const best = materialWay(buyOffer(itemId, supply), cheapestRecipe(itemId, depth, path, supply), supply);
   if (depth === 0) {
     known.set(itemId, best);
   }
@@ -415,6 +427,17 @@ export function cheapestRecipeFor(itemId: number, supply: Supply): Recipe | null
   return market.cheapest.recipe;
 }
 
+function isBetterRecipe(option: CheapestRecipe, best: CheapestRecipe | null, supply: Supply): boolean {
+  if (best === null) {
+    return true;
+  }
+  const waits = isOnAnUnusedCooldown(option.recipe, supply);
+  if (waits !== isOnAnUnusedCooldown(best.recipe, supply)) {
+    return !waits;
+  }
+  return option.unitCost < best.unitCost;
+}
+
 function cheapestRecipe(itemId: number, depth: number, path: number[], supply: Supply): CheapestRecipe | null {
   const recipes = recipesByItem().get(itemId);
   if (!recipes || depth >= MAX_RECIPE_DEPTH || path.indexOf(itemId) !== -1) {
@@ -433,8 +456,9 @@ function cheapestRecipe(itemId: number, depth: number, path: number[], supply: S
       }
       total += reagentCost.cost * reagent[1];
     }
-    if (complete && (best === null || total / recipe.quantity < best.unitCost)) {
-      best = { recipe: recipe, unitCost: total / recipe.quantity };
+    const option = { recipe: recipe, unitCost: total / recipe.quantity };
+    if (complete && isBetterRecipe(option, best, supply)) {
+      best = option;
     }
   }
   return best;

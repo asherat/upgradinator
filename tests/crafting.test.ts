@@ -6,7 +6,7 @@ import { aggregatePlans, cheapestRecipeFor, craftingAndPatternItemIds, createSto
 import type { CraftingEntry, Inventory, PlanMode, Recipe } from "../web/src/crafting-plan.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { currentSupply } from "../web/src/ui/price-scope.ts";
+import { currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
 import { addFromLocationHash, craftingGroups, inventoryHint, knownByText, loadedItemsText, planRequirements, plannedList, recipesToLearnCost, removeEntry, searchSuggestions, swapEntries } from "../web/src/ui/crafting-page.ts";
 import { professionRecipes } from "../web/src/profession-recipes.ts";
 import { characterPlan, togglePick } from "../web/src/ui/gear-plan.ts";
@@ -373,6 +373,39 @@ test("the cheapest recipe follows new auction prices", function cheapestRecipeFo
   state.tsm = tsmPrices({ prices: { [LEATHER]: auction(50), [POTION]: auction(100) } });
   assert.equal(cheapestRecipeFor(ARMOR, currentSupply())?.id, 2);
   assert.equal(cheapestRecipeFor(LEATHER, currentSupply()), null);
+});
+
+const DAILY_TRANSMUTE: Recipe = { id: 2, profession: "Alchemy", itemId: POTION, quantity: 1, reagents: [[LEATHER, 1]], cooldown: 82800 };
+const ARMOR_FROM_POTIONS: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[POTION, 3]] };
+
+test("a material whose recipe has a cooldown is bought though crafting it is cheaper, and its Craft button keeps its price and works", function buysInsteadOfWaiting() {
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [ARMOR_FROM_POTIONS, DAILY_TRANSMUTE], prices: { [LEATHER]: auction(10), [POTION]: auction(100) } });
+  const bought = planList(crafting.list, "Test Hero", currentSupply())[0].root.children[0];
+  assert.deepEqual([bought.recommended, bought.buyQuantity, bought.cost, restTotal(bought, "craft")], ["buy", 3, 300, 30]);
+  crafting.list.overrides = { [POTION]: "craft" };
+  const crafted = planList(crafting.list, "Test Hero", currentSupply())[0].root.children[0];
+  assert.deepEqual([crafted.craftCount, crafted.cost], [3, 30]);
+});
+
+test("a recipe with a cooldown is still used for a material nothing sells, and for an item you add yourself", function waitsWhenItMust() {
+  setUp({ entries: [{ itemId: ARMOR, quantity: 1 }], recipes: [ARMOR_FROM_POTIONS, DAILY_TRANSMUTE], prices: { [LEATHER]: auction(10) } });
+  assert.equal(planList(crafting.list, "Test Hero", currentSupply())[0].root.children[0].craftCount, 3);
+  setUp({ entries: [{ itemId: POTION, quantity: 1 }], recipes: [DAILY_TRANSMUTE], prices: { [LEATHER]: auction(10), [POTION]: listed(100) } });
+  assert.equal(planList(crafting.list, "Test Hero", currentSupply())[0].root.mode, "craft");
+});
+
+test("a recipe without a cooldown is preferred over a cheaper one with it", function prefersRecipeWithoutCooldown() {
+  const smelt: Recipe = { id: 3, profession: "Mining", itemId: POTION, quantity: 1, reagents: [[THREAD, 1]] };
+  setUp({ entries: [], recipes: [smelt, DAILY_TRANSMUTE], prices: { [LEATHER]: auction(1), [POTION]: auction(100) } });
+  assert.equal(cheapestRecipeFor(POTION, currentSupply())?.id, 3);
+  assert.equal(marketCost(POTION, currentSupply()), 10);
+});
+
+test("market costs follow whether crafts with a cooldown count", function marketCostsFollowCooldowns() {
+  setUp({ entries: [], recipes: [DAILY_TRANSMUTE], prices: { [LEATHER]: auction(10), [POTION]: auction(100) } });
+  assert.equal(marketCost(POTION, currentSupply()), 100);
+  assert.equal(marketCost(POTION, planSupply({ usesCooldowns: true })), 10);
+  assert.equal(marketCost(POTION, currentSupply()), 100);
 });
 
 test("the item search lists nothing under 2 letters, then names that start with the text, then words, then the rest", function itemSearch() {

@@ -415,7 +415,7 @@ test("a material's expand button turns its chevron and says whether it shows or 
 });
 
 function guideOf(fields: Partial<Guide>): Guide {
-  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], materials: [], total: 0, stuckAt: null };
+  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], total: 0, stuckAt: null };
   return Object.assign(guide, fields);
 }
 

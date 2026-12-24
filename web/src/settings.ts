@@ -70,7 +70,7 @@ function isSavedGuide(saved: unknown): boolean {
     return false;
   }
   const guide = saved.guide;
-  return typeof guide.profession === "string" && Array.isArray(guide.steps) && guide.steps.every(isGuideStep) && Array.isArray(guide.lessons) && Array.isArray(guide.materials);
+  return typeof guide.profession === "string" && Array.isArray(guide.steps) && guide.steps.every(isGuideStep) && Array.isArray(guide.lessons);
 }
 
 function validatedGuides(guides: unknown): Record<string, unknown> {
