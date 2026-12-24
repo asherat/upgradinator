@@ -151,7 +151,7 @@ window.GAME_RULES = {
   feralSpecs: { cat: "druid-feral-cat", bear: "druid-feral-bear" },
 
   playstyles: {
-    "questing": { label: "Questing", multipliers: { EXPERTISE_RATING: 0.5 }, hitCaps: { melee: 5, spells: 4 }, pvpRulesetLabel: "Questing (PvP realm)", pvpRulesetStaminaShare: 0.6 },
+    "questing": { label: "Questing", multipliers: { EXPERTISE_RATING: 0.5 }, hitCaps: { melee: 5, spells: 4 }, pvpRulesetLabel: "Questing (PvP realm)", pvpRulesetStaminaShare: 0.6, wandDamageWeight: 1, wandDamageLastLevel: 20 },
     "dungeons": { label: "Dungeons", multipliers: {}, hitCaps: { melee: 8, spells: 17 }, levelsInDungeons: true }
   },
 

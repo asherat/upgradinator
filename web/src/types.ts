@@ -250,6 +250,8 @@ interface Playstyle {
   multipliers: Weights;
   pvpRulesetLabel?: string;
   pvpRulesetStaminaShare?: number;
+  wandDamageWeight?: number;
+  wandDamageLastLevel?: number;
   hitCaps: { melee: number; spells: number };
   levelsInDungeons?: boolean;
 }

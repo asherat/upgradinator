@@ -8,7 +8,7 @@ A gear, leveling and crafting planner for **WoW: Forever** characters. It answer
 
 It should work as well for a brand-new player as for an experienced one, so **simplicity beats configurability**:
 
-- No stat-weight knobs. Weights come from spec presets plus one Questing / Dungeons choice. Questing halves expertise, caps hit at mobs your level (the hit cap, `docs/decisions/gear-page.md`), and on a PvP-ruleset character gives Stamina at least 60% of the main stat's weight. Dungeons use the presets as they are, with hit capped at a boss's.
+- No stat-weight knobs. Weights come from spec presets plus one Questing / Dungeons choice. Questing halves expertise, caps hit at mobs your level (the hit cap, `docs/decisions/gear-page.md`), and on a PvP-ruleset character gives Stamina at least 60% of the main stat's weight; it also counts a caster's wand damage up to level 20. Dungeons use the presets as they are, with hit capped at a boss's.
 - Specs are detected from talents: each talent group's top tree, plus any tree with at least half its points, so a split build can pick either. One selector picks the spec, plus cat/bear for feral druids.
 - Every UI choice should make sense to a new player without reading docs.
 - Suggestions must be things you can actually get: right faction and class, a known source, reputation within reach, quests not yet done that the character can take, crafts only when the recipe can be learned (bind-on-pickup ones only with the profession), and for quest rewards and drops a zone on your path (dungeons, vendors, the auction house and crafting count anywhere).

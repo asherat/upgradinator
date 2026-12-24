@@ -115,6 +115,22 @@ test("questing halves expertise and caps hit at mobs your level, and a PvP realm
   assert.equal(characterWeights(character, snapshot).STAMINA, questing.STAMINA);
 });
 
+test("a caster's wand damage counts up to level 20 when questing, so a weaker wand is no upgrade", function wandDamageCountsEarly() {
+  const strongWand = sampleItem({ id: 5, slot: "RANGEDRIGHT", itemClass: "Weapon", itemSubclass: "Wand", weapon: { damagePerSecond: 22.3 } });
+  const weakWand = sampleItem({ id: 6, slot: "RANGEDRIGHT", itemClass: "Weapon", itemSubclass: "Wand", weapon: { damagePerSecond: 15.8 }, stats: { SPELL_POWER: 2 } });
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  Object.assign(snapshot, { className: "Warlock", talentSpecs: ["warlock-affliction"], level: 20, equipment: { RANGED: strongWand } });
+  function weakWandGain(): number {
+    return exactSlotGain(slotOf("RANGED"), snapshot, weakWand, characterWeights(character, snapshot));
+  }
+  assert.ok(closeTo(weakWandGain(), -4.5));
+  snapshot.level = 21;
+  assert.ok(closeTo(weakWandGain(), 2));
+  snapshot.level = 20;
+  character.playstyle = "dungeons";
+  assert.ok(closeTo(weakWandGain(), 2));
+});
+
 test("dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   const cat = window.GAME_RULES.specPresets["feral-cat"].weights;

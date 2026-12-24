@@ -244,6 +244,14 @@ function addHitCap(weights: Weights, character: Character, snapshot: Snapshot, s
   }
 }
 
+function wandDamageWeight(character: Character, snapshot: Snapshot, specKey: string): number {
+  const playstyle = rules().playstyles[characterPlaystyle(character)];
+  if (specPreset(specKey).speed !== "spells" || snapshot.level > (playstyle.wandDamageLastLevel || 0)) {
+    return 0;
+  }
+  return playstyle.wandDamageWeight || 0;
+}
+
 export function weightsForSpec(character: Character, snapshot: Snapshot, specKey: string): Weights {
   const playstyle = rules().playstyles[characterPlaystyle(character)];
   const weights: Weights = Object.assign({}, specPreset(specKey).weights);
@@ -255,6 +263,7 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
   if (playstyle.pvpRulesetStaminaShare && isPvpRuleset(snapshot)) {
     weights.STAMINA = Math.max(weights.STAMINA || 0, playstyle.pvpRulesetStaminaShare * mainStatWeight(weights));
   }
+  weights.RANGED_DPS = weights.RANGED_DPS || wandDamageWeight(character, snapshot, specKey);
   addSpeedWeights(weights, specPreset(specKey).speed);
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
