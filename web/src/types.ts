@@ -436,7 +436,7 @@ export interface PairedUpgradeOptions {
 }
 
 export interface BlockList {
-  names: Set<string>;
+  pairKeys: Set<string>;
   questIds: Set<number>;
 }
 

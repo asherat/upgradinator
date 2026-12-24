@@ -5,7 +5,7 @@ Settled decisions for Upgradinator, part of the project guide ([CLAUDE.md](../..
 1. `python -I data/build.py` (needs `~/.config/blizzard-api.env` with `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET`).
 2. `node tools/build-maps.ts`.
 3. `node tools/build-vendor-stock.ts` (needs a Chromium, like step 5).
-4. After `build.py`: `build-stack-sizes.ts`, `build-craft-products.ts`, `build-item-effects.ts`, `build-npc-zones.ts`, `build-later-items.ts`, `build-vendor-reputations.ts`, `build-recipe-levels.ts`, `build-scan-list.ts`, `build-race-bits.ts`, `build-item-sets.ts`.
+4. After `build.py`: `build-stack-sizes.ts`, `build-craft-products.ts`, `build-item-effects.ts`, `build-npc-zones.ts`, `build-later-items.ts`, `build-vendor-reputations.ts`, `build-recipe-levels.ts`, `build-scan-list.ts`, `build-race-bits.ts`, `build-item-sets.ts`, `build-item-limits.ts`.
 5. `node tools/read-wowhead-recipes.ts` (`npx playwright install chromium-headless-shell`, or `CHROME`; it opens a browser only for pages not cached in the last 30 days), which also rebuilds the recipe levels.
 
 Downloads are cached in `data/cache/` (not committed): wago tables per game build, the wowsims database per `SIMULATOR_COMMIT`, Battle.net answers for 2 days (enough to re-run a failed rebuild), so every refresh asks Battle.net for everything again (under an hour). Outputs are written only after everything is built. wago.tools needs a User-Agent and throttling (403, 429). The Battle.net namespace is `static-forever-{region}`.

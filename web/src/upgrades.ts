@@ -2,6 +2,7 @@ import "./legacy.ts";
 import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteActive, legsForSource, LEVELS_PAST_LEG_END, MAX_CHARACTER_LEVEL, pathSuggestions, routeEndLevel } from "./route.ts";
 import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isClosedOffHand, isTwoHanded, isWeaponPairPart, isWeaponSlot, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, slotsForItem, suitsSpec, wearsTwoHander, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
+import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
 import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
@@ -13,7 +14,7 @@ const RARE_CREATURE_RANKS = [CREATURE_RANK.rareElite, CREATURE_RANK.rare];
 
 export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | UnmetNeed | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
 
-export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "hidden" | "unusable" | "unsuited-armor" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
+export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "limit-worn" | "hidden" | "unusable" | "unsuited-armor" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
 
 export interface SlotRanking {
   optionsBySlot: Record<string, UpgradeOptions>;
@@ -55,6 +56,11 @@ interface WeaponCandidates {
   partners: WeaponPartners;
   main: Candidate[];
   off: Candidate[];
+}
+
+interface MainHands {
+  main: Candidate[];
+  bestOffHand: number;
 }
 
 function compareCandidates(first: Candidate, second: Candidate): number {
@@ -339,6 +345,9 @@ function wearRejection(search: SlotSearch, item: Item): Rejection | null {
   if (search.equippedIds.has(item.id)) {
     return "worn";
   }
+  if (isLimitWorn(item, search.slotDefinition, search.snapshot)) {
+    return "limit-worn";
+  }
   if (search.hiddenIds.has(item.id)) {
     return "hidden";
   }
@@ -465,14 +474,34 @@ function weaponSlotDefinition(slotKey: string): SlotDefinition {
   return slotDefinitionByKey(slotKey) as SlotDefinition;
 }
 
+function fitsBeside(offHand: Candidate, mainHand: Candidate): boolean {
+  return !isWornOnce(mainHand.item) || pairKeyOf(offHand.item) !== pairKeyOf(mainHand.item);
+}
+
+function mainHandsBeside(offHands: Candidate[], search: SlotSearch): MainHands {
+  const bestOffHand = bestGainAmong(offHands);
+  const main = rankedIn(Object.assign({}, search, { partners: { mainHand: bestOffHand, offHand: null } }));
+  const bestOneHander = main.find(isOneHanded);
+  if (bestOneHander === undefined) {
+    return { main: main, bestOffHand: bestOffHand };
+  }
+  const besideBest = offHands.filter(function fits(offHand) {
+    return fitsBeside(offHand, bestOneHander);
+  });
+  if (bestGainAmong(besideBest) === bestOffHand) {
+    return { main: main, bestOffHand: bestOffHand };
+  }
+  return mainHandsBeside(besideBest, search);
+}
+
 function weaponCandidates(context: PathContext, lookaheadLevels: number, scale: SpecScale): WeaponCandidates {
   const mainHand = weaponSlotDefinition("MAIN_HAND");
   const offHand = weaponSlotDefinition("OFF_HAND");
   if (!wearsTwoHander(context.snapshot)) {
     return { partners: NO_WEAPON_PARTNERS, main: rankedIn(slotSearchIn(context, mainHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)), off: rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)) };
   }
-  const bestOffHand = bestGainAmong(rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)));
-  const main = rankedIn(slotSearchIn(context, mainHand, lookaheadLevels, { mainHand: bestOffHand, offHand: null }, scale));
+  const offHands = rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale));
+  const { main, bestOffHand } = mainHandsBeside(offHands, slotSearchIn(context, mainHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale));
   const oneHanders = main.filter(isOneHanded);
   if (oneHanders.length === 0) {
     return { partners: { mainHand: bestOffHand, offHand: null }, main: main, off: [] };
@@ -748,7 +777,7 @@ function questOnlyIds(item: Item, snapshot: Snapshot, character: Character, fold
 }
 
 function isBlockedByPartner(item: Item, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): boolean {
-  if (blocked.names.has(item.name)) {
+  if (blocked.pairKeys.has(pairKeyOf(item))) {
     return true;
   }
   if (blocked.questIds.size === 0) {
@@ -787,19 +816,22 @@ function blockQuestsOf(pick: Candidate, snapshot: Snapshot, character: Character
 
 function blockPicks(options: UpgradeOptions, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): void {
   for (const pick of picksOf(options)) {
-    blocked.names.add(pick.item.name);
+    blocked.pairKeys.add(pairKeyOf(pick.item));
     blockQuestsOf(pick, snapshot, character, blocked, folder);
   }
 }
 
-export function blockQuestPicks(options: UpgradeOptions, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): void {
+function blockMainHandPicks(options: UpgradeOptions, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): void {
   for (const pick of picksOf(options)) {
+    if (isWornOnce(pick.item)) {
+      blocked.pairKeys.add(pairKeyOf(pick.item));
+    }
     blockQuestsOf(pick, snapshot, character, blocked, folder);
   }
 }
 
 export function emptyBlockList(): BlockList {
-  return { names: new Set(), questIds: new Set() };
+  return { pairKeys: new Set(), questIds: new Set() };
 }
 
 export function upgradeOptions(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, blocked: BlockList, lookaheadLevels: number, folder: FolderData): UpgradeOptions | null {
@@ -911,12 +943,12 @@ function isOneHanded(candidate: Candidate): boolean {
 }
 
 function weaponOptions(ranking: RankingRun, slots: WeaponSlots, mainCandidates: Candidate[]): WeaponOptions {
-  const mainQuests = emptyBlockList();
-  const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, mainQuests, ranking.folder);
+  const blocked = emptyBlockList();
+  const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder);
   if (main !== null) {
-    blockQuestPicks(main, ranking.snapshot, ranking.character, mainQuests, ranking.folder);
+    blockMainHandPicks(main, ranking.snapshot, ranking.character, blocked, ranking.folder);
   }
-  return { main: main, off: optionsAmong(slots.offHand, slots.offCandidates, ranking.snapshot, ranking.character, mainQuests, ranking.folder) };
+  return { main: main, off: optionsAmong(slots.offHand, slots.offCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder) };
 }
 
 function bestGainOf(options: UpgradeOptions | null): number {
