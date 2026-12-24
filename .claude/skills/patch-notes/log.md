@@ -49,7 +49,7 @@ Done:
 
 Decided:
 - Stamina gives 15 health instead of 10, and outdoor enemies hit harder (1 December): no Questing change; the new tank weights count health.
-- Don Julio's and Don Rodrigo's Band can't be worn together (1 December): no unique-equip rule for two rings.
+- Don Julio's and Don Rodrigo's Band can't be worn together (1 December): since December 2026 the planner knows such groups from the game files (`item-limits.js`, rebuilt in every refresh).
 - Onyxia's Lair needs the Drakefire Amulet (9 December): it counts from level 60 like every raid; a player without the amulet uses "Skip Onyxia's Lair".
 - Not modelled, so nothing to do: enchant, heal and absorb values, world buffs, writs and reputation gains, pets, PvP, consumables, racials, fire resistance.
 
