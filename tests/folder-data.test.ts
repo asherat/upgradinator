@@ -10,6 +10,7 @@ import { setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { questieDetails, sampleItem, tsmPrices } from "./helpers/fixtures.ts";
 import { characterPlan, togglePick } from "../web/src/ui/gear-plan.ts";
+import { hideItem, undoNoticeView } from "../web/src/ui/not-interested.ts";
 import { selectCharacter, useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { startGearPage } from "../web/src/gear.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
@@ -467,6 +468,17 @@ test("opening the gear page drops the picks you equipped since, and says somethi
   startGearPage();
   await gearPageRead();
   assert.equal(page.statusLine.textContent, "");
+  closeGearPage();
+});
+
+test("a Refresh ends the offer to undo the last hide", async function refreshEndsUndo() {
+  resetPlanner([WORN_HELM]);
+  useFolder(gameWearingHelm());
+  openGearPage();
+  hideItem(WORN_HELM.id);
+  assert.equal(undoNoticeView(), "Hid Picked Helm.");
+  await refreshFolderData();
+  assert.equal(undoNoticeView(), null);
   closeGearPage();
 });
 

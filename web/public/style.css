@@ -849,6 +849,12 @@ legend {
   background: var(--surface-raised);
 }
 
+#undo-notice {
+  position: sticky;
+  bottom: 12px;
+  margin-top: 12px;
+}
+
 .hidden-items {
   margin-top: 24px;
 }

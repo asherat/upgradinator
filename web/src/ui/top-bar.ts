@@ -3,7 +3,7 @@ import { addonCharacterFor } from "../addon.ts";
 import { shortDateTime } from "../dates.ts";
 import { isFolderBeingRead } from "../folder-data.ts";
 import { dropFinishedZones } from "../route.ts";
-import { pruneNotInterested } from "./not-interested.ts";
+import { lastHidden, pruneNotInterested } from "./not-interested.ts";
 import { pruneGearPlan } from "./gear-plan.ts";
 import { routeEditor, saveSettings, selectedPlayer, setStatus, state } from "../state.ts";
 import type { Character, Snapshot } from "../types.ts";
@@ -100,6 +100,7 @@ function refreshedText(pruned: string): string {
 }
 
 function showRefreshedCharacter(): void {
+  lastHidden.value = null;
   setStatus(refreshedText(prunedText()), "success");
   redrawPage();
 }
