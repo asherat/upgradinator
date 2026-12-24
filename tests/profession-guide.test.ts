@@ -2499,6 +2499,28 @@ test("a trainer recipe whose fee isn't earned back before the plan ends is left 
   assert.deepEqual(guide.skipCosts, []);
 });
 
+function cheapPattern(id: number, patternItemId: number): Recipe {
+  return { id: id, profession: "Tailoring", itemId: 100 + id, quantity: 1, reagents: [[DUST, 1]], teachingItemId: patternItemId };
+}
+
+test("patterns that cost more than a trainer fee don't keep the fee from being tried", function triesTrainerFeesOnly() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] },
+      cheapPattern(3, 901),
+      cheapPattern(4, 902),
+      cheapPattern(5, 903)
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [71, 170, 190, 210], 3: [1, 25, 25, 25], 4: [25, 50, 50, 50], 5: [50, 71, 71, 71] },
+    prices: { [LINEN]: auction(100), [WOOL]: auction(50), [DUST]: auction(1), 901: auction(1100), 902: auction(1100), 903: auction(1100) },
+    trainingCosts: { recipes: { 2: 1000 }, ranks: {} }
+  });
+  const guide = buildGuideCheckingPatterns("Tailoring", 1, 75, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(guide.lessons.map(function recipeOf(lesson) { return lesson.recipeId; }), [3, 4, 5, 1]);
+  assert.equal(guide.total, 70 * 1 + 4 * 100 + 3 * 1100);
+});
+
 function comparedWithFreshPlans(from: number, to: number, leftOut: number): { reused: number; variants: number } {
   const options = { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] };
   const withoutIt = Object.assign({ leftOutRecipeIds: [leftOut] }, options);

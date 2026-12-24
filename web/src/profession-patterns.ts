@@ -67,13 +67,17 @@ function tryWithoutEachPattern(trial: PatternTrial, guide: Guide): void {
   }
 }
 
+function isTrainerFee(lesson: GuideLesson): boolean {
+  return hasCost(lesson) && !isPattern(lesson);
+}
+
 function byHighestCost(first: GuideLesson, second: GuideLesson): number {
   return second.cost - first.cost;
 }
 
-function tryWithoutTheHighestFees(trial: PatternTrial, guide: Guide): void {
+function tryWithoutTheHighestTrainerFees(trial: PatternTrial, guide: Guide): void {
   const leftOut = guide.leftOutRecipeIds || [];
-  const highest = guide.lessons.filter(hasCost).sort(byHighestCost).slice(0, HIGHEST_FEES_TRIED);
+  const highest = guide.lessons.filter(isTrainerFee).sort(byHighestCost).slice(0, HIGHEST_FEES_TRIED);
   for (const recipeId of highest.map(lessonRecipeId)) {
     variantsLeavingOut(trial, leftOut.concat([recipeId]));
   }
@@ -104,7 +108,7 @@ export function buildGuideCheckingPatterns(profession: string, from: number, to:
     tryWithoutEachPattern(trial, chosenGuide(guides));
     tryWithoutEachPattern(trial, lowestNetGuide(guides));
   }
-  tryWithoutTheHighestFees(trial, chosenGuide(triedGuides(trial)));
+  tryWithoutTheHighestTrainerFees(trial, chosenGuide(triedGuides(trial)));
   const best = chosenGuide(triedGuides(trial));
   best.skipCosts = skipCostsOf(trial, best);
   return best;
