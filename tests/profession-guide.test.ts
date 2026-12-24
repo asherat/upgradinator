@@ -750,9 +750,9 @@ function woolPlanWithAlt(woolPrice: number, altWool: number): [string[], number[
   return [mailers, shoppingRows(stages).map(function countOf(row) { return row.count; })];
 }
 
-test("an alt is left out of a plan when its mail saves less than 1g and less than a tenth of what the plan buys", function leavesOutSmallMails() {
-  assert.deepEqual(woolPlanWithAlt(200, 1), [[], [30]], "1 wool for 2s, less its postage, against 60s to buy");
-  assert.deepEqual(woolPlanWithAlt(200, 5), [["Alt"], [25]], "5 wool save a tenth of what the plan buys");
+test("an alt is left out of a plan when its mail saves less than 1g and less than a tenth of what the plan costs", function leavesOutSmallMails() {
+  assert.deepEqual(woolPlanWithAlt(200, 1), [[], [30]], "1 wool for 2s, less its postage, against a plan of 60s");
+  assert.deepEqual(woolPlanWithAlt(200, 5), [["Alt"], [25]], "5 wool save a tenth of what the plan costs");
   assert.deepEqual(woolPlanWithAlt(20000, 1), [["Alt"], [29]], "1 wool for 2g saves more than 1g");
 });
 
@@ -772,6 +772,15 @@ test("an alt left out for a small mail stays out once you hold what the list ask
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 30 } }), inventoryCharacter("Alt", { bags: { [BOLT]: 2 } })]);
   const after = stageRows(saved, 70, character);
   assert.deepEqual([after[0].toBuy, otherCharacterTaking(after, character, [])], [[], []]);
+});
+
+test("an alt's mail is weighed against the steps still to do, not the ones already done", function weighsOpenSteps() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [WOOL]: 5 } })]);
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [WOOL]: auction(200) }, inventory: inventory }));
+  const done = guideStep({ recipeId: 2, itemId: 101, from: 10, to: 70, crafts: 60, cost: 100000, reagents: [[WOOL, 1]] });
+  const open = guideStep({ recipeId: 2, itemId: 101, from: 70, to: 100, crafts: 30, cost: 6000, reagents: [[WOOL, 1]] });
+  const stages = stageRows(savedPlan(guideOf({ from: 10, to: 100, steps: [done, open] })), 70, character);
+  assert.deepEqual(otherCharacterTaking(stages, character, []).map(function nameOf(group) { return group.character; }), ["Alt"]);
 });
 
 test("a material's owners leave out an alt whose mail saves too little, as its count does", function hoverLeavesOutSmallMails() {
@@ -3202,8 +3211,12 @@ test("first crafts ticked for a whole step cover its later batch too", function 
   setUp(Object.assign({}, LINEN_FROM_70_TO_80, { recipes: LINEN_FROM_70_TO_80.recipes.concat([{ id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }]) }));
   const saved = twoCostlySteps({ reagents: [[BOLT, 1]] }, {});
   saved.donePrep = [{ step: 0, itemId: BOLT, recipeId: 5, count: 19, at: 2000 }];
-  const step = planSteps(saved, Object.assign(heroAt(100), { inventoryAt: 1000 }), planSupply()).steps[0];
+  const context = Object.assign(heroAt(100), { inventoryAt: 1000 });
+  const step = planSteps(saved, context, planSupply()).steps[0];
   assert.deepEqual([step.firstBatch, linenBought(step.plans), step.laterPlans], [null, 0, []]);
+  saved.donePrep[0].count = 18;
+  const short = planSteps(saved, context, planSupply()).steps[0];
+  assert.deepEqual([short.firstBatch, linenBought(short.plans), linenBought(short.laterPlans)], [17, 0, 1], "the later batch only gets what the first one leaves");
 });
 
 test("a costly step part-way through buys all it still needs at once", function buysRestAtOnce() {
