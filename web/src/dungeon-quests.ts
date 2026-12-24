@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonByName, dungeonPartsForArea, questParts } from "./route.ts";
-import { canTakeQuest, chainProgress, characterChainSteps, completedQuests, questPickUpLevel, takeableStepsAfter } from "./sources.ts";
+import { canTakeQuest, chainProgress, characterChainSteps, completedQuests, questPickUpLevel, takeableStepsAfter } from "./quest-access.ts";
 import type { GuideDungeon, QuestieQuest, Snapshot } from "./types.ts";
 
 const MOST_STEPS_LEFT = 3;

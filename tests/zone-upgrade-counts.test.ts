@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { sampleItem, tsmPrices } from "./helpers/fixtures.ts";
 import { placeUpgradeCounts } from "../web/src/upgrades.ts";
-import { resetSourceCaches } from "../web/src/sources.ts";
+import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { buildQuestieDetails } from "../web/src/questie.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { zoneChoicesView } from "../web/src/ui/route-views.ts";
@@ -120,7 +120,7 @@ test("a suggestion's count follows the upgrade list as if that zone were your ne
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [101, 102, 103]);
   state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2, "the helm's quest asks for 16g of crystals, over the 1g limit");
 });
 
@@ -138,7 +138,7 @@ function protectionPaladinWith(items: Item[]): ReturnType<typeof resetPlanner> {
   planner.snapshot.className = "Paladin";
   planner.snapshot.talentSpecs = ["paladin-protection"];
   planner.snapshot.equipment.MAIN_HAND = weapon(10, "TWOHWEAPON", 20, null);
-  resetSourceCaches();
+  forgetAllEntries();
   return planner;
 }
 
@@ -157,7 +157,7 @@ test("a quest in your quest log adds to no zone's count, since its reward counts
   snapshot.level = 15;
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2);
   snapshot.questLog = [{ questId: 101, complete: false }, { questId: 102, complete: false }];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall || 0, 0);
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 3, state).Westfall || 0, 0);
 });

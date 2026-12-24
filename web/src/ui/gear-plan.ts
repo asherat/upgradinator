@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeSpec, slotDefinitionByKey } from "../scoring.ts";
-import { sourceCost } from "../sources.ts";
+import { sourceCost } from "../source-costs.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";

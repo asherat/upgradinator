@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { chainProgress, characterChainSteps, completedQuests, isQuestieConnected, takeableSteps } from "../sources.ts";
+import { chainProgress, characterChainSteps, completedQuests, isQuestieConnected, takeableSteps } from "../quest-access.ts";
 import type { Snapshot } from "../types.ts";
 import type { ChainStep, Place, QuestieDetails } from "../questie.ts";
 import { hasMap, mapTargetAttributes } from "./map-target.ts";

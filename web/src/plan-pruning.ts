@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { isLimitWorn } from "./item-limits.ts";
 import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
-import { itemById } from "./sources.ts";
+import { itemById } from "./item-catalog.ts";
 import type { Character, Item, PlanPick, Snapshot, Weights } from "./types.ts";
 
 export type StoredPlan = Record<string, PlanPick[] | PlanPick>;

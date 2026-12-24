@@ -5,7 +5,7 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { buildQuestieDetails } from "../web/src/questie.ts";
 import { candidateOf, listed, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
-import { resetSourceCaches } from "../web/src/sources.ts";
+import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanGroup } from "../web/src/ui/gear-plan.ts";
 import { planEntryView } from "../web/src/ui/plan-entry.ts";
@@ -158,7 +158,7 @@ test("a dungeon pick goes after its zone's leg, the zone taken from Questie's du
   togglePick("HEAD", monasteryHelm);
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Armory (dungeon)"]);
   state.questie = questieDetails({ dungeonEntrances: { "Scarlet Monastery: Library": { zone: "Tirisfal Glades", x: 82.6, y: 33.8 } } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Scarlet Armory (dungeon in Tirisfal Glades)"]);
   assert.equal(planGroups(character, snapshot)[0].key, "dungeon:Scarlet Armory");
 });
@@ -216,7 +216,7 @@ test("an item you could also buy is filed under its path zone's leg, so a zone i
   assert.equal(groups[0].entries.length, 2);
   character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 45 }, { zone: "Feralas", toLevel: 48 }, { zone: "Tanaris", toLevel: 52 }] };
   listedBoots.sources = [{ type: "quest", questId: 301, quest: "Sand Quest", zone: "Tanaris", level: 50 }];
-  resetSourceCaches();
+  forgetAllEntries();
   const laterGroups = planGroups(character, snapshot);
   assert.deepEqual(laterGroups.map(function titleOf(group) { return group.title; }), ["Tanaris (43–45)", "Tanaris (48–52)"]);
   assert.equal(laterGroups[1].entries[0].item.name, "Listed Boots");
@@ -236,10 +236,10 @@ test("with a path, an item you can buy is filed under its quest or drop zone onl
   assert.deepEqual(groups[0].entries.map(function priceOf(entry) { return [entry.item.name, entry.price]; }).sort(), [["Far Ring", 20000], ["Late Pendant", 30000]]);
   assert.equal(groups[1].entries[0].item.name, "Far Belt");
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Stranglethorn Vale (43–45)", "Desolace"]);
   character.route = { startLevel: null, legs: [] };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Desolace", "Stranglethorn Vale"]);
 });
 
@@ -352,13 +352,13 @@ test("Refresh keeps a pick whose item left the game data, and leaves a plan of a
   const plans = character.plans as Record<string, Record<string, { itemId: number }[]>>;
   plans["renamed-spec"] = { HEAD: [{ itemId: 20 }] };
   window.FOREVER_ITEMS = [];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(pruneGearPlan(character, snapshot), []);
   assert.deepEqual(characterPlan(character).HEAD, [{ itemId: 20 }]);
   assert.deepEqual(planGroups(character, snapshot), []);
   assert.deepEqual(plans["renamed-spec"], { HEAD: [{ itemId: 20 }] });
   window.FOREVER_ITEMS = [helm];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(planGroups(character, snapshot).length, 1);
 });
 
@@ -371,7 +371,7 @@ test("a pick whose random suffix left the game data stays unseen, and shows agai
   assert.deepEqual(plannedItemsBySlot(character), { BACK: [] });
   assert.deepEqual(pruneGearPlan(character, snapshot), []);
   window.FOREVER_ITEMS = [Object.assign({}, cloak, { randomSuffixes: [tigerSuffix] })];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(planGroups(character, snapshot)[0].entries[0].item.name, "Wild Cloak of the Tiger");
 });
 
@@ -583,7 +583,7 @@ test("a quest pick whose quest asks for items you buy adds their price to the pl
   ]), [], {}, [900, 901]);
   state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
   snapshot.money = 200000;
-  resetSourceCaches();
+  forgetAllEntries();
   togglePick("HEAD", cap);
   togglePick("HEAD", hood);
   const groups = planGroups(character, snapshot);
@@ -607,7 +607,7 @@ test("a pick from a dungeon on your path goes under its leg even when it doesn't
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [902]);
   state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
-  resetSourceCaches();
+  forgetAllEntries();
   togglePick("HEAD", bossHelm);
   togglePick("FEET", questBoots);
   const groups = planGroups(character, snapshot);

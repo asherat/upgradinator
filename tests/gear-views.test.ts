@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { priorityListView } from "../web/src/ui/upgrade-rows.ts";
-import { resetSourceCaches } from "../web/src/sources.ts";
+import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { state } from "../web/src/state.ts";
 import { characterHeader, gearPageView } from "../web/src/ui/character-header.ts";
 import { comparisonTooltipView } from "../web/src/ui/comparison-tooltip.ts";
@@ -427,7 +427,7 @@ test("an upgrade shows two sources, the one that counts first, in the plan's ord
   const { character, snapshot } = resetPlanner([helm]);
   const head = slotOf("HEAD");
   function shown(): ItemSource[] {
-    resetSourceCaches();
+    forgetAllEntries();
     return upgradeOptionView("best", candidateOf(helm), character, snapshot, head).shownSources.map(function sourceOf(row) { return row.source; });
   }
   assert.deepEqual(shown(), [far, frost]);
@@ -465,10 +465,10 @@ test("an upgrade that costs more than your gold says how much you have", functio
   const { character, snapshot } = resetPlanner([ring]);
   const finger = slotOf("FINGER_1");
   state.tsm = tsmPrices({ prices: { 7552: { marketValue: 5581, minBuyout: 9000, numAuctions: 18 } } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(upgradeOptionView("best", candidateOf(ring), character, snapshot, finger).goldShortText, "");
   snapshot.money = 8000;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(upgradeOptionView("best", candidateOf(ring), character, snapshot, finger).goldShortText, "More than the 80s you have");
 });
 

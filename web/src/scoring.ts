@@ -1,5 +1,8 @@
 import "./legacy.ts";
-import { armorTrainingLevel, armorTypeOf, hasSkill, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
+import { itemById } from "./item-catalog.ts";
+import { armorTrainingLevel, armorTypeOf, isAccessory, itemUsableLevel } from "./item-levels.ts";
+import { hasSkill } from "./quest-access.ts";
+import { itemFaction } from "./sources.ts";
 import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {

@@ -31,13 +31,18 @@ vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
     setBreakText: function setBreak() { return calls.setBreak; }
   };
 });
+vi.mock("../../web/src/craft-access.ts", function craftAccessMock() {
+  return { firstCraftSource: function craft() { return null; } };
+});
+vi.mock("../../web/src/quest-access.ts", function questAccessMock() {
+  return { questLogQuests: function carried() { return []; } };
+});
+vi.mock("../../web/src/source-costs.ts", function sourceCostsMock() {
+  return { questMaterialsPrice: function mats() { return null; } };
+});
 vi.mock("../../web/src/sources.ts", function sourcesMock() {
-
   return {
-    firstCraftSource: function craft() { return null; },
     isOwnedSource: function owned() { return false; },
-    questLogQuests: function carried() { return []; },
-    questMaterialsPrice: function mats() { return null; },
     skippableDungeons: function dungeons() { return ["Zul'Farrak"]; },
     unskippedSources: function sources() { return []; }
   };
