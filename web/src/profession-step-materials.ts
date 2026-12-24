@@ -250,10 +250,18 @@ export function wholeStep(first: GuideStep, later: GuideStep | null | undefined)
   return Object.assign({}, first, { crafts: first.crafts + later.crafts, cost: first.cost + later.cost });
 }
 
+function isCraftedBefore(routes: StepRoutes, position: number, itemId: string): boolean {
+  return Object.keys(routes).some(function craftsItem(step) {
+    return Number(step) < position && routes[step][itemId] === "craft";
+  });
+}
+
 function routedOptions(options: PlanOptions, routes: StepRoutes, position: number): PlanOptions {
-  const route = routes[position];
-  if (route === undefined) {
-    return options;
+  const route = Object.assign({}, routes[position]);
+  for (const itemId of Object.keys(route)) {
+    if (route[itemId] !== "craft" && isCraftedBefore(routes, position, itemId)) {
+      delete route[itemId];
+    }
   }
   return Object.assign({}, options, { restChoices: Object.assign({}, route, options.restChoices) });
 }

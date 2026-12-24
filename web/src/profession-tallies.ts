@@ -52,11 +52,14 @@ function tallyOf(tallies: Map<string, CharacterTally>, name: string): CharacterT
   return tally;
 }
 
-function addSend(tallies: Map<string, CharacterTally>, sender: string, recipient: string, itemId: number, count: number, part: string): void {
+function addSend(tallies: Map<string, CharacterTally>, sender: string, recipient: string, itemId: number, count: number, part: string, ownName: string): void {
   const tally = tallyOf(tallies, sender);
   const items = tally.sends.get(recipient) || new Map<string, CountedItem>();
   addCounted(items, String(itemId), count, part);
   tally.sends.set(recipient, items);
+  if (recipient !== ownName) {
+    addCounted(tallyOf(tallies, recipient).receives, sender + "|" + itemId, count, sender);
+  }
 }
 
 function tallyTaken(tallies: Map<string, CharacterTally>, node: PlanNode, ownName: string): void {
@@ -66,10 +69,7 @@ function tallyTaken(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
       continue;
     }
     if (holding.character !== consumer) {
-      addSend(tallies, holding.character, consumer, node.itemId, holding.count, holding.place);
-      if (consumer !== ownName) {
-        addCounted(tallyOf(tallies, consumer).receives, holding.character + "|" + node.itemId, holding.count, holding.character);
-      }
+      addSend(tallies, holding.character, consumer, node.itemId, holding.count, holding.place, ownName);
     } else if (consumer === ownName && holding.place === "bags") {
       addCounted(tallyOf(tallies, ownName).bags, String(node.itemId), holding.count, holding.place);
     } else if (consumer === ownName) {
@@ -108,15 +108,34 @@ function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
   }
   const consumer = node.stockOwner || ownName;
   if (consumer !== node.crafter) {
-    addSend(tallies, node.crafter, consumer, node.itemId, node.quantity - node.ownUsed, "crafted");
+    addSend(tallies, node.crafter, consumer, node.itemId, madeBy(node), "crafted", ownName);
   }
+}
+
+export function craftsPartsFirst(crafts: Map<string, CraftedItem>): [string, CraftedItem][] {
+  const seen = new Set<string>();
+  const ordered: [string, CraftedItem][] = [];
+  function add(item: CraftedItem, key: string): void {
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    for (const [partKey, part] of crafts) {
+      if (part.uses.has(key)) {
+        add(part, partKey);
+      }
+    }
+    ordered.push([key, item]);
+  }
+  crafts.forEach(add);
+  return ordered;
 }
 
 export function characterTallies(plans: Plan[], ownName: string, shopping: ShoppingLine[], patterns: MailedPattern[]): CharacterTally[] {
   const tallies = new Map<string, CharacterTally>();
   tallyOf(tallies, ownName);
   for (const pattern of patterns) {
-    addSend(tallies, pattern.holding.character, ownName, pattern.itemId, 1, pattern.holding.place);
+    addSend(tallies, pattern.holding.character, ownName, pattern.itemId, 1, pattern.holding.place, ownName);
   }
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {

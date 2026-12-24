@@ -605,7 +605,7 @@ export function otherCharacterTaking(stages: StageRow[], character: Character | 
   const ownName = nameOf(character);
   const byCharacter = new Map<string, Map<string, TakingRow>>();
   for (const row of summedTakingRows(stages)) {
-    if (row.character === ownName && row.recipient === "") {
+    if (row.character === ownName) {
       continue;
     }
     const rows = byCharacter.get(row.character) || new Map<string, TakingRow>();

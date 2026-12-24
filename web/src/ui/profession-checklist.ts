@@ -1,6 +1,6 @@
 import { craftingItem } from "../crafting-plan.ts";
 import type { Holding } from "../crafting-plan.ts";
-import { mailPostage, summedTally } from "../profession-tallies.ts";
+import { craftsPartsFirst, mailPostage, summedTally } from "../profession-tallies.ts";
 import type { CharacterTally, CountedItem, CraftedItem, Postage } from "../profession-tallies.ts";
 import type { VendorTip } from "../profession-stages.ts";
 import type { SavedGuide } from "../types.ts";
@@ -405,7 +405,7 @@ function craftsItem(key: string): (part: AltPart) => boolean {
 
 function craftLines(saved: SavedGuide, parts: AltPart[], summed: CharacterTally): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
-  for (const [key, item] of summed.crafts) {
+  for (const [key, item] of craftsPartsFirst(summed.crafts)) {
     lines.push(taskLine(saved, partKeys(parts, craftsItem(key), ["craft", summed.name, key]), "Craft", craftNote(item), [{ key: "craft|" + key, itemId: Number(key), quantity: item.crafts + "×", detail: "" }]));
   }
   return lines;

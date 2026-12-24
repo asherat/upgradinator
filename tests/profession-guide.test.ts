@@ -986,6 +986,26 @@ test("a new plan keeps the way it chose at each step, so it costs what the plann
   assert.equal(planRouteSaving(saved, character), null);
 });
 
+test("a list you bought in full never opens again when an earlier step crafts what a later one buys", function boughtListStaysClosed() {
+  const { character, saved } = twoBoltSteps();
+  saved.stepRoutes = { 0: { [BOLT]: "craft" }, 1: { [BOLT]: "ah" } };
+  assert.deepEqual(stageRows(saved, 75, character)[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[BOLT, "10×"]]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 20, [BOLT]: 10 } })]);
+  assert.deepEqual(boughtItems(saved, character), [], "the first step takes the bought bolts, so your linen makes the second step's");
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 20 } })]);
+  assert.deepEqual(stageRows(saved, 80, character)[0].materials, [], "also once the first step has used them up");
+});
+
+test("prices never switch a saved craft, or a saved buy before the step that crafts", function keepsOtherSavedWays() {
+  const { character, saved } = twoBoltSteps();
+  state.inventory = null;
+  saved.stepRoutes = { 0: { [BOLT]: "craft" }, 1: { [BOLT]: "craft" } };
+  assert.deepEqual(stageRows(saved, 75, character)[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "40×"]], "though bolts are cheaper to buy");
+  state.tsm = auctionHouse({ [LINEN]: auction(1000), [BOLT]: auction(9000) });
+  saved.stepRoutes = { 0: { [BOLT]: "ah" }, 1: { [BOLT]: "craft" } };
+  assert.deepEqual(stageRows(saved, 75, character)[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[BOLT, "10×"], [LINEN, "20×"]], "though bolts are cheaper to craft");
+});
+
 function boltWays(saved: SavedGuide, character: Character): string[] {
   const ways: string[] = [];
   for (const plan of planSteps(saved, crafterContext(character, "Tailoring", 75, []), planSupply(saved.guide)).steps[0].plans) {
@@ -2183,12 +2203,63 @@ test("an alt that crafts a cheap part mails the ones it already made instead of 
   ]);
 });
 
+test("an alt's craft lines put the parts first, also when an earlier step's crafts used parts it was mailed", function altCraftsPartsFirst() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [DUST]: 2 } }), inventoryCharacter("Alt Smith", {})]);
+  const character = setUp(Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, { inventory: inventory }));
+  addMiner("Horde", [6, 7]);
+  const guide = guideOf({ from: 1, to: 9, steps: [
+    guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] }),
+    guideStep({ recipeId: 1, itemId: 100, from: 5, to: 9, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })
+  ] });
+  const alt = stageRows(savedPlan(guide), null, character)[0].groups[1];
+  assert.deepEqual(alt.lines.filter(function isCraft(line) { return line.label === "Craft"; }).map(function lineOf(line) { return [line.items[0].quantity, line.items[0].itemId, line.note]; }), [["2×", DUST, "for the Bolt of Linen Cloth"], ["4×", BOLT, "makes 8, 2 per craft"]]);
+});
+
+test("an alt mails all its crafts make, so a later step's spare never needs a second mail", function altMailsSpares() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, { inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt Smith", {})]) }));
+  addMiner("Horde", [6, 7]);
+  const saved = savedPlan(guideOf({ from: 1, to: 9, steps: [
+    guideStep({ recipeId: 1, itemId: 100, from: 1, to: 4, crafts: 3, makes: 1, cost: 2000, reagents: [[BOLT, 1]] }),
+    guideStep({ recipeId: 1, itemId: 100, from: 4, to: 9, crafts: 5, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })
+  ] }));
+  const alt = stageRows(saved, null, character)[0].groups[0];
+  assert.deepEqual(describeGroups([alt])[0][3], [
+    ["Buy", "on the auction house", [["4×", WOOL]]],
+    ["Buy", "on the auction house", [["4×", LINEN]]],
+    ["Craft", "for the Bolt of Linen Cloth", [["4×", DUST]]],
+    ["Craft", "makes 8, 2 per craft", [["4×", BOLT]]],
+    ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["8×", BOLT, "8 crafted"]]]
+  ]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { mail: { [BOLT]: 8 } }), inventoryCharacter("Alt Smith", {})]);
+  assert.deepEqual(stageRows(saved, null, character)[0].groups.map(function nameOf(group) { return group.name; }), ["Test Hero"]);
+});
+
+test("an alt that crafts with a part another alt makes collects that alt's mail first", function altCollectsCraftedParts() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, { recipes: SHIRTS_FROM_SMELTED_BOLTS.recipes.map(function smithsMakeBolts(recipe) {
+    if (recipe.itemId === BOLT) {
+      return Object.assign({}, recipe, { profession: "Blacksmithing" });
+    }
+    return recipe;
+  }) }));
+  addMiner("Horde", [7]);
+  state.settings.characters.push({ slug: "alt-forger", displayName: "Alt Forger", hiddenItemIds: [] });
+  state.snapshots["alt-forger"] = Object.assign({}, state.snapshots["alt-smith"], { professions: [{ name: "Blacksmithing", skillPoints: 100, recipeIds: [6] }] });
+  const guide = guideOf({ from: 1, to: 5, steps: [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })] });
+  assert.deepEqual(describeGroups(stageRows(savedPlan(guide), null, character)[0].groups), [
+    [1, "Alt Smith", "log in, buy, craft, mail", [["Buy", "on the auction house", [["2×", WOOL]]], ["Craft", "", [["2×", DUST]]], ["Mail to Alt Forger", "postage for 1 stack", [["2×", DUST, "2 crafted"]]]], []],
+    [2, "Alt Forger", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Alt Smith", "", [["2×", DUST]]], ["Buy", "on the auction house", [["2×", LINEN]]], ["Craft", "makes 4, 2 per craft", [["2×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
+    [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Forger", "", [["4×", BOLT]]]], []]
+  ]);
+});
+
 test("your crafter mails an alt what it holds of the materials that alt crafts with, first of all", function crafterMailsAlt() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 3 } }), inventoryCharacter("Alt Smith", {})]);
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));
   addMiner("Horde");
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
-  const stage = stageRows(savedPlan(guide), null, character)[0];
+  const stages = stageRows(savedPlan(guide), null, character);
+  const stage = stages[0];
+  assert.deepEqual(otherCharacterTaking(stages, character, []).map(function nameOf(group) { return group.character; }), ["Alt Smith"], "your crafter isn't one of your other characters");
   assert.deepEqual(describeGroups(stage.groups), [
     [1, "Test Hero", "log in, mail", [["Mail to Alt Smith", "postage for 1 stack", [["3×", LINEN, "in bank"]]]], []],
     [2, "Alt Smith", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Test Hero", "", [["3×", LINEN]]], ["Buy", "on the auction house", [["5×", LINEN]]], ["Craft", "", [["4×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
