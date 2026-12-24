@@ -750,18 +750,28 @@ export function questRequiredItems(details: QuestieDetails, questId: number): Qu
   return items;
 }
 
+function itemSpawns(details: QuestieDetails, itemId: number): QuestSpawns {
+  return { creatureIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.npcDrops)), objectIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.objectDrops)) };
+}
+
 function questObjectiveSpawns(details: QuestieDetails, questId: number): QuestSpawns[] {
   const objectives = entityFields(details.reader, "Quest", questId, QUEST_FIELDS.objectives);
   const spawns = firstIdsOf(objectives[1]).map(creatureSpawns).concat(firstIdsOf(objectives[2]).map(objectSpawns));
   for (const itemId of firstIdsOf(objectives[ITEM_OBJECTIVES])) {
-    spawns.push({ creatureIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.npcDrops)), objectIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.objectDrops)) });
+    spawns.push(itemSpawns(details, itemId));
   }
   return spawns;
 }
 
 function giverSpawns(details: QuestieDetails, questId: number, fieldIndex: number): QuestSpawns {
   const givers = entityFields(details.reader, "Quest", questId, fieldIndex);
-  return { creatureIds: asNumbers(givers[1]), objectIds: asNumbers(givers[2]) };
+  const spawns: QuestSpawns = { creatureIds: asNumbers(givers[1]), objectIds: asNumbers(givers[2]) };
+  for (const itemId of asNumbers(givers[3])) {
+    const dropped = itemSpawns(details, itemId);
+    spawns.creatureIds.push(...dropped.creatureIds);
+    spawns.objectIds.push(...dropped.objectIds);
+  }
+  return spawns;
 }
 
 export function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSets {
@@ -769,6 +779,19 @@ export function questSpawnSets(details: QuestieDetails, questId: number): QuestS
     objectives: questObjectiveSpawns(details, questId),
     givers: [giverSpawns(details, questId, QUEST_FIELDS.startedBy), giverSpawns(details, questId, QUEST_FIELDS.finishedBy)]
   };
+}
+
+export function questLeadsInto(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): boolean {
+  function isCreatureInside(creatureId: number): boolean {
+    return isInside(npcLocation(details.reader, details.zones, creatureId).zone || quest.zone);
+  }
+  function isObjectInside(objectId: number): boolean {
+    return isInside(objectLocation(details.reader, details.zones, objectId).zone || quest.zone);
+  }
+  const spawnSets = questSpawnSets(details, quest.id);
+  return spawnSets.objectives.concat(spawnSets.givers).some(function isOnlyInside(spawns) {
+    return spawns.creatureIds.length + spawns.objectIds.length > 0 && spawns.creatureIds.every(isCreatureInside) && spawns.objectIds.every(isObjectInside);
+  });
 }
 
 function prerequisitesOf(reader: QuestieReader, questId: number): QuestPrerequisites {

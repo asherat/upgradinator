@@ -1,9 +1,10 @@
 import "./legacy.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { factionLetterOf } from "./prices.ts";
-import { allowsRace, availableStepsAfter, isPartnerDone, questById, questChain, questPrerequisitesOf } from "./questie.ts";
+import { allowsRace, availableStepsAfter, isPartnerDone, questById, questChain, questLeadsInto, questPrerequisitesOf } from "./questie.ts";
 import type { ChainStep, QuestieDetails } from "./questie.ts";
 import { isTierWithinReach } from "./reputations.ts";
+import { dungeonForArea } from "./route.ts";
 import { professionOf } from "./state.ts";
 import type { FolderData, Item, ItemSource, QuestieItemDetail, QuestieQuest, QuestLogEntry, Snapshot, UnmetNeed } from "./types.ts";
 
@@ -207,6 +208,18 @@ export function characterChainSteps(questie: QuestieDetails | null, questId: num
   }
   return questChain(questie, questId, factionLetterOf(snapshot.factionType)).filter(function isForCharacter(step) {
     return questSuitsCharacter(step, snapshot);
+  });
+}
+
+function isInDungeon(zone: string): boolean {
+  return dungeonForArea(zone) !== null;
+}
+
+export function needsGroup(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): boolean {
+  const completed = completedQuests(snapshot);
+  return isEliteQuest(questId) || characterChainSteps(questie, questId, snapshot).some(function isGroupStepLeft(step) {
+    const isLeft = !completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed);
+    return isLeft && (isEliteQuest(step.id) || questLeadsInto(questie as QuestieDetails, step, isInDungeon));
   });
 }
 

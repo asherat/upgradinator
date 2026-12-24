@@ -5,7 +5,7 @@ import { itemUsableLevel } from "./item-levels.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { ownedCopies, ownedSources } from "./owned-gear.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, unitCost } from "./prices.ts";
-import { isEliteQuest, isQuestForCharacter, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
+import { isEliteQuest, isQuestForCharacter, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
 import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
@@ -385,11 +385,11 @@ export function hasNoSourceLeft(item: Item, snapshot: Snapshot, character: Chara
   return !canBeOnAuctionHouse(item) && obtainableSources(item, snapshot, character, folder).length === 0;
 }
 
-export function isGroupQuest(source: ItemSource): boolean {
+export function isGroupQuest(source: ItemSource, snapshot: Snapshot, folder: FolderData): boolean {
   if (source.elite === true || dungeonOfSource(source) !== null) {
     return true;
   }
-  return source.questId !== undefined && isEliteQuest(source.questId);
+  return source.questId !== undefined && needsGroup(folder.questie, source.questId, snapshot);
 }
 
 export function isEasySource(source: ItemSource, snapshot: Snapshot, character: Character): boolean {

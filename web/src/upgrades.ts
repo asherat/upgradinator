@@ -701,7 +701,7 @@ function isUsableNow(candidate: Candidate, snapshot: Snapshot): boolean {
 }
 
 function isEasyQuest(source: ItemSource, usableLevel: number, context: PathContext): boolean {
-  if (!levelsInDungeons(context.character) && isGroupQuest(source)) {
+  if (!levelsInDungeons(context.character) && isGroupQuest(source, context.snapshot, context.folder)) {
     return false;
   }
   if (!countsOnlyPathSources(context.character)) {

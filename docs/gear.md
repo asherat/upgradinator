@@ -6,7 +6,7 @@
 
 - Your character is shown like the game's character pane. A slot with an upgrade shows how much better it is than what you wear there, and a ✓ means it's in your plan. Hover a slot to compare, click it to jump to its upgrades.
 - An upgrade is listed when it's at least 5% better than what you wear in that slot, or 2.5% when it's free on your path. The line above the list sets how many levels above you it looks.
-- Each slot has its best upgrade, often a **Quicker** one that's easier to get (while questing, not from an elite or dungeon quest), and sometimes a free one **On your way** (never a rare creature's drop, nor a quest that asks for items you buy).
+- Each slot has its best upgrade, often a **Quicker** one that's easier to get (while questing, not from a quest with an elite or dungeon step left), and sometimes a free one **On your way** (never a rare creature's drop, nor a quest that asks for items you buy).
 - A row shows where to get the item, its price and its gain. A quest that asks you to bring items you'd buy, such as ore or bars, shows what they cost as **Mats**.
 - A row says when the pick would break a set bonus you wear, such as "Breaks Embrace of the Viper (3 worn)". The bonus itself isn't counted in the gain.
 - Only things you can actually get are suggested: your faction and class, the profession the item needs, a reputation within one standing of yours, quests you haven't done and can take (known to QuestieDB or in your quest log, not locked out by one you did, with the profession skill and a reputation within one standing), crafts that bind when picked up only if you have the profession, vendor gear only when its gold price is known, and items that are in the game.
