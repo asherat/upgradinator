@@ -334,12 +334,31 @@ end
 
 C_Reputation = {}
 
+local function listedFactions()
+  local listed = {}
+  for _, faction in ipairs(player.factions) do
+    if not faction.underFoldedHeader then
+      listed[#listed + 1] = faction
+    end
+  end
+  return listed
+end
+
 function C_Reputation.GetNumFactions()
-  return #player.factions
+  return #listedFactions()
 end
 
 function C_Reputation.GetFactionDataByIndex(index)
-  return player.factions[index]
+  return listedFactions()[index]
+end
+
+function C_Reputation.GetFactionDataByID(factionId)
+  for _, faction in ipairs(player.factions) do
+    if faction.factionID == factionId then
+      return faction
+    end
+  end
+  return nil
 end
 
 local function sortedKeys(source)

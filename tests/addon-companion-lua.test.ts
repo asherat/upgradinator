@@ -146,6 +146,18 @@ test("turned-in quests, money and level ups are saved as they happen", async fun
   wow.close();
 });
 
+test("a faction under a folded header in the reputation window keeps its standing up to date, and one the game no longer knows keeps its last", async function readsFoldedFactions() {
+  const wow = await playedCharacter("UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { reputations = { [21] = { reaction = 5, standing = 3100 } } } } }");
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("for _, faction in ipairs(player.factions) do faction.underFoldedHeader = true end; player.factions[1].reaction = 7; player.factions[1].currentStanding = 21500; fireEvent(\"UPDATE_FACTION\"); advanceTime(2)");
+  assert.equal(await wow.run("return C_Reputation.GetNumFactions()"), 0);
+  const saved = await savedCharacter(wow);
+  assert.deepEqual(saved.reputations[76], { reaction: 7, standing: 21500 });
+  assert.deepEqual(saved.reputations[21], { reaction: 5, standing: 3100 });
+  assert.equal(saved.reputations[469], undefined);
+  wow.close();
+});
+
 function savedField(wow: WowClient, path: string): Promise<unknown> {
   return wow.run("local saved = UpgradinatorDB.characters[\"Testa-Hero\"]; return " + path);
 }

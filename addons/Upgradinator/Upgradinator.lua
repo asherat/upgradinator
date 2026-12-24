@@ -677,20 +677,35 @@ local function keepSentMail()
   pendingSend = nil
 end
 
-local function reputations()
-  local merged = current.reputations or {}
-  local seen = 0
+local function standingOf(faction)
+  if faction and (faction.reaction or 0) > 0 then
+    return { reaction = faction.reaction, standing = faction.currentStanding }
+  end
+  return nil
+end
+
+local function listedStandings()
+  local standings = {}
   for index = 1, C_Reputation.GetNumFactions() do
     local faction = C_Reputation.GetFactionDataByIndex(index)
     if faction and faction.factionID and faction.factionID > 0 and (not faction.isHeader or faction.isHeaderWithRep) then
-      merged[faction.factionID] = { reaction = faction.reaction, standing = faction.currentStanding }
-      seen = seen + 1
+      standings[faction.factionID] = standingOf(faction)
     end
   end
-  if seen == 0 then
+  return standings
+end
+
+local function reputations()
+  local standings = listedStandings()
+  for factionId, saved in pairs(current.reputations or {}) do
+    if not standings[factionId] then
+      standings[factionId] = standingOf(C_Reputation.GetFactionDataByID(factionId)) or saved
+    end
+  end
+  if next(standings) == nil then
     return nil
   end
-  return merged
+  return standings
 end
 
 local function completedQuests()
