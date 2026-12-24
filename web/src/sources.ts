@@ -5,7 +5,7 @@ import { itemUsableLevel } from "./item-levels.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { ownedCopies, ownedSources } from "./owned-gear.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, unitCost } from "./prices.ts";
-import { isEliteQuest, isOtherClassQuest, isQuestForCharacter, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
+import { isEliteQuest, isOtherClassQuest, isQuestForCharacter, isReadyToHandIn, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
 import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
@@ -394,7 +394,8 @@ export function hasNoSourceLeft(item: Item, snapshot: Snapshot, character: Chara
 }
 
 export function isGroupQuest(source: ItemSource, snapshot: Snapshot, folder: FolderData): boolean {
-  if (source.elite === true || dungeonOfSource(source) !== null) {
+  const isReady = source.questId !== undefined && isReadyToHandIn(source.questId, snapshot);
+  if (!isReady && (source.elite === true || dungeonOfSource(source) !== null)) {
     return true;
   }
   return source.questId !== undefined && needsGroup(folder.questie, source.questId, snapshot);

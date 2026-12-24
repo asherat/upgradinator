@@ -728,7 +728,7 @@ test("while questing the quicker option takes no quest with an elite or dungeon 
     ...questLines(712, 440), tocLine("Quest-712-12", encodeBase64([713])),
     tocLine("Quest-713-S", encodeBase64({ 1: "Boss's Letter", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-713-2", encodeBase64({ 3: [40] })),
     ...questLines(714, 440), tocLine("Quest-714-12", encodeBase64([715])),
-    ...questLines(715, 440),
+    ...questLines(715, 440), tocLine("Quest-715-16", encodeBase64([725])),
     ...questLines(716, 440), tocLine("Quest-716-12", encodeBase64([717])),
     ...questLines(717, 1176), tocLine("Quest-717-10", encodeBase64({ 2: [[30]] })),
     ...questLines(718, 440), tocLine("Quest-718-12", encodeBase64([719])),
@@ -752,6 +752,34 @@ test("while questing the quicker option takes no quest with an elite or dungeon 
   snapshot.completedQuestIds = [713, 715];
   assert.equal(isQuicker(712), true, "a step already done needs nothing");
   assert.equal(isQuicker(714), true);
+  snapshot.completedQuestIds = [725];
+  assert.equal(isQuicker(714), true, "a step its partner closed isn't left");
+});
+
+test("while questing a quest you only have to hand in is quicker, an elite or dungeon one too, unless that is in a dungeon", function quickerTakesReadyQuests() {
+  const { character, snapshot, state } = resetPlanner(null, { playstyle: "questing" });
+  state.questie = buildQuestieDetails(buildToc([
+    tocLine("Npc-10-S", encodeBase64({ 1: "Quest Giver", 9: 440 })),
+    tocLine("Npc-20-S", encodeBase64({ 1: "Dungeon Boss", 9: 1176 })),
+    tocLine("Npc-21-S", encodeBase64({ 1: "Lost Scout" })),
+    tocLine("Quest-721-S", encodeBase64({ 1: "Boss Hunt", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-721-3", encodeBase64([[10]])), tocLine("Quest-721-10", encodeBase64([[[20]]])),
+    tocLine("Quest-722-S", encodeBase64({ 1: "Vault Errand", 4: 40, 5: 43, 17: 1176 })), tocLine("Quest-722-3", encodeBase64([[10]])),
+    tocLine("Quest-723-S", encodeBase64({ 1: "Vault Meeting", 4: 40, 5: 43, 17: 1176 })), tocLine("Quest-723-3", encodeBase64([[21]])),
+    tocLine("Quest-724-S", encodeBase64({ 1: "Ogre Duel", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-724-3", encodeBase64([[10]]))
+  ]), [], { 440: "Tanaris", 1176: "Zul'Farrak" }, [721, 722, 723, 724]);
+  window.FOREVER_ELITE_QUEST_IDS = [724];
+  forgetAllEntries();
+  const dropBest = candidateOf(sampleItem({ id: 60, name: "Boss Helm" }), { availableLevel: 43, gain: 30 });
+  function isQuicker(questId: number, zone: string, complete: boolean): boolean {
+    const questHelm = candidateOf(sampleItem({ id: 61, name: "Quest Helm", sources: [questSource(questId, "Quest " + questId, zone)] }), { availableLevel: 43, gain: 10 });
+    snapshot.questLog = [{ questId: questId, complete: complete }];
+    forgetAllEntries();
+    return quickerOption(dropBest, [dropBest, questHelm], snapshot, character, state) !== null;
+  }
+  assert.deepEqual([isQuicker(721, "Tanaris", false), isQuicker(721, "Tanaris", true)], [false, true], "the dungeon's boss is dead");
+  assert.deepEqual([isQuicker(722, "Zul'Farrak", false), isQuicker(722, "Zul'Farrak", true)], [false, true], "a dungeon's quest handed in outside it");
+  assert.deepEqual([isQuicker(724, "Tanaris", false), isQuicker(724, "Tanaris", true)], [false, true], "an elite quest");
+  assert.equal(isQuicker(723, "Zul'Farrak", true), false, "a creature Questie gives no place takes the hand-in to its quest's dungeon");
 });
 
 test("one quest reward can't fill both ring slots", function oneRewardFillsOneRing() {

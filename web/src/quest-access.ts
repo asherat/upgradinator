@@ -1,7 +1,7 @@
 import "./legacy.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { factionLetterOf } from "./prices.ts";
-import { allowsRace, availableStepsAfter, isPartnerDone, questById, questChain, questLeadsInto, questPrerequisitesOf } from "./questie.ts";
+import { allowsRace, availableStepsAfter, isHandedInInside, isPartnerDone, questById, questChain, questLeadsInto, questPrerequisitesOf } from "./questie.ts";
 import type { ChainStep, QuestieDetails } from "./questie.ts";
 import { isTierWithinReach } from "./reputations.ts";
 import { dungeonForArea } from "./route.ts";
@@ -215,11 +215,25 @@ function isInDungeon(zone: string): boolean {
   return dungeonForArea(zone) !== null;
 }
 
+export function isReadyToHandIn(questId: number, snapshot: Snapshot): boolean {
+  return (snapshot.questLog || []).some(function isComplete(entry) {
+    return entry.questId === questId && entry.complete;
+  });
+}
+
+function isGroupStep(questie: QuestieDetails, step: ChainStep, snapshot: Snapshot): boolean {
+  if (isReadyToHandIn(step.id, snapshot)) {
+    return isHandedInInside(questie, step, isInDungeon);
+  }
+  return isEliteQuest(step.id) || questLeadsInto(questie, step, isInDungeon);
+}
+
 export function needsGroup(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): boolean {
   const completed = completedQuests(snapshot);
-  return isEliteQuest(questId) || characterChainSteps(questie, questId, snapshot).some(function isGroupStepLeft(step) {
+  const isEliteLeft = isEliteQuest(questId) && !isReadyToHandIn(questId, snapshot);
+  return isEliteLeft || characterChainSteps(questie, questId, snapshot).some(function isGroupStepLeft(step) {
     const isLeft = !completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed);
-    return isLeft && (isEliteQuest(step.id) || questLeadsInto(questie as QuestieDetails, step, isInDungeon));
+    return isLeft && isGroupStep(questie as QuestieDetails, step, snapshot);
   });
 }
 
