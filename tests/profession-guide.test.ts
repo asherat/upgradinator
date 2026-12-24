@@ -22,7 +22,7 @@ import type { CrafterContext, PlannedStep, PrepPart, StepPart } from "../web/src
 import { heldValueOf } from "../web/src/money-back.ts";
 import type { MoneyBack } from "../web/src/money-back.ts";
 import { crafterContext, switchRoutes } from "../web/src/ui/profession-page.ts";
-import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, removedPlanNotice, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
+import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, guideWithoutSmallMails, ignoredCharactersOf, madeLine, makeGuide, newPlanHint, openPlanPath, professionChoices, remakeFromSkill, removedPlanNotice, savedGuide, skipRecipe, skippedRecipeRows, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../web/src/ui/profession-page.ts";
 import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
@@ -803,6 +803,27 @@ test("an alt left out for a small mail stays out once you hold what the list ask
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 30 } }), inventoryCharacter("Alt", { bags: { [BOLT]: 2 } })]);
   const after = stageRows(saved, 70, character);
   assert.deepEqual([after[0].toBuy, otherCharacterTaking(after, character, [])], [[], []]);
+});
+
+function tailoringSearches(linenPrice: number, woolPrice: number, alts: Record<string, Record<string, number>>): [number[], number, number] {
+  const holders = Object.keys(alts).map(function holderOf(name) { return inventoryCharacter(name, { bags: alts[name] }); });
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", {})].concat(holders)) }));
+  state.tsm = auctionHouse({ [LINEN]: auction(linenPrice), [WOOL]: auction(woolPrice) }, { saleRates: { [LINEN]: 1, [WOOL]: 1 }, soldPerDay: { [LINEN]: 100, [WOOL]: 100 } });
+  let searches = 0;
+  const countingBuilder: typeof buildGuide = function countingBuilder(profession, from, to, options, supply) {
+    searches += 1;
+    return buildGuideCheckingPatterns(profession, from, to, options, supply);
+  };
+  const guide = guideWithoutSmallMails(character, { profession: "Tailoring", from: 70, to: 100, usesCooldowns: false, countsAuctionSales: false, workingOvertimeRank: 0, skippedRecipeIds: [] }, null, planSupply({}), countingBuilder);
+  return [usedRecipeIds(guide), guide.heldUsed || 0, searches];
+}
+
+test("the pattern search runs once, without the alts whose mail a plain plan already shows to be too small", function searchesOnceWithoutSmallMails() {
+  assert.deepEqual(tailoringSearches(300, 200, { "Alt": { [WOOL]: 1 } }), [[2], 0, 1]);
+});
+
+test("a new plan counts no stock of an alt whose mail only turns out too small once another alt is left out", function checksSmallMailsAgain() {
+  assert.deepEqual(tailoringSearches(1000, 999, { "Alt Wool": { [WOOL]: 1 }, "Alt Linen": { [LINEN]: 1 } }), [[2], 0, 2]);
 });
 
 test("an alt's mail is weighed against the steps still to do, not the ones already done", function weighsOpenSteps() {

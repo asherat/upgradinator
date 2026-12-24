@@ -255,14 +255,27 @@ function altsLeftOut(character: Character, guide: Guide, ignored: string[], choi
   return planSteps(saved, crafterContext(character, profession, characterSkill(character, profession), ignored), supply).leftOut;
 }
 
-function guideWithoutSmallMails(character: Character, request: GuideRequest, previous: SavedGuide | null, supply: Supply, build: GuideBuilder): Guide {
+export function guideWithoutSmallMails(character: Character, request: GuideRequest, previous: SavedGuide | null, supply: Supply, build: GuideBuilder): Guide {
   const ignored = ignoredCharactersOf(previous);
-  const guide = build(request.profession, request.from, request.to, guideOptions(character, request, ignored, [], supply), supply);
-  const leftOut = altsLeftOut(character, guide, ignored, materialChoicesOf(previous), supply);
-  if (leftOut.length === 0) {
+  function builtWithout(alts: string[], builder: GuideBuilder): Guide {
+    return builder(request.profession, request.from, request.to, guideOptions(character, request, ignored, alts, supply), supply);
+  }
+  function leftOutOf(guide: Guide): string[] {
+    return altsLeftOut(character, guide, ignored, materialChoicesOf(previous), supply);
+  }
+  const plain = builtWithout([], buildGuide);
+  const leftOut = leftOutOf(plain);
+  if (leftOut.length === 0 && build === buildGuide) {
+    return plain;
+  }
+  const guide = builtWithout(leftOut, build);
+  const others = leftOutOf(guide).filter(function isStillCounted(name) {
+    return !leftOut.includes(name);
+  });
+  if (others.length === 0) {
     return guide;
   }
-  return build(request.profession, request.from, request.to, guideOptions(character, request, ignored, leftOut, supply), supply);
+  return builtWithout(leftOut.concat(others), build);
 }
 
 function materialChoicesOf(saved: SavedGuide | null): MaterialChoices {
