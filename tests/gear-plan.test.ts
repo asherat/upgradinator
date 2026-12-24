@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
-import { candidateOf, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { candidateOf, listed, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
@@ -27,6 +27,10 @@ function entryPricedAt(price: number | null): PlanEntry {
 
 function snapshotWithMoney(money: number | null | undefined): Snapshot {
   return { level: 43, className: "Druid", factionType: "HORDE", ruleset: "Normal", equipment: {}, professions: [], reputations: {}, money: money };
+}
+
+function nameOfEntry(entry: PlanEntry): string {
+  return entry.item.name;
 }
 
 function entriesOf(group: PlanGroup): PlanEntry[] {
@@ -229,6 +233,27 @@ test("the plan buys gear from a vendor unless the auction house is more than 15%
   assert.equal(groups[0].entries[0].price, 20000);
   assert.equal(groups[1].entries[0].item.name, "Fair Belt");
   assert.equal(groups[1].entries[0].price, 50000);
+});
+
+test("the plan crafts gear unless the auction house is more than 15% cheaper than the materials and the pattern", function prefersCraftWithinMargin() {
+  function crafted(id: number, name: string, reagentId: number): Item {
+    return sampleItem({ id: id, name: name, slot: "WAIST", sources: [{ type: "craft", profession: "Tailoring", recipeId: id, reagents: [{ id: reagentId, quantity: 1 }] }] });
+  }
+  const cheapOnAuction = crafted(34, "Cheap Belt", 91);
+  const nearlyCraftPrice = crafted(35, "Fair Belt", 91);
+  const noMaterialPrice = crafted(36, "Unpriced Belt", 92);
+  const { character, snapshot, state } = resetPlanner([cheapOnAuction, nearlyCraftPrice, noMaterialPrice]);
+  window.FOREVER_CRAFTING_ITEMS = {};
+  useRecipes([Object.assign(trainerRecipe(34, "Tailoring"), { teachingItemId: 90 }), trainerRecipe(35, "Tailoring"), trainerRecipe(36, "Tailoring")]);
+  state.tsm = tsmPrices({ prices: { 34: listed(18000), 35: listed(18000), 36: listed(18000), 90: listed(100000), 91: listed(20000) } });
+  for (const belt of [cheapOnAuction, nearlyCraftPrice, noMaterialPrice]) {
+    togglePick("WAIST", belt);
+  }
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Craft"]);
+  assert.deepEqual(groups[0].entries.map(nameOfEntry), ["Cheap Belt"]);
+  assert.deepEqual(groups[1].entries.map(nameOfEntry), ["Fair Belt", "Unpriced Belt"]);
+  assert.equal(planCost(groups, snapshot)?.total, 38000);
 });
 
 test("Refresh drops picks you equipped or outgrew", function dropsEquippedPicks() {
