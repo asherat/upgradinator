@@ -134,3 +134,8 @@ test("the tool pages' side list scrolls by itself while it sticks, and is part o
   assert.equal(declared(".crafting-summary", "position", "@media (max-width: 860px)"), "static");
   assert.equal(declared(".crafting-summary", "max-height", "@media (max-width: 860px)"), "none");
 });
+
+test("the crafting search shows an item's tooltip inside its list, so the window never cuts it off", function searchTooltipInside() {
+  assert.equal(declared(".item-search-tooltip", "right"), "8px");
+  assert.equal(declared(".item-search-tooltip", "left"), undefined);
+});
