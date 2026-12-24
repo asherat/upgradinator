@@ -1,4 +1,6 @@
 import { reactive } from "vue";
+import { state } from "../state.ts";
+import type { Settings } from "../types.ts";
 
 export const MAKING_PLAN_LABEL = "Making the plan…";
 
@@ -21,10 +23,18 @@ function nextPaint(): Promise<void> {
 
 const OTHER_TAB_SAVES_MS = 50;
 
-export function otherTabsSaved(): Promise<void> {
+function shortWait(): Promise<void> {
   return new Promise(function waitForSaves(resolve) {
     setTimeout(resolve, OTHER_TAB_SAVES_MS);
   });
+}
+
+export async function otherTabsSaved(): Promise<void> {
+  let settings: Settings | null = null;
+  while (settings !== state.settings) {
+    settings = state.settings;
+    await shortWait();
+  }
 }
 
 export async function whilePlanning(key: string, action: () => void | Promise<void>): Promise<void> {

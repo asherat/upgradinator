@@ -1284,6 +1284,23 @@ test("what another tab saves while a plan is being made is kept, and Undo brings
   localStorage.clear();
 });
 
+test("everything other tabs save while a plan is being made is kept, also when the page takes long over the first of it", async function keepsEveryOtherTabChange() {
+  startTailoringAt70(setUp(LINEN_OR_WOOL));
+  const savedByOtherTab = JSON.parse(JSON.stringify(state.settings));
+  function saveInOtherTab(itemId: number): void {
+    savedByOtherTab.characters[0].plans = { "druid|0": { HEAD: [{ itemId: itemId }] } };
+    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(savedByOtherTab));
+    takeChangeFromOtherTab(STORAGE_KEYS.settings);
+  }
+  const making = makeGuide(planAsked(), "easy");
+  saveInOtherTab(7);
+  setTimeout(saveInOtherTab, 70, 8);
+  await making;
+  const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}").characters[0];
+  assert.deepEqual([stored.plans, Object.keys(stored.professionGuides)], [{ "druid|0": { HEAD: [{ itemId: 8 }] } }, ["Tailoring"]]);
+  localStorage.clear();
+});
+
 test("a plan goes to the character and profession it was asked for, whatever is chosen while it is made", async function savesPlanWhereAsked() {
   const character = setUp(LINEN_OR_WOOL);
   addMiner("Horde");
