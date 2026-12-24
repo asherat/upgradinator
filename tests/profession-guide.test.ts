@@ -2836,6 +2836,8 @@ test("a part that gives no skill is never listed before the parts it is made fro
   const later = Object.assign({}, ingots, { from: 16, to: 19 });
   assert.deepEqual(firstCrafts([ingots, bolts, later]), [["3× " + ingot], ["9× " + BOLT], ["3× " + ingot]], "the bolts of the last step are made at the second");
   assert.deepEqual(firstCrafts([ingots, later, Object.assign({}, later, { from: 19, to: 22 })]), [["3× " + ingot], ["6× " + BOLT, "6× " + ingot], []], "later steps join the line that comes after its parts");
+  const both = Object.assign({}, ingots, { reagents: [[ingot, 1], [BOLT, 1]] });
+  assert.deepEqual(firstCrafts([both, Object.assign({}, both, { from: 13, to: 16 })]), [["3× " + ingot, "9× " + BOLT], ["3× " + ingot]], "the held bolts make the first ingots, the rest need the bolts of the line below");
 });
 
 test("a step whose sure crafts are fewer than its points, because its components may add some, is about that many", function countsUnsureComponentPoints() {

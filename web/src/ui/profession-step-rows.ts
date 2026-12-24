@@ -582,15 +582,15 @@ function givesNoSkill(row: FirstCraftRow): boolean {
 
 interface FirstCraftPlace {
   craft: FirstCraftRow;
-  row: number;
+  line: number;
 }
 
-function lastPartRow(craft: FirstCraftRow, madeAt: Map<number, number>): number {
-  let last = -1;
+function lastPartLine(craft: FirstCraftRow, madeAt: Map<number, number>): number {
+  let last = 0;
   const recipe = anyRecipeById(craft.crafts[0].tick.recipeId);
   if (recipe !== null) {
     for (const reagent of recipe.reagents) {
-      last = Math.max(last, madeAt.get(reagent[0]) ?? -1);
+      last = Math.max(last, madeAt.get(reagent[0]) || 0);
     }
   }
   return last;
@@ -599,26 +599,28 @@ function lastPartRow(craft: FirstCraftRow, madeAt: Map<number, number>): number 
 export function mergeNoSkillFirstCrafts(saved: SavedGuide, rows: StepRow[], context: CrafterContext): void {
   const kept = new Map<string, FirstCraftPlace>();
   const grown = new Set<FirstCraftRow>();
-  rows.forEach(function mergeIntoEarlier(row, index) {
+  let line = 0;
+  for (const row of rows) {
     const madeAt = new Map<number, number>();
     row.firstCrafts = row.firstCrafts.filter(function staysHere(craft) {
       const key = craft.itemId + ":" + craft.line.done;
       const earlier = kept.get(key);
-      madeAt.set(craft.itemId, index);
+      line += 1;
+      madeAt.set(craft.itemId, line);
       if (!givesNoSkill(craft)) {
         return true;
       }
-      if (earlier === undefined || lastPartRow(craft, madeAt) > earlier.row) {
-        kept.set(key, { craft: craft, row: index });
+      if (earlier === undefined || lastPartLine(craft, madeAt) > earlier.line) {
+        kept.set(key, { craft: craft, line: line });
         return true;
       }
       earlier.craft.crafts.push(...craft.crafts);
       earlier.craft.steps.push(...craft.steps);
       grown.add(earlier.craft);
-      madeAt.set(craft.itemId, earlier.row);
+      madeAt.set(craft.itemId, earlier.line);
       return false;
     });
-  });
+  }
   function rebuilt(craft: FirstCraftRow): FirstCraftRow {
     if (!grown.has(craft)) {
       return craft;
