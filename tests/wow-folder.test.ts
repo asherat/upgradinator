@@ -1,65 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { WOW_FOLDER, addonsDirectory, readAddonFile, readSavedVariablesFiles } from "../web/src/wow-folder.ts";
-
-interface FakeFile {
-  kind: "file";
-  text: string;
-  unreadable?: boolean;
-}
-
-interface FakeFolder {
-  kind: "directory";
-  name: string;
-  getDirectoryHandle(childName: string): Promise<FakeFolder>;
-  getFileHandle(childName: string): Promise<{ getFile(): Promise<{ lastModified: number; text(): Promise<string> }> }>;
-  values(): AsyncGenerator<FakeFolder | { kind: "file"; name: string }>;
-}
-
-function notFound(): Error {
-  const error = new Error("not found");
-  error.name = "NotFoundError";
-  return error;
-}
-
-function file(text: string): FakeFile {
-  return { kind: "file", text: text };
-}
-
-function asHandle(fake: FakeFolder): FileSystemDirectoryHandle {
-  return fake as unknown as FileSystemDirectoryHandle;
-}
-
-function folder(name: string, children: Record<string, FakeFile | FakeFolder>): FakeFolder {
-  return {
-    kind: "directory",
-    name: name,
-    getDirectoryHandle: async function getDirectoryHandle(childName: string): Promise<FakeFolder> {
-      const child = children[childName];
-      if (!child || child.kind !== "directory") {
-        throw notFound();
-      }
-      return child;
-    },
-    getFileHandle: async function getFileHandle(childName: string): Promise<{ getFile(): Promise<{ lastModified: number; text(): Promise<string> }> }> {
-      const child = children[childName];
-      if (!child || child.kind !== "file") {
-        throw notFound();
-      }
-      return { getFile: async function getFile() { return { lastModified: 1700000000000, text: async function text() { if (child.unreadable) { throw new Error("NotReadableError"); } return child.text; } }; } };
-    },
-    values: async function* values(): AsyncGenerator<FakeFolder | { kind: "file"; name: string }> {
-      for (const childName of Object.keys(children)) {
-        const child = children[childName];
-        if (child.kind === "directory") {
-          yield child;
-        } else {
-          yield { kind: "file", name: childName };
-        }
-      }
-    }
-  };
-}
+import { asHandle, fakeFile, fakeFolder, notFound } from "./helpers/fake-folder.ts";
+import type { FakeFolder } from "./helpers/fake-folder.ts";
 
 function movedFolder(name: string): FakeFolder {
   async function gone(): Promise<never> {
@@ -69,24 +12,24 @@ function movedFolder(name: string): FakeFolder {
     yield* [];
     throw notFound();
   }
-  return { kind: "directory", name: name, getDirectoryHandle: gone, getFileHandle: gone, values: noEntries };
+  return Object.assign(fakeFolder(name, {}), { getDirectoryHandle: gone, getFileHandle: gone, values: noEntries });
 }
 
 function gameFolder(name: string): FakeFolder {
-  return folder(name, {
-    Interface: folder("Interface", {
-      AddOns: folder("AddOns", {
-        QuestieDB: folder("QuestieDB", {
-          "QuestieDB_Forever.toc": file("toc text"),
-          support: folder("support", { Forever: folder("Forever", { Zones: folder("Zones", { "dungeons.lua": file("dungeons text") }) }) })
+  return fakeFolder(name, {
+    Interface: fakeFolder("Interface", {
+      AddOns: fakeFolder("AddOns", {
+        QuestieDB: fakeFolder("QuestieDB", {
+          "QuestieDB_Forever.toc": fakeFile("toc text"),
+          support: fakeFolder("support", { Forever: fakeFolder("Forever", { Zones: fakeFolder("Zones", { "dungeons.lua": fakeFile("dungeons text") }) }) })
         })
       })
     }),
-    WTF: folder("WTF", {
-      Account: folder("Account", {
-        "123456#1": folder("123456#1", { SavedVariables: folder("SavedVariables", { "TradeSkillMaster.lua": file("first account") }) }),
-        "789#1": folder("789#1", { SavedVariables: folder("SavedVariables", {}) }),
-        "SavedVariables.txt": file("not an account")
+    WTF: fakeFolder("WTF", {
+      Account: fakeFolder("Account", {
+        "123456#1": fakeFolder("123456#1", { SavedVariables: fakeFolder("SavedVariables", { "TradeSkillMaster.lua": fakeFile("first account") }) }),
+        "789#1": fakeFolder("789#1", { SavedVariables: fakeFolder("SavedVariables", {}) }),
+        "SavedVariables.txt": fakeFile("not an account")
       })
     })
   });
@@ -94,14 +37,14 @@ function gameFolder(name: string): FakeFolder {
 
 test("finds AddOns in the World of Warcraft folder or the _forever_ folder, never an AddOns folder picked as the game", async function findsAddonsInTheWorld() {
   const forever = gameFolder("_forever_");
-  assert.equal((await addonsDirectory(asHandle(folder("World of Warcraft", { _forever_: forever }))))?.name, "AddOns");
+  assert.equal((await addonsDirectory(asHandle(fakeFolder("World of Warcraft", { _forever_: forever }))))?.name, "AddOns");
   assert.equal((await addonsDirectory(asHandle(forever)))?.name, "AddOns");
-  assert.equal(await addonsDirectory(asHandle(folder("AddOns", {}))), null);
-  assert.equal(await addonsDirectory(asHandle(folder("Desktop", {}))), null);
+  assert.equal(await addonsDirectory(asHandle(fakeFolder("AddOns", {}))), null);
+  assert.equal(await addonsDirectory(asHandle(fakeFolder("Desktop", {}))), null);
 });
 
 test("reads an addon file, also from a subfolder", async function readsAnAddonFileAlso() {
-  const addons = await addonsDirectory(asHandle(folder("World of Warcraft", { _forever_: gameFolder("_forever_") })));
+  const addons = await addonsDirectory(asHandle(fakeFolder("World of Warcraft", { _forever_: gameFolder("_forever_") })));
   assert.deepEqual(await readAddonFile(addons, "QuestieDB", "QuestieDB_Forever.toc"), { text: "toc text", modifiedAt: 1700000000000 });
   assert.equal((await readAddonFile(addons, "QuestieDB", "support/Forever/Zones/dungeons.lua"))?.text, "dungeons text");
   assert.equal(await readAddonFile(addons, "QuestieDB", "support/Nowhere/dungeons.lua"), null);
@@ -112,12 +55,15 @@ test("reads an addon file, also from a subfolder", async function readsAnAddonFi
 test("reads a saved-variables file from every account that has one", async function readsASavedVariablesFile() {
   const files = await readSavedVariablesFiles(asHandle(gameFolder("_forever_")), "TradeSkillMaster.lua");
   assert.deepEqual(files, [{ account: "123456#1", text: "first account", modifiedAt: 1700000000000 }]);
-  assert.deepEqual(await readSavedVariablesFiles(asHandle(folder("Desktop", {})), "TradeSkillMaster.lua"), []);
+  assert.deepEqual(await readSavedVariablesFiles(asHandle(fakeFolder("Desktop", {})), "TradeSkillMaster.lua"), []);
 });
 
 test("a saved-variables file that can't be read while WoW writes it comes back empty with its file time, so the reader can tell and a return check doesn't read it again", async function keepsUnreadableSave() {
-  const writing: FakeFile = { kind: "file", text: "half written", unreadable: true };
-  const game = folder("_forever_", { WTF: folder("WTF", { Account: folder("Account", { "1#1": folder("1#1", { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": writing }) }) }) }) });
+  const writing = fakeFile("half written");
+  writing.text = async function unreadable() {
+    throw new Error("NotReadableError");
+  };
+  const game = fakeFolder("_forever_", { WTF: fakeFolder("WTF", { Account: fakeFolder("Account", { "1#1": fakeFolder("1#1", { SavedVariables: fakeFolder("SavedVariables", { "Upgradinator.lua": writing }) }) }) }) });
   assert.deepEqual(await readSavedVariablesFiles(asHandle(game), "Upgradinator.lua"), [{ account: "1#1", text: "", modifiedAt: 1700000000000 }]);
 });
 
@@ -134,10 +80,10 @@ test("a _forever_ folder that was moved away since it was picked is no game fold
 
 test("a WoW folder is the game folder, the _forever_ folder or one holding Interface or WTF, but never another game version's folder", async function recognisesGameFolders() {
   const wow = WOW_FOLDER.isGameFolder;
-  assert.equal(await wow(asHandle(folder("World of Warcraft", { _forever_: folder("_forever_", {}) }))), true);
-  assert.equal(await wow(asHandle(folder("_forever_", {}))), true);
-  assert.equal(await wow(asHandle(folder("Games", { WTF: folder("WTF", {}) }))), true);
-  assert.equal(await wow(asHandle(folder("_retail_", { Interface: folder("Interface", {}), WTF: folder("WTF", {}) }))), false);
-  assert.equal(await wow(asHandle(folder("AddOns", { QuestieDB: folder("QuestieDB", {}) }))), false);
-  assert.equal(await wow(asHandle(folder("Documents", {}))), false);
+  assert.equal(await wow(asHandle(fakeFolder("World of Warcraft", { _forever_: fakeFolder("_forever_", {}) }))), true);
+  assert.equal(await wow(asHandle(fakeFolder("_forever_", {}))), true);
+  assert.equal(await wow(asHandle(fakeFolder("Games", { WTF: fakeFolder("WTF", {}) }))), true);
+  assert.equal(await wow(asHandle(fakeFolder("_retail_", { Interface: fakeFolder("Interface", {}), WTF: fakeFolder("WTF", {}) }))), false);
+  assert.equal(await wow(asHandle(fakeFolder("AddOns", { QuestieDB: fakeFolder("QuestieDB", {}) }))), false);
+  assert.equal(await wow(asHandle(fakeFolder("Documents", {}))), false);
 });

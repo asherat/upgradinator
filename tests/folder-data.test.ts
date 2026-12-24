@@ -8,6 +8,8 @@ import { removeCharacter, settingsFolderView, undoRemoval } from "../web/src/ui/
 import { disconnectFolder, refreshFolderData } from "../web/src/ui/folder-actions.ts";
 import { setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
+import { asHandle, FAKE_FILE_TIME, fakeFile, fakeFolder } from "./helpers/fake-folder.ts";
+import type { FakeFile, FakeFolder } from "./helpers/fake-folder.ts";
 import { questieDetails, sampleItem, tsmPrices } from "./helpers/fixtures.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { characterPlan, togglePick } from "../web/src/ui/gear-plan.ts";
@@ -18,79 +20,12 @@ import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import type { Character } from "../web/src/types.ts";
 
-const MODIFIED_AT = 1700000000000;
+const MODIFIED_AT = FAKE_FILE_TIME;
 
 window.FOREVER_ZONES = { 3: "Badlands", 1517: "Uldaman" };
 
-interface FakeFile {
-  kind: "file";
-  modifiedAt: number;
-  text(): Promise<string>;
-}
-
-interface FakeFolder {
-  kind: "directory";
-  name: string;
-  queryPermission(): Promise<string>;
-  getDirectoryHandle(childName: string): Promise<FakeFolder>;
-  getFileHandle(childName: string): Promise<{ getFile(): Promise<{ lastModified: number; text(): Promise<string> }> }>;
-  values(): AsyncGenerator<FakeFolder>;
-}
-
-function notFound(): Error {
-  const error = new Error("not found");
-  error.name = "NotFoundError";
-  return error;
-}
-
-function file(contents: string): FakeFile {
-  return {
-    kind: "file",
-    modifiedAt: MODIFIED_AT,
-    text: async function text() {
-      return contents;
-    }
-  };
-}
-
-function folder(name: string, children: Record<string, FakeFile | FakeFolder>): FakeFolder {
-  return {
-    kind: "directory",
-    name: name,
-    queryPermission: async function queryPermission() {
-      return "granted";
-    },
-    getDirectoryHandle: async function getDirectoryHandle(childName: string) {
-      const child = children[childName];
-      if (!child || child.kind !== "directory") {
-        throw notFound();
-      }
-      return child;
-    },
-    getFileHandle: async function getFileHandle(childName: string) {
-      const child = children[childName];
-      if (!child || child.kind !== "file") {
-        throw notFound();
-      }
-      return {
-        getFile: async function getFile() {
-          return { lastModified: child.modifiedAt, text: child.text };
-        }
-      };
-    },
-    values: async function* values() {
-      for (const childName of Object.keys(children)) {
-        const child = children[childName];
-        if (child.kind === "directory") {
-          yield child;
-        }
-      }
-    }
-  };
-}
-
 function brokenAccounts(): FakeFolder {
-  const accounts = folder("Account", {});
+  const accounts = fakeFolder("Account", {});
   accounts.values = async function* values() {
     yield* [];
     throw new Error("accounts unreadable");
@@ -101,28 +36,28 @@ function brokenAccounts(): FakeFolder {
 test("each source is read by itself: one that fails leaves the others, and an unchanged Questie isn't read again", async function readsEachSource() {
   const { state } = resetPlanner();
   let questieReads = 0;
-  const questieFile = file("");
+  const questieFile = fakeFile("");
   questieFile.text = async function countedRead() {
     questieReads += 1;
     return "";
   };
-  const root = folder("_forever_", {
-    Interface: folder("Interface", {
-      AddOns: folder("AddOns", {
-        QuestieDB: folder("QuestieDB", { "QuestieDB_Forever.toc": questieFile }),
-        TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": file("no prices here") }),
-        TradeSkillMaster: folder("TradeSkillMaster", {
-          LibTSMData: folder("LibTSMData", {
-            Destroy: folder("Destroy", { "Disenchant.lua": file("") }),
-            Item: folder("Item", { "NonDisenchantable.lua": file("NonDisenchantable.All = {\r\n\t[\"i:38\"] = true,\r\n}") })
+  const root = fakeFolder("_forever_", {
+    Interface: fakeFolder("Interface", {
+      AddOns: fakeFolder("AddOns", {
+        QuestieDB: fakeFolder("QuestieDB", { "QuestieDB_Forever.toc": questieFile }),
+        TradeSkillMaster_AppHelper: fakeFolder("TradeSkillMaster_AppHelper", { "AppData.lua": fakeFile("no prices here") }),
+        TradeSkillMaster: fakeFolder("TradeSkillMaster", {
+          LibTSMData: fakeFolder("LibTSMData", {
+            Destroy: fakeFolder("Destroy", { "Disenchant.lua": fakeFile("") }),
+            Item: fakeFolder("Item", { "NonDisenchantable.lua": fakeFile("NonDisenchantable.All = {\r\n\t[\"i:38\"] = true,\r\n}") })
           })
         })
       })
     }),
-    WTF: folder("WTF", { Account: brokenAccounts() })
+    WTF: fakeFolder("WTF", { Account: brokenAccounts() })
   });
   WOW_FOLDER.loadHandle = async function fakeHandle() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   const known = { modifiedAt: MODIFIED_AT } as QuestieDetails;
   state.questie = known;
@@ -141,11 +76,11 @@ test("each source is read by itself: one that fails leaves the others, and an un
 test("a QuestieDB with no records the planner can read counts as unreadable, not as found", async function emptyQuestieIsUnreadable() {
   const { state } = resetPlanner();
   function gameWith(toc: string): FakeFolder {
-    return folder("_forever_", { Interface: folder("Interface", { AddOns: folder("AddOns", { QuestieDB: folder("QuestieDB", { "QuestieDB_Forever.toc": file(toc) }) }) }) });
+    return fakeFolder("_forever_", { Interface: fakeFolder("Interface", { AddOns: fakeFolder("AddOns", { QuestieDB: fakeFolder("QuestieDB", { "QuestieDB_Forever.toc": fakeFile(toc) }) }) }) });
   }
   let root = gameWith("## Interface: 16001\r\n## Version: 9.9\r\n## X-Other-1: abc\r\n");
   WOW_FOLDER.loadHandle = async function fakeHandle() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   await readWowFolder(false);
   assert.equal(state.questie, null);
@@ -175,10 +110,10 @@ test("Questie's dungeon file places the entrances and names the area inside a du
       return [];
     }
   });
-  const dungeons = folder("Zones", { "dungeons.lua": file('local dungeons = {\r\n    [1337] = {"Uldaman",{1517,10033},3,{{3, 44.6, 12.1}}}, -- quests are 1517\r\n}') });
-  const root = folder("_forever_", { Interface: folder("Interface", { AddOns: folder("AddOns", { QuestieDB: folder("QuestieDB", { "QuestieDB_Forever.toc": file(toc), support: folder("support", { Forever: folder("Forever", { Zones: dungeons }) }) }) }) }) });
+  const dungeons = fakeFolder("Zones", { "dungeons.lua": fakeFile('local dungeons = {\r\n    [1337] = {"Uldaman",{1517,10033},3,{{3, 44.6, 12.1}}}, -- quests are 1517\r\n}') });
+  const root = fakeFolder("_forever_", { Interface: fakeFolder("Interface", { AddOns: fakeFolder("AddOns", { QuestieDB: fakeFolder("QuestieDB", { "QuestieDB_Forever.toc": fakeFile(toc), support: fakeFolder("support", { Forever: fakeFolder("Forever", { Zones: dungeons }) }) }) }) }) });
   WOW_FOLDER.loadHandle = async function fakeHandle() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   await readWowFolder(false);
   assert.equal(state.questie?.items[200].sources[0].zone, "Uldaman");
@@ -188,13 +123,13 @@ test("Questie's dungeon file places the entrances and names the area inside a du
 
 test("a folder that is there but can't be opened is a read error, not a missing addon", async function unopenableFolderIsReadError() {
   const { state } = resetPlanner();
-  const addons = folder("AddOns", {});
+  const addons = fakeFolder("AddOns", {});
   addons.getDirectoryHandle = async function locked() {
     throw Object.assign(new Error("the folder is locked"), { name: "NoModificationAllowedError" });
   };
-  const root = folder("_forever_", { Interface: folder("Interface", { AddOns: addons }) });
+  const root = fakeFolder("_forever_", { Interface: fakeFolder("Interface", { AddOns: addons }) });
   WOW_FOLDER.loadHandle = async function fakeHandle() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   await readWowFolder(false);
   assert.equal(state.folderErrors.questie, "the folder is locked");
@@ -218,13 +153,13 @@ test("an account whose saved variables can't be opened is skipped, and the other
 
 test("a known folder Chrome wants permission for again is told apart from no folder, with a notice to allow it", async function needsPermissionAgain() {
   const { state } = resetPlanner();
-  const root = folder("_forever_", {});
+  const root = fakeFolder("_forever_", {});
   let permission = "prompt";
   root.queryPermission = async function askedAgain() {
     return permission;
   };
   WOW_FOLDER.loadHandle = async function fakeHandle() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   await readWowFolder(false);
   assert.equal(state.wowFolderConnected, false);
@@ -244,9 +179,9 @@ test("a known folder Chrome wants permission for again is told apart from no fol
 
 test("a folder without the game's folders isn't the WoW folder, and has none of the setup addons", async function checksWrongFolder() {
   const { state } = resetPlanner();
-  const root = folder("Documents", { Photos: folder("Photos", {}) });
+  const root = fakeFolder("Documents", { Photos: fakeFolder("Photos", {}) });
   WOW_FOLDER.loadHandle = async function fakeHandle() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   await readWowFolder(false);
   assert.equal(state.wowFolderConnected, true);
@@ -259,7 +194,7 @@ test("a folder without the game's folders isn't the WoW folder, and has none of 
 });
 
 function save(name: string, savedAt: number, addonVersion: string): FakeFile {
-  return file([
+  return fakeFile([
     "UpgradinatorDB = {",
     "[\"characters\"] = {",
     "[\"" + name + "-Hero\"] = {",
@@ -284,17 +219,17 @@ function save(name: string, savedAt: number, addonVersion: string): FakeFile {
 function gameWithSaves(saves: Record<string, FakeFile>, addons: Record<string, FakeFolder>): FakeFolder {
   const accounts: Record<string, FakeFolder> = {};
   for (const account of Object.keys(saves)) {
-    accounts[account] = folder(account, { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": saves[account] }) });
+    accounts[account] = fakeFolder(account, { SavedVariables: fakeFolder("SavedVariables", { "Upgradinator.lua": saves[account] }) });
   }
-  return folder("_forever_", {
-    Interface: folder("Interface", { AddOns: folder("AddOns", addons) }),
-    WTF: folder("WTF", { Account: folder("Account", accounts) })
+  return fakeFolder("_forever_", {
+    Interface: fakeFolder("Interface", { AddOns: fakeFolder("AddOns", addons) }),
+    WTF: fakeFolder("WTF", { Account: fakeFolder("Account", accounts) })
   });
 }
 
 function useFolder(root: FakeFolder | null): void {
   WOW_FOLDER.loadHandle = async function fakeHandle() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
 }
 
@@ -340,7 +275,7 @@ test("with no folder, everything read from it is forgotten, bags and disenchanti
 
 test("a save that can't be read is flagged by itself, never as the addon's read error", async function unreadableSaveFlag() {
   const { state } = resetPlanner();
-  useFolder(gameWithSaves({ Main: file("") }, {}));
+  useFolder(gameWithSaves({ Main: fakeFile("") }, {}));
   await readWowFolder(false);
   assert.equal(state.unreadableSave, true);
   assert.equal(state.folderErrors.addon, undefined);
@@ -382,12 +317,12 @@ test("the addon and its inventory are missing without saves, found with one, and
   assert.deepEqual(statusesOf(sources), { addon: "found", inventory: "found" });
   localStorage.clear();
   resetPlanner();
-  useFolder(gameWithSaves({ Main: file("") }, {}));
+  useFolder(gameWithSaves({ Main: fakeFile("") }, {}));
   await readWowFolder(false);
   assert.deepEqual(statusesOf(sources), { addon: "unreadable", inventory: "unreadable" });
   localStorage.clear();
   resetPlanner();
-  useFolder(folder("_forever_", { Interface: folder("Interface", { AddOns: folder("AddOns", {}) }), WTF: folder("WTF", { Account: brokenAccounts() }) }));
+  useFolder(fakeFolder("_forever_", { Interface: fakeFolder("Interface", { AddOns: fakeFolder("AddOns", {}) }), WTF: fakeFolder("WTF", { Account: brokenAccounts() }) }));
   await readWowFolder(false);
   assert.deepEqual(statusesOf(sources), { addon: "unreadable", inventory: "unreadable" });
   localStorage.clear();
@@ -406,7 +341,7 @@ test("an AppData.lua without prices yet says to let the TSM app sync, never to i
       return [];
     }
   });
-  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": file("no prices here") }) }));
+  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: fakeFolder("TradeSkillMaster_AppHelper", { "AppData.lua": fakeFile("no prices here") }) }));
   await readWowFolder(false);
   assert.equal(state.folderErrors.tsm, undefined);
   assert.equal(state.tsm?.scope, null);
@@ -420,7 +355,7 @@ test("an AppData.lua without prices yet says to let the TSM app sync, never to i
 
 function wearing(name: string, headLink: string): FakeFile {
   const lines = (save(name, NEW_SAVED_AT, "0.6.0") as unknown as { text(): Promise<string> });
-  const wearingFile = file("");
+  const wearingFile = fakeFile("");
   wearingFile.text = async function withHelm() {
     return (await lines.text()).replace("[\"bags\"] = {", "[\"equipment\"] = {\r\n[\"HEAD\"] = \"" + headLink + "\",\r\n},\r\n[\"bags\"] = {");
   };
@@ -432,7 +367,7 @@ test("the gear page's Refresh says what it dropped: equipped or outgrown picks, 
   const { state, character } = resetPlanner([helm], { hiddenItemIds: [999], skippedDungeons: ["The Deadmines"] });
   togglePick("HEAD", helm);
   state.questie = questieDetails({ items: {}, modifiedAt: MODIFIED_AT });
-  const questieToc = folder("QuestieDB", { "QuestieDB_Forever.toc": file("") });
+  const questieToc = fakeFolder("QuestieDB", { "QuestieDB_Forever.toc": fakeFile("") });
   useFolder(gameWithSaves({ Main: wearing("Test", "|cnIQ2:|Hitem:20::::::::44:1484:::::::::|h[Picked Helm]|h|r") }, { QuestieDB: questieToc }));
   const statusLine = { textContent: "", dataset: {} };
   globalThis.document = { getElementById: function statusElement() { return statusLine; } } as unknown as Document;
@@ -584,7 +519,7 @@ test("a gear page Refresh that Chrome isn't allowed to read says nothing was upd
   const helm = sampleItem({ id: 20, name: "Picked Helm", slot: "HEAD", stats: { AGILITY: 10 } });
   const { state, character } = resetPlanner([helm], { hiddenItemIds: [999] });
   state.addonCharacters = [{ slug: "test-hero", displayName: "Test Hero", savedAt: 1, record: {}, perks: null, addonVersion: "0.6.0" }];
-  const root = folder("_forever_", {});
+  const root = fakeFolder("_forever_", {});
   root.queryPermission = async function askedAgain() {
     return "prompt";
   };
@@ -646,14 +581,14 @@ test("no source notice shows while the folder's first read is running, and no pr
   let givePrices = function notYet(text: string): void {
     assert.fail(text);
   };
-  const appData = file("");
+  const appData = fakeFile("");
   appData.text = function heldPrices(): Promise<string> {
     pricesAsked = true;
     return new Promise(function waitForPrices(resolve) {
       givePrices = resolve;
     });
   };
-  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }) }));
+  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: fakeFolder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }) }));
   const reading = readWowFolder(false);
   while (!pricesAsked) {
     await nextTurn();
@@ -678,16 +613,16 @@ function refusedRead(): Promise<never> {
 test("a Questie or TSM file that is there but can't be read says it couldn't be read, never that it isn't installed", async function unreadableFiles() {
   const { state } = resetPlanner();
   scopeOf("Normal", "Horde");
-  const questie = folder("QuestieDB", {});
+  const questie = fakeFolder("QuestieDB", {});
   questie.getFileHandle = refusedRead;
-  const appData = file("");
+  const appData = fakeFile("");
   appData.text = refusedRead;
-  const disenchant = file("");
+  const disenchant = fakeFile("");
   disenchant.text = refusedRead;
   useFolder(gameWithSaves({}, {
     QuestieDB: questie,
-    TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }),
-    TradeSkillMaster: folder("TradeSkillMaster", { LibTSMData: folder("LibTSMData", { Destroy: folder("Destroy", { "Disenchant.lua": disenchant }) }) })
+    TradeSkillMaster_AppHelper: fakeFolder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }),
+    TradeSkillMaster: fakeFolder("TradeSkillMaster", { LibTSMData: fakeFolder("LibTSMData", { Destroy: fakeFolder("Destroy", { "Disenchant.lua": disenchant }) }) })
   }));
   await readWowFolder(false);
   assert.deepEqual(Object.keys(state.folderErrors).sort(), ["disenchant", "questie", "tsm"]);
@@ -699,11 +634,11 @@ test("a Refresh reads the prices and the disenchant table again only when their 
   const { state } = resetPlanner();
   state.disenchant = null;
   scopeOf("Normal", "Horde");
-  const appData = file("no prices here");
-  const disenchant = file("");
+  const appData = fakeFile("no prices here");
+  const disenchant = fakeFile("");
   useFolder(gameWithSaves({}, {
-    TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }),
-    TradeSkillMaster: folder("TradeSkillMaster", { LibTSMData: folder("LibTSMData", { Destroy: folder("Destroy", { "Disenchant.lua": disenchant }) }) })
+    TradeSkillMaster_AppHelper: fakeFolder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }),
+    TradeSkillMaster: fakeFolder("TradeSkillMaster", { LibTSMData: fakeFolder("LibTSMData", { Destroy: fakeFolder("Destroy", { "Disenchant.lua": disenchant }) }) })
   }));
   await readWowFolder(false);
   const prices = state.tsm;
@@ -716,8 +651,8 @@ test("a Refresh reads the prices and the disenchant table again only when their 
   await readWowFolder(false);
   assert.deepEqual(state.tsm?.readFor, { ruleset: "PvP", faction: "Horde" });
   const pvpPrices = state.tsm;
-  appData.modifiedAt = MODIFIED_AT + 1000;
-  disenchant.modifiedAt = MODIFIED_AT + 1000;
+  appData.lastModified = MODIFIED_AT + 1000;
+  disenchant.lastModified = MODIFIED_AT + 1000;
   await readWowFolder(false);
   assert.notEqual(state.tsm, pvpPrices);
   assert.notEqual(state.disenchant, table);
@@ -726,7 +661,7 @@ test("a Refresh reads the prices and the disenchant table again only when their 
 
 test("a save that is there but can't be read is still a save that couldn't be read, never the addon's read error", async function refusedSave() {
   const { state } = resetPlanner();
-  const locked = file("");
+  const locked = fakeFile("");
   locked.text = refusedRead;
   useFolder(gameWithSaves({ Main: locked }, {}));
   await readWowFolder(false);
@@ -738,9 +673,9 @@ test("a save that is there but can't be read is still a save that couldn't be re
 test("a source that couldn't be read keeps saying so while the next read runs", async function errorKeptDuringRead() {
   const { state } = resetPlanner();
   scopeOf("Normal", "Horde");
-  const appData = file("");
+  const appData = fakeFile("");
   appData.text = refusedRead;
-  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }) }));
+  useFolder(gameWithSaves({}, { TradeSkillMaster_AppHelper: fakeFolder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }) }));
   await readWowFolder(false);
   assert.equal(sourceStatus("tsm"), "unreadable");
   let pricesAsked = false;
