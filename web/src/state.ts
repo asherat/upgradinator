@@ -6,6 +6,7 @@ import { renameSplitDungeons } from "./route.ts";
 import type { PendingGap } from "./route.ts";
 import type { DisenchantTable, TsmPrices } from "./tsm.ts";
 import type { Character, FolderCheck, PairedUpgradeOptions, PriceScope, Settings, Snapshot, UpgradeOptions } from "./types.ts";
+import { BLOCKED_STORAGE, isStorageBlocked } from "./wow-folder.ts";
 
 export const STORAGE_KEYS = {
   settings: "upgradinator.settings",
@@ -91,11 +92,18 @@ export function readStorage<Value>(key: string, fallback: Value): Value {
   }
 }
 
+function saveFailure(error: Error): string {
+  if (isStorageBlocked()) {
+    return BLOCKED_STORAGE;
+  }
+  return "Could not save to browser storage: " + error.message;
+}
+
 export function writeStorage(key: string, value: unknown): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch (error) {
-    setStatus("Could not save to browser storage: " + (error as Error).message, "error");
+    setStatus(saveFailure(error as Error), "error");
   }
 }
 

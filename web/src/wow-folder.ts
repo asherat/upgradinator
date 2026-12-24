@@ -24,9 +24,9 @@ export interface AccountSaveTime {
   modifiedAt: number;
 }
 
-const BLOCKED_STORAGE = "Your browser blocks this site's storage. Allow cookies and site data for this site, then reload.";
+export const BLOCKED_STORAGE = "Your browser blocks this site's storage. Allow cookies and site data for this site, then reload.";
 
-function isStorageBlocked(): boolean {
+export function isStorageBlocked(): boolean {
   try {
     return !window.localStorage;
   } catch {

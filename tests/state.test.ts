@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { computed, isReactive } from "vue";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
-import { STORAGE_KEYS, knowsRecipe, loadState, professionOf, snapshotOf, state } from "../web/src/state.ts";
+import { STORAGE_KEYS, knowsRecipe, loadState, professionOf, saveSettings, snapshotOf, state } from "../web/src/state.ts";
 import { HANDLE_DATABASE_NAME, HANDLE_DATABASE_VERSION, HANDLE_STORE_NAME, WOW_FOLDER_KEY } from "../web/src/wow-folder.ts";
 import type { Candidate, UpgradeOptions } from "../web/src/types.ts";
 
@@ -71,6 +71,19 @@ test("stored settings that skip or route through a split instance load with its 
   assert.deepEqual(character.route?.legs.map(function zoneOf(leg) { return leg.zone; }), [null, "Dire Maul (East)"]);
   assert.deepEqual(character.route?.legs[0].removedZones, ["Dire Maul (East)", "Dire Maul (North)", "Dire Maul (West)"]);
   localStorage.clear();
+});
+
+test("a browser that blocks the site's storage is told to allow it when a setting can't be saved, and a full one says so", function explainsFailedSave(context) {
+  resetPlanner();
+  const statusLine = { textContent: "", dataset: {} };
+  Object.assign(globalThis, { document: { getElementById: function statusLineOf() { return statusLine; } } });
+  context.after(function removeDocument() { Reflect.deleteProperty(globalThis, "document"); });
+  context.mock.method(localStorage, "setItem", function full(): void { throw new Error("the quota is used up"); });
+  saveSettings();
+  assert.equal(statusLine.textContent, "Could not save to browser storage: the quota is used up");
+  context.mock.getter(globalThis, "localStorage", function blocked(): Storage { throw new Error("Access is denied for this document."); });
+  saveSettings();
+  assert.equal(statusLine.textContent, "Your browser blocks this site's storage. Allow cookies and site data for this site, then reload.");
 });
 
 test("the names players' settings and folder access are stored under never change", function storageNamesStay() {
