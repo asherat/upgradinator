@@ -70,7 +70,6 @@ DUNGEON_EXTRA_AREAS = {
     "Excavation Site: Wetlands": ["Excavation Site"],
 }
 EXCLUDED_NAME_PATTERN = re.compile(r"^\[TMP\]|\bTEST\b|^QA|\[PH\]|Monster -|^Deprecated", re.IGNORECASE)
-ICON_FILE_PATTERN = re.compile(r"/icons/\d+/(\d+)\.jpg$")
 FERAL_ATTACK_POWER_PATTERN = re.compile(r"\+(\d+) Attack Power in Cat, Bear, and Dire Bear forms only")
 BONUS_TYPE_STAT = "2"
 BONUS_TYPE_NAME_SUFFIX = "5"
@@ -328,16 +327,24 @@ def item_faction(item, item_sources, factions_by_reputation):
     return None
 
 
-def item_icons(items):
-    media = fetch_many("item-media", "/data/wow/media/item/{}", items.keys(), "item icons")
+def game_file_icons():
+    appearance_icons = {}
+    for row in wago_table("ItemAppearance"):
+        appearance_icons[row["ID"]] = int(row["DefaultIconFileDataID"])
     icons = {}
-    for item_id, payload in media.items():
-        for asset in payload.get("assets", []):
-            if asset.get("key") == "icon":
-                match = ICON_FILE_PATTERN.search(asset.get("value", ""))
-                if match is not None:
-                    icons[item_id] = int(match.group(1))
+    for row in wago_table("Item"):
+        icons[int(row["ID"])] = int(row["IconFileDataID"])
+    for row in wago_table("ItemModifiedAppearance"):
+        item_id = int(row["ItemID"])
+        if not icons.get(item_id):
+            icons[item_id] = appearance_icons.get(row["ItemAppearanceID"], 0)
     return icons
+
+
+def add_icons(items, icons):
+    for item in items:
+        if icons.get(item["id"]):
+            item["icon"] = icons[item["id"]]
 
 
 def compact_item(item):
@@ -808,7 +815,7 @@ def price_per_item(bundle_price, bundle_size):
     return price
 
 
-def build_crafting_items(recipes, extra_item_ids, books):
+def build_crafting_items(recipes, extra_item_ids, books, icons):
     bundle_sizes = vendor_bundle_sizes()
     item_ids = set(extra_item_ids) | set(books)
     for recipe in recipes:
@@ -819,7 +826,6 @@ def build_crafting_items(recipes, extra_item_ids, books):
         for reagent_id, quantity in recipe["reagents"]:
             item_ids.add(reagent_id)
     items = fetch_many("item", "/data/wow/item/{}", item_ids, "crafting items")
-    icons = item_icons(items)
     crafting_items = {}
     for item_id, item in items.items():
         record = {
@@ -829,7 +835,7 @@ def build_crafting_items(recipes, extra_item_ids, books):
         }
         if item.get("preview_item", {}).get("binding", {}).get("type") == "ON_ACQUIRE":
             record["bindOnPickup"] = True
-        if item_id in icons:
+        if icons.get(item_id):
             record["icon"] = icons[item_id]
         if item_id in books:
             record["teachesRank"] = books[item_id]
@@ -1121,7 +1127,6 @@ def compact_simulator_item(item, zone_names_by_id, reputation_names_by_id, suffi
         "armor": raw_stats.get(SIMULATOR_ARMOR, 0),
         "stats": simulator_stats(raw_stats),
         "effects": [],
-        "iconName": item.get("icon", ""),
         "fromSimulator": True,
     }
     for effect in item.get("itemEffects", []):
@@ -1350,7 +1355,6 @@ def main():
     items = fetch_many("item", "/data/wow/item/{}", item_ids, "items")
 
     factions_by_reputation = reputation_factions(items)
-    icons = item_icons(items)
     random_suffixes = build_random_suffixes()
     compact_items = []
     for item in items.values():
@@ -1368,8 +1372,6 @@ def main():
         item_sources = sources.get(item["id"], [])
         if item_sources:
             record["sources"] = item_sources
-        if item["id"] in icons:
-            record["icon"] = icons[item["id"]]
         if item["id"] in random_suffixes:
             record["randomSuffixes"] = random_suffixes[item["id"]]
         faction = item_faction(item, item_sources, factions_by_reputation)
@@ -1381,6 +1383,8 @@ def main():
         reputation_names_by_id[int(faction["id"])] = {"name": name, "side": faction["side"]}
     known_item_ids = set(record["id"] for record in compact_items)
     compact_items.extend(simulator_items(known_item_ids, reputation_names_by_id))
+    icons = game_file_icons()
+    add_icons(compact_items, icons)
     compact_items.sort(key=record_id)
     zone_names_by_id = zone_names()
     name_quest_zones(compact_items, zones_of_subzones(zone_names_by_id))
@@ -1397,7 +1401,7 @@ def main():
         ("maps.js", "FOREVER_MAPS", build_maps()),
         ("reputations.js", "FOREVER_REPUTATIONS", reputation_names()),
         ("recipes.js", "FOREVER_RECIPES", recipes),
-        ("crafting-items.js", "FOREVER_CRAFTING_ITEMS", build_crafting_items(recipes, tool_item_ids(tools), rank_books())),
+        ("crafting-items.js", "FOREVER_CRAFTING_ITEMS", build_crafting_items(recipes, tool_item_ids(tools), rank_books(), icons)),
         ("tools.js", "FOREVER_TOOLS", tools),
         ("quests.js", "FOREVER_ELITE_QUEST_IDS", elite_quest_ids(quests)),
     ]

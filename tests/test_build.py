@@ -594,16 +594,42 @@ def battle_net_crafting_item(item_id, name, purchase_price):
     return {"id": item_id, "name": name, "quality": {"type": "COMMON"}, "purchase_price": purchase_price}
 
 
+WAGO_ICON_TABLES = {
+    "ItemAppearance": [
+        {"ID": "8829", "DefaultIconFileDataID": "133766"},
+        {"ID": "8830", "DefaultIconFileDataID": "0"},
+    ],
+    "Item": [
+        {"ID": "17", "IconFileDataID": "132759"},
+        {"ID": "34085", "IconFileDataID": "0"},
+        {"ID": "34086", "IconFileDataID": "0"},
+    ],
+    "ItemModifiedAppearance": [
+        {"ItemID": "17", "ItemAppearanceID": "8829"},
+        {"ItemID": "34085", "ItemAppearanceID": "8829"},
+        {"ItemID": "34086", "ItemAppearanceID": "8830"},
+    ],
+}
+
+
+class GameFileIconTest(unittest.TestCase):
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_ICON_TABLES.get)
+    def test_takes_an_items_own_icon_else_the_icon_of_how_it_looks(self, wago_table):
+        items = [{"id": 17}, {"id": 34085, "fromSimulator": True}, {"id": 34086}, {"id": 5}]
+        build.add_icons(items, build.game_file_icons())
+        self.assertEqual(items, [{"id": 17, "icon": 132759}, {"id": 34085, "fromSimulator": True, "icon": 133766}, {"id": 34086}, {"id": 5}])
+
+
 class VendorBundleTest(unittest.TestCase):
-    @mock.patch.object(build, "item_icons", return_value={})
     @mock.patch.object(build, "fetch_many", return_value={
         8925: battle_net_crafting_item(8925, "Crystal Vial", 2500),
         3030: battle_net_crafting_item(3030, "Razor Arrow", 300),
         2320: battle_net_crafting_item(2320, "Coarse Thread", 10),
     })
     @mock.patch.object(build, "wago_table", side_effect=WAGO_BUNDLE_TABLES.get)
-    def test_prices_a_material_vendors_sell_in_bundles_per_item(self, wago_table, fetch_many, item_icons):
-        items = build.build_crafting_items([], [8925, 3030, 2320], {})
+    def test_prices_a_material_vendors_sell_in_bundles_per_item(self, wago_table, fetch_many):
+        items = build.build_crafting_items([], [8925, 3030, 2320], {}, {8925: 132793})
+        self.assertEqual(items[8925]["icon"], 132793)
         self.assertEqual(items[8925]["vendorPrice"], 500)
         self.assertEqual(items[3030]["vendorPrice"], 1.5)
         self.assertEqual(items[2320]["vendorPrice"], 10)
