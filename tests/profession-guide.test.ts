@@ -2183,6 +2183,18 @@ test("an alt that crafts a cheap part mails the ones it already made instead of 
   ]);
 });
 
+test("an alt's craft lines put the parts first, also when an earlier step's crafts used parts it was mailed", function altCraftsPartsFirst() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [DUST]: 2 } }), inventoryCharacter("Alt Smith", {})]);
+  const character = setUp(Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, { inventory: inventory }));
+  addMiner("Horde", [6, 7]);
+  const guide = guideOf({ from: 1, to: 9, steps: [
+    guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] }),
+    guideStep({ recipeId: 1, itemId: 100, from: 5, to: 9, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })
+  ] });
+  const alt = stageRows(savedPlan(guide), null, character)[0].groups[1];
+  assert.deepEqual(alt.lines.filter(function isCraft(line) { return line.label === "Craft"; }).map(function lineOf(line) { return [line.items[0].quantity, line.items[0].itemId, line.note]; }), [["2×", DUST, "for the Bolt of Linen Cloth"], ["4×", BOLT, "makes 8, 2 per craft"]]);
+});
+
 test("your crafter mails an alt what it holds of the materials that alt crafts with, first of all", function crafterMailsAlt() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 3 } }), inventoryCharacter("Alt Smith", {})]);
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));

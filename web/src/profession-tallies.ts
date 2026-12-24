@@ -112,6 +112,25 @@ function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
   }
 }
 
+export function craftsPartsFirst(crafts: Map<string, CraftedItem>): [string, CraftedItem][] {
+  const seen = new Set<string>();
+  const ordered: [string, CraftedItem][] = [];
+  function add(item: CraftedItem, key: string): void {
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    for (const [partKey, part] of crafts) {
+      if (part.uses.has(key)) {
+        add(part, partKey);
+      }
+    }
+    ordered.push([key, item]);
+  }
+  crafts.forEach(add);
+  return ordered;
+}
+
 export function characterTallies(plans: Plan[], ownName: string, shopping: ShoppingLine[], patterns: MailedPattern[]): CharacterTally[] {
   const tallies = new Map<string, CharacterTally>();
   tallyOf(tallies, ownName);
