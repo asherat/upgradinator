@@ -8,7 +8,7 @@ import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
-import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStepPlans } from "./profession-step-materials.ts";
+import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStep, wholeStepPlans } from "./profession-step-materials.ts";
 import { firstBatch } from "./profession-batches.ts";
 import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
 import { altsWithSmallMails } from "./profession-tallies.ts";
@@ -451,6 +451,16 @@ function openPlans(planned: StepPlans, progress: StepProgress): Plan[] {
   return plans;
 }
 
+function openStepsCost(steps: GuideStep[], progress: StepProgress): number {
+  let total = 0;
+  steps.forEach(function addOpen(step, index) {
+    if (progress.finished[index] !== true) {
+      total += wholeStep(step, progress.laterParts[index]).cost;
+    }
+  });
+  return total;
+}
+
 export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): MailedPlans {
   const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
   function stockValue(itemId: number): number {
@@ -463,7 +473,7 @@ export function planMaterials(saved: SavedGuide, context: CrafterContext, supply
   let leftOut: string[] = [];
   let planned = plannedWithout(leftOut);
   for (let round = 0; round < supply.stock.length; round += 1) {
-    const small = altsWithSmallMails(openPlans(planned, progress), context.name, supply);
+    const small = altsWithSmallMails(openPlans(planned, progress), context.name, openStepsCost(steps, progress), supply);
     if (small.length === 0) {
       break;
     }

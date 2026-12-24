@@ -224,7 +224,7 @@ function addAltMails(mails: Map<string, AltMail>, node: PlanNode, ownName: strin
   }
 }
 
-export function altsWithSmallMails(plans: Plan[], ownName: string, supply: Supply): string[] {
+export function altsWithSmallMails(plans: Plan[], ownName: string, stepsCost: number, supply: Supply): string[] {
   const mails = new Map<string, AltMail>();
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
@@ -235,11 +235,7 @@ export function altsWithSmallMails(plans: Plan[], ownName: string, supply: Suppl
   if (mails.size === 0) {
     return small;
   }
-  let bought = 0;
-  for (const plan of plans) {
-    bought += plan.root.cost;
-  }
-  const enough = Math.min(SMALL_MAIL_LIMIT, bought * SMALL_MAIL_SHARE);
+  const enough = Math.min(SMALL_MAIL_LIMIT, stepsCost * SMALL_MAIL_SHARE);
   for (const [name, mail] of mails) {
     if (!mail.crafts && mail.worth - mailPostage(mail.items).cost < enough) {
       small.push(name);

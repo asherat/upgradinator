@@ -238,7 +238,7 @@ function buysAnything(plans: Plan[]): boolean {
   return aggregatePlans(plans).shopping.length > 0;
 }
 
-function wholeStep(first: GuideStep, later: GuideStep | null | undefined): GuideStep {
+export function wholeStep(first: GuideStep, later: GuideStep | null | undefined): GuideStep {
   if (!later) {
     return first;
   }

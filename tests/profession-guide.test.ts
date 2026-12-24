@@ -734,6 +734,24 @@ test("an alt is left out of a plan when its mail saves less than 1g and less tha
   assert.deepEqual(woolPlanWithAlt(20000, 1), [["Alt"], [29]], "1 wool for 2g saves more than 1g");
 });
 
+test("an alt left out for a small mail stays out once you hold what the list asked for", function smallMailStaysOut() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 100, 110, 120], 5: [1, 10, 20, 30] },
+    prices: { [LINEN]: auction(200) },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [BOLT]: 2 } })])
+  });
+  const saved = savedPlan(guideOf({ from: 70, to: 100, steps: [guideStep({ recipeId: 1, itemId: 100, from: 70, to: 100, crafts: 30, cost: 30 * 200, reagents: [[BOLT, 1]], makes: 1 })] }));
+  const before = stageRows(saved, 70, character);
+  assert.deepEqual([before[0].toBuy.map(function countOf(line) { return line.quantity; }), otherCharacterTaking(before, character, [])], [[30], []]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 30 } }), inventoryCharacter("Alt", { bags: { [BOLT]: 2 } })]);
+  const after = stageRows(saved, 70, character);
+  assert.deepEqual([after[0].toBuy, otherCharacterTaking(after, character, [])], [[], []]);
+});
+
 test("a material's owners leave out an alt whose mail saves too little, as its count does", function hoverLeavesOutSmallMails() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [WOOL]: 1 } })]);
   const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventory }));
@@ -2088,7 +2106,7 @@ function firstCraftsOf(row: StepRow): (string | number)[][] {
 
 test("an alt crafts with its own stock, another alt mails it the rest, the rest is bought, and the lists say who does what", function splitsWorkBetweenAlts() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [BOLT]: 1 } }), inventoryCharacter("Alt Smith", { bank: { [BOLT]: 2 } }), inventoryCharacter("Other", { bags: { [LINEN]: 1 } })]);
-  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(100), [BOLT]: auction(1000) } }));
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(1000), [BOLT]: auction(10000) } }));
   addMiner("Horde");
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const stages = stageRows(savedPlan(guide), null, character);
