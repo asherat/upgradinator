@@ -431,6 +431,20 @@ test("making a plan waits for auction house prices and for the plan being made",
   }
 });
 
+test("a profession already at 300 offers no plan until its first skill is lowered", function noPlanAtTheTop() {
+  resetPlanner();
+  state.tsm = tsmPrices({ scope: "Normal-Horde" });
+  const from = guideForm.from;
+  guideForm.from = 300;
+  try {
+    assert.equal(professionFormView().makeDisabled, true);
+    guideForm.from = 299;
+    assert.equal(professionFormView().makeDisabled, false);
+  } finally {
+    guideForm.from = from;
+  }
+});
+
 test("the character choice lists only characters the addon has saved", function characterChoice() {
   resetPlanner();
   const bankAlt: Character = { slug: "bank-alt", displayName: "Bank Alt", hiddenItemIds: [] };
