@@ -3478,6 +3478,14 @@ test("a costly step not started yet buys for the crafts you'd need 3 times in 4 
   assert.equal(planTotals(saved, 100, character).total, 19 * 10);
 });
 
+test("the first batch's hover says how many crafts to buy for, also when it is one", function saysFirstBatch() {
+  const character = setUp(LINEN_FROM_70_TO_80);
+  assert.equal(stageRows(costlyLinenFrom100To115(), 100, character)[0].steps[0].firstBatchHint, "Buy for 17 crafts first. When they're used up, /reload: the plan then shows what's left to buy");
+  const onePoint = guideStep({ recipeId: 1, itemId: 100, from: 108, to: 109, crafts: 2, unitCost: 50000, cost: 100000, color: "yellow", reagents: [[LINEN, 1]], makes: 1 });
+  const step = stageRows(savedPlan(guideOf({ from: 108, to: 109, steps: [onePoint] })), 108, character)[0].steps[0];
+  assert.deepEqual([step.firstBatch, step.firstBatchHint], ["1 first", "Buy for 1 craft first. When it's used up, /reload: the plan then shows what's left to buy"]);
+});
+
 test("a pattern only the later batch's crafts need still counts in what's still to buy", function countsLaterBatchPattern() {
   const character = setUp({
     recipes: [
