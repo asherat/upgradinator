@@ -23,6 +23,23 @@ test("Backup offers Undo only after a settings file was loaded", async function 
   expect(dialog.find("#settings-load-undo button").attributes("type")).toBe("button");
 });
 
+test("Backup itself says when a file was refused, until a good file is loaded, and an earlier load can still be undone", async function saysRefusedInBackup() {
+  const statusLine = document.createElement("div");
+  statusLine.id = "status-line";
+  document.body.append(statusLine);
+  const good = JSON.stringify({ characters: [], selectedCharacterSlug: null, lookaheadLevels: 3 });
+  const dialog = mount(SettingsDialog, { global: { stubs: STUBS } });
+  expect(dialog.find("#settings-load-refused").exists()).toBe(false);
+  await importSettings(new File([good], "upgradinator-settings.json"));
+  await importSettings(new File(["not settings"], "notes.txt"));
+  await dialog.vm.$nextTick();
+  expect(dialog.find("#settings-panel-backup #settings-load-refused").text()).toBe("That file is not a valid settings file. Nothing was changed.");
+  expect(dialog.find("#settings-load-undo").exists()).toBe(true);
+  await importSettings(new File([good], "upgradinator-settings.json"));
+  await dialog.vm.$nextTick();
+  expect(dialog.find("#settings-load-refused").exists()).toBe(false);
+});
+
 test("the arrow keys, Home and End move between the Settings tabs and take the focus along", async function arrowsMoveTabs() {
   const dialog = mount(SettingsDialog, { attachTo: document.body, global: { stubs: STUBS } });
   await dialog.find("#settings-tab-characters").trigger("keydown", { key: "ArrowRight" });

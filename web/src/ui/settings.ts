@@ -26,14 +26,19 @@ export const settingsForm = reactive({
 
 export const removal = reactive({ slug: "", name: "" });
 
-const settingsLoad: { before: Settings | null } = reactive({ before: null });
+const settingsLoad: { before: Settings | null; isRefused: boolean } = reactive({ before: null, isRefused: false });
 
 export function canUndoSettingsLoad(): boolean {
   return settingsLoad.before !== null;
 }
 
+export function isSettingsFileRefused(): boolean {
+  return settingsLoad.isRefused;
+}
+
 function forgetSettingsLoad(): void {
   settingsLoad.before = null;
+  settingsLoad.isRefused = false;
 }
 
 const STALE_AFTER_MILLISECONDS = 30 * 24 * 60 * 60 * 1000;
@@ -320,8 +325,8 @@ function showSettings(settings: Settings): void {
 
 function applyImportedText(text: string): void {
   const imported = importedSettings(text);
+  settingsLoad.isRefused = imported === null;
   if (imported === null) {
-    setStatus("That file is not a valid settings file. Nothing was changed.", "error");
     return;
   }
   const before = state.settings;
@@ -329,7 +334,7 @@ function applyImportedText(text: string): void {
     showSettings(imported);
   } catch {
     showSettings(before);
-    setStatus("That file is not a valid settings file. Nothing was changed.", "error");
+    settingsLoad.isRefused = true;
     return;
   }
   saveSettings();
