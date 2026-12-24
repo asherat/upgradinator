@@ -633,16 +633,16 @@ function giverOfSide(reader: QuestieReader, npcIds: number[], factionLetter: str
 }
 
 function questStarter(reader: QuestieReader, zones: Zones, questId: number, factionLetter: string): Place | null {
-  const startedBy = asList(decodedTocValue(reader, "Quest-" + questId + "-" + QUEST_FIELDS.startedBy));
-  const giver = giverOfSide(reader, asNumbers(startedBy[0]), factionLetter);
+  const startedBy = entityFields(reader, "Quest", questId, QUEST_FIELDS.startedBy);
+  const giver = giverOfSide(reader, asNumbers(startedBy[1]), factionLetter);
   if (giver !== undefined) {
     return npcLocation(reader, zones, giver);
   }
-  const objects = asNumbers(startedBy[1]);
+  const objects = asNumbers(startedBy[2]);
   if (objects.length > 0) {
     return objectLocation(reader, zones, objects[0]);
   }
-  const items = asNumbers(startedBy[2]);
+  const items = asNumbers(startedBy[3]);
   if (items.length > 0) {
     const item = entityScalars(reader, "Item", items[0]);
     return { kind: "item", name: asText(item[ITEM_NAME_FIELD], "an item"), title: "", zone: "", x: null, y: null };

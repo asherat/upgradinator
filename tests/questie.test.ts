@@ -352,6 +352,20 @@ test("a quest's giver is the first one of your side or of no side, and the first
   assert.deepEqual(givers("H"), ["Horde Giver", "Horde Giver"]);
 });
 
+test("a quest that starts from an object or an item, which Questie packs without the empty fields before it, names it", function findsObjectAndItemStarts() {
+  const toc = buildToc([
+    tocLine("Quest-1-S", encodeBase64({ 1: "Grime-Encrusted Ring", 5: 40, 17: 17 })),
+    tocLine("Quest-1-2", encodeBase64({ 3: [700] })),
+    tocLine("Item-700-S", encodeBase64({ 1: "Dirty Old Ring" })),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Wanted: Baron", 5: 41, 17: 17 })),
+    tocLine("Quest-2-2", encodeBase64({ 2: [20] })),
+    tocLine("Object-20-S", encodeBase64({ 1: "Wanted Poster", 5: 17 }))
+  ]);
+  const details = buildQuestieDetails(toc, [], zones, []);
+  assert.deepEqual(questStarterFor(details, 1, "H"), { kind: "item", name: "Dirty Old Ring", title: "", zone: "", x: null, y: null });
+  assert.deepEqual(questStarterFor(details, 2, "H"), { kind: "object", name: "Wanted Poster", title: "", zone: "The Barrens", x: null, y: null });
+});
+
 test("a dungeon's entrance is the one in Questie's own table, never one of the later expansions' that Forever doesn't run", function readsForeverEntrances() {
   const entrances = parseDungeonEntrances(DUNGEON_FILE, DUNGEON_ZONES);
   assert.deepEqual(entrances["Zul'Farrak"], { zone: "Tanaris", x: 38.7, y: 20.1 });
