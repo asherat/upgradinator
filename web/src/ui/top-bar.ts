@@ -1,6 +1,7 @@
 import "../legacy.ts";
 import { addonCharacterFor } from "../addon.ts";
 import { shortDateTime } from "../dates.ts";
+import { isFolderBeingRead } from "../folder-data.ts";
 import { dropFinishedZones } from "../route.ts";
 import { pruneNotInterested } from "./not-interested.ts";
 import { pruneGearPlan } from "./gear-plan.ts";
@@ -8,7 +9,7 @@ import { routeEditor, saveSettings, selectedPlayer, setStatus, state } from "../
 import type { Character, Snapshot } from "../types.ts";
 import { characterOptions } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
-import { forgetPricesOfAnotherScope, readFolderQuietly, useFolderPage } from "./folder-actions.ts";
+import { dropPricesOfAnotherScope, useFolderPage } from "./folder-actions.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { isSetupShown } from "./setup-steps.ts";
 
@@ -31,12 +32,12 @@ export function topBarControlsView(): TopBarControlsView {
 }
 
 export function selectCharacter(slug: string): void {
+  setStatus("", "info");
   state.settings.selectedCharacterSlug = slug;
   routeEditor.pendingGap = null;
   saveSettings();
-  forgetPricesOfAnotherScope();
-  redrawPage();
-  readFolderQuietly();
+  dropPricesOfAnotherScope();
+  showPrunedCharacter();
 }
 
 function listText(names: string[]): string {
@@ -71,23 +72,38 @@ function pruneMessages(character: Character, snapshot: Snapshot): string[] {
   return messages;
 }
 
-function showRefreshedCharacter(): void {
+function prunedText(): string {
   const player = selectedPlayer();
-  const fromAddon = addonCharacterFor(state.settings.selectedCharacterSlug || "");
-  if (!state.wowFolderConnected || player === null || fromAddon === null) {
-    setStatus("", "info");
-    redrawPage();
-    return;
+  if (player === null || !state.wowFolderConnected || isFolderBeingRead()) {
+    return "";
   }
-  const messages = pruneMessages(player.character, player.snapshot);
-  if (messages.length === 0) {
-    setStatus("Updated from the Upgradinator addon (saved " + shortDateTime(fromAddon.savedAt) + ").", "success");
-  } else {
-    setStatus("Updated. " + messages.join(" "), "success");
+  return pruneMessages(player.character, player.snapshot).join(" ");
+}
+
+function showPrunedCharacter(): void {
+  const text = prunedText();
+  if (text !== "") {
+    setStatus(text, "success");
   }
   redrawPage();
 }
 
+function refreshedText(pruned: string): string {
+  const fromAddon = addonCharacterFor(state.settings.selectedCharacterSlug || "");
+  if (!state.wowFolderConnected || fromAddon === null) {
+    return "";
+  }
+  if (pruned !== "") {
+    return "Updated. " + pruned;
+  }
+  return "Updated from the Upgradinator addon (saved " + shortDateTime(fromAddon.savedAt) + ").";
+}
+
+function showRefreshedCharacter(): void {
+  setStatus(refreshedText(prunedText()), "success");
+  redrawPage();
+}
+
 export function useGearFolderPage(): void {
-  useFolderPage({ afterRefresh: showRefreshedCharacter, showsSetup: isSetupShown });
+  useFolderPage({ afterRefresh: showRefreshedCharacter, afterQuietRead: showPrunedCharacter, showsSetup: isSetupShown });
 }
