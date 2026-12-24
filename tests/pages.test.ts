@@ -67,6 +67,8 @@ test("the footer has a privacy policy and the wowsims MIT notice", function foot
   const footer = footerOf("index.html");
   const privacy = detailsTitled(footer, "Privacy");
   assert.match(privacy, /never uploaded/);
+  assert.match(privacy, /a portrait by your character's ID/);
+  assert.match(privacy, /GitHub Pages, which logs IP addresses/);
   assert.match(privacy, /collects nothing about you/);
   const licences = detailsTitled(footer, "Licences");
   assert.match(licences, /<a href="https:\/\/github\.com\/wowsims\/forever">wowsims\/forever<\/a>/);

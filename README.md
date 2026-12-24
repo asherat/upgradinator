@@ -34,7 +34,7 @@ A character you deleted in game can be removed in **Settings → Characters**.
 
 - Your WoW files are read in the browser and never uploaded.
 - Your settings stay in your browser. **Settings → Backup** saves them to a file.
-- Portraits and icons load from Blizzard's servers.
+- Icons and portraits load from Blizzard's servers (a portrait by your character's ID), and the site from GitHub Pages, which logs IP addresses.
 
 ## Credits
 
