@@ -5,7 +5,7 @@ import { professionGuideSidebarView } from "../../web/src/ui/profession-stage-ro
 import type { CharacterTaking, TakingRow } from "../../web/src/ui/profession-stage-rows.ts";
 
 function takingRow(itemId: number, quantity: string): TakingRow {
-  return { key: "row-" + itemId, itemId: itemId, character: "Pell", recipient: "", count: 1, placeCounts: {}, quantity: quantity, places: "bank", note: "" };
+  return { key: "row-" + itemId, itemId: itemId, character: "Pell", recipient: "", placeCounts: {}, quantity: quantity, places: "bank", note: "" };
 }
 
 function otherCharacter(name: string, included: boolean, rows: TakingRow[]): CharacterTaking {
@@ -80,4 +80,11 @@ test("puts what's still to buy first and big, then the net for the whole plan", 
   expect(view.text()).not.toContain("Whole plan");
   expect(amounts(view)).toEqual(["0", "3000"]);
   expect(amounts(sidebar([]))).toEqual(["0", "5000"]);
+});
+
+test("a plan that earns gold says what comes back under what's still to buy", function planEarns() {
+  const view = sidebar([], 7000);
+  expect(view.find(".gain-positive").text()).toBe("+ back");
+  expect(view.find(".gain-positive money-amount-stub").attributes("copper")).toBe("2000");
+  expect(view.text()).not.toContain("net for the plan");
 });

@@ -369,7 +369,7 @@ function compareNames(first: InventoryCharacter, second: InventoryCharacter): nu
 }
 
 export function inventoryHint(): string {
-  if (state.inventory !== null) {
+  if (state.inventory !== null || state.folderNeedsPermission) {
     return "";
   }
   if (!state.wowFolderConnected) {

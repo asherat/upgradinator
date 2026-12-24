@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { COMPARED_RANGES } from "../ui/profession-comparison.ts";
 import type { ComparisonRow } from "../ui/profession-comparison.ts";
-import MoneyAmount from "./MoneyAmount.vue";
+import NetAmount from "./NetAmount.vue";
 
 defineProps<{ rows: ComparisonRow[]; place: string; note: string }>();
 const emit = defineEmits<{ choose: [profession: string]; hide: [] }>();
@@ -37,8 +37,7 @@ function hidden(): void {
               <span v-else>{{ row.name }}</span>
             </th>
             <td v-for="cell in row.cells" :key="cell.key">
-              <span v-if="cell.earns" class="verdict-good">{{ "+" }}<MoneyAmount :copper="cell.copper" />{{ " back" }}</span>
-              <MoneyAmount v-else-if="cell.hasCost" :copper="cell.copper" />
+              <NetAmount v-if="cell.hasCost" :copper="cell.copper" />
               <span v-else class="muted">no prices</span>
             </td>
           </tr>

@@ -418,7 +418,7 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   return { from: from, text: "A new plan from " + from + " would cost about " + formatMoney(Math.round(saving / COPPER_PER_SILVER) * COPPER_PER_SILVER) + " less with today's prices, counting the money back." };
 }
 
-export function crafterInputs(): unknown[] {
+function crafterInputs(): unknown[] {
   const inputs: unknown[] = [];
   for (const other of state.settings.characters) {
     inputs.push(other.slug, other.displayName, snapshotOf(other));
@@ -778,7 +778,7 @@ export function professionFormView(): ProfessionFormView {
     maxTo: MAX_SKILL,
     hasNoPrices: hasNoPrices,
     makeLabel: makePlansLabel(savedGuide(character, guideForm.profession, path), savedGuide(character, guideForm.profession, otherPlanPath(path))),
-    makeDisabled: hasNoPrices || planning.busy || selectedPlayer() === null,
+    makeDisabled: hasNoPrices || planning.busy || selectedPlayer() === null || guideForm.from >= MAX_SKILL,
     perksLine: perksLine(character)
   };
 }

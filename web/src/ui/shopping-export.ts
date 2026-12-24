@@ -57,11 +57,23 @@ export function exportText(kind: ExportKind, listName: string, lines: ExportLine
   return plainListText(exported);
 }
 
+function itemsText(count: number): string {
+  if (count === 1) {
+    return "1 item";
+  }
+  return count + " items";
+}
+
 export async function copyShoppingList(kind: ExportKind, listName: string, lines: ExportLine[]): Promise<void> {
+  const copied = exportedLines(kind, lines).length;
+  if (copied === 0) {
+    setStatus("Only vendor items are left to buy.", "info");
+    return;
+  }
   const text = exportText(kind, listName, lines);
   try {
     await navigator.clipboard.writeText(text);
-    setStatus("Copied " + exportedLines(kind, lines).length + " items. " + PASTE_HINTS[kind], "success");
+    setStatus("Copied " + itemsText(copied) + ". " + PASTE_HINTS[kind], "success");
   } catch {
     setStatus(text, "info");
   }

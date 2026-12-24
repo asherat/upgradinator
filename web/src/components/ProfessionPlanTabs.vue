@@ -3,6 +3,7 @@ import type { PlanPath } from "../types.ts";
 import type { PlanTab } from "../ui/profession-stage-rows.ts";
 import { MAKING_PLAN_LABEL } from "../ui/planning.ts";
 import MoneyAmount from "./MoneyAmount.vue";
+import NetAmount from "./NetAmount.vue";
 
 defineProps<{ tabs: PlanTab[] }>();
 const emit = defineEmits<{ choose: [path: PlanPath] }>();
@@ -30,7 +31,7 @@ function chosen(tab: PlanTab): void {
         <span class="guide-tab-title">{{ tab.title }}</span>
         <span v-if="tab.busy" class="muted">{{ MAKING_PLAN_LABEL }}</span>
         <span v-else-if="tab.sameAsEasy" class="guide-tab-net muted">same plan</span>
-        <span v-else-if="tab.hasPlan" class="guide-tab-net">{{ "net " }}<MoneyAmount :copper="tab.net" /></span>
+        <span v-else-if="tab.hasPlan" class="guide-tab-net"><NetAmount :copper="tab.net">{{ "net " }}</NetAmount></span>
         <span v-else class="muted">No plan yet</span>
       </span>
       <span v-if="tab.sameAsEasy" class="guide-tab-numbers muted">Nothing here sells for more on the auction house.</span>

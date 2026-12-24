@@ -27,7 +27,7 @@ import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comp
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
-import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
+import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows, toggleStageBought } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
@@ -511,6 +511,28 @@ test("counts the money back for what you make: a craft that costs a little more 
     assert.deepEqual(stages.map(function totals(stage) { return [stage.cost, stage.moneyBack, stage.runningTotal]; }), [[210, 150, 60], [210, 150, 120]]);
     assert.deepEqual(stages[0].steps[0].moneyBack, { total: 150, label: "Money back (vendor)", net: 60, detail: "5 × about 30c: vendor 30c", hover: "Cost 2s 10c · Money back (vendor) 1s 50c · Net 60c\n5 × about 30c: vendor 30c" });
     assert.equal(guideSummary(saved, stages).moneyBack, 300);
+    window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [90, 1, 10, ""] };
+    assert.equal(stageRows(saved, null, character)[0].steps[0].moneyBack?.hover, "Cost 2s 10c · Money back (vendor) 4s 50c · +2s 40c back\n5 × about 90c: vendor 90c");
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
+test("the money back counts every item a craft makes, over all the steps shown as one", function countsEveryItemMade() {
+  const character = setUp({
+    recipes: [{ id: 1, profession: "Tailoring", itemId: 100, quantity: 2, reagents: [[LINEN, 1]] }],
+    levels: { 1: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(40) }
+  });
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [30, 1, 10, ""] };
+  function moneyBackOfSteps(steps: GuideStep[]): (number | undefined)[] {
+    return stageRows(savedPlan(guideOf({ from: 10, to: 18, steps: steps })), null, character)[0].steps.map(function totalOf(row) { return row.moneyBack?.total; });
+  }
+  const first = guideStep({ recipeId: 1, itemId: 100, from: 10, to: 15, crafts: 5, makes: 2, cost: 200, reagents: [[LINEN, 1]] });
+  const second = Object.assign({}, first, { from: 15, to: 18, crafts: 3, cost: 120 });
+  try {
+    assert.deepEqual(moneyBackOfSteps([first]), [10 * 30]);
+    assert.deepEqual(moneyBackOfSteps([first, second]), [16 * 30]);
   } finally {
     window.FOREVER_CRAFT_PRODUCTS = undefined;
   }
@@ -728,10 +750,37 @@ function woolPlanWithAlt(woolPrice: number, altWool: number): [string[], number[
   return [mailers, shoppingRows(stages).map(function countOf(row) { return row.count; })];
 }
 
-test("an alt is left out of a plan when its mail saves less than 1g and less than a tenth of what the plan buys", function leavesOutSmallMails() {
-  assert.deepEqual(woolPlanWithAlt(200, 1), [[], [30]], "1 wool for 2s, less its postage, against 60s to buy");
-  assert.deepEqual(woolPlanWithAlt(200, 5), [["Alt"], [25]], "5 wool save a tenth of what the plan buys");
+test("an alt is left out of a plan when its mail saves less than 1g and less than a tenth of what the plan costs", function leavesOutSmallMails() {
+  assert.deepEqual(woolPlanWithAlt(200, 1), [[], [30]], "1 wool for 2s, less its postage, against a plan of 60s");
+  assert.deepEqual(woolPlanWithAlt(200, 5), [["Alt"], [25]], "5 wool save a tenth of what the plan costs");
   assert.deepEqual(woolPlanWithAlt(20000, 1), [["Alt"], [29]], "1 wool for 2g saves more than 1g");
+});
+
+test("an alt left out for a small mail stays out once you hold what the list asked for", function smallMailStaysOut() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 100, 110, 120], 5: [1, 10, 20, 30] },
+    prices: { [LINEN]: auction(200) },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [BOLT]: 2 } })])
+  });
+  const saved = savedPlan(guideOf({ from: 70, to: 100, steps: [guideStep({ recipeId: 1, itemId: 100, from: 70, to: 100, crafts: 30, cost: 30 * 200, reagents: [[BOLT, 1]], makes: 1 })] }));
+  const before = stageRows(saved, 70, character);
+  assert.deepEqual([before[0].toBuy.map(function countOf(line) { return line.quantity; }), otherCharacterTaking(before, character, [])], [[30], []]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 30 } }), inventoryCharacter("Alt", { bags: { [BOLT]: 2 } })]);
+  const after = stageRows(saved, 70, character);
+  assert.deepEqual([after[0].toBuy, otherCharacterTaking(after, character, [])], [[], []]);
+});
+
+test("an alt's mail is weighed against the steps still to do, not the ones already done", function weighsOpenSteps() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [WOOL]: 5 } })]);
+  const character = setUp(Object.assign({}, LINEN_OR_WOOL, { prices: { [WOOL]: auction(200) }, inventory: inventory }));
+  const done = guideStep({ recipeId: 2, itemId: 101, from: 10, to: 70, crafts: 60, cost: 100000, reagents: [[WOOL, 1]] });
+  const open = guideStep({ recipeId: 2, itemId: 101, from: 70, to: 100, crafts: 30, cost: 6000, reagents: [[WOOL, 1]] });
+  const stages = stageRows(savedPlan(guideOf({ from: 10, to: 100, steps: [done, open] })), 70, character);
+  assert.deepEqual(otherCharacterTaking(stages, character, []).map(function nameOf(group) { return group.character; }), ["Alt"]);
 });
 
 test("a material's owners leave out an alt whose mail saves too little, as its count does", function hoverLeavesOutSmallMails() {
@@ -740,6 +789,23 @@ test("a material's owners leave out an alt whose mail saves too little, as its c
   const guide = buildGuide("Tailoring", 70, 100, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const row = stageRows(savedPlan(guide), null, character)[0].steps[0].materialTree[0];
   assert.deepEqual([row.count, row.owners.lines.map(function textOf(line) { return line.text; })], ["0 / 5 ×", ["None of your characters has any."]]);
+});
+
+test("the owners of a first craft made for two steps leave out that alt too", function mergedHoverLeavesOutSmallMails() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 7, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 100, 110, 120], 2: [1, 100, 110, 120] },
+    prices: { [LINEN]: auction(200) },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 1 } })])
+  });
+  const step = { from: 10, to: 20, crafts: 10, cost: 2000, makes: 1, reagents: [[BOLT, 1]] as [number, number][] };
+  const steps = [guideStep(Object.assign({ recipeId: 1, itemId: 100 }, step)), guideStep(Object.assign({ recipeId: 2, itemId: 101 }, step, { from: 20, to: 30 }))];
+  const row = stageRows(savedPlan(guideOf({ from: 10, to: 30, steps: steps })), null, character)[0].steps[0].firstCrafts[0].materialTree[0];
+  assert.deepEqual([row.count, row.owners.lines.map(function textOf(line) { return line.text; })], ["0 / 20 ×", ["None of your characters has any."]]);
 });
 
 test("a new plan isn't shaped by what an alt holds when mailing it saves too little", function plansWithoutSmallMails() {
@@ -1087,6 +1153,8 @@ test("a rank your character has already trained costs nothing and gets no traini
   assert.equal(planTotals(saved, 210, character).total, 20 * 10);
   state.snapshots[character.slug].professions[0].maxSkillPoints = 225;
   assert.deepEqual(stagesOf(), [["Expert 210 → 225", "", 150, 0], ["Artisan 225 → 230", "First train Artisan (from skill 200, level 35)", 5050, 1]]);
+  const untrained = stageRows(saved, 225, character)[1];
+  assert.deepEqual([untrained.requirements[0].met, untrained.stillToBuy], [false, 5050], "at 225 of 225 the rank is still to train");
 });
 
 test("a partly done step counts what you hold against the crafts still to do", function countsHeldForPartlyDoneStep() {
@@ -1522,11 +1590,11 @@ function senderTally(name: string, recipient: string): CharacterTally {
 
 test("an alt that mails another alt comes no later than the alt it mails, and every part keeps its own stage's name", function altMailsBeforeItsRecipient() {
   const stages: StageAlts[] = [
-    { rankName: "Apprentice", stepsDone: false, tallies: [senderTally("Hero", "Hero"), senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
-    { rankName: "Journeyman", stepsDone: false, tallies: [senderTally("Hero", "Hero"), senderTally("Abe", "Bea"), senderTally("Cy", "Hero")], materials: [], vendorTips: [] }
+    { rankName: "Apprentice", stepsDone: false, tallies: [senderTally("Hero", "Abe"), senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
+    { rankName: "Journeyman", stepsDone: false, tallies: [senderTally("Hero", "Cy"), senderTally("Abe", "Bea"), senderTally("Cy", "Hero")], materials: [], vendorTips: [] }
   ];
   assert.deepEqual(Array.from(altStageIndexes(stages, "Hero").entries()), [["Bea", 0], ["Abe", 0], ["Cy", 1]]);
-  assert.deepEqual(altPartsByStage(stages, "Hero").map(function partsOf(parts) { return parts.map(function described(part) { return part.tally.name + "@" + part.rankName; }); }), [["Bea@Apprentice", "Abe@Journeyman"], ["Cy@Journeyman"]]);
+  assert.deepEqual(altPartsByStage(stages, "Hero").map(function partsOf(parts) { return parts.map(function described(part) { return part.tally.name + "@" + part.rankName; }); }), [["Hero@Apprentice", "Bea@Apprentice", "Abe@Journeyman"], ["Hero@Journeyman", "Cy@Journeyman"]], "your crafter's mail comes in the stage of the alt it goes to");
 });
 
 test("an alt's group goes to the first stage that needs it and still has a step to do, so a finished stage keeps no later work", function altSkipsFinishedStages() {
@@ -2088,7 +2156,7 @@ function firstCraftsOf(row: StepRow): (string | number)[][] {
 
 test("an alt crafts with its own stock, another alt mails it the rest, the rest is bought, and the lists say who does what", function splitsWorkBetweenAlts() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [BOLT]: 1 } }), inventoryCharacter("Alt Smith", { bank: { [BOLT]: 2 } }), inventoryCharacter("Other", { bags: { [LINEN]: 1 } })]);
-  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(100), [BOLT]: auction(1000) } }));
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(1000), [BOLT]: auction(10000) } }));
   addMiner("Horde");
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const stages = stageRows(savedPlan(guide), null, character);
@@ -2109,6 +2177,48 @@ test("an alt crafts with its own stock, another alt mails it the rest, the rest 
     [2, "Alt Smith", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Other", "", [["1×", LINEN]]], ["Buy", "on the auction house", [["1×", LINEN]]], ["Craft", "", [["1×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["3×", BOLT, "2 in bank, 1 crafted"]]]], []],
     [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["3×", BOLT]]], ["Take", "", [["1×", BOLT, "in bank"]]]], []]
   ]);
+});
+
+test("an alt that crafts a cheap part mails the ones it already made instead of being told to buy and craft them again", function craftingAltKeepsItsStock() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt Smith", { bags: { [BOLT]: 4 } })]);
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(40) } }));
+  addMiner("Horde");
+  const guide = guideOf({ from: 1, to: 5, steps: [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })] });
+  assert.deepEqual(describeGroups(stageRows(savedPlan(guide), null, character)[0].groups), [
+    [1, "Alt Smith", "log in, mail", [["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "in bags"]]]], []],
+    [2, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
+  ]);
+});
+
+test("your crafter mails an alt what it holds of the materials that alt crafts with, first of all", function crafterMailsAlt() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 3 } }), inventoryCharacter("Alt Smith", {})]);
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));
+  addMiner("Horde");
+  const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(describeGroups(stage.groups), [
+    [1, "Test Hero", "log in, mail", [["Mail to Alt Smith", "postage for 1 stack", [["3×", LINEN, "in bank"]]]], []],
+    [2, "Alt Smith", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Test Hero", "", [["3×", LINEN]]], ["Buy", "on the auction house", [["5×", LINEN]]], ["Craft", "", [["4×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
+    [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
+  ]);
+  assert.equal(stage.stillToBuy, 5 * 10 + 2 * 30, "both mails' postage counts");
+});
+
+test("the crafter's copy buttons and Tick all leave out what an alt buys", function crafterListLeavesOutAltBuys() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_BOLTS, {
+    recipes: [{ id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1], [WOOL, 1]] }, SHIRTS_FROM_BOLTS.recipes[1]],
+    prices: { [LINEN]: auction(10), [BOLT]: auction(100), [WOOL]: auction(5) }
+  }));
+  addMiner("Horde");
+  const saved = savedPlan(buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
+  const stage = stageRows(saved, null, character)[0];
+  assert.deepEqual(stage.materials.map(function buyOf(row) { return [row.itemId, row.buyer]; }), [[LINEN, "Alt Smith"], [WOOL, ""]]);
+  assert.deepEqual([stage.toBuy, stage.hasToBuy, stage.hasMaterials], [[{ itemId: WOOL, quantity: 4, fromVendor: false }], true, true]);
+  toggleStageBought(saved, stage);
+  assert.deepEqual(saved.boughtMaterials, ["Apprentice:" + WOOL]);
+  const ticked = stageRows(saved, null, character)[0];
+  assert.deepEqual([ticked.allBought, ticked.toBuy, ticked.hasToBuy], [true, [], false]);
+  assert.equal(ticked.stillToBuy, 8 * 10 + 30, "the alt's linen and its mail are still to pay");
 });
 
 function describeTree(rows: MaterialTreeRow[]): TreeSummary[] {
@@ -2317,10 +2427,10 @@ test("compares every primary crafting profession for any character, with the one
 });
 
 test("Compare professions lists a profession that earns gold before the ones that cost gold, and one without a price last", function sortsBySignedCost() {
-  function row(name: string, copper: number, hasCost: boolean, earns: boolean): ComparisonRow {
-    return { key: name, name: name, cells: [{ key: 300, copper: copper, hasCost: hasCost, earns: earns }], choosable: false };
+  function row(name: string, copper: number, hasCost: boolean): ComparisonRow {
+    return { key: name, name: name, cells: [{ key: 300, copper: copper, hasCost: hasCost }], choosable: false };
   }
-  const rows = [row("Costs little", 500, true, false), row("No price", 0, false, false), row("Earns a lot", 9000, true, true), row("Earns little", 100, true, true)];
+  const rows = [row("Costs little", 500, true), row("No price", 0, false), row("Earns a lot", -9000, true), row("Earns little", -100, true)];
   assert.deepEqual(rows.sort(compareRowsByCost).map(function nameOf(entry) { return entry.name; }), ["Earns a lot", "Earns little", "Costs little", "No price"]);
 });
 
@@ -2711,6 +2821,34 @@ test("parts that give no skill are made in one go at the first step of the stage
   assert.deepEqual(madeFirst.map(function linesOf(row) { return row.firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.done]; }); }), [[["3×", true]], [["6×", false]]], "parts already made keep their own line");
 });
 
+test("a part that gives no skill is never listed before the parts it is made from", function smeltsPartsFirst() {
+  const ingot = 3575;
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[ingot, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 2]] },
+      { id: 7, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 8, profession: "Mining", itemId: ingot, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: { 1: [1, 30, 40, 50], 2: [1, 30, 40, 50] },
+    prices: { [LINEN]: auction(10) },
+    inventory: heroHolding({ [BOLT]: 3 }, 0)
+  });
+  window.FOREVER_CRAFTING_ITEMS[ingot] = { name: "Linen Ingot", quality: "COMMON", icon: 8, vendorPrice: 0 };
+  const ingots = guideStep({ recipeId: 1, itemId: 100, from: 10, to: 13, crafts: 3, makes: 1, reagents: [[ingot, 1]] });
+  const bolts = guideStep({ recipeId: 2, itemId: 101, from: 13, to: 16, crafts: 3, makes: 1, reagents: [[BOLT, 2]] });
+  function firstCrafts(steps: GuideStep[]): string[][] {
+    return stageRows(savedPlan(guideOf({ from: 10, to: 19, steps: steps })), null, character)[0].steps.map(function linesOf(row) {
+      return row.firstCrafts.map(function lineOf(craft) { return craft.line.items[0].quantity + " " + craft.itemId; });
+    });
+  }
+  const later = Object.assign({}, ingots, { from: 16, to: 19 });
+  assert.deepEqual(firstCrafts([ingots, bolts, later]), [["3× " + ingot], ["9× " + BOLT], ["3× " + ingot]], "the bolts of the last step are made at the second");
+  assert.deepEqual(firstCrafts([ingots, later, Object.assign({}, later, { from: 19, to: 22 })]), [["3× " + ingot], ["6× " + BOLT, "6× " + ingot], []], "later steps join the line that comes after its parts");
+  const both = Object.assign({}, ingots, { reagents: [[ingot, 1], [BOLT, 1]] });
+  assert.deepEqual(firstCrafts([both, Object.assign({}, both, { from: 13, to: 16 })]), [["3× " + ingot, "9× " + BOLT], ["3× " + ingot]], "the held bolts make the first ingots, the rest need the bolts of the line below");
+});
+
 test("a step whose sure crafts are fewer than its points, because its components may add some, is about that many", function countsUnsureComponentPoints() {
   const character = setUp(boltsForSureShirts(1));
   const guide = buildGuide("Tailoring", 10, 14, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
@@ -2872,6 +3010,8 @@ test("uses recipes with a cooldown when asked to, and says how long the step tak
   assert.deepEqual(stepsOf(guide), [[1, 1, 4, 3]]);
   const stages = stageRows(savedPlan(guide), null, character);
   assert.equal(stages[0].steps[0].cooldown, "Cooldowns: 3 crafts here have one, about 2 hours of waiting in all");
+  const single = Object.assign({}, guide, { to: 2, steps: [Object.assign({}, guide.steps[0], { to: 2, crafts: 1 })] });
+  assert.equal(stageRows(savedPlan(single), null, character)[0].steps[0].cooldown, "", "one craft never waits for a cooldown");
 });
 
 test("a rank's buy list can be copied for TSM, Auctionator or as text, without what's ticked", function exportsBuyList() {
@@ -3032,6 +3172,51 @@ test("a costly step your characters hold the materials for is planned whole: onl
   setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroHolding({ [LINEN]: 18 }, 1000) }));
   const partly = planSteps(costlyLinenFrom100To115(), heroAt(100), planSupply()).steps[0];
   assert.deepEqual([partly.firstBatch, linenBought(partly.plans), linenBought(partly.laterPlans)], [17, 0, 1]);
+});
+
+function twoCostlySteps(first: Partial<GuideStep>, second: Partial<GuideStep>): SavedGuide {
+  window.FOREVER_RECIPE_LEVELS = { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140], 5: [1, 10, 20, 30] };
+  const steps = [
+    guideStep(Object.assign({ recipeId: 1, itemId: 100, from: 100, to: 115, crafts: 19, unitCost: 20000, cost: 190, color: "yellow", reagents: [[LINEN, 1]], makes: 1 }, first)),
+    guideStep(Object.assign({ recipeId: 2, itemId: 101, from: 115, to: 125, crafts: 20, unitCost: 20000, cost: 200, color: "yellow", reagents: [[LINEN, 1]], makes: 1 }, second))
+  ];
+  return savedPlan(guideOf({ from: 100, to: 125, steps: steps }));
+}
+
+test("once a list with several steps bought in two batches is bought, a /reload asks for nothing more", function buysEveryFirstBatchOnce() {
+  const character = setUp(LINEN_FROM_70_TO_80);
+  const saved = twoCostlySteps({}, {});
+  const first = stageRows(saved, 100, character)[0];
+  assert.deepEqual(first.steps.map(function batchOf(row) { return row.firstBatch; }), ["17 first", "17 first"]);
+  assert.deepEqual(first.toBuy, [{ itemId: LINEN, quantity: 34, fromVendor: false }]);
+  state.inventory = heroHolding({ [LINEN]: 34 }, 1000);
+  const bought = stageRows(saved, 100, character)[0];
+  assert.deepEqual(bought.steps.map(function batchOf(row) { return row.firstBatch; }), ["17 first", "17 first"]);
+  assert.deepEqual([bought.toBuy, bought.stillToBuy], [[], 5 * 10]);
+});
+
+test("a step uses what both batches of an earlier step make", function usesBothBatchesOfEarlierStep() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), 100: auction(50) } }));
+  const steps = planSteps(twoCostlySteps({}, { crafts: 19, unitCost: 0, reagents: [[100, 1]] }), heroAt(100), planSupply()).steps;
+  assert.deepEqual([steps[0].firstBatch, steps[0].parts[0].kept.map(function countOf(entry) { return entry.count; }), steps[1].parts[0].used], [17, [19], [{ itemId: 100, count: 19 }]]);
+});
+
+test("a step's later batch never counts on what a later step makes", function laterBatchBuysBeforeLaterStep() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [BOLT]: auction(15) } }));
+  const steps = planSteps(twoCostlySteps({ reagents: [[BOLT, 1]] }, { recipeId: 5, itemId: BOLT, unitCost: 0 }), heroAt(100), planSupply()).steps;
+  assert.deepEqual([steps[0].firstBatch, steps[0].laterPlans[0].root.buyQuantity, steps[0].parts[0].used, steps[1].parts[0].kept], [17, 2, [], []]);
+});
+
+test("first crafts ticked for a whole step cover its later batch too", function tickedPartsCoverLaterBatch() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { recipes: LINEN_FROM_70_TO_80.recipes.concat([{ id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }]) }));
+  const saved = twoCostlySteps({ reagents: [[BOLT, 1]] }, {});
+  saved.donePrep = [{ step: 0, itemId: BOLT, recipeId: 5, count: 19, at: 2000 }];
+  const context = Object.assign(heroAt(100), { inventoryAt: 1000 });
+  const step = planSteps(saved, context, planSupply()).steps[0];
+  assert.deepEqual([step.firstBatch, linenBought(step.plans), step.laterPlans], [null, 0, []]);
+  saved.donePrep[0].count = 18;
+  const short = planSteps(saved, context, planSupply()).steps[0];
+  assert.deepEqual([short.firstBatch, linenBought(short.plans), linenBought(short.laterPlans)], [17, 0, 1], "the later batch only gets what the first one leaves");
 });
 
 test("a costly step part-way through buys all it still needs at once", function buysRestAtOnce() {

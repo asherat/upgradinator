@@ -32,6 +32,13 @@ test("both plans sit side by side with the net first, then what each costs and p
   expect(view.emitted("choose")).toEqual([["profit"]]);
 });
 
+test("a plan that earns gold says what comes back instead of a net below zero", function earningTab() {
+  const net = tabs([tab("easy", "Sell to vendors", true, { total: 27200, moneyBack: 30927, net: -3727 })]).find(".guide-tab-net");
+  expect(net.find(".gain-positive").text()).toBe("+ back");
+  expect(net.text()).not.toContain("net");
+  expect(net.find("money-amount-stub").attributes("copper")).toBe("3727");
+});
+
 test("a tab without a plan says so, and one being made says it's making the plan", function tabsWithoutPlan() {
   const view = tabs([tab("easy", "Sell to vendors", true, { hasPlan: false }), tab("profit", "Use the auction house", false, { hasPlan: false, busy: true })]);
   const heads = view.findAll(".guide-tab-head");

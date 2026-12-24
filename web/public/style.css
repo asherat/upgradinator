@@ -1502,19 +1502,6 @@ legend {
   margin: 0;
 }
 
-.settings-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.settings-row input {
-  width: 4.5em;
-}
-
 .character-list {
   display: grid;
   gap: 4px;
@@ -2319,29 +2306,6 @@ legend {
   font-size: var(--text-sm);
 }
 
-.guide-step-money {
-  margin: 0 0 0 auto;
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 12px;
-  row-gap: 2px;
-  font-size: var(--text-sm);
-}
-
-.guide-step-money dt {
-  color: var(--muted);
-}
-
-.guide-step-money dd {
-  margin: 0;
-  text-align: right;
-}
-
-.guide-step-money .guide-step-money-net {
-  color: inherit;
-  font-weight: 600;
-}
-
 .guide-step-reagents {
   margin: 2px 0 0;
   font-size: var(--text-sm);
@@ -2581,13 +2545,6 @@ legend {
 
 .guide-step-done .guide-step-range {
   text-decoration: line-through;
-}
-
-.guide-material {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 2px 8px;
 }
 
 .guide-shopping {

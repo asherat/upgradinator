@@ -26,12 +26,13 @@ test("a step with money back shows its net on the right, with cost, money back a
   expect(net.find("money-amount-stub").attributes("copper")).toBe("1859");
   expect(net.attributes("title")).toContain("Money back (auction house) 8g 95s 16c");
   expect(net.attributes("title")).toContain("sells 87%");
-  expect(view.find("dl.guide-step-money").exists()).toBe(false);
 });
 
-test("a step that earns money shows its net in green", function stepEarns() {
-  const earning = step({ total: 112000, label: "Money back (vendor)", net: -21306, detail: "", hover: "" });
-  expect(earning.find(".guide-step-net .gain-positive").exists()).toBe(true);
+test("a step that earns money shows it as money back, in green", function stepEarns() {
+  const earning = step({ total: 112000, label: "Money back (vendor)", net: -21306, detail: "", hover: "" }).find(".guide-step-net");
+  expect(earning.find(".gain-positive").text()).toBe("+ back");
+  expect(earning.text()).not.toContain("net");
+  expect(earning.find("money-amount-stub").attributes("copper")).toBe("21306");
   const costing = step({ total: 89516, label: "Money back (vendor)", net: 1859, detail: "", hover: "" });
   expect(costing.find(".guide-step-net .gain-positive").exists()).toBe(false);
 });

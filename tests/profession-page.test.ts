@@ -119,7 +119,7 @@ function patternRow(recipeId: number, fromVendor: boolean): LessonRow {
 }
 
 function materialRow(itemId: number, fromVendor: boolean): MaterialRow {
-  return { key: "Artisan:" + itemId, itemId: itemId, inputId: "material-" + itemId, count: 10, quantity: "10×", cost: 1000, hasPrice: true, fromVendor: fromVendor, bought: false, moreLater: false, buyer: "" };
+  return { key: "Artisan:" + itemId, itemId: itemId, count: 10, quantity: "10×", cost: 1000, hasPrice: true, fromVendor: fromVendor, bought: false, moreLater: false, buyer: "" };
 }
 
 function shopGroupOf(materials: MaterialRow[], patterns: LessonRow[], vendorTips: VendorTip[]): ChecklistGroup | undefined {

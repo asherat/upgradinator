@@ -8,10 +8,10 @@ import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
-import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStepPlans } from "./profession-step-materials.ts";
+import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStep, wholeStepPlans } from "./profession-step-materials.ts";
 import { firstBatch } from "./profession-batches.ts";
 import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
-import { altsWithSmallMails } from "./profession-tallies.ts";
+import { altsWithSmallMails, craftingAlts } from "./profession-tallies.ts";
 
 
 export interface CrafterContext {
@@ -451,6 +451,16 @@ function openPlans(planned: StepPlans, progress: StepProgress): Plan[] {
   return plans;
 }
 
+function openStepsCost(steps: GuideStep[], progress: StepProgress): number {
+  let total = 0;
+  steps.forEach(function addOpen(step, index) {
+    if (progress.finished[index] !== true) {
+      total += wholeStep(step, progress.laterParts[index]).cost;
+    }
+  });
+  return total;
+}
+
 export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): MailedPlans {
   const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, context.canCraft, Boolean(saved.guide.usesCooldowns), unlearnedRecipesOf(saved), supply);
   function stockValue(itemId: number): number {
@@ -460,15 +470,26 @@ export function planMaterials(saved: SavedGuide, context: CrafterContext, supply
     const options = { crafterName: context.name, crafters: context.crafterElsewhere, restChoices: Object.assign({}, saved.materialChoices || {}), ignoredCharacters: context.ignoredCharacters.concat(leftOut), stockValue: stockValue };
     return planStepMaterials(steps, craftCheck, options, routes, progress, supply);
   }
+  const needed = new Set<string>();
+  function isNotNeeded(name: string): boolean {
+    return !needed.has(name);
+  }
   let leftOut: string[] = [];
   let planned = plannedWithout(leftOut);
   for (let round = 0; round < supply.stock.length; round += 1) {
-    const small = altsWithSmallMails(openPlans(planned, progress), context.name, supply);
+    const small = altsWithSmallMails(openPlans(planned, progress), context.name, openStepsCost(steps, progress), supply).filter(isNotNeeded);
     if (small.length === 0) {
       break;
     }
     leftOut = leftOut.concat(small);
     planned = plannedWithout(leftOut);
+    for (const name of craftingAlts(openPlans(planned, progress), context.name)) {
+      needed.add(name);
+    }
+    if (!leftOut.every(isNotNeeded)) {
+      leftOut = leftOut.filter(isNotNeeded);
+      planned = plannedWithout(leftOut);
+    }
   }
   return Object.assign({}, planned, { leftOut: leftOut });
 }
