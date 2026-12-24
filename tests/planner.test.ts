@@ -7,7 +7,7 @@ import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, q
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, canTakeQuest, questLogQuests, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
-import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
+import { candidateVerdict, compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
@@ -334,6 +334,19 @@ test("on a route, an item you can buy now still names the path leg of its quest,
   assert.equal(availability?.level, 40);
   assert.equal(availability?.leg?.zone, "Tanaris");
   assert.deepEqual(routeAvailability(vendorOnly, snapshot, character, state), { level: 40, leg: null });
+});
+
+test("on a route, a vendor over the gold limit doesn't make up for a drop off the path", function vendorOverLimitIsNoWayAroundPath() {
+  const vendor: ItemSource = { type: "vendor", npcId: 8, npc: "Trader", zone: "Feralas", price: 50000 };
+  const gloves = sampleItem({ id: 48, slot: "HAND", stats: { AGILITY: 20 }, sources: [vendor, { type: "drop", npcId: 9, npc: "Rare Ogre", zone: "Feralas" }] });
+  const belt = sampleItem({ id: 49, slot: "WAIST", stats: { AGILITY: 20 }, sources: [vendor] });
+  const { character, snapshot, state } = resetPlanner([gloves, belt], { maxGoldPerUpgrade: 10 });
+  character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 50 }] };
+  assert.equal(typeof candidateVerdict(slotOf("HANDS"), gloves, snapshot, character, LOOKAHEAD_LEVELS, state), "object");
+  character.maxGoldPerUpgrade = 4;
+  assert.equal(candidateVerdict(slotOf("HANDS"), gloves, snapshot, character, LOOKAHEAD_LEVELS, state), "off-path");
+  assert.equal(candidateVerdict(slotOf("WAIST"), belt, snapshot, character, LOOKAHEAD_LEVELS, state), "gold-limit");
+  assert.equal(isOffPath(belt, snapshot, character, state), false, "a pick only a vendor sells is never off the path");
 });
 
 test("an elite quest counts from its required level, since you can group up for it", function eliteQuestCountsFromRequiredLevel() {

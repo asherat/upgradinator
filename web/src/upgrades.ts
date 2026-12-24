@@ -4,12 +4,13 @@ import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, charact
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
-import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
+import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourceCost, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, SourceType, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
 const QUICKER_PASSES: QuickerPass[] = ["easy-now", "easy-soon", "own-profession", "usable-now"];
+const ANYWHERE_TYPES: SourceType[] = ["vendor", "craft", "owned"];
 const RARE_CREATURE_RANKS = [CREATURE_RANK.rareElite, CREATURE_RANK.rare];
 
 export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | UnmetNeed | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
@@ -79,8 +80,8 @@ function pathContext(snapshot: Snapshot, character: Character, folder: FolderDat
   return pathContextWithLegs(snapshot, character, folder, isRouteActive(character), activeRouteLegs(character, snapshot));
 }
 
-function isAnywhereSource(source: ItemSource): boolean {
-  return source.type === "vendor" || source.type === "craft" || source.type === "owned";
+function isAnywhereSource(source: ItemSource, context: PathContext): boolean {
+  return ANYWHERE_TYPES.indexOf(source.type) !== -1 && isWithinGoldLimit(sourceCost(source, context.snapshot, context.folder), context.character);
 }
 
 function availabilityOnPath(item: Item, context: PathContext): Availability | null {
@@ -88,7 +89,10 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const onPath = bestSourceOnPath(sources.filter(isQuestOrDrop), usableLevel, context.pathLegs, context.countsLeg);
   const carried = questLogQuests(sources, context.snapshot).length > 0;
-  if (carried || sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
+  const countsAnywhere = sources.some(function countsOffPath(source) {
+    return isAnywhereSource(source, context);
+  });
+  if (carried || countsAnywhere || !sources.some(isQuestOrDrop) || isBuyableOnAuctionHouse(item, context.character, context.folder)) {
     return withQuestLog({ level: usableLevel, leg: legOf(onPath) }, carried && onPath === null);
   }
   const classQuestLevel = ownClassQuestLevel(sources, usableLevel, context);
