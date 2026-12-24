@@ -6,6 +6,14 @@ import { publicData, writePublicData } from "./public-data.ts";
 
 const OUTPUT_FILE = "vendor-reputations.js";
 const ANY_FACTION = "0";
+const HONORED = 5;
+const REVERED = 6;
+const EXALTED = 7;
+const ALTERAC_VALLEY_ITEMS: [number, number[]][] = [
+  [HONORED, [19083, 19084, 19085, 19086, 19087, 19088, 19089, 19090, 19091, 19092, 19093, 19094, 19095, 19096, 19097, 19098]],
+  [REVERED, [19099, 19100, 19101, 19102, 19103, 19104]],
+  [EXALTED, [19308, 19309, 19310, 19311, 19312, 19315, 19321, 19323, 19324, 19325, 21563]]
+];
 
 interface VendorReputations {
   items: Record<string, number>;
@@ -29,6 +37,15 @@ function patternStandings(recipes: Recipe[], sparseRows: WagoRow[]): Record<stri
   return standings;
 }
 
+function alteracValleyStanding(itemId: string): number {
+  for (const [standing, itemIds] of ALTERAC_VALLEY_ITEMS) {
+    if (itemIds.includes(Number(itemId))) {
+      return standing;
+    }
+  }
+  return 0;
+}
+
 function standingsFromVendor(items: Item[], sparseRows: WagoRow[]): Record<string, number> {
   const withoutRequirement = new Set<string>();
   for (const item of items) {
@@ -38,8 +55,9 @@ function standingsFromVendor(items: Item[], sparseRows: WagoRow[]): Record<strin
   }
   const standings: Record<string, number> = {};
   for (const row of sparseRows) {
-    if (withoutRequirement.has(row.ID) && Number(row.MinReputation) > 0 && row.MinFactionID === ANY_FACTION) {
-      standings[row.ID] = Number(row.MinReputation);
+    const standing = Number(row.MinReputation) || alteracValleyStanding(row.ID);
+    if (withoutRequirement.has(row.ID) && standing > 0 && row.MinFactionID === ANY_FACTION) {
+      standings[row.ID] = standing;
     }
   }
   return standings;

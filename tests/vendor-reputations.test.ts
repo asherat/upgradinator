@@ -31,3 +31,13 @@ test("keeps the standing of items whose faction is the vendor's, the reputation 
     patterns: { 19202: [576, 5] }
   });
 });
+
+test("takes the standing of Alterac Valley gear from the hand list, until the game files name one", function alteracValleyStandings() {
+  const items = [itemOf(19325, "Don Julio's Band"), itemOf(19101, "Whiteout Staff"), itemOf(19083, "Frostwolf Legionnaire's Cloak")];
+  const sparse = [
+    { ID: "19325", MinReputation: "0", MinFactionID: "0" },
+    { ID: "19101", MinReputation: "0", MinFactionID: "0" },
+    { ID: "19083", MinReputation: "4", MinFactionID: "0" }
+  ];
+  assert.deepEqual(vendorReputations(items, [], sparse, [], []).items, { 19325: 7, 19101: 6, 19083: 4 });
+});
