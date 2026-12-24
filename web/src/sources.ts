@@ -832,6 +832,11 @@ function withDungeonParts(sources: ItemSource[], folder: FolderData): ItemSource
   });
 }
 
+function isInOtherSidesDungeon(source: ItemSource, snapshot: Snapshot): boolean {
+  const dungeon = dungeonOfSource(source);
+  return dungeon !== null && dungeon.faction !== undefined && dungeon.faction !== snapshot.factionType.toLowerCase();
+}
+
 function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
   const detail = questieDetail(item, folder);
   const context = questContext(detail, snapshot, folder.questie);
@@ -840,7 +845,9 @@ function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: C
   if (detail !== null) {
     sources = sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
   }
-  return withDungeonParts(sources, folder);
+  return withDungeonParts(sources, folder).filter(function isOpenToSide(source) {
+    return !isInOtherSidesDungeon(source, snapshot);
+  });
 }
 
 export function isDropOfOwnSide(source: ItemSource, ownLetter: string): boolean {

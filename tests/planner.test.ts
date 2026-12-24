@@ -295,6 +295,21 @@ test("a skipped dungeon's drops stop counting", function skippedDungeonStopsCoun
   assert.ok(itemDungeons(item, snapshot, character, state).has("Zul'Farrak"));
 });
 
+test("a dungeon only the other side can enter gives nothing", function otherSidesDungeonGivesNothing() {
+  const stockadeDrop = sampleItem({ id: 31 });
+  const chasmDrop = sampleItem({ id: 32 });
+  const { snapshot, character, state } = resetPlanner([stockadeDrop, chasmDrop]);
+  state.questie = questieDetails({ items: {
+    31: questieItem([{ type: "drop", npcId: 9, npc: "Convict", zone: "The Stockade" }]),
+    32: questieItem([{ type: "drop", npcId: 10, npc: "Trogg", zone: "Ragefire Chasm" }])
+  } });
+  assert.equal(hasKnownSource(stockadeDrop, snapshot, character, state), false);
+  assert.equal(hasKnownSource(chasmDrop, snapshot, character, state), true);
+  const alliance = Object.assign({}, snapshot, { factionType: "ALLIANCE" });
+  assert.equal(hasKnownSource(stockadeDrop, alliance, character, state), true);
+  assert.equal(hasKnownSource(chasmDrop, alliance, character, state), false);
+});
+
 test("on a route, a quest reward counts from the quest's level", function questRewardCountsFromQuestLevel() {
   const item = sampleItem({ id: 40, usableLevel: 40, sources: [{ type: "quest", questId: 500, quest: "Late Quest", zone: "Tanaris", level: 48 }] });
   const { character, snapshot, state } = resetPlanner([item]);
