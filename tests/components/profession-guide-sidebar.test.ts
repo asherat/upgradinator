@@ -5,7 +5,7 @@ import { professionGuideSidebarView } from "../../web/src/ui/profession-stage-ro
 import type { CharacterTaking, TakingRow } from "../../web/src/ui/profession-stage-rows.ts";
 
 function takingRow(itemId: number, quantity: string): TakingRow {
-  return { key: "row-" + itemId, itemId: itemId, character: "Pell", recipient: "", count: 1, placeCounts: {}, quantity: quantity, places: "bank", note: "" };
+  return { key: "row-" + itemId, itemId: itemId, character: "Pell", recipient: "", placeCounts: {}, quantity: quantity, places: "bank", note: "" };
 }
 
 function otherCharacter(name: string, included: boolean, rows: TakingRow[]): CharacterTaking {

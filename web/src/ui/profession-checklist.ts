@@ -11,7 +11,6 @@ import { planning, planningLabel } from "./planning.ts";
 export interface MaterialRow {
   key: string;
   itemId: number;
-  inputId: string;
   count: number;
   quantity: string;
   cost: number;

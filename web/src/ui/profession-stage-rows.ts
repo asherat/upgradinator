@@ -98,10 +98,9 @@ function buyerSuffix(buyer: string): string {
 }
 
 function materialRow(saved: SavedGuide, planned: PlannedStage, line: ShoppingLine, crafterName: string): MaterialRow {
-  const rank = planned.rank;
-  const key = boughtKey(rank, line.itemId) + buyerSuffix(line.buyer);
+  const key = boughtKey(planned.rank, line.itemId) + buyerSuffix(line.buyer);
   const fromVendor = line.offer !== null && line.offer.where === "vendor";
-  return { key: key, itemId: line.itemId, inputId: "material-" + rank.name + "-" + line.itemId + buyerSuffix(line.buyer).replace(/\W/g, "-"), count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: fromVendor, bought: isBoughtTick(saved, key, boughtSeenAt(line.buyer || crafterName, !fromVendor)), moreLater: planned.boughtLater.indexOf(line.itemId) !== -1, buyer: line.buyer };
+  return { key: key, itemId: line.itemId, count: line.quantity, quantity: line.quantity + "×", cost: line.cost, hasPrice: line.offer !== null, fromVendor: fromVendor, bought: isBoughtTick(saved, key, boughtSeenAt(line.buyer || crafterName, !fromVendor)), moreLater: planned.boughtLater.indexOf(line.itemId) !== -1, buyer: line.buyer };
 }
 
 export interface BuyGroup<Row> {
@@ -126,7 +125,6 @@ export interface TakingRow {
   itemId: number;
   character: string;
   recipient: string;
-  count: number;
   placeCounts: Record<string, number>;
   quantity: string;
   places: string;
@@ -141,7 +139,7 @@ function recipientText(recipient: string): string {
 }
 
 function takingRow(line: TakingLine): TakingRow {
-  return { key: line.character + "|" + line.itemId + "|" + line.recipient, itemId: line.itemId, character: line.character, recipient: line.recipient, count: line.count, placeCounts: line.places, quantity: line.count + "×", places: placesText(line.places) + recipientText(line.recipient), note: "" };
+  return { key: line.character + "|" + line.itemId + "|" + line.recipient, itemId: line.itemId, character: line.character, recipient: line.recipient, placeCounts: line.places, quantity: line.count + "×", places: placesText(line.places) + recipientText(line.recipient), note: "" };
 }
 
 function stageTaking(stage: StageRow): TakingLine[] {
@@ -592,7 +590,7 @@ function addAltCraft(rows: Map<string, TakingRow>, craft: AltCraft): void {
     sent.note = altCraftNote(craft, true);
     return;
   }
-  rows.set(key, { key: key, itemId: craft.itemId, character: craft.crafter, recipient: "", count: 0, placeCounts: {}, quantity: "", places: "", note: altCraftNote(craft, false) });
+  rows.set(key, { key: key, itemId: craft.itemId, character: craft.crafter, recipient: "", placeCounts: {}, quantity: "", places: "", note: altCraftNote(craft, false) });
 }
 
 function ignoredGroup(name: string): CharacterTaking {
@@ -641,7 +639,7 @@ export function bankTaking(stages: StageRow[], character: Character | null): Tak
     }
     const count = (placeCounts.bank || 0) + (placeCounts.mail || 0);
     if (count > 0) {
-      inBank.push(Object.assign({}, row, { count: count, placeCounts: placeCounts, quantity: count + "×", places: placesText(placeCounts) }));
+      inBank.push(Object.assign({}, row, { placeCounts: placeCounts, quantity: count + "×", places: placesText(placeCounts) }));
     }
   }
   return inBank;
