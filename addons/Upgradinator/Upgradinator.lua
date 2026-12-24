@@ -591,44 +591,40 @@ local function weaponSpells()
   return known
 end
 
+local function isUnpaid(letter)
+  local _, _, _, _, _, codAmount = GetInboxHeaderInfo(letter)
+  return (codAmount or 0) > 0
+end
+
+local function addLetter(holdings, letter)
+  for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
+    local _, itemId, _, count = GetInboxItem(letter, attachment)
+    if itemId then
+      addItem(holdings, itemId, count, GetInboxItemLink(letter, attachment))
+    end
+  end
+end
+
 local function mail()
-  if not mailOpen then
-    return nil
-  end
-  local counts = {}
-  for index = 1, GetInboxNumItems() do
-    for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-      local _, itemId, _, count = GetInboxItem(index, attachment)
-      if itemId then
-        counts[itemId] = (counts[itemId] or 0) + (count or 1)
-      end
+  local holdings = noHoldings()
+  for letter = 1, GetInboxNumItems() do
+    if not isUnpaid(letter) then
+      addLetter(holdings, letter)
     end
   end
-  return counts
+  return holdings
 end
 
-local function mailLinks()
+local function updateMail()
   if not mailOpen then
-    return nil
+    return
   end
-  local links = {}
-  for index = 1, GetInboxNumItems() do
-    for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-      local _, itemId = GetInboxItem(index, attachment)
-      local link = itemId and GetInboxItemLink and GetInboxItemLink(index, attachment)
-      if link and isGear(itemId) then
-        addLink(links, itemId, link)
-      end
-    end
+  local holdings = read("mail", mail)
+  if holdings then
+    save("mail", holdings.counts)
+    save("mailLinks", holdings.links)
+    save("mailReadAt", time())
   end
-  return links
-end
-
-local function mailReadTime()
-  if not mailOpen then
-    return nil
-  end
-  return time()
 end
 
 local function sentItems()
@@ -896,9 +892,7 @@ local function onEvent(_, event, ...)
   elseif event == "MAIL_SHOW" then
     mailOpen = true
   elseif event == "MAIL_INBOX_UPDATE" then
-    update("mail", mail)
-    update("mailLinks", mailLinks)
-    update("mailReadAt", mailReadTime)
+    updateMail()
   elseif event == "MAIL_CLOSED" then
     mailOpen = false
   elseif event == "MAIL_SEND_SUCCESS" then

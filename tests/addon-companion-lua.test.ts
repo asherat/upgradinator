@@ -227,6 +227,22 @@ test("each bag slot is looked at once per change, and a read that fails halfway 
   wow.close();
 });
 
+test("what waits in a cash-on-delivery letter counts only once it's paid, and a mailbox that can't be read keeps the last reading and its time", async function leavesOutUnpaidMail() {
+  const wow = await playedCharacter();
+  await wow.run("player.equipLocations[100] = \"INVTYPE_HEAD\"; player.inbox = { { { itemID = 4306, count = 12 } }, { codAmount = 50000, { itemID = 4306, count = 20 }, { itemID = 100, count = 1, link = \"helm\" } } }");
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"MAIL_SHOW\"); fireEvent(\"MAIL_INBOX_UPDATE\")");
+  assert.equal(await savedField(wow, "saved.mail[4306]"), 12);
+  assert.equal(await savedField(wow, "saved.mail[100] == nil and saved.mailLinks[100] == nil"), true);
+  await wow.run("player.inbox[2].codAmount = 0; fireEvent(\"MAIL_INBOX_UPDATE\")");
+  assert.equal(await savedField(wow, "saved.mail[4306]"), 32);
+  assert.equal(await savedField(wow, "saved.mailLinks[100][1]"), "helm");
+  const readAt = await savedField(wow, "saved.mailReadAt");
+  await wow.run("advanceTime(60); player.inbox = {}; GetInboxNumItems = nil; fireEvent(\"MAIL_INBOX_UPDATE\")");
+  assert.equal(await savedField(wow, "saved.mail[4306]"), 32);
+  assert.equal(await savedField(wow, "saved.mailReadAt"), readAt);
+  wow.close();
+});
+
 const SUFFIX_PANTS_LINK = "|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12757:1:28:5253:::::|h[Twilight Pants of Fiery Wrath]|h|r";
 const SUFFIX_PANTS_OTHER_LINK = "|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12758:1:28:5253:::::|h[Twilight Pants of the Owl]|h|r";
 

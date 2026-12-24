@@ -215,6 +215,14 @@ function GetInboxNumItems()
   return #player.inbox
 end
 
+function GetInboxHeaderInfo(index)
+  local letter = player.inbox[index]
+  if letter then
+    return nil, nil, "Sender", "Subject", 0, letter.codAmount or 0, 29.9, #letter
+  end
+  return nil
+end
+
 function GetInboxItem(index, attachment)
   local letter = player.inbox[index]
   local item = letter and letter[attachment]
