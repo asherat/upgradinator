@@ -1,6 +1,6 @@
 import { heldValueOf, moneyBackForCount, moneyBackOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
-import { buyOffer, isCheaperToCraft } from "./crafting-plan.ts";
+import { buyOffer, isCheaperToCraft, marketCost } from "./crafting-plan.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
 import { patternOf, rankFeesFor, recipeColor, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeColor } from "./profession-recipes.ts";
@@ -14,6 +14,7 @@ interface PlanBasis {
   pricing: Pricing;
   candidates: Candidate[];
   candidatesBySkill: Map<number, Candidate[]>;
+  toolCosts: Map<number, number>;
   held: HeldStock;
   leftOut: number[];
   neededByOthers: Set<number>;
@@ -113,31 +114,43 @@ function lessonFor(info: RecipeInfo, skill: number): GuideLesson {
   return { recipeId: info.recipe.id, itemId: info.recipe.itemId, learnAt: Math.max(skill, info.levels[0]), teachingItemId: patternOf(info.recipe), cost: info.learnCost || 0 };
 }
 
-function makerOf(pricing: Pricing, itemId: number): RecipeInfo | null {
-  let found: RecipeInfo | null = null;
-  pricing.infos.forEach(function check(info) {
-    if (info.recipe.itemId === itemId) {
-      found = info;
-    }
-  });
-  return found;
-}
-
 function toolRecipe(pricing: Pricing, categoryId: number, supply: Supply): RecipeInfo | null {
   const itemId = toolCategory(categoryId).itemId;
   if (itemId === null || !isCheaperToCraft(itemId, supply)) {
     return null;
   }
-  return makerOf(pricing, itemId);
+  for (const info of pricing.infos.values()) {
+    if (info.recipe.itemId === itemId && (info.isKnown || info.learnCost !== null)) {
+      return info;
+    }
+  }
+  return null;
 }
 
-function canGetTool(pricing: Pricing, categoryId: number, supply: Supply): boolean {
+function toolCostOf(pricing: Pricing, categoryId: number, supply: Supply): number | null {
   const itemId = toolCategory(categoryId).itemId;
-  if (itemId === null || buyOffer(itemId, supply) !== null) {
-    return true;
+  if (itemId === null) {
+    return null;
   }
-  const maker = makerOf(pricing, itemId);
-  return maker === null || maker.isKnown || maker.learnCost !== null;
+  if (toolRecipe(pricing, categoryId, supply) !== null) {
+    return marketCost(itemId, supply);
+  }
+  const offer = buyOffer(itemId, supply);
+  if (offer === null) {
+    return null;
+  }
+  return offer.price;
+}
+
+function toolCostsOf(pricing: Pricing, supply: Supply): Map<number, number> {
+  const costs = new Map<number, number>();
+  for (const categoryId of Object.keys(window.FOREVER_TOOLS.categories).map(Number)) {
+    const cost = toolCostOf(pricing, categoryId, supply);
+    if (cost !== null) {
+      costs.set(categoryId, cost);
+    }
+  }
+  return costs;
 }
 
 export function lessonRecipeId(lesson: GuideLesson): number {
@@ -232,12 +245,8 @@ function recipesNeededByOthers(pricing: Pricing, candidates: Candidate[]): Set<n
 function planBasis(profession: string, from: number, options: GuideOptions, supply: Supply, earlier: PlannedGuide[]): PlanBasis {
   const held = options.held || new Map<number, number>();
   const pricing: Pricing = { profession: profession, canCraft: options.canCraft, countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), held, supply), cache: new Map() };
-  const candidates = candidatesFor(pricing, from, supply).filter(function hasToolsInReach(candidate) {
-    return missingTools(candidate.info.recipe, options.ownedTools).every(function isInReach(categoryId) {
-      return canGetTool(pricing, categoryId, supply);
-    });
-  });
-  return { pricing: pricing, candidates: candidates, candidatesBySkill: new Map(), held: heldStockOf(held, candidates, supply), leftOut: options.leftOutRecipeIds || [], neededByOthers: recipesNeededByOthers(pricing, candidates), earlier: earlier };
+  const candidates = candidatesFor(pricing, from, supply);
+  return { pricing: pricing, candidates: candidates, candidatesBySkill: new Map(), toolCosts: toolCostsOf(pricing, supply), held: heldStockOf(held, candidates, supply), leftOut: options.leftOutRecipeIds || [], neededByOthers: recipesNeededByOthers(pricing, candidates), earlier: earlier };
 }
 
 function candidatesAt(basis: PlanBasis, skill: number): Candidate[] {
@@ -548,7 +557,7 @@ function stepFor(planning: GuidePlanning, candidate: Candidate, bundle: Bundle, 
 function obtainTools(planning: GuidePlanning, step: GuideStep, recipe: Recipe, newTools: number[], skill: number): void {
   const obtained = planning.progress.obtained;
   step.tools = newTools;
-  step.toolCost = missingToolsCost(recipe, obtained, planning.supply) || 0;
+  step.toolCost = missingToolsCost(recipe, obtained, planning.basis.toolCosts) || 0;
   for (const categoryId of newTools) {
     obtained.push(categoryId);
     const recipeForTool = toolRecipe(planning.basis.pricing, categoryId, planning.supply);
@@ -625,7 +634,7 @@ function planGuide(basis: PlanBasis, from: number, to: number, options: GuideOpt
 function planNewGuide(basis: PlanBasis, from: number, to: number, options: GuideOptions, inputs: PlanInputs, inputsKey: string, supply: Supply): PlannedGuide {
   const planning = startPlanning(basis, from, to, options, inputs, supply);
   for (let skill = from; skill < to; skill += 1) {
-    const candidate = bestCandidate(candidatesAt(basis, skill), skill, planning.progress, planning.current, supply);
+    const candidate = bestCandidate(candidatesAt(basis, skill), skill, planning.progress, planning.current, basis.toolCosts);
     planning.current = candidate;
     if (candidate === null) {
       planning.guide.stuckAt = skill;

@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/realm.ts";
 import { bestCandidate, bundleAt, startProgress, useBundle } from "../web/src/profession-bundles.ts";
-import type { Supply } from "../web/src/crafting-plan.ts";
 import type { HeldStock } from "../web/src/profession-bundles.ts";
 import type { Candidate, CandidateInput } from "../web/src/profession-candidates.ts";
 
@@ -130,10 +129,9 @@ test("the current recipe is kept unless another is a tenth better, also when a p
   const shirts = earning(1, SHIRT, 30);
   const bolts = earning(2, BOLT, 31);
   const robes = earning(3, 2570, 40);
-  const supply = { tsm: null, questie: null, factionLetter: "H", barteringRank: 0, stock: [], disenchant: null, hasEnchanter: false, usesCooldowns: false } as Supply;
   function progress() {
     return startProgress([shirts, bolts, robes], { valuesStock: false, moneyBackShare: 1 }, [], [], heldStock([]), new Map());
   }
-  assert.equal(bestCandidate([shirts, bolts], 10, progress(), shirts, supply), shirts, "earning 21 a point instead of 20 isn't a tenth better");
-  assert.equal(bestCandidate([shirts, robes], 10, progress(), shirts, supply), robes, "earning 30 instead of 20 is");
+  assert.equal(bestCandidate([shirts, bolts], 10, progress(), shirts, new Map()), shirts, "earning 21 a point instead of 20 isn't a tenth better");
+  assert.equal(bestCandidate([shirts, robes], 10, progress(), shirts, new Map()), robes, "earning 30 instead of 20 is");
 });

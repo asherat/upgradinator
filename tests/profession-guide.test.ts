@@ -2289,6 +2289,17 @@ test("skipping the pattern of a rod leaves out the enchants that need it, and th
   assert.ok(skipped.total > guide.total);
 });
 
+test("a rod whose recipe is skipped is bought at what it sells for, never taught for free", function buysRodWithSkippedRecipe() {
+  setUp(Object.assign({}, ENCHANTING, { prices: { [DUST]: auction(10), [SILVER_ROD]: auction(500) }, trainingCosts: { recipes: { 11: 100 }, ranks: {} } }));
+  window.FOREVER_CRAFTING_ITEMS[SILVER_ROD].bindOnPickup = false;
+  function rodOf(skippedRecipeIds: number[]): unknown[] {
+    const guide = buildGuide("Enchanting", 20, 30, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [373], skippedRecipeIds: skippedRecipeIds }, currentSupply());
+    return [guide.steps[0].toolCost, guide.lessons.map(function costOf(lesson) { return [lesson.recipeId, lesson.cost]; })];
+  }
+  assert.deepEqual(rodOf([]), [30, [[13, 0], [11, 100]]]);
+  assert.deepEqual(rodOf([11]), [500, [[13, 0]]]);
+});
+
 test("a trainer recipe whose fee isn't earned back before the plan ends is left out, with no skip cost shown", function leavesOutPaidRecipe() {
   setUp({
     recipes: [
