@@ -5,7 +5,7 @@ import { itemUsableLevel } from "./item-levels.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { ownedCopies, ownedSources } from "./owned-gear.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, unitCost } from "./prices.ts";
-import { isEliteQuest, isQuestForCharacter, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
+import { isEliteQuest, isOtherClassQuest, isQuestForCharacter, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
 import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
@@ -140,7 +140,7 @@ function itemDataSources(item: Item, snapshot: Snapshot, character: Character, c
       sources.push(source);
       continue;
     }
-    if (context.otherFactionQuestIds.has(source.questId) || !isQuestForCharacter(source.questId, snapshot, folder)) {
+    if (context.otherFactionQuestIds.has(source.questId) || isOtherClassQuest(source, snapshot) || !isQuestForCharacter(source.questId, snapshot, folder)) {
       continue;
     }
     listedQuestIds.add(source.questId);

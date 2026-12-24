@@ -311,6 +311,10 @@ export function questieQuest(questId: number, folder: FolderData): QuestieQuest 
   return folder.questie.quests[questId] || null;
 }
 
+export function isOtherClassQuest(source: ItemSource, snapshot: Snapshot): boolean {
+  return source.zone !== undefined && source.zone in CLASS_BITS && source.zone !== snapshot.className;
+}
+
 export function isQuestForCharacter(questId: number, snapshot: Snapshot, folder: FolderData): boolean {
   if (completedQuests(snapshot).has(questId)) {
     return false;

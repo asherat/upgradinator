@@ -470,10 +470,18 @@ test("while questing, a quest of your own class counts wherever you level, from 
   const { character, snapshot, state } = resetPlanner([classCloak, otherClassCloak, cityCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   assert.deepEqual(routeAvailability(classCloak, snapshot, character, state), { level: 44, leg: null });
   assert.equal(isOffPath(classCloak, snapshot, character, state), false);
-  assert.equal(isOffPath(otherClassCloak, snapshot, character, state), true);
+  assert.deepEqual(sourcesForCharacter(otherClassCloak, snapshot, character, state), []);
   assert.equal(isOffPath(cityCloak, snapshot, character, state), true);
   character.playstyle = "dungeons";
   assert.equal(isOffPath(classCloak, snapshot, character, state), true);
+});
+
+test("without Questie or a path another class's quest reward isn't suggested, your own class's is", function leavesOutOtherClassQuests() {
+  const shieldCloak = sampleItem({ id: 187, name: "Shield Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 20 }, sources: [questSource(903, "Shield Lesson", "Warrior")] });
+  const groveCloak = sampleItem({ id: 188, name: "Grove Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(902, "Grove Lesson", "Druid")] });
+  const { character, snapshot, state } = resetPlanner([shieldCloak, groveCloak], { playstyle: "questing" });
+  assert.equal(state.questie, null);
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("BACK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Grove Cloak"]);
 });
 
 test("a class quest Battle.net names no zone for counts wherever you level too, by the class Questie files it under", function unzonedClassQuestCountsAnywhere() {
