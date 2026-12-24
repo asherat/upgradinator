@@ -174,7 +174,7 @@ function sourceCandidates(node: PlanNode, context: CrafterContext, profession: s
   }
   const recipe = craftRecipeOf(node, supply);
   if (recipe !== null && recipe.profession !== profession && node.craftTotal !== null && node.canCraft && context.canCraft(recipe)) {
-    candidates.push({ source: "craft", crafter: context.crafterElsewhere(recipe), total: node.craftTotal });
+    candidates.push({ source: "craft", crafter: context.crafterElsewhere(recipe, node.stockOwner), total: node.craftTotal });
   }
   return candidates;
 }

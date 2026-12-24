@@ -248,7 +248,7 @@ function splitOffComponents(planned: PlannedStep, components: CraftedComponent[]
       skill = reached;
       continue;
     }
-    if (component.ticked || context.crafterElsewhere(component.recipe) === null) {
+    if (component.ticked || context.crafterElsewhere(component.recipe, null) === null) {
       planned.firstCrafts.push({ itemId: component.itemId, crafts: component.count, made: component.count * component.recipe.quantity, mayGivePoints: componentChance(component, skill, chanceBonus) > 0, ticked: component.ticked, tick: prepTickOf(planned, component) });
     }
   }

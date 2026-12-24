@@ -103,12 +103,10 @@ function tallyCraftedItems(tallies: Map<string, CharacterTally>, node: PlanNode,
 }
 
 function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownName: string): void {
-  if (node.crafter === null || !isCraftedByAlt(node, ownName)) {
-    return;
-  }
+  const maker = node.crafter || ownName;
   const consumer = node.stockOwner || ownName;
-  if (consumer !== node.crafter) {
-    addSend(tallies, node.crafter, consumer, node.itemId, madeBy(node), "crafted", ownName);
+  if (node.craftCount > 0 && maker !== consumer) {
+    addSend(tallies, maker, consumer, node.itemId, madeBy(node), "crafted", ownName);
   }
 }
 

@@ -134,7 +134,7 @@ export interface PlanNode {
   stockOwner: string | null;
 }
 
-export type CrafterLookup = (recipe: Recipe) => string | null;
+export type CrafterLookup = (recipe: Recipe, consumer: string | null) => string | null;
 
 function noOtherCrafter(): string | null {
   return null;
@@ -649,7 +649,7 @@ interface Planning {
 function craftRemainder(node: PlanNode, remaining: number, recipe: Recipe, depth: number, path: number[], planning: Planning): void {
   node.recipe = recipe;
   node.craftCount = Math.ceil(remaining / recipe.quantity);
-  node.crafter = planning.options.crafters(recipe) || node.stockOwner;
+  node.crafter = planning.options.crafters(recipe, node.stockOwner);
   const nextPath = path.concat([node.itemId]);
   for (const reagent of recipe.reagents) {
     const market = materialMarket(reagent[0], depth + 1, nextPath, planning.supply);

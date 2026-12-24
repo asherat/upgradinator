@@ -2550,6 +2550,47 @@ test("an alt that crafts with a part another alt makes collects that alt's mail 
   ]);
 });
 
+function boltsWithDustOnlyYouMake(dustPrices: TsmPrices["prices"]): ProfessionData {
+  return Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, {
+    recipes: SHIRTS_FROM_SMELTED_BOLTS.recipes.map(function onlyYouMakeDust(recipe) {
+      if (recipe.itemId === DUST) {
+        return Object.assign({}, recipe, { profession: "Enchanting" });
+      }
+      return recipe;
+    }),
+    prices: Object.assign({ [LINEN]: auction(1), [WOOL]: auction(1), [BOLT]: auction(100) }, dustPrices)
+  });
+}
+
+test("an alt that crafts with a part only your crafter can make buys that part, or gets it by mail when nothing sells it", function buysPartOnlyYouMake() {
+  const steps = [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })];
+  function groupsWith(dustPrices: TsmPrices["prices"]): unknown[][] {
+    const character = setUp(boltsWithDustOnlyYouMake(dustPrices));
+    addMiner("Horde", [6]);
+    state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
+    return describeGroups(stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: steps })), null, character)[0].groups);
+  }
+  assert.deepEqual(groupsWith({ [DUST]: auction(40) }), [
+    [1, "Alt Smith", "log in, buy, craft, mail", [["Buy", "on the auction house", [["2×", DUST]]], ["Buy", "on the auction house", [["2×", LINEN]]], ["Craft", "makes 4, 2 per craft", [["2×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
+    [2, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
+  ]);
+  assert.deepEqual(groupsWith({}), [
+    [1, "Test Hero", "log in, mail", [["Mail to Alt Smith", "postage for 1 stack", [["2×", DUST, "2 crafted"]]]], []],
+    [2, "Alt Smith", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Test Hero", "", [["2×", DUST]]], ["Buy", "on the auction house", [["2×", LINEN]]], ["Craft", "makes 4, 2 per craft", [["2×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
+    [3, "Test Hero · auction house", "", [["Buy", "on the auction house", [["2×", WOOL]]]], []],
+    [4, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
+  ]);
+});
+
+test("a part goes to the alt that crafts with it when that alt knows its recipe, not to another alt who knows it too", function altMakesItsOwnPart() {
+  const character = setUp(SHIRTS_FROM_SMELTED_BOLTS);
+  addMiner("Horde", [6, 7]);
+  state.settings.characters.splice(1, 0, { slug: "alt-forger", displayName: "Alt Forger", hiddenItemIds: [] });
+  state.snapshots["alt-forger"] = Object.assign({}, state.snapshots["alt-smith"], { professions: [{ name: "Mining", skillPoints: 100, recipeIds: [7] }] });
+  const guide = guideOf({ from: 1, to: 5, steps: [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })] });
+  assert.deepEqual(stageRows(savedPlan(guide), null, character)[0].groups.map(function nameOf(group) { return group.name; }), ["Alt Smith", "Test Hero"]);
+});
+
 test("your crafter mails an alt what it holds of the materials that alt crafts with, first of all", function crafterMailsAlt() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 3 } }), inventoryCharacter("Alt Smith", {})]);
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));

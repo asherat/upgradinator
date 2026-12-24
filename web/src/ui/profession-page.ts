@@ -731,8 +731,17 @@ function crafterElsewhere(character: Character | null, profession: string, recip
   return otherCrafter(character, recipe);
 }
 
+function isKnownBy(name: string, recipe: Recipe): boolean {
+  return state.settings.characters.some(function isTheirs(character) {
+    return character.displayName === name && knowsRecipe(snapshotOf(character), recipe.profession, recipe.id);
+  });
+}
+
 function craftersFor(character: Character | null, profession: string): CrafterLookup {
-  return function crafterOf(recipe: Recipe): string | null {
+  return function crafterOf(recipe: Recipe, consumer: string | null): string | null {
+    if (consumer !== null && isKnownBy(consumer, recipe)) {
+      return consumer;
+    }
     const crafter = crafterElsewhere(character, profession, recipe);
     if (crafter === null) {
       return null;
