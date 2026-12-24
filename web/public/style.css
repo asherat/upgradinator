@@ -533,8 +533,13 @@ button:disabled {
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-.paperdoll .item-icon.quality-common {
-  border-color: #ece6da;
+.paperdoll .item-icon {
+  --quality-poor: #9d9d9d;
+  --quality-common: #ece6da;
+  --quality-uncommon: #3ee03e;
+  --quality-rare: #4aa3ff;
+  --quality-epic: #c27cf5;
+  --quality-legendary: #ff9a2e;
 }
 
 .item-icon {

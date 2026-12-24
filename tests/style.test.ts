@@ -158,3 +158,11 @@ test("the crafting page's sharing tick box stays beside its long text", function
   assert.equal(declared(".checkbox-line", "flex-wrap"), "wrap");
   assert.equal(declared(".checkbox-line.crafting-share", "flex-wrap"), "nowrap");
 });
+
+test("quality borders stand out on the character pane, which is dark in both themes", function qualityBordersOnDoll() {
+  const scene = themeColours("").get("--scene-top") as string;
+  for (const quality of ["poor", "common", "uncommon", "rare", "epic", "legendary"]) {
+    const border = declared(".paperdoll .item-icon", "--quality-" + quality);
+    assert.ok(border !== undefined && contrast(border, scene) >= READABLE_CONTRAST, quality);
+  }
+});
