@@ -201,12 +201,26 @@ test("the settings tabs select the open tab, let only it take focus, and hide th
 
 test("the WoW folder settings tick each data source that was found", function sourceChecklist() {
   resetPlanner();
+  state.wowFolderConnected = true;
   state.questie = questieDetails({});
   const rows = settingsFolderView().sources;
   assert.deepEqual(rows.map(function classOf(row) { return [row.key, row.className]; }), [
     ["addon-status", ""], ["questie-status", "source-found"], ["tsm-status", ""]
   ]);
   assert.equal(rows[1].text, "QuestieDB test: sources for 0 items.");
+  state.wowFolderConnected = false;
+});
+
+test("a folder that isn't being read gets no source lines, so nothing says to install an addon that may be there, and only a known folder can be disconnected", function unreadFolderSettings() {
+  resetPlanner();
+  state.wowFolderConnected = false;
+  state.folderNeedsPermission = true;
+  assert.deepEqual(settingsFolderView(), { status: "Not connected.", sources: [], canDisconnect: true });
+  state.folderNeedsPermission = false;
+  assert.deepEqual(settingsFolderView(), { status: "Not connected.", sources: [], canDisconnect: false });
+  state.wowFolderConnected = true;
+  assert.equal(settingsFolderView().canDisconnect, true);
+  state.wowFolderConnected = false;
 });
 
 test("the tool pages' data status asks for the folder, shows the price date as a chip, and leaves what's missing to the notices", function dataStatus() {

@@ -263,6 +263,7 @@ function sourceStatusRow(source: DataSource, wording: SourceStatusWording): Sour
 interface SettingsFolderView {
   status: string;
   sources: SourceStatusRow[];
+  canDisconnect: boolean;
 }
 
 function folderStatusText(): string {
@@ -275,14 +276,22 @@ function folderStatusText(): string {
   return "Not connected.";
 }
 
+function sourceStatusRows(): SourceStatusRow[] {
+  if (!state.wowFolderConnected) {
+    return [];
+  }
+  return [
+    sourceStatusRow("addon", addonStatusText),
+    sourceStatusRow("questie", questieStatusText),
+    sourceStatusRow("tsm", tsmStatusText)
+  ];
+}
+
 export function settingsFolderView(): SettingsFolderView {
   return {
     status: folderStatusText(),
-    sources: [
-      sourceStatusRow("addon", addonStatusText),
-      sourceStatusRow("questie", questieStatusText),
-      sourceStatusRow("tsm", tsmStatusText)
-    ]
+    sources: sourceStatusRows(),
+    canDisconnect: state.wowFolderConnected || state.folderNeedsPermission
   };
 }
 
