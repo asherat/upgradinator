@@ -205,6 +205,8 @@ test("an upgrade's subtitle says whether you can use it now, from which level, o
   assert.equal(optionSubtitle(candidateOf(helm, { availableLevel: 45 }), snapshot), "Leather · level 45");
   helm.levelEstimated = true;
   assert.equal(optionSubtitle(candidateOf(helm, { availableLevel: 45 }), snapshot), "Leather · about level 45");
+  const ring = sampleItem({ id: 8, slot: "FINGER", itemSubclass: "Miscellaneous" });
+  assert.equal(optionSubtitle(candidateOf(ring, { availableLevel: 43 }), snapshot), "usable now");
 });
 
 test("a loss shows only its amount in the spec's unit, and no change shows ±0", function gainViews() {

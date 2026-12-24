@@ -271,15 +271,21 @@ export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snap
   return { title: upgradeItem.name, titleClass: qualityClass(upgradeItem.quality), subtitle: subtitle, lines: lines };
 }
 
-export function optionSubtitle(candidate: Candidate, snapshot: Snapshot): string {
-  const item = candidate.item;
+function availableText(candidate: Candidate, snapshot: Snapshot): string {
   if (candidate.availableLevel <= snapshot.level) {
-    return item.itemSubclass + " · usable now";
+    return "usable now";
   }
-  if (candidate.availableLevel > itemUsableLevel(item, snapshot, state)) {
-    return item.itemSubclass + " · from level " + candidate.availableLevel;
+  if (candidate.availableLevel > itemUsableLevel(candidate.item, snapshot, state)) {
+    return "from level " + candidate.availableLevel;
   }
-  return item.itemSubclass + " · " + levelText(item, snapshot, "level ");
+  return levelText(candidate.item, snapshot, "level ");
+}
+
+export function optionSubtitle(candidate: Candidate, snapshot: Snapshot): string {
+  if (candidate.item.itemSubclass === "Miscellaneous") {
+    return availableText(candidate, snapshot);
+  }
+  return candidate.item.itemSubclass + " · " + availableText(candidate, snapshot);
 }
 
 export type OptionKind = "best" | "quicker" | "onTheWay" | "offPath";
