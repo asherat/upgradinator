@@ -1618,6 +1618,23 @@ test("a stage says which of its materials to buy if a limited-stock vendor has t
   assert.deepEqual(shopVendorTips(guide, character), []);
 });
 
+test("a limited-stock vendor's price is weighed against what crafting the few your bags don't cover costs", function vendorTipForTheRest() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 3, profession: "Tailoring", itemId: BOLT, quantity: 10, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 10, 15, 20], 3: [1, 10, 15, 20] },
+    prices: { [LINEN]: auction(100), [BOLT]: auction(300) },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", { bags: { [BOLT]: 8 } })])
+  });
+  window.FOREVER_CRAFTING_ITEMS[BOLT].vendorPrice = 50;
+  state.questie = questieDetails({ items: { [BOLT]: questieItem([{ type: "vendor", friendlyTo: "AH" }]) } });
+  window.FOREVER_VENDOR_LIMITS = { [BOLT]: { H: 4 } };
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 10, crafts: 9, reagents: [[BOLT, 1]] });
+  assert.deepEqual(shopVendorTips(guideOf({ from: 1, to: 10, steps: [step] }), character), [BOLT + " buy 50"], "the 1 still needed takes a batch costing 100");
+});
+
 test("skipping a pattern makes a new plan without it, and Undo brings it back", function skipsAndRestoresPattern() {
   const character = setUp({
     recipes: [
@@ -2931,6 +2948,25 @@ test("a costly step not started yet buys for the crafts you'd need 3 times in 4 
   assert.equal(stage.steps[0].firstBatch, "17 first");
   assert.equal(stage.stillToBuy, 19 * 10);
   assert.equal(planTotals(saved, 100, character).total, 19 * 10);
+});
+
+test("a pattern only the later batch's crafts need still counts in what's still to buy", function countsLaterBatchPattern() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN }
+    ],
+    levels: {},
+    prices: { [LINEN]: auction(10), [BOLT]: auction(100), [PATTERN]: auction(500) },
+    inventory: heroHolding({ [BOLT]: 17 }, 1000)
+  });
+  const saved = costlyLinenFrom100To115();
+  window.FOREVER_RECIPE_LEVELS = { 1: [1, 100, 120, 140], 5: [1, 10, 20, 30] };
+  saved.guide.steps[0].reagents = [[BOLT, 1]];
+  saved.guide.lessons = [{ recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: PATTERN, cost: 500 }];
+  const planned = planSteps(saved, heroAt(100), planSupply()).steps[0];
+  assert.deepEqual([planned.firstBatch, linenBought(planned.plans), linenBought(planned.laterPlans)], [17, 0, 2]);
+  assert.equal(costStillToBuy(stageRows(saved, 100, character)), 2 * 10 + 500);
 });
 
 test("a costly step your characters hold the materials for is planned whole: only buying comes in batches", function heldStockNeedsNoBatch() {

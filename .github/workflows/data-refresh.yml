@@ -87,6 +87,11 @@ jobs:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           ADDON_TAG: addon-v${{ steps.addon.outputs.version }}
         run: |
+          git fetch origin main
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "::error title=Addon not uploaded::main moved since this job checked it out. Re-run the failed jobs."
+            exit 1
+          fi
           VERSION=$(sed -n 's/^## Version: *//p' addons/Upgradinator/Upgradinator.toc | tr -d '\r')
           (cd addons && zip -r "../Upgradinator-$VERSION.zip" Upgradinator)
           python3 -I tools/upload_addon.py

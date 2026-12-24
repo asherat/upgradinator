@@ -112,6 +112,19 @@ test("a material's AH, Vendor or Craft decides only what your characters don't h
   assert.deepEqual(materialModeChoices(plannedList()[0].root.children[0]), [], "nothing to choose when your characters have them all");
 });
 
+test("a material's Craft button prices the rest with whole batches of its parts too", function craftPricesRestWithPartBatches() {
+  const recipes: Recipe[] = [
+    { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[KIT, 1]] },
+    { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 1, reagents: [[THREAD, 1]] },
+    { id: 3, profession: "Leatherworking", itemId: THREAD, quantity: 10, reagents: [[LEATHER, 1]] }
+  ];
+  const state = setUp({ entries: [{ itemId: ARMOR, quantity: 10 }], recipes: recipes, prices: { [LEATHER]: auction(100), [KIT]: auction(50) }, inventory: inventoryOf([inventoryCharacter("Alt", { bags: { [KIT]: 9 } })]) });
+  state.questie = questieDetails({ items: {} });
+  assert.deepEqual(materialSummary(plannedList()[0].root.children[0]), [["AH ", true, true, 50, ""], ["Craft ", false, true, 100, ""]], "the 1 still needed takes a batch of 10 parts");
+  chooseMode(KIT, "craft");
+  assert.equal(plannedList()[0].root.children[0].cost, 100);
+});
+
 test("the planner's own pick keeps its outline after you choose another way", function plannersPickOutlined() {
   const kitRecipe: Recipe = { id: 2, profession: "Leatherworking", itemId: KIT, quantity: 5, reagents: [[LEATHER, 1]] };
   const armorWithKit: Recipe = { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[LEATHER, 4], [THREAD, 2], [KIT, 1]] };

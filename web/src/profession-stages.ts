@@ -375,8 +375,8 @@ function isBoughtOrCrafted(node: PlanNode): boolean {
 }
 
 function planUnitCost(node: PlanNode): number | null {
-  if (node.craftCount > 0 && node.craftTotal !== null) {
-    return node.craftTotal / node.quantity;
+  if (node.craftCount > 0 && node.restCraftTotal !== null) {
+    return node.restCraftTotal / (node.quantity - node.ownUsed);
   }
   if (node.buyOffer !== null) {
     return node.buyOffer.price;
@@ -465,7 +465,7 @@ export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
   for (const stage of stages) {
     for (const planned of stage.steps) {
       if (!planned.done) {
-        addCraftedRecipes(recipeIds, planned.step.recipeId, planned.plans);
+        addCraftedRecipes(recipeIds, planned.step.recipeId, planned.plans.concat(planned.laterPlans));
       }
     }
   }

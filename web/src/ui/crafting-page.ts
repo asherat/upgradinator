@@ -3,7 +3,7 @@ import { aggregatePlans, canBeHad, chosenSource, collectNodes, craftingItem, isB
 import { crafting, saveCraftingList } from "./crafting-settings.ts";
 import { crafterInScope, currentSupply, inventoryCharactersInScope, snapshotsInScope } from "./price-scope.ts";
 import { classIconUrl, qualityClass } from "../prices.ts";
-import type { ChoosableMode, CraftingEntry, InventoryCharacter, MaterialSource, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, Supply, TakingLine } from "../crafting-plan.ts";
+import type { ChoosableMode, CraftingEntry, InventoryCharacter, MaterialSource, Plan, PlanNode, PlanTotals, Recipe, ShoppingLine, TakingLine } from "../crafting-plan.ts";
 import { takingPlaces } from "./inventory-text.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { classKeyOf, knowsRecipe, professionOf, setStatus, state } from "../state.ts";
@@ -40,9 +40,9 @@ function modeChoice(node: PlanNode, mode: ChoosableMode): MaterialChoice {
   return pricedChoice(facts, sourceTotal(node, mode));
 }
 
-function materialChoice(node: PlanNode, source: MaterialSource, supply: Supply): MaterialChoice {
+function materialChoice(node: PlanNode, source: MaterialSource): MaterialChoice {
   const facts = { mode: source, pressed: chosenSource(node) === source, recommended: recommendedSource(node) === source, crafter: null };
-  return pricedChoice(facts, restTotal(node, source, supply));
+  return pricedChoice(facts, restTotal(node, source));
 }
 
 function buyableSources(node: PlanNode): MaterialSource[] {
@@ -63,9 +63,8 @@ export function materialModeChoices(node: PlanNode): MaterialChoice[] {
   if (node.quantity - node.ownUsed <= 0) {
     return [];
   }
-  const supply = currentSupply();
   return buyableSources(node).map(function choiceFor(source) {
-    return materialChoice(node, source, supply);
+    return materialChoice(node, source);
   });
 }
 
