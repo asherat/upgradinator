@@ -1,4 +1,5 @@
 import "./legacy.ts";
+import { dungeonEntranceIn } from "./dungeon-places.ts";
 import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonByName, dungeonPartsForArea, questParts } from "./route.ts";
@@ -23,6 +24,13 @@ interface StepOutside {
   zone: string;
 }
 
+function isInOtherSidesCapital(zone: string, factionType: string): boolean {
+  const capitals = window.GAME_RULES.capitals;
+  return Object.keys(capitals).some(function holdsZone(side) {
+    return side !== factionType && capitals[side].indexOf(zone) !== -1;
+  });
+}
+
 function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon, progress: QuestProgress): StepOutside | null {
   const steps = characterChainSteps(questie, questId, snapshot);
   const chain = chainProgress(steps, progress.completed);
@@ -33,6 +41,9 @@ function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Sna
     return isStillToPickUp(step, progress);
   })[0];
   if (next === undefined || next.starter === null || !next.starter.zone || dungeon.areas.indexOf(next.starter.zone) !== -1) {
+    return null;
+  }
+  if (isInOtherSidesCapital(next.starter.zone, snapshot.factionType) && dungeonEntranceIn(questie, dungeon.name)?.zone !== next.starter.zone) {
     return null;
   }
   return { stepId: next.id, zone: next.starter.zone };
