@@ -774,6 +774,13 @@ function unlistedQuestieQuests(context: QuestContext, listedQuestIds: Set<number
   return sources;
 }
 
+function goldVendorSource(item: Item, vendor: ItemSource, ownLetter: string, snapshot: Snapshot): ItemSource | null {
+  if (!item.vendorPrice || !vendor.zone || !isGoldVendor(vendor) || String(vendor.friendlyTo).indexOf(ownLetter) === -1) {
+    return null;
+  }
+  return Object.assign({}, vendor, { price: discountedVendorPrice(item.vendorPrice, perkRank(snapshot, "Bartering")) });
+}
+
 function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Snapshot): ItemSource[] {
   const sources: ItemSource[] = [];
   const ownLetter = factionLetterOf(snapshot.factionType);
@@ -789,18 +796,14 @@ function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Sn
     if (isWorldDrop && isDropSource(source)) {
       continue;
     }
-    const friendlyTo = source.friendlyTo;
-    if (source.type === "vendor" && typeof friendlyTo === "string" && friendlyTo.indexOf(ownLetter) === -1) {
+    if (source.type !== "vendor") {
+      sources.push(source);
       continue;
     }
-    if (source.type === "vendor" && !isGoldVendor(source)) {
-      continue;
+    const sold = goldVendorSource(item, source, ownLetter, snapshot);
+    if (sold !== null) {
+      sources.push(sold);
     }
-    if (source.type === "vendor" && item.vendorPrice) {
-      sources.push(Object.assign({}, source, { price: discountedVendorPrice(item.vendorPrice, perkRank(snapshot, "Bartering")) }));
-      continue;
-    }
-    sources.push(source);
   }
   return sources;
 }
@@ -1188,10 +1191,7 @@ export function sourceCost(source: ItemSource, snapshot: Snapshot, folder: Folde
     return questMaterialsCost(source, snapshot, folder);
   }
   if (source.type === "vendor") {
-    if (source.price === undefined) {
-      return null;
-    }
-    return source.price;
+    return source.price as number;
   }
   if (isCraftSource(source)) {
     const cost = averageMaterialCost(source, snapshot, folder);
@@ -1230,9 +1230,6 @@ export function isEasySource(source: ItemSource, snapshot: Snapshot, character: 
     return true;
   }
   if (source.type === "vendor") {
-    if (source.price === undefined) {
-      return goldLimitInCopper(character) === null;
-    }
     return isWithinGoldLimit(source.price, character);
   }
   if (isCraftSource(source)) {

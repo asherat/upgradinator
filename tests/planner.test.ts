@@ -204,7 +204,7 @@ test("the gold limit ignores AH prices when nothing is listed", function ignores
   const vendorItem = sampleItem({ id: 7, vendorPrice: 500000 });
   const { character, snapshot, state } = resetPlanner([vendorItem], { maxGoldPerUpgrade: 20 });
   state.tsm = tsmPrices({ prices: { 7: tsmPrice(150000, 0, 0) } });
-  state.questie = questieDetails({ items: { 7: questieItem([{ type: "vendor", npc: "Trader", friendlyTo: "AH" }]) } });
+  state.questie = questieDetails({ items: { 7: questieItem([{ type: "vendor", npc: "Trader", zone: "Orgrimmar", friendlyTo: "AH" }]) } });
   assert.equal(cheapestCost(vendorItem, snapshot, character, state), 500000);
   assert.equal(isWithinGoldLimit(cheapestCost(vendorItem, snapshot, character, state), character), false);
 });
@@ -249,13 +249,18 @@ test("a listed item costs its cheapest listing, not its usual price", function c
   assert.equal(cheapestCost(blade, snapshot, character, state), 31000);
 });
 
-test("a vendor item without a known price is not a quick option under a gold limit", function vendorWithoutPriceIsNotQuick() {
-  const { character, snapshot } = resetPlanner([], { maxGoldPerUpgrade: 20 });
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), false);
-  const selected = selectedCharacter();
-  assert.ok(selected);
-  selected.maxGoldPerUpgrade = null;
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), true);
+test("a vendor sells an item only when its gold price and the vendor's place are known", function vendorNeedsPriceAndPlace() {
+  const priced = sampleItem({ id: 10, vendorPrice: 500 });
+  const unpriced = sampleItem({ id: 11 });
+  const placeless = sampleItem({ id: 12, vendorPrice: 500 });
+  const { character, snapshot, state } = resetPlanner([priced, unpriced, placeless], { maxGoldPerUpgrade: 1 });
+  const vendor = { type: "vendor" as const, npcId: 7, npc: "Trader", zone: "Orgrimmar", friendlyTo: "AH" };
+  state.questie = questieDetails({ items: { 10: questieItem([vendor]), 11: questieItem([vendor]), 12: questieItem([Object.assign({}, vendor, { zone: "" })]) } });
+  const sold = sourcesForCharacter(priced, snapshot, character, state);
+  assert.deepEqual(sold.map(sourceType), ["vendor"]);
+  assert.equal(isEasySource(sold[0], snapshot, character), true);
+  assert.equal(hasKnownSource(unpriced, snapshot, character, state), false);
+  assert.equal(hasKnownSource(placeless, snapshot, character, state), false);
 });
 
 test("random-suffix items are never bought on the AH", function neverBuysSuffixOnAuctionHouse() {
@@ -1236,7 +1241,7 @@ test("items the last game scan didn't find and items that can't be had yet are l
 });
 
 test("a vendor of your own side never drops its goods, but the other side can kill it", function ownSideDropsNothing() {
-  const maul = sampleItem({ id: 19323, name: "Quartermaster's Maul", slot: "TWOHWEAPON" });
+  const maul = sampleItem({ id: 19323, name: "Quartermaster's Maul", slot: "TWOHWEAPON", vendorPrice: 500 });
   const { character, snapshot, state } = resetPlanner([maul]);
   const quartermaster = { npcId: 13218, npc: "Grunnda Wolfheart", zone: "Alterac Valley", friendlyTo: "H" };
   state.questie = questieDetails({ items: { 19323: questieItem([Object.assign({ type: "vendor" as const }, quartermaster), Object.assign({ type: "drop" as const }, quartermaster)]) } });
