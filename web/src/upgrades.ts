@@ -14,7 +14,7 @@ const RARE_CREATURE_RANKS = [CREATURE_RANK.rareElite, CREATURE_RANK.rare];
 
 export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | UnmetNeed | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
 
-export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "limit-worn" | "hidden" | "unusable" | "unsuited-armor" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
+export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "limit-worn" | "hidden" | "unusable" | "unsuited" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
 
 export interface SlotRanking {
   optionsBySlot: Record<string, UpgradeOptions>;
@@ -355,7 +355,7 @@ function wearRejection(search: SlotSearch, item: Item): Rejection | null {
     return "unusable";
   }
   if (!suitsSpec(item, search.specKey, search.snapshot, search.folder)) {
-    return "unsuited-armor";
+    return "unsuited";
   }
   if (!isReputationWithinReach(item, search.snapshot, search.folder)) {
     return "reputation";

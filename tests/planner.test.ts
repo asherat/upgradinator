@@ -790,6 +790,23 @@ test("casters and healers keep lighter armor types; warriors get plate from 40",
   assert.equal(bestArmorType("Rogue", 60), "Leather");
 });
 
+test("an assassination rogue uses daggers from 40, when Mutilate can be learned; the ranged slot and the other rogue specs keep their choice", function assassinationUsesDaggers() {
+  const sword = sampleItem({ slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", usableLevel: 39 });
+  const laterSword = Object.assign({}, sword, { usableLevel: 40 });
+  const dagger = Object.assign({}, laterSword, { itemSubclass: "Dagger" });
+  const bow = Object.assign({}, laterSword, { slot: "RANGED", itemSubclass: "Bow" });
+  const { snapshot, state } = resetPlanner();
+  snapshot.className = "Rogue";
+  snapshot.level = 39;
+  assert.equal(suitsSpec(sword, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(laterSword, "rogue-assassination", snapshot, state), false);
+  snapshot.level = 40;
+  assert.equal(suitsSpec(sword, "rogue-assassination", snapshot, state), false);
+  assert.equal(suitsSpec(dagger, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(bow, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(sword, "rogue-combat", snapshot, state), true);
+});
+
 test("slots are ordered by their biggest improvement, even if it needs a level or two", function ordersSlotsByImprovement() {
   function quest(questId: number): ItemSource[] {
     return [questSource(questId, "Quest " + questId, "Stranglethorn Vale")];

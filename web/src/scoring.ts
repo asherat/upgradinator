@@ -530,13 +530,24 @@ export function bestArmorType(className: string, level: number): string | null {
   return best;
 }
 
+function levelWorn(item: Item, snapshot: Snapshot, folder: FolderData): number {
+  return Math.max(snapshot.level, itemUsableLevel(item, snapshot, folder));
+}
+
+function isMeleeWeapon(item: Item): boolean {
+  return item.itemClass === "Weapon" && !isRangedWeapon(item);
+}
+
 export function suitsSpec(item: Item, specKey: string, snapshot: Snapshot, folder: FolderData): boolean {
+  const spec = rules().specs[specKey];
+  if (spec.daggersFromLevel !== undefined && isMeleeWeapon(item)) {
+    return item.itemSubclass === "Dagger" || levelWorn(item, snapshot, folder) < spec.daggersFromLevel;
+  }
   const armorType = armorTypeOf(item);
-  if (!rules().specs[specKey].bestArmorOnly || armorType === null || ARMOR_TYPES.indexOf(armorType) === -1) {
+  if (!spec.bestArmorOnly || armorType === null || ARMOR_TYPES.indexOf(armorType) === -1) {
     return true;
   }
-  const levelWorn = Math.max(snapshot.level, itemUsableLevel(item, snapshot, folder));
-  return armorType === bestArmorType(snapshot.className, levelWorn);
+  return armorType === bestArmorType(snapshot.className, levelWorn(item, snapshot, folder));
 }
 
 export function isTwoHanded(item: Item | null | undefined): boolean {

@@ -132,7 +132,7 @@ window.GAME_RULES = {
     "hunter-marksmanship": { icon: "ability_marksmanship", label: "Marksmanship", preset: "hunter-ranged", talentTree: "Marksmanship", bestArmorOnly: true },
     "hunter-survival": { icon: "ability_hunter_swiftstrike", label: "Survival", preset: "hunter-melee", talentTree: "Survival", bestArmorOnly: true },
     "rogue-combat": { icon: "ability_backstab", label: "Combat", preset: "rogue-combat", talentTree: "Combat", bestArmorOnly: true },
-    "rogue-assassination": { icon: "ability_rogue_eviscerate", label: "Assassination", preset: "rogue-assassination", talentTree: "Assassination", bestArmorOnly: true },
+    "rogue-assassination": { icon: "ability_rogue_eviscerate", label: "Assassination", preset: "rogue-assassination", talentTree: "Assassination", bestArmorOnly: true, daggersFromLevel: 40 },
     "rogue-subtlety": { icon: "ability_stealth", label: "Subtlety", preset: "rogue-subtlety", talentTree: "Subtlety", bestArmorOnly: true },
     "priest-shadow": { icon: "spell_shadow_shadowwordpain", label: "Shadow", preset: "priest-shadow", talentTree: "Shadow" },
     "priest-holy": { icon: "spell_holy_renew", label: "Holy", preset: "healer", talentTree: "Holy" },

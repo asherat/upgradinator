@@ -243,6 +243,7 @@ interface SpecDefinition {
   preset: string;
   talentTree?: string;
   bestArmorOnly?: boolean;
+  daggersFromLevel?: number;
 }
 
 interface Playstyle {
