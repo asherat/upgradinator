@@ -177,6 +177,19 @@ test("druids can't use plate, and anyone can wear rings", function checksProfici
   assert.equal(canUseItem(sampleItem({ slot: "FINGER", itemSubclass: "Miscellaneous" }), snapshot, state), true);
 });
 
+test("hunters get no thrown weapons, which their shots can't use; warriors and rogues do", function huntersGetNoThrownWeapons() {
+  const { snapshot, state } = resetPlanner();
+  const thrown = sampleItem({ slot: "THROWN", itemClass: "Weapon", itemSubclass: "Thrown" });
+  const bow = sampleItem({ slot: "RANGED", itemClass: "Weapon", itemSubclass: "Bow" });
+  snapshot.className = "Hunter";
+  assert.equal(canUseItem(thrown, snapshot, state), false);
+  assert.equal(canUseItem(bow, snapshot, state), true);
+  for (const className of ["Warrior", "Rogue"]) {
+    snapshot.className = className;
+    assert.equal(canUseItem(thrown, snapshot, state), true, className);
+  }
+});
+
 test("gear that needs a profession is only for a character with that profession at that skill", function checksNeededProfession() {
   const goggles = sampleItem({ skill: "Requires Engineering (245)" });
   const { snapshot, state } = resetPlanner([goggles]);

@@ -50,7 +50,7 @@ window.GAME_RULES = {
       armorFromLevel: { Mail: 40 },
       oneHand: ["Axe", "Sword", "Dagger", "Fist Weapon"],
       twoHand: ["Axe", "Sword", "Polearm", "Staff"],
-      ranged: ["Bow", "Gun", "Crossbow", "Thrown"],
+      ranged: ["Bow", "Gun", "Crossbow"],
       dualWield: true
     },
     "Rogue": {
