@@ -76,6 +76,13 @@ async function checkCraftingPageOnPhone(page: Page, origin: string): Promise<voi
   }
 }
 
+async function checkLicences(page: Page, origin: string): Promise<void> {
+  const answer = await page.request.get(origin + "/licences.txt");
+  if (!answer.ok() || !(await answer.text()).includes("@vue/runtime-core")) {
+    throw new Error("licences.txt lacks Vue's licence");
+  }
+}
+
 function checkVersionStamp(html: string): string[] {
   if (process.env.EXPECT_STAMPED_VERSION === "1" && html.includes("__VERSION__")) {
     return ["the version wasn't stamped into the page"];
@@ -111,6 +118,7 @@ async function main(): Promise<void> {
     await runCheck("professions page makes a First Aid plan", checkProfessionsPage, page, origin, problems);
     await runCheck("crafting page plans a Linen Bandage", checkCraftingPage, page, origin, problems);
     await runCheck("settings open on every page", checkSettingsOnEveryPage, page, origin, problems);
+    await runCheck("the licences of the bundled packages are there", checkLicences, page, origin, problems);
     await runCheck("crafting page adds with suggestions open on a phone", checkCraftingPageOnPhone, page, origin, problems);
     for (const flow of SETUP_FLOWS) {
       const context = await browser.newContext();

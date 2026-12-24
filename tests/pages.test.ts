@@ -76,6 +76,11 @@ test("the footer has a privacy policy and the wowsims MIT notice", function foot
   assert.match(licences, /THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND/);
 });
 
+test("the footer links the licences of the packages the build bundles, which the build writes", function bundledLicences() {
+  assert.match(detailsTitled(footerOf("index.html"), "Licences"), /<a href="licences\.txt">Vue<\/a>/);
+  assert.match(fs.readFileSync(new URL("../vite.config.mts", import.meta.url), "utf8"), /license: \{ fileName: "licences\.txt" \}/);
+});
+
 test("plain data scripts and stylesheets carry the build stamp, and only the page entry is bundled", function buildStamps() {
   for (const fileName of PAGES) {
     const text = pageText(fileName);
