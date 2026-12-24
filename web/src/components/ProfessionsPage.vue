@@ -131,10 +131,6 @@ function stageToggled(stage: StageRow): void {
   }
 }
 
-function comparedChosen(profession: string): void {
-  chooseProfession(profession);
-}
-
 function routesSwitched(choices: StepRoutes): void {
   const saved = savedPlan();
   if (saved !== null) {
@@ -202,7 +198,7 @@ function discard(): void {
 
   <ProfessionPlanTabs v-if="controls.showsTabs" :tabs="controls.tabs" @choose="tabChosen" />
 
-  <ProfessionComparison v-if="controls.hasComparison" :rows="controls.comparedRows" :place="controls.comparedPlace" :note="controls.comparedNote" @choose="comparedChosen" @hide="hideComparison" />
+  <ProfessionComparison v-if="controls.hasComparison" :rows="controls.comparedRows" :place="controls.comparedPlace" :note="controls.comparedNote" @choose="chooseProfession" @hide="hideComparison" />
 
   <section v-if="controls.isMissingPlan" class="panel guide-missing-plan">
     <p class="muted">{{ controls.missingPlanText }}</p>
