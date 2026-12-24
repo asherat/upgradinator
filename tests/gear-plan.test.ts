@@ -23,7 +23,7 @@ function optionsOf(slotKey: string, best: Item, quicker: Item | null): UpgradeOp
 }
 
 function entryPricedAt(price: number | null): PlanEntry {
-  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, offPathNote: "", trainingNote: "", patternNote: "" };
+  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, offPathNote: "", trainingNote: "", reputationNote: "" };
 }
 
 function snapshotWithMoney(money: number | null | undefined): Snapshot {
@@ -253,6 +253,22 @@ test("a quest or drop with no known place is filed under Other with its name, an
   assert.deepEqual(views.map(function questOf(view) { return view.quest?.name; }), ["Voodoo Errand", undefined, undefined]);
   assert.deepEqual(views.map(function npcOf(view) { return view.sourceLine?.npc; }), [undefined, "Soul of the Dunes", undefined]);
   assert.deepEqual(views.map(function unknownOf(view) { return view.unknownText; }), ["", "", "No known way to get it right now"]);
+});
+
+test("a pick says the standing it needs, once, also when that standing is out of reach", function saysReputation() {
+  const seal = sampleItem({ id: 41, name: "Trader's Seal", slot: "FINGER", itemSubclass: "Miscellaneous", reputation: "Requires Sea Traders - Friendly", reputationRequirement: { factionId: 77, tier: 4 }, sources: [{ type: "vendor", npcId: 8, npc: "Trader", zone: "Orgrimmar", price: 50000 }] });
+  const { character, snapshot } = resetPlanner([seal]);
+  togglePick("FINGER_1", seal);
+  function shownNotes(): string[] {
+    const entry = planGroups(character, snapshot)[0].entries[0];
+    return [entry.offPathNote, entry.reputationNote];
+  }
+  snapshot.reputations = { 77: 3 };
+  assert.deepEqual(shownNotes(), ["", "Requires Sea Traders - Friendly (you're Neutral)"]);
+  snapshot.reputations = { 77: 2 };
+  assert.deepEqual(shownNotes(), ["Requires Sea Traders - Friendly (you're Unfriendly)", ""]);
+  snapshot.reputations = { 77: 4 };
+  assert.deepEqual(shownNotes(), ["", ""]);
 });
 
 test("the plan crafts gear unless the auction house is more than 15% cheaper than the materials and the pattern", function prefersCraftWithinMargin() {
