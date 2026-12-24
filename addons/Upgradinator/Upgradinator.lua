@@ -29,6 +29,7 @@ local LISTENED_EVENTS = {
   "ACTIVE_TALENT_GROUP_CHANGED",
   "ACTIVE_COMBAT_CONFIG_CHANGED",
   "SKILL_LINES_CHANGED",
+  "SPELLS_CHANGED",
   "NEW_RECIPE_LEARNED",
   "TRADE_SKILL_LIST_UPDATE",
   "QUEST_LOG_UPDATE",
@@ -374,16 +375,20 @@ local function addMissing(merged, seen, recipeIds)
   end
 end
 
-local function withKnownRecipes(savedIds, skillLineId)
-  local succeeded, knownIds = pcall(knownFromSpellList, skillLineId)
-  if not succeeded or knownIds == nil or #knownIds == 0 then
-    return savedIds
-  end
+local function mergedIds(savedIds, knownIds)
   local merged = {}
   local seen = {}
   addMissing(merged, seen, savedIds or {})
   addMissing(merged, seen, knownIds)
   return merged
+end
+
+local function withKnownRecipes(savedIds, skillLineId)
+  local succeeded, knownIds = pcall(knownFromSpellList, skillLineId)
+  if not succeeded or knownIds == nil or #knownIds == 0 then
+    return savedIds
+  end
+  return mergedIds(savedIds, knownIds)
 end
 
 local function recipesOf(savedIds, skillLineId, scansRecipes)
@@ -588,7 +593,7 @@ local function weaponSpells()
   if #known == 0 then
     return nil
   end
-  return known
+  return mergedIds(current.weaponSpells, known)
 end
 
 local function isUnpaid(letter)
@@ -832,12 +837,20 @@ local function updateProfessions()
   update("professions", professions)
 end
 
+local function updateWeaponSpells()
+  update("weaponSpells", weaponSpells)
+end
+
 local function scheduleTalentsUpdate()
   readAfterLastChange("talents", TALENT_DELAY_SECONDS, updateTalents)
 end
 
 local function scheduleProfessionsUpdate()
   readAfterLastChange("professions", CHANGE_DELAY_SECONDS, updateProfessions)
+end
+
+local function scheduleWeaponSpellsUpdate()
+  readAfterLastChange("weaponSpells", CHANGE_DELAY_SECONDS, updateWeaponSpells)
 end
 
 local function displayName()
@@ -889,6 +902,9 @@ local function onEvent(_, event, ...)
     scheduleTalentsUpdate()
   elseif event == "SKILL_LINES_CHANGED" then
     update("professions", professionsKeepingRecipes)
+    scheduleWeaponSpellsUpdate()
+  elseif event == "SPELLS_CHANGED" then
+    scheduleWeaponSpellsUpdate()
   elseif event == "NEW_RECIPE_LEARNED" then
     updateProfessions()
     scheduleProfessionsUpdate()

@@ -48,7 +48,7 @@ async function savedCharacter(wow: WowClient): Promise<SavedCharacter> {
 
 test("the companion addon listens for every event it saves on", async function theCompanionAddonListensFor() {
   const wow = await playedCharacter();
-  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "SKILL_LINES_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
+  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
     assert.equal(await wow.run("return isListening(\"" + event + "\")"), true, event);
   }
   wow.close();
@@ -321,6 +321,20 @@ test("the weapon types a character has trained are saved by their proficiency sp
   assert.ok(isLuaTable(characters[0].record.weaponSpells));
   wow.close();
 });
+
+for (const event of ["SPELLS_CHANGED", "SKILL_LINES_CHANGED"]) {
+  test("a weapon type trained at a weapon master is saved two seconds after the last " + event + ", without another loading screen", async function savesTrainedWeapon() {
+    const wow = await playedCharacter();
+    await wow.run("player.knownSpells = { [1180] = true }; fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+    await wow.run("spellReads = 0; isKnown = C_SpellBook.IsSpellKnown; C_SpellBook.IsSpellKnown = function(spellId) if spellId == 227 then spellReads = spellReads + 1 end return isKnown(spellId) end");
+    await wow.run("player.knownSpells = { [227] = true }; fireEvent(\"" + event + "\"); advanceTime(1); fireEvent(\"" + event + "\"); advanceTime(1)");
+    assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "1180");
+    await wow.run("advanceTime(1)");
+    assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "1180,227");
+    assert.equal(await wow.run("return spellReads"), 1);
+    wow.close();
+  });
+}
 
 test("the character's race ID is saved with its race name", async function raceIdIsSaved() {
   const wow = await playedCharacter();
