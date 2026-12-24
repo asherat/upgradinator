@@ -376,6 +376,16 @@ test("a pick with a better random suffix stays while you wear the same item with
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Wild Cloak of the Tiger"]);
 });
 
+test("a ring picked without a suffix, since none helps, counts as equipped with whichever suffix it came", function dropsWornRingOfAnySuffix() {
+  const resistance: RandomSuffix = { name: "of Frost Resistance", bonusId: 1, stats: { FROST_RESISTANCE: 17 } };
+  const ring = sampleItem({ id: 4, name: "Opal Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 7 }, randomSuffixes: [resistance] });
+  const { character, snapshot } = resetPlanner([ring]);
+  togglePick("FINGER_1", ring);
+  snapshot.equipment.FINGER_1 = itemWithSuffix(ring, resistance);
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Opal Ring"]);
+  assert.deepEqual(characterPlan(character), {});
+});
+
 test("Refresh keeps a ring pick while it beats either worn ring, filed under the one it beats", function keepsPairPickBeatingOtherSlot() {
   const ring = sampleItem({ id: 71, name: "Middling Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot } = resetPlanner([ring]);

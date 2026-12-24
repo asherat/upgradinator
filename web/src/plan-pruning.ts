@@ -84,7 +84,7 @@ interface PruneContext {
 
 function isWorn(pick: PlanPick, snapshot: Snapshot): boolean {
   return Object.values(snapshot.equipment).some(function isThisPick(worn) {
-    return worn !== undefined && isSamePick(pick, worn);
+    return worn !== undefined && worn.id === pick.itemId && (!pick.suffixName || isSamePick(pick, worn));
   });
 }
 
