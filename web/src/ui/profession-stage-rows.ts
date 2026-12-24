@@ -3,8 +3,7 @@ import { needsRankTraining, rankBookOf, recipeById, stepName } from "../professi
 import type { SkillRank } from "../profession-recipes.ts";
 import { toolCategory } from "../profession-tools.ts";
 import type { Guide, GuideLesson } from "../profession-guide.ts";
-import { craftingItem, supplyInputs } from "../crafting-plan.ts";
-import { entriesFor, keyedCache } from "../keyed-cache.ts";
+import { craftingItem } from "../crafting-plan.ts";
 import type { MaterialSource, ShoppingLine, Supply, TakingLine } from "../crafting-plan.ts";
 import { openNetCost, planStages, recipesStillCrafted, routeSwitch, savesEnough } from "../profession-stages.ts";
 import type { PlannedLesson, PlannedStage, RouteSwitch } from "../profession-stages.ts";
@@ -24,7 +23,7 @@ import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isBoughtByCharacter, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
-import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, removedPlanNotice, savedGuide, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
+import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, removedPlanNotice, savedGuide, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
 import type { ComparisonRow } from "./profession-comparison.ts";
@@ -264,29 +263,13 @@ function addStageOpenNet(total: number, stage: StageRow): number {
   return total + stage.openNet;
 }
 
-const routeSwitches = keyedCache<RouteSwitch>();
-
-function routeSwitchInputs(saved: SavedGuide, character: Character | null, skill: number | null, supply: Supply, choices: StepRoutes, currentNet: number): unknown[] {
-  const ticks = JSON.stringify([saved.stepRoutes || {}, saved.materialChoices || {}, saved.doneSteps, saved.doneStepsAt || {}, saved.donePrep || [], saved.doneTasks || []]);
-  const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(choices), currentNet, ticks];
-  return planInputs.concat(crafterInputs(), supplyInputs(supply));
-}
-
 export function planRouteSwitch(saved: SavedGuide, stages: StageRow[], skill: number | null, character: Character | null): RouteSwitch {
   const choices = mergedRoutes(stages.map(routeChoicesOf));
   if (routeCount(choices) === 0 || !savesEnough(stages.reduce(addStageEstimate, 0), costStillToBuy(stages))) {
     return { saving: 0, choices: {} };
   }
-  const supply = planSupply();
-  const currentNet = stages.reduce(addStageOpenNet, 0);
-  const entries = entriesFor(routeSwitches, routeSwitchInputs(saved, character, skill, supply, choices, currentNet));
-  const known = entries.get(0);
-  if (known !== undefined) {
-    return known;
-  }
-  const found = routeSwitch(saved, crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved)), supply, choices, currentNet);
-  entries.set(0, found);
-  return found;
+  const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
+  return routeSwitch(saved, context, planSupply(), choices, stages.reduce(addStageOpenNet, 0));
 }
 
 function trainingLine(rank: SkillRank, guide: Guide, trainedTo: number): string {
