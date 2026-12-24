@@ -86,7 +86,7 @@ function tallyCraftedItems(tallies: Map<string, CharacterTally>, node: PlanNode,
   for (const child of node.children) {
     tallyCraftedItems(tallies, child, node, ownName);
   }
-  if (node.crafter === null || !isCraftedByAlt(node, ownName)) {
+  if (node.crafter === null || node.craftCount === 0) {
     return;
   }
   const crafts = tallyOf(tallies, node.crafter).crafts;

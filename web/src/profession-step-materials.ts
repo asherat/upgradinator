@@ -375,16 +375,12 @@ function planBatches(steps: GuideStep[], overrides: Record<string, PlanMode>[], 
   return planBatches(whole, overrides, options, routes, Object.assign({}, progress, { laterParts: laterParts }), supply);
 }
 
-function canMakeFor(node: PlanNode, recipe: Recipe, step: GuideStep, canCraft: StepCraftCheck, options: PlanOptions): boolean {
-  return canCraft(recipe, step) && (node.stockOwner === null || options.crafters(recipe, node.stockOwner) !== null);
-}
-
-function buyInstead(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCheck, overrides: Record<string, PlanMode>[], options: PlanOptions, supply: Supply): boolean {
+function buyInstead(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCheck, overrides: Record<string, PlanMode>[], supply: Supply): boolean {
   let hasChanged = false;
   planned.forEach(function check(plans, position) {
     for (const plan of plans) {
       for (const node of collectNodes(plan.root, [])) {
-        if (node.recipe !== null && !canMakeFor(node, node.recipe, steps[position], canCraft, options) && !overrides[position][node.itemId] && buyOffer(node.itemId, supply) !== null) {
+        if (node.recipe !== null && !canCraft(node.recipe, steps[position]) && !overrides[position][node.itemId] && buyOffer(node.itemId, supply) !== null) {
           overrides[position][node.itemId] = "buy";
           hasChanged = true;
         }
@@ -392,6 +388,10 @@ function buyInstead(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCh
     }
   });
   return hasChanged;
+}
+
+function canMakeFor(node: PlanNode, recipe: Recipe, step: GuideStep, canCraft: StepCraftCheck, options: PlanOptions): boolean {
+  return canCraft(recipe, step) && (node.stockOwner === null || options.crafters(recipe, node.stockOwner) !== null);
 }
 
 function markUncraftable(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, supply: Supply): void {
@@ -437,9 +437,9 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
   });
   let planned = planBatches(steps, overrides, options, routes, progress, supply);
   for (let round = 0; round < MAX_RECIPE_DEPTH; round += 1) {
-    const stepsChanged = buyInstead(planned.plans, steps, canCraft, overrides, options, supply);
-    const donePartsChanged = buyInstead(planned.doneParts, doneSteps, canCraft, overrides, options, supply);
-    const laterPartsChanged = buyInstead(planned.laterParts, steps, canCraft, overrides, options, supply);
+    const stepsChanged = buyInstead(planned.plans, steps, canCraft, overrides, supply);
+    const donePartsChanged = buyInstead(planned.doneParts, doneSteps, canCraft, overrides, supply);
+    const laterPartsChanged = buyInstead(planned.laterParts, steps, canCraft, overrides, supply);
     if (!stepsChanged && !donePartsChanged && !laterPartsChanged) {
       break;
     }

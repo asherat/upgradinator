@@ -646,10 +646,18 @@ interface Planning {
   supply: Supply;
 }
 
+function makerOf(recipe: Recipe, owner: string | null, options: PlanOptions): string | null {
+  const crafter = options.crafters(recipe, owner);
+  if (crafter === null && owner !== null) {
+    return options.crafterName;
+  }
+  return crafter;
+}
+
 function craftRemainder(node: PlanNode, remaining: number, recipe: Recipe, depth: number, path: number[], planning: Planning): void {
   node.recipe = recipe;
   node.craftCount = Math.ceil(remaining / recipe.quantity);
-  node.crafter = planning.options.crafters(recipe, node.stockOwner);
+  node.crafter = makerOf(recipe, node.stockOwner, planning.options);
   const nextPath = path.concat([node.itemId]);
   for (const reagent of recipe.reagents) {
     const market = materialMarket(reagent[0], depth + 1, nextPath, planning.supply);
@@ -826,8 +834,23 @@ function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity
   return "craft";
 }
 
+function isBoughtForOwner(recipe: Recipe, owner: string | null, market: ItemMarket, options: PlanOptions): boolean {
+  return owner !== null && usualOffer(market) !== null && options.crafters(recipe, owner) === null;
+}
+
+function stockFor(itemId: number, owner: string | null, planning: Planning): StockPool {
+  const holdings = planning.pool.get(itemId) || [];
+  if (owner !== planning.options.crafterName) {
+    return new Map([[itemId, holdings]]);
+  }
+  return new Map([[itemId, holdings.filter(function isAtHand(holding) {
+    return holding.character === owner || takingRank(holding) < 2;
+  })]]);
+}
+
 function planNode(itemId: number, quantity: number, market: ItemMarket, depth: number, path: number[], owner: string | null, planning: Planning): PlanNode {
-  const available = stockAvailable(planning.pool, itemId);
+  const pool = stockFor(itemId, owner, planning);
+  const available = stockAvailable(pool, itemId);
   const known = nodeRecipe(itemId, market, depth, path, planning.supply);
   const rest = quantity - Math.min(available, quantity);
   known.recommended = plannersRest(known, rest, market, planning.supply);
@@ -838,13 +861,13 @@ function planNode(itemId: number, quantity: number, market: ItemMarket, depth: n
   const isChosen = followsChoice(itemId, planning.overrides, planning.options, known);
   addOfferTotals(node, market);
   node.craftTotal = craftTotalFor(quantity, known.cheapest, planning);
-  const remaining = takeOwnStock(node, planning.pool, owner);
+  const remaining = takeOwnStock(node, pool, owner);
   node.restCraftTotal = craftTotalFor(remaining, known.cheapest, planning);
   const howToGetRest = restMode(node, isChosen, planning.options);
   if (remaining === 0) {
     return node;
   }
-  if (howToGetRest === "craft") {
+  if (howToGetRest === "craft" && !isBoughtForOwner(known.recipe as Recipe, owner, market, planning.options)) {
     craftRemainder(node, remaining, known.recipe as Recipe, depth, path, planning);
     return node;
   }

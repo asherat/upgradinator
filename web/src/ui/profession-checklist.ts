@@ -558,13 +558,13 @@ function noParts(): AltPart[] {
   return [];
 }
 
-function addCrafterMails(parts: AltPart[][], rankName: string, own: CharacterTally, placed: Map<string, number>): void {
+function addCrafterMails(parts: AltPart[][], stage: StageAlts, own: CharacterTally, placed: Map<string, number>): void {
   parts.forEach(function addMailsOfStage(stageParts, index) {
     const sends = Array.from(own.sends).filter(function goesToAltHere(send) {
       return placed.get(send[0]) === index;
     });
     if (sends.length > 0) {
-      stageParts.push({ rankName: rankName, tally: Object.assign({}, own, { sends: new Map(sends) }), materials: [], vendorTips: [] });
+      stageParts.push({ rankName: stage.rankName, tally: Object.assign({}, own, { sends: new Map(sends) }), materials: stage.materials.filter(isBoughtByCharacter(own.name)), vendorTips: [] });
     }
   });
 }
@@ -576,7 +576,7 @@ export function altPartsByStage(stages: StageAlts[], ownName: string): AltPart[]
     for (const tally of stage.tallies) {
       const index = placed.get(tally.name);
       if (tally.name === ownName) {
-        addCrafterMails(parts, stage.rankName, tally, placed);
+        addCrafterMails(parts, stage, tally, placed);
       } else if (index !== undefined) {
         parts[index].push({ rankName: stage.rankName, tally: tally, materials: stage.materials.filter(isBoughtByCharacter(tally.name)), vendorTips: stage.vendorTips.filter(isBoughtByCharacter(tally.name)) });
       }

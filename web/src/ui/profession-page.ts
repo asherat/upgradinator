@@ -741,14 +741,14 @@ function isKnownBy(name: string, recipe: Recipe): boolean {
 
 function craftersFor(character: Character | null, profession: string): CrafterLookup {
   return function crafterOf(recipe: Recipe, consumer: string | null): string | null {
+    const crafter = crafterElsewhere(character, profession, recipe);
+    if (crafter !== null) {
+      return crafter.displayName;
+    }
     if (consumer !== null && isKnownBy(consumer, recipe)) {
       return consumer;
     }
-    const crafter = crafterElsewhere(character, profession, recipe);
-    if (crafter === null) {
-      return null;
-    }
-    return crafter.displayName;
+    return null;
   };
 }
 
