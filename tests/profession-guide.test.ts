@@ -2966,6 +2966,8 @@ test("uses recipes with a cooldown when asked to, and says how long the step tak
   assert.deepEqual(stepsOf(guide), [[1, 1, 4, 3]]);
   const stages = stageRows(savedPlan(guide), null, character);
   assert.equal(stages[0].steps[0].cooldown, "Cooldowns: 3 crafts here have one, about 2 hours of waiting in all");
+  const single = Object.assign({}, guide, { to: 2, steps: [Object.assign({}, guide.steps[0], { to: 2, crafts: 1 })] });
+  assert.equal(stageRows(savedPlan(single), null, character)[0].steps[0].cooldown, "", "one craft never waits for a cooldown");
 });
 
 test("a rank's buy list can be copied for TSM, Auctionator or as text, without what's ticked", function exportsBuyList() {

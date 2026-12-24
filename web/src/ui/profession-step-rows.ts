@@ -365,7 +365,7 @@ function durationText(seconds: number): string {
 }
 
 function cooldownText(cooldowns: Cooldowns): string {
-  if (cooldowns.crafts === 0) {
+  if (cooldowns.crafts <= 1) {
     return "";
   }
   return "Cooldowns: " + cooldowns.crafts + " crafts here have one, about " + durationText(cooldowns.waiting - cooldowns.longest) + " of waiting in all";
