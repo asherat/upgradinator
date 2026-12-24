@@ -4,7 +4,7 @@ import type { Item } from "../web/src/types.ts";
 import { REPUTATION_TIER_NAMES } from "../web/src/questie.ts";
 import { publicData, writePublicData } from "./public-data.ts";
 import { ROOT } from "./wago.ts";
-import { scannedItemIds } from "./build-scan-list.ts";
+import { scannedItemIds, scanSource } from "./build-scan-list.ts";
 import { newestSaveFile, readSavedVariables } from "./saved-variables.ts";
 
 type Reputations = ReturnType<typeof publicData<"FOREVER_REPUTATIONS">>;
@@ -123,8 +123,8 @@ function scannedIds(scan: Scan): number[] {
   return Object.keys(scan.results).map(Number).sort(byNumber);
 }
 
-function unscannedCount(scan: Scan, data: PlannerData): number {
-  return scannedItemIds(data.items).filter(function isUnscanned(itemId) {
+function unscannedCount(scan: Scan): number {
+  return scannedItemIds(scanSource()).filter(function isUnscanned(itemId) {
     return scan.results[itemId] === undefined;
   }).length;
 }
@@ -157,7 +157,7 @@ function main(): void {
     console.log("Reputation requirements that differ from the item data: " + reputations.lines.length);
     console.log(reputations.lines.join("\n"));
   }
-  const unscanned = unscannedCount(scan, data);
+  const unscanned = unscannedCount(scan);
   if (unscanned > 0) {
     throw new Error(unscanned + " listed items weren't in this scan, so nothing was written. Copy addons/UpgradinatorScanner to the game again, /upscan, /reload and run this again.");
   }

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import type { ItemScan } from "../web/src/types.ts";
 import { latestBuild } from "./wago.ts";
 import { publicData } from "./public-data.ts";
-import { scannedItemIds } from "./build-scan-list.ts";
+import { scannedItemIds, scanSource } from "./build-scan-list.ts";
 import { ITEM_SCAN_FILE, SCANNED_ITEMS_FILE } from "./check-item-scan.ts";
 
 const RESCAN_STEPS = "Copy `addons/UpgradinatorScanner` to the game's AddOns folder, type `/upscan` in game, `/reload` once it's done, then run `node tools/check-item-scan.ts \"<WoW folder>\"` and release what it writes.";
@@ -45,7 +45,7 @@ function lastScan(): ItemScan {
 async function main(): Promise<void> {
   const newestBuild = await latestBuild();
   const scanned: number[] = JSON.parse(fs.readFileSync(SCANNED_ITEMS_FILE, "utf8"));
-  const listed = scannedItemIds(publicData("items.js", "FOREVER_ITEMS"));
+  const listed = scannedItemIds(scanSource());
   const reasons = rescanReasons(lastScan(), newestBuild, scanned, listed);
   if (reasons.length === 0) {
     console.log("The item scan is current: Forever " + newestBuild + ", every listed item scanned.");
