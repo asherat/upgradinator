@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { candidateOf, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
+import { candidateOf, listed, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import type { CraftSource, Item, Swing } from "../web/src/types.ts";
 import { comparisonTooltip, creatureLevelText, creatureRankText, describeSource, effectNote, gainView, itemTooltip, joinDetails, missingReputationText, offPathText, optionSubtitle, questLevelText, questPrefix, routeBadge, rowPrices, slotGainBadge, sourcePlace } from "../web/src/ui/upgrade-card.ts";
 import { statLabel } from "../web/src/ui/tooltip.ts";
@@ -287,7 +287,7 @@ test("a random-suffix item's auction price is for any suffix, and a price withou
   const helm = sampleItem({ id: 34 });
   const { snapshot, state } = resetPlanner([helm]);
   window.FOREVER_CRAFTING_ITEMS = {};
-  state.tsm = tsmPrices({ prices: { 34: { marketValue: 5000 }, 2318: { marketValue: 100 }, 2320: { marketValue: 20 } } });
+  state.tsm = tsmPrices({ prices: { 34: listed(5000), 2318: { marketValue: 100 }, 2320: { marketValue: 20 } } });
   const suffixed = sampleItem({ id: 34, suffix: { bonusId: 1, name: "of the Monkey", stats: { AGILITY: 5 } } });
   assert.deepEqual(rowPrices(suffixed, null, snapshot, 10, "attack power", null), [{ key: "auction", label: "AH", copper: 5000, note: "any suffix", title: "One auction house price for every suffix" }]);
   assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 0, "attack power", null).map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 5000, ""], ["Craft", 640, "What its materials cost"]]);

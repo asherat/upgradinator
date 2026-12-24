@@ -924,9 +924,11 @@ test("an upgrade row shows its gain as a share of the item it replaces, and its 
   assert.equal(slotGainBadge(candidateOf(legs), character, slotOf("LEGS")), "");
   snapshot.equipment.LEGS = undefined;
   assert.equal(slotGainBadge(candidateOf(legs, { gain: gain }), character, slotOf("LEGS")), "+100%");
-  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = rowPrices(legs, null, snapshot, 10, "attack power", null);
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
+  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  assert.deepEqual(rowPrices(legs, null, snapshot, 10, "attack power", null), [], "no price for an item nobody lists");
 });
 
 test("a small upgrade still shows when it is free in a zone on your leveling path", function showsFreeSmallUpgrade() {

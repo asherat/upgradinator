@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { candidateOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { candidateOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { priorityListView } from "../web/src/ui/upgrade-rows.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
@@ -445,7 +445,7 @@ test("the list says it's empty only once a connected folder has been read", func
 test("an upgrade's prices are per unit of the active spec", function optionPriceList() {
   const legs = sampleItem({ id: 114, name: "Market Legs", slot: "LEGS" });
   const { character, snapshot } = resetPlanner([legs]);
-  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = upgradeOptionView("best", candidateOf(legs, { gain: 10 }), character, snapshot, slotOf("LEGS")).prices;
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
 });

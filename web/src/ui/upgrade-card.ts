@@ -12,7 +12,7 @@ import { setBreakOf } from "../item-sets.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
-import { formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
+import { formatMoney, isListed, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { CREATURE_RANK, QUESTIE } from "../questie.ts";
 import { snapshotOf, state } from "../state.ts";
 import { statLabel } from "./tooltip.ts";
@@ -473,7 +473,7 @@ export interface RowPrice {
 
 function auctionPrice(item: Item, gain: number, unit: string): RowPrice | null {
   const price = unitCost(state.tsm, item.id);
-  if (price === null) {
+  if (price === null || !isListed(state.tsm, item.id)) {
     return null;
   }
   if (item.suffix) {
