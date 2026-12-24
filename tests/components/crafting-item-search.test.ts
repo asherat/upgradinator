@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import type { VueWrapper } from "@vue/test-utils";
 
 const calls = vi.hoisted(function sharedCalls() {
@@ -76,6 +76,20 @@ test("arrow down and Enter add the highlighted item with the quantity", async fu
   await view.find("#crafting-search").trigger("keydown", { key: "Enter" });
   expect(calls.added).toEqual([[7002, "3"]]);
   expect(searchField(view).value).toBe("");
+});
+
+test("the list scrolls along with the highlight, only as far as needed, also when an arrow key opens it again", async function followsHighlight() {
+  const scrolled: string[] = [];
+  const scrolling = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function record(this: Element, options) { scrolled.push(this.id + " " + JSON.stringify(options)); });
+  const view = mount(CraftingItemSearch, { attachTo: document.body, global: { stubs: { ItemIcon: true } } });
+  await view.find("#crafting-search").setValue("bla");
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp", "Escape", "ArrowDown"]) {
+    await view.find("#crafting-search").trigger("keydown", { key: key });
+  }
+  await flushPromises();
+  expect(scrolled).toEqual([0, 1, 0, 1].map(function optionAt(index) { return "crafting-search-option-" + index + " {\"block\":\"nearest\"}"; }));
+  view.unmount();
+  scrolling.mockRestore();
 });
 
 test("clicking a suggestion fills the field and shows its icon, and Add adds it", async function clicking() {

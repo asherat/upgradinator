@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import "../legacy.ts";
 import { addByName, addItem, searchSuggestions } from "../ui/crafting-page.ts";
 import type { SearchSuggestion } from "../ui/crafting-page.ts";
@@ -61,6 +61,10 @@ function add(): void {
   }
 }
 
+function showHighlighted(): void {
+  document.getElementById(view.value.activeOption || "")?.scrollIntoView({ block: "nearest" });
+}
+
 function moveHighlight(step: number): void {
   if (suggestions.value.length === 0) {
     return;
@@ -68,6 +72,7 @@ function moveHighlight(step: number): void {
   isOpen.value = true;
   highlighted.value = Math.min(suggestions.value.length - 1, Math.max(0, highlighted.value + step));
   pointAt(highlighted.value);
+  nextTick(showHighlighted);
 }
 
 function keyPressed(event: KeyboardEvent): void {
