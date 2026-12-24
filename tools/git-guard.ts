@@ -6,7 +6,6 @@ const GIT_FLOW: Record<string, { merge: RegExp; example: string }> = {
   develop: { merge: /^merges (feature\/\S+|(release|hotfix)\/\d+\.\d+\.\d+) into develop$/, example: "merges feature/<name>, release/X.Y.Z or hotfix/X.Y.Z into develop" },
   main: { merge: /^merges release\/\d+\.\d+\.\d+ into main$/, example: "merges release/X.Y.Z into main" }
 };
-const VERSION_TAG = /^refs\/tags\/v\d/;
 const ORIGIN_MAIN = "refs/remotes/origin/main";
 const NO_OBJECT = /^0+$/;
 const LOCK_FILE = "release-lock";
@@ -98,20 +97,25 @@ function releaseProblems(ref: PushedRef, refs: PushedRef[], facts: PushFacts): s
   return [];
 }
 
-function tagProblems(sha: string, refs: PushedRef[], facts: PushFacts): string[] {
+function tagProblems(release: Commit, sha: string, refs: PushedRef[], facts: PushFacts): string[] {
+  const tag = release.subject.replace(/^merges release\/(\S+) into main$/, "v$1");
   const tagged = refs.some(function isItsVersionTag(other) {
-    return VERSION_TAG.test(other.remoteRef) && facts.commitOf(other.localSha) === sha;
+    return other.remoteRef === "refs/tags/" + tag && facts.commitOf(other.localSha) === sha;
   });
   if (tagged) {
     return [];
   }
-  return ["Push main together with its vX.Y.Z tag, in one atomic push."];
+  return ["Push main together with its " + tag + " tag, in one atomic push."];
 }
 
 function mergeProblems(branch: string, ref: PushedRef, refs: PushedRef[], facts: PushFacts, lock: ReleaseLock): string[] {
   const mainline = facts.commitsBetween(ref.remoteSha, ref.localSha, true);
   if (mainline === null) {
     return ["Fetch first: origin's " + branch + " has commits this clone lacks."];
+  }
+  const dropped = facts.commitsBetween(ref.localSha, ref.remoteSha, true) ?? [];
+  if (dropped.length > 0) {
+    return [branch + " only moves forward: this push would drop \"" + dropped[0].subject + "\"."];
   }
   const strays = mainline.filter(function isStray(commit) {
     return !isGitFlowMerge(branch, commit);
@@ -127,7 +131,7 @@ function mergeProblems(branch: string, ref: PushedRef, refs: PushedRef[], facts:
   if (mainline.length === 0) {
     return [];
   }
-  return releaseProblems(ref, refs, facts).concat(tagProblems(ref.localSha, refs, facts));
+  return releaseProblems(ref, refs, facts).concat(tagProblems(mainline[0], ref.localSha, refs, facts));
 }
 
 function branchPushProblems(branch: string, ref: PushedRef, refs: PushedRef[], facts: PushFacts): string[] {
