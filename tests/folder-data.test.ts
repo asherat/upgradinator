@@ -154,11 +154,12 @@ test("a QuestieDB with no records the planner can read counts as unreadable, not
   assert.equal(sourceStatus("questie"), "found");
 });
 
-test("Questie's dungeon file places the entrances and names the area inside a dungeon that our zone list lacks", async function readsDungeonFile() {
+test("Questie's dungeon file places the entrances and names the area inside a dungeon that our zone list lacks, and the simulator names a creature Questie doesn't", async function readsDungeonFile() {
   const { state } = resetPlanner();
+  window.FOREVER_NPC_NAMES = { 253861: "Elder Minderel" };
   const toc = buildToc([
-    tocLine("Item-200-2", encodeBase64([7228])),
-    tocLine("Npc-7228-S", encodeBase64({ 1: "Ironaya", 9: 1337 }))
+    tocLine("Item-200-2", encodeBase64([253861])),
+    tocLine("Npc-253861-S", encodeBase64({ 9: 1337 }))
   ]);
   useFolderScope({
     currentPriceScope: function noScope() {
@@ -178,6 +179,7 @@ test("Questie's dungeon file places the entrances and names the area inside a du
   };
   await readWowFolder(false);
   assert.equal(state.questie?.items[200].sources[0].zone, "Uldaman");
+  assert.equal(state.questie?.items[200].sources[0].npc, "Elder Minderel");
   assert.deepEqual(state.questie?.dungeonEntrances, { Uldaman: { zone: "Badlands", x: 44.6, y: 12.1 } });
 });
 

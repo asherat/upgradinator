@@ -110,12 +110,12 @@ test("a creature Questie has no name for takes the simulator's, and one without 
     tocLine("Npc-4-S", encodeBase64({ 9: 440 })),
     tocLine("Npc-5-S", encodeBase64({ 1: "Sandscale Raider", 4: 44, 5: 45, 9: 440 }))
   ]);
-  const details = questie.buildDetails(toc, [400], zones, [], {}, [], { 1: "Elder Minderel", 5: "Another Name" });
+  const details = questie.buildDetails(toc, [400], zones, [], {}, [], { 1: "Elder Minderel" });
   const drops = details.items[400].sources.map(function describe(source) {
     return [source.type, source.npc, source.zone, source.count];
   });
   assert.deepEqual(drops, [["drop", "Elder Minderel", "The Barrens", undefined], ["drop", "", "The Barrens", undefined], ["drop", "", "Tanaris", undefined], ["more-drops", undefined, undefined, 2]]);
-  assert.equal(questie.buildDetails(toc, [400], zones, []).items[400].sources[2].npc, "Sandscale Raider");
+  assert.equal(questie.buildDetails(toc, [400], zones, [], {}, [], { 5: "Another Name" }).items[400].sources[2].npc, "Sandscale Raider");
 });
 
 test("an item Questie names no creature for takes the boss confirmed in Forever, and Questie's own creatures win", function confirmedBossesFillGaps() {
@@ -365,6 +365,7 @@ test("a dungeon Questie lists more than once takes the entrance of the area our 
   assert.deepEqual(entrances["Hyjal Summit"], { zone: "Mount Hyjal", x: 89.6, y: 32.7 });
   assert.deepEqual(entrances["The Temple of Atal'Hakkar"], { zone: "Swamp of Sorrows", x: 69.9, y: 53.5 });
   assert.deepEqual(entrances["Sunken Temple"], entrances["The Temple of Atal'Hakkar"]);
+  assert.deepEqual(entrances["The Shaper's Terrace"], { zone: "Un'Goro Crater", x: 48, y: 6.03 }, "the zone list has the name under another area");
 });
 
 test("an area our zone list lacks takes the name of the dungeon Questie counts it to, when we list that dungeon", function namesDungeonAreas() {
