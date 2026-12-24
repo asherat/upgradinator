@@ -40,10 +40,7 @@ runs:
             exit 1
           fi
           git checkout -B main origin/main || return 1
-          if ! git merge --no-ff "hotfix/$VERSION" -m "merges hotfix/$VERSION into main"; then
-            git merge --abort
-            return 1
-          fi
+          git merge --no-ff "hotfix/$VERSION" -m "merges hotfix/$VERSION into main" || return 1
           git tag -f "v$VERSION" || return 1
           for tag in $EXTRA_TAGS; do git tag -f "$tag" || return 1; done
           git checkout -B develop origin/develop || return 1
