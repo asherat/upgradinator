@@ -949,16 +949,20 @@ function blockWornOnce(options: UpgradeOptions, blocked: BlockList): void {
   }
 }
 
+function compareWornOnceFirst(first: UpgradeOptions, second: UpgradeOptions): number {
+  return Number(isWornOnce(second.best.item)) - Number(isWornOnce(first.best.item)) || compareUpgradeOptions(first, second);
+}
+
 function rankSingleSlots(ranking: RankingRun, slotDefinitions: SlotDefinition[]): void {
   const blocked = emptyBlockList();
-  const strongestFirst: UpgradeOptions[] = [];
+  const wornOnceFirst: UpgradeOptions[] = [];
   for (const slotDefinition of slotDefinitions) {
     const options = singleSlotOptions(ranking, slotDefinition, blocked);
     if (options !== null) {
-      strongestFirst.push(options);
+      wornOnceFirst.push(options);
     }
   }
-  for (const options of strongestFirst.sort(compareUpgradeOptions)) {
+  for (const options of wornOnceFirst.sort(compareWornOnceFirst)) {
     let kept: UpgradeOptions | null = options;
     if (holdsBlockedPick(options, blocked)) {
       kept = singleSlotOptions(ranking, options.slotDefinition, blocked);

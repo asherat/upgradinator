@@ -8,6 +8,7 @@ import type { Candidate, Item, Snapshot } from "../web/src/types.ts";
 
 const LOOKAHEAD_LEVELS = 3;
 const RUNE = 714;
+const ARTISANS_TIER = 708;
 
 function withLimits(categories: Record<string, number>, unique: number[], run: () => void): void {
   const saved = window.FOREVER_ITEM_LIMITS;
@@ -87,14 +88,26 @@ test("beside a worn one of the category the other slot gets none, but the worn o
 });
 
 test("two crafts the game lets you wear only one of never fill two slots: the slot that gains more keeps it", function keepsCategoryInOneSlot() {
-  const ARTISANS_TIER = 708;
-  const tierLegs = sold(1, "Artisan's Legs", { slot: "LEGS", stats: { AGILITY: 20 } });
-  const tierHands = sold(2, "Artisan's Gloves", { slot: "HAND", stats: { AGILITY: 30 } });
-  const plainLegs = sold(3, "Plain Legs", { slot: "LEGS", stats: { AGILITY: 10 } });
-  const { character, snapshot, state } = resetPlanner([tierLegs, tierHands, plainLegs]);
+  const tierLegs = sold(1, "Artisan's Legs", { slot: "LEGS", stats: { AGILITY: 30 } });
+  const tierHands = sold(2, "Artisan's Gloves", { slot: "HAND", stats: { AGILITY: 20 } });
+  const plainHands = sold(3, "Plain Gloves", { slot: "HAND", stats: { AGILITY: 10 } });
+  const { character, snapshot, state } = resetPlanner([tierLegs, tierHands, plainHands]);
   withLimits({ 1: ARTISANS_TIER, 2: ARTISANS_TIER }, [], function check() {
     const slots = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot;
-    assert.deepEqual([picked(slots.HANDS.best), picked(slots.LEGS.best)], ["Artisan's Gloves", "Plain Legs"]);
+    assert.deepEqual([picked(slots.LEGS.best), picked(slots.HANDS.best)], ["Artisan's Legs", "Plain Gloves"]);
+  });
+});
+
+test("a quicker pick never takes an item you can wear only one of from the slot whose best pick it is", function keepsCategoryForBestPick() {
+  const lateLegs = sold(1, "Late Legs", { slot: "LEGS", requiredLevel: 45, usableLevel: 45, stats: { AGILITY: 60 } });
+  const tierLegs = sold(2, "Artisan's Legs", { slot: "LEGS", stats: { AGILITY: 20 } });
+  const plainLegs = sold(3, "Plain Legs", { slot: "LEGS", stats: { AGILITY: 15 } });
+  const tierHands = sold(4, "Artisan's Gloves", { slot: "HAND", stats: { AGILITY: 40 } });
+  const plainHands = sold(5, "Plain Gloves", { slot: "HAND", stats: { AGILITY: 10 } });
+  const { character, snapshot, state } = resetPlanner([lateLegs, tierLegs, plainLegs, tierHands, plainHands]);
+  withLimits({ 2: ARTISANS_TIER, 4: ARTISANS_TIER }, [], function check() {
+    const slots = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot;
+    assert.deepEqual([picked(slots.HANDS.best), picked(slots.LEGS.best), picked(slots.LEGS.quicker as Candidate)], ["Artisan's Gloves", "Late Legs", "Plain Legs"]);
   });
 });
 
