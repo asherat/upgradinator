@@ -38,6 +38,7 @@ export interface PlanProgress {
   idleParts: Map<number, number>;
   usedFromMade: Map<number, number>;
   bundles: Map<Candidate, Bundle[]>;
+  everCheapest: Set<number>;
   usersOfItem: Map<number, Candidate[]>;
 }
 
@@ -70,7 +71,7 @@ function usersOfItems(candidates: Candidate[]): Map<number, Candidate[]> {
 }
 
 export function startProgress(candidates: Candidate[], style: PlanStyle, learnedAnyway: number[], ownedTools: number[], held: HeldStock, wanted: Map<number, number>): PlanProgress {
-  return { style: style, learned: new Set(), learnedAnyway: new Set(learnedAnyway), obtained: ownedTools.slice(), made: new Map(), held: new Map(held.counts), heldValues: held.values, heldUsed: 0, wanted: new Map(wanted), idleParts: new Map(), usedFromMade: new Map(), bundles: new Map(), usersOfItem: usersOfItems(candidates) };
+  return { style: style, learned: new Set(), learnedAnyway: new Set(learnedAnyway), obtained: ownedTools.slice(), made: new Map(), held: new Map(held.counts), heldValues: held.values, heldUsed: 0, wanted: new Map(wanted), idleParts: new Map(), usedFromMade: new Map(), bundles: new Map(), everCheapest: new Set(), usersOfItem: usersOfItems(candidates) };
 }
 
 function heldUnitValue(progress: PlanProgress, itemId: number): number {
@@ -280,6 +281,7 @@ export function bestCandidate(candidates: Candidate[], skill: number, progress: 
   if (best === null) {
     return null;
   }
+  progress.everCheapest.add(best.info.recipe.id);
   if (current !== null && best !== current && (oftenEnough === null || pointsPerCraft(current, skill, progress) >= LOWEST_CHANCE)) {
     const currentCost = costPerPoint(current, skill, progress, 1, supply);
     const bestCostNow = costPerPoint(best, skill, progress, 1, supply);

@@ -4,7 +4,7 @@ import { buyOffer, isCheaperToCraft } from "./crafting-plan.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
 import { patternOf, rankFeesFor, recipeColor, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeColor } from "./profession-recipes.ts";
-import { toolCategory, missingTools, missingToolsCost } from "./profession-tools.ts";
+import { isToolItem, toolCategory, missingTools, missingToolsCost } from "./profession-tools.ts";
 import { candidatesFor, chanceOf, recipeInfos } from "./profession-candidates.ts";
 import type { Candidate, Part, Pricing, RecipeInfo } from "./profession-candidates.ts";
 import { WHOLE_TOLERANCE, addMade, bestCandidate, bundleAt, cheapestLoneCraft, isNew, isOrangeFor, isPartOf, isWhole, leftoverPoints, newLessons, startProgress, useBundle } from "./profession-bundles.ts";
@@ -13,7 +13,11 @@ import type { Bundle, HeldStock, PlanProgress, PlanStyle } from "./profession-bu
 interface PlanBasis {
   pricing: Pricing;
   candidates: Candidate[];
+  candidatesBySkill: Map<number, Candidate[]>;
   held: HeldStock;
+  leftOut: number[];
+  neededByOthers: Set<number>;
+  earlier: PlannedGuide[];
 }
 
 export interface GuideStep {
@@ -208,7 +212,24 @@ function unlearnedRecipeIds(options: GuideOptions): number[] {
   return (options.skippedRecipeIds || []).concat(options.leftOutRecipeIds || []);
 }
 
-function planBasis(profession: string, from: number, options: GuideOptions, supply: Supply): PlanBasis {
+function recipesNeededByOthers(pricing: Pricing, candidates: Candidate[]): Set<number> {
+  const recipeIds = new Set<number>();
+  for (const candidate of candidates) {
+    for (const input of candidate.inputs) {
+      for (const part of input.parts.concat(input.ownCraft?.parts || [])) {
+        recipeIds.add(part.info.recipe.id);
+      }
+    }
+  }
+  for (const info of pricing.infos.values()) {
+    if (info.recipe.itemId !== null && isToolItem(info.recipe.itemId)) {
+      recipeIds.add(info.recipe.id);
+    }
+  }
+  return recipeIds;
+}
+
+function planBasis(profession: string, from: number, options: GuideOptions, supply: Supply, earlier: PlannedGuide[]): PlanBasis {
   const held = options.held || new Map<number, number>();
   const pricing: Pricing = { profession: profession, canCraft: options.canCraft, countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), held, supply), cache: new Map() };
   const candidates = candidatesFor(pricing, from, supply).filter(function hasToolsInReach(candidate) {
@@ -216,7 +237,18 @@ function planBasis(profession: string, from: number, options: GuideOptions, supp
       return canGetTool(pricing, categoryId, supply);
     });
   });
-  return { pricing: pricing, candidates: candidates, held: heldStockOf(held, candidates, supply) };
+  return { pricing: pricing, candidates: candidates, candidatesBySkill: new Map(), held: heldStockOf(held, candidates, supply), leftOut: options.leftOutRecipeIds || [], neededByOthers: recipesNeededByOthers(pricing, candidates), earlier: earlier };
+}
+
+function candidatesAt(basis: PlanBasis, skill: number): Candidate[] {
+  let usable = basis.candidatesBySkill.get(skill);
+  if (usable === undefined) {
+    usable = basis.candidates.filter(function givesPoints(candidate) {
+      return chanceOf(candidate.info, skill) > 0 && (candidate.info.isKnown || candidate.info.levels[0] <= skill);
+    });
+    basis.candidatesBySkill.set(skill, usable);
+  }
+  return usable;
 }
 
 function heldStockOf(held: Map<number, number>, candidates: Candidate[], supply: Supply): HeldStock {
@@ -261,8 +293,8 @@ function withPartsMadeEarly(basis: PlanBasis, from: number, to: number, options:
   return guides.concat(early);
 }
 
-export function guideVariants(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide[] {
-  const basis = planBasis(profession, from, options, supply);
+export function guideVariants(profession: string, from: number, to: number, options: GuideOptions, supply: Supply, earlier: PlannedGuide[] = []): Guide[] {
+  const basis = planBasis(profession, from, options, supply, earlier);
   const plans: PlannedGuide[] = [];
   for (const style of PLAN_STYLES) {
     plans.push(...plansCountingLessons(basis, from, to, options, style, supply));
@@ -310,9 +342,12 @@ interface PlanInputs {
   wanted: Map<number, number>;
 }
 
-interface PlannedGuide {
+export interface PlannedGuide {
+  basis: PlanBasis;
   guide: Guide;
   inputs: PlanInputs;
+  inputsKey: string;
+  everCheapest: Set<number>;
   idleParts: Map<number, number>;
   usedFromMade: Map<number, number>;
 }
@@ -564,10 +599,33 @@ function finishGuide(planning: GuidePlanning, from: number, to: number, trainedT
   return guide;
 }
 
+function isSameLeavingOut(planned: PlannedGuide, leftOut: number[]): boolean {
+  const before = planned.basis.leftOut;
+  const onlyAdds = before.every(function isStillLeftOut(recipeId) {
+    return leftOut.includes(recipeId);
+  });
+  return onlyAdds && leftOut.every(function makesNoDifference(recipeId) {
+    return before.includes(recipeId) || (!planned.everCheapest.has(recipeId) && !planned.basis.neededByOthers.has(recipeId));
+  });
+}
+
 function planGuide(basis: PlanBasis, from: number, to: number, options: GuideOptions, inputs: PlanInputs, supply: Supply): PlannedGuide {
+  const inputsKey = JSON.stringify([inputs.style, inputs.learnedAnyway, Array.from(inputs.wanted)]);
+  const same = basis.earlier.find(function isSamePlan(planned) {
+    return planned.inputsKey === inputsKey && isSameLeavingOut(planned, basis.leftOut);
+  });
+  if (same !== undefined) {
+    return same;
+  }
+  const planned = planNewGuide(basis, from, to, options, inputs, inputsKey, supply);
+  basis.earlier.push(planned);
+  return planned;
+}
+
+function planNewGuide(basis: PlanBasis, from: number, to: number, options: GuideOptions, inputs: PlanInputs, inputsKey: string, supply: Supply): PlannedGuide {
   const planning = startPlanning(basis, from, to, options, inputs, supply);
   for (let skill = from; skill < to; skill += 1) {
-    const candidate = bestCandidate(basis.candidates, skill, planning.progress, planning.current, supply);
+    const candidate = bestCandidate(candidatesAt(basis, skill), skill, planning.progress, planning.current, supply);
     planning.current = candidate;
     if (candidate === null) {
       planning.guide.stuckAt = skill;
@@ -579,7 +637,7 @@ function planGuide(basis: PlanBasis, from: number, to: number, options: GuideOpt
     pushFinished(planning, planning.step);
   }
   const progress = planning.progress;
-  return { guide: finishGuide(planning, from, to, options.trainedTo || 0), inputs: inputs, idleParts: progress.idleParts, usedFromMade: progress.usedFromMade };
+  return { basis: basis, guide: finishGuide(planning, from, to, options.trainedTo || 0), inputs: inputs, inputsKey: inputsKey, everCheapest: progress.everCheapest, idleParts: progress.idleParts, usedFromMade: progress.usedFromMade };
 }
 
 export const COMPARED_SKILLS = [150, 225, 300];

@@ -1,6 +1,6 @@
 import type { Supply } from "./crafting-plan.ts";
 import { chosenGuide, guideVariants, isPattern, lessonRecipeId, lowestNetGuide, netCost, spendOf } from "./profession-guide.ts";
-import type { Guide, GuideOptions, GuideSkipCost } from "./profession-guide.ts";
+import type { Guide, GuideOptions, GuideSkipCost, PlannedGuide } from "./profession-guide.ts";
 
 const MORE_PATTERN_ROUNDS = 3;
 
@@ -11,6 +11,7 @@ interface PatternTrial {
   options: GuideOptions;
   supply: Supply;
   variantsByLeftOut: Map<string, Guide[]>;
+  planned: PlannedGuide[];
 }
 
 function byNumber(first: number, second: number): number {
@@ -21,7 +22,7 @@ function variantsLeavingOut(trial: PatternTrial, leftOut: number[]): Guide[] {
   const key = leftOut.slice().sort(byNumber).join(",");
   let variants = trial.variantsByLeftOut.get(key);
   if (variants === undefined) {
-    variants = guideVariants(trial.profession, trial.from, trial.to, Object.assign({}, trial.options, { leftOutRecipeIds: leftOut }), trial.supply);
+    variants = guideVariants(trial.profession, trial.from, trial.to, Object.assign({}, trial.options, { leftOutRecipeIds: leftOut }), trial.supply, trial.planned);
     trial.variantsByLeftOut.set(key, variants);
   }
   return variants;
@@ -78,7 +79,7 @@ function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
 }
 
 export function buildGuideCheckingPatterns(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide {
-  const trial: PatternTrial = { profession: profession, from: from, to: to, options: options, supply: supply, variantsByLeftOut: new Map() };
+  const trial: PatternTrial = { profession: profession, from: from, to: to, options: options, supply: supply, variantsByLeftOut: new Map(), planned: [] };
   const first = chosenGuide(variantsLeavingOut(trial, []));
   tryWithoutEachPatternAlone(trial, variantsLeavingOut(trial, []));
   const worthLeavingOut = patternsWorthLeavingOut(trial, first);

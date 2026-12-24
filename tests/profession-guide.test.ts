@@ -5,11 +5,11 @@ import { auction, inventoryCharacter, inventoryOf, questieDetails, questieItem, 
 import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
 import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { buildGuide, levelingCosts, netCost } from "../web/src/profession-guide.ts";
+import { buildGuide, guideVariants, levelingCosts, netCost } from "../web/src/profession-guide.ts";
 import { buildGuideCheckingPatterns } from "../web/src/profession-patterns.ts";
 import { SKILL_RANKS, learnCost, patternOf, recipeColor, skillRankAt, skillUpChance, workingOvertimeBonus } from "../web/src/profession-recipes.ts";
 import type { RecipeLevels, TrainingCosts } from "../web/src/profession-recipes.ts";
-import type { Guide, GuideStep } from "../web/src/profession-guide.ts";
+import type { Guide, GuideStep, PlannedGuide } from "../web/src/profession-guide.ts";
 import { exportText } from "../web/src/ui/shopping-export.ts";
 import { combinedPart, mergeSameCraftSteps, planSteps } from "../web/src/profession-plan.ts";
 import { madeAboveCount, prepMaterials, stepMaterials } from "../web/src/profession-material-tree.ts";
@@ -2287,6 +2287,66 @@ test("skipping the pattern of a rod leaves out the enchants that need it, and th
   assert.equal(skipped.lessons.some(function isRod(lesson) { return lesson.recipeId === 11; }), false);
   assert.deepEqual(guide.skipCosts, [{ recipeId: 11, extra: skipped.total - guide.total, stuckAt: null }]);
   assert.ok(skipped.total > guide.total);
+});
+
+function comparedWithFreshPlans(from: number, to: number, leftOut: number): { reused: number; variants: number } {
+  const options = { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] };
+  const withoutIt = Object.assign({ leftOutRecipeIds: [leftOut] }, options);
+  function withoutLeftOut(guide: Guide): Guide {
+    return Object.assign({}, guide, { leftOutRecipeIds: [] });
+  }
+  const earlier: PlannedGuide[] = [];
+  const first = guideVariants("Tailoring", from, to, options, currentSupply(), earlier);
+  const next = guideVariants("Tailoring", from, to, withoutIt, currentSupply(), earlier);
+  assert.deepEqual(next.map(withoutLeftOut), guideVariants("Tailoring", from, to, withoutIt, currentSupply()).map(withoutLeftOut));
+  return { reused: next.filter(function isEarlier(guide) { return first.includes(guide); }).length, variants: next.length };
+}
+
+test("plans tried without a pattern that never came up are taken from the plans already made", function reusesPlans() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN }
+    ],
+    levels: { 1: [1, 30, 40, 50], 2: [1, 30, 40, 50] },
+    prices: { [LINEN]: auction(10), [WOOL]: auction(30), [PATTERN]: auction(50) }
+  });
+  const compared = comparedWithFreshPlans(1, 20, 2);
+  assert.equal(compared.reused, compared.variants);
+});
+
+test("a pattern the plan learns, a part of another craft or one that only kept it from switching is planned again without it", function plansAgain() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN }
+    ],
+    levels: { 1: [1, 30, 40, 50], 2: [1, 30, 40, 50] },
+    prices: { [LINEN]: auction(100), [WOOL]: auction(10), [PATTERN]: auction(50) }
+  });
+  assert.equal(comparedWithFreshPlans(1, 20, 2).reused, 0);
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 2, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN },
+      { id: 3, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 30, 40, 50], 2: [1, 2, 3, 4], 3: [1, 30, 40, 50] },
+    prices: { [BOLT]: auction(100), [WOOL]: auction(90), [LINEN]: auction(10), [PATTERN]: auction(5000) }
+  });
+  assert.equal(comparedWithFreshPlans(1, 20, 2).reused, 0);
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: PATTERN },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[DUST, 1]] }
+    ],
+    levels: { 1: [1, 300, 320, 340], 2: [12, 300, 320, 340], 3: [12, 12, 22, 32] },
+    prices: { [LINEN]: auction(100), [WOOL]: auction(92), [DUST]: auction(84), [PATTERN]: auction(10) }
+  });
+  const options = { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] };
+  assert.deepEqual(buildGuide("Tailoring", 5, 20, options, currentSupply()).lessons.map(function idOf(lesson) { return lesson.recipeId; }), [1], "the pattern is never learned");
+  assert.equal(comparedWithFreshPlans(5, 20, 2).reused, 0);
 });
 
 test("doesn't get a rod the character already has a better one of", function skipsOwnedRod() {
