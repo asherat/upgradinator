@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { runPublicScript } from "./helpers/globals.ts";
 import { resetPlanner } from "./helpers/realm.ts";
 import { abbeyParts } from "./helpers/fixtures.ts";
 import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
@@ -34,6 +35,15 @@ function zoneNames(zones: { name: string }[]): string[] {
 function guideZoneNamed(name: string): GuideZone {
   return { name: name, tier: "A", minLevel: 1, maxLevel: 60, faction: "", note: "" };
 }
+
+test("every zone in the zone guide is named as the game names it", function guideUsesGameNames() {
+  runPublicScript("data/zones.js");
+  const gameNames = new Set(Object.values(window.FOREVER_ZONES));
+  const unknown = zoneNames(REAL_GUIDE.zones).filter(function isUnknown(name) {
+    return !gameNames.has(name);
+  });
+  assert.deepEqual(unknown, []);
+});
 
 test("suggests zones for the level and faction, best tier first", function suggestsZones() {
   freshRoute();

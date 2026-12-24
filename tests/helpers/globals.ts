@@ -28,7 +28,11 @@ function memoryStorage(): Storage {
   };
 }
 
+export function runPublicScript(fileName: string): void {
+  vm.runInThisContext(fs.readFileSync(new URL(fileName, PUBLIC_DIRECTORY), "utf8"), { filename: fileName });
+}
+
 Object.assign(globalThis, { window: globalThis, localStorage: memoryStorage() });
 for (const fileName of CLASSIC_DATA) {
-  vm.runInThisContext(fs.readFileSync(new URL(fileName, PUBLIC_DIRECTORY), "utf8"), { filename: fileName });
+  runPublicScript(fileName);
 }

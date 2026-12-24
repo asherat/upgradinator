@@ -92,7 +92,7 @@ All code is in `web/src/`; the page entries are `main.ts` (gear), `crafting.ts` 
 
 ## Settled decisions (don't reopen without a reason)
 
-- **The project is called Upgradinator** (2026-12-03; another Forever addon on CurseForge has the old working name). The addon was never released under the old name, so players never see it and nothing reads old saves: don't mention it in anything players read. Internal names are Upgradinator too: the `upgradinator.*` storage keys, the `upgradinatorFiles` folder handle store and the dev addons `UpgradinatorScanner` and `UpgradinatorProbe`. Only the local project folder keeps the old name. Renaming a storage key or the handle store loses every player's saved settings or folder access.
+- **The project is called Upgradinator** (2026-12-03; another Forever addon on CurseForge has the old working name). The addon was never released under the old name, so players never see it and nothing reads old saves: don't mention it in anything players read. Internal names are Upgradinator too: the `upgradinator.*` storage keys, the `upgradinatorFiles` folder handle store and the dev addons `UpgradinatorScanner` and `UpgradinatorProbe`. Only the local project folder keeps the old name. Renaming a storage key or the handle store loses every player's saved settings or folder access. So does another web address: the site stays at `asherat.github.io` (a new repository name keeps them, a new account name or an own domain doesn't).
 
 The decisions for each area are pages of this guide. **Read the page for an area before changing or reviewing code in it**, check a diff against it in a code review, and update it with the change:
 

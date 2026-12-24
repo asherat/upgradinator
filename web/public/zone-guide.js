@@ -70,6 +70,7 @@ window.ZONE_GUIDE = {
     { name: "Silverpine Forest", tier: "B", minLevel: 10, maxLevel: 20, faction: "horde", note: "Nice, but the Barrens covers the same levels better.", dungeons: [{ name: "Shadowfang Keep" }] },
     { name: "Dustwallow Marsh", tier: "B", minLevel: 35, maxLevel: 45, faction: "both", note: "Spread-out quests, but Alcaz Prison is fast with good loot.", dungeons: [{ name: "Alcaz Prison" }] },
     { name: "Desolace", tier: "B", minLevel: 30, maxLevel: 40, faction: "both", note: "Better in Forever, still scattered quests and long runs.", dungeons: [{ name: "Maraudon" }] },
+    { name: "Shen'dralas", tier: "B", minLevel: 35, maxLevel: 45, faction: "both", note: "New in Forever; you enter it from southern Desolace." },
     { name: "Winterspring", tier: "B", minLevel: 55, maxLevel: 60, faction: "both", note: "Good hub at Everlook, but faster zones exist at this level." },
     { name: "Burning Steppes", tier: "B", minLevel: 50, maxLevel: 58, faction: "both", note: "Few but fast quests; many Blackrock dungeon quests.", dungeons: [{ name: "Blackrock Spire" }] },
     { name: "Badlands", tier: "C", minLevel: 35, maxLevel: 45, faction: "both", note: "Tedious quests with bad drop rates and crowded mobs.", dungeons: [{ name: "Uldaman" }] },
