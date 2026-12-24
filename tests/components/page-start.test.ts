@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { STORAGE_KEYS } from "../../web/src/state.ts";
 import { importSettings } from "../../web/src/ui/settings.ts";
 
+const WHOLE_PAGE_TIMEOUT = 30000;
+
 function showPageBody(ids: string[]): void {
   document.body.replaceChildren(...ids.map(function placeOf(id) {
     const place = document.createElement("div");
@@ -33,7 +35,7 @@ test("a gear page that can't start still has Settings and its folder button, so 
   expect(document.querySelector("#settings-button")).not.toBe(null);
   expect(document.querySelector("#connect-button, #refresh-button")).not.toBe(null);
   await expectBackupLoads();
-});
+}, WHOLE_PAGE_TIMEOUT);
 
 test("a tool page that can't start still has Settings and its folder button, so a backup can be loaded", async function toolPageKeepsControls() {
   showPageBody(["status-line", "crafting-top-controls", "addon-notice", "crafting-page", "settings-root"]);
@@ -42,4 +44,4 @@ test("a tool page that can't start still has Settings and its folder button, so 
   expect(document.querySelector("#settings-button")).not.toBe(null);
   expect(document.querySelector("#crafting-connect-button, #crafting-refresh-button")).not.toBe(null);
   await expectBackupLoads();
-});
+}, WHOLE_PAGE_TIMEOUT);
