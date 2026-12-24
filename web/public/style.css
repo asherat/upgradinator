@@ -340,7 +340,7 @@ button:disabled {
 }
 
 .status-line {
-  flex: 1 1 240px;
+  flex: 1 1 160px;
   min-width: 0;
   margin: 0;
   text-align: right;
@@ -650,7 +650,7 @@ button:disabled {
 }
 
 .priority {
-  scroll-margin-top: 72px;
+  scroll-margin-top: 108px;
 }
 
 .priority-heading {
@@ -1394,7 +1394,7 @@ legend {
   display: grid;
   gap: 6px;
   margin-bottom: 10px;
-  scroll-margin-top: 72px;
+  scroll-margin-top: 108px;
 }
 
 .priority-part-heading {

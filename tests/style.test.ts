@@ -119,3 +119,10 @@ test("the focus ring of a chosen option has another colour than the option, insi
   assert.equal(declared(".choices", "overflow"), "hidden");
   assert.equal(declared(".choice input:focus-visible + span", "outline-offset"), "-4px");
 });
+
+test("a jump to a slot or one of its parts stops below a top bar of two rows", function jumpBelowTopBar() {
+  const twoRows = 107;
+  for (const selector of [".priority", ".priority-part"]) {
+    assert.ok(parseInt(declared(selector, "scroll-margin-top") as string, 10) > twoRows, selector);
+  }
+});
