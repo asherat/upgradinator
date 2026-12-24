@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { armorTrainingLevel, armorTypeOf, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
+import { armorTrainingLevel, armorTypeOf, hasSkill, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
 import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {
@@ -495,9 +495,19 @@ export function untrainedWeaponSkill(item: Item, snapshot: Snapshot): WeaponSkil
   return skill;
 }
 
+const NEEDED_PROFESSION = /^Requires (.+) \((\d+)\)$/;
+
+function hasNeededProfession(item: Item, snapshot: Snapshot): boolean {
+  const needed = NEEDED_PROFESSION.exec(item.skill || "");
+  return needed === null || hasSkill(snapshot, needed[1], Number(needed[2]));
+}
+
 export function canUseItem(item: Item, snapshot: Snapshot, folder: FolderData): boolean {
   const proficiencies = rules().classProficiencies[snapshot.className];
   if (item.classes && item.classes.indexOf(snapshot.className) === -1) {
+    return false;
+  }
+  if (!hasNeededProfession(item, snapshot)) {
     return false;
   }
   const faction = itemFaction(item, folder);
@@ -533,13 +543,24 @@ export function bestArmorType(className: string, level: number): string | null {
   return best;
 }
 
+function levelWorn(item: Item, snapshot: Snapshot, folder: FolderData): number {
+  return Math.max(snapshot.level, itemUsableLevel(item, snapshot, folder));
+}
+
+function isMeleeWeapon(item: Item): boolean {
+  return item.itemClass === "Weapon" && !isRangedWeapon(item);
+}
+
 export function suitsSpec(item: Item, specKey: string, snapshot: Snapshot, folder: FolderData): boolean {
+  const spec = rules().specs[specKey];
+  if (spec.daggersFromLevel !== undefined && isMeleeWeapon(item)) {
+    return item.itemSubclass === "Dagger" || levelWorn(item, snapshot, folder) < spec.daggersFromLevel;
+  }
   const armorType = armorTypeOf(item);
-  if (!rules().specs[specKey].bestArmorOnly || armorType === null || ARMOR_TYPES.indexOf(armorType) === -1) {
+  if (!spec.bestArmorOnly || armorType === null || ARMOR_TYPES.indexOf(armorType) === -1) {
     return true;
   }
-  const levelWorn = Math.max(snapshot.level, itemUsableLevel(item, snapshot, folder));
-  return armorType === bestArmorType(snapshot.className, levelWorn);
+  return armorType === bestArmorType(snapshot.className, levelWorn(item, snapshot, folder));
 }
 
 export function isTwoHanded(item: Item | null | undefined): boolean {

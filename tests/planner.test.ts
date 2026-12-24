@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
-import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, canTakeQuest, questLogQuests, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
-import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
+import { candidateVerdict, compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
@@ -193,11 +193,34 @@ test("druids can't use plate, and anyone can wear rings", function checksProfici
   assert.equal(canUseItem(sampleItem({ slot: "FINGER", itemSubclass: "Miscellaneous" }), snapshot, state), true);
 });
 
+test("hunters get no thrown weapons, which their shots can't use; warriors and rogues do", function huntersGetNoThrownWeapons() {
+  const { snapshot, state } = resetPlanner();
+  const thrown = sampleItem({ slot: "THROWN", itemClass: "Weapon", itemSubclass: "Thrown" });
+  const bow = sampleItem({ slot: "RANGED", itemClass: "Weapon", itemSubclass: "Bow" });
+  snapshot.className = "Hunter";
+  assert.equal(canUseItem(thrown, snapshot, state), false);
+  assert.equal(canUseItem(bow, snapshot, state), true);
+  for (const className of ["Warrior", "Rogue"]) {
+    snapshot.className = className;
+    assert.equal(canUseItem(thrown, snapshot, state), true, className);
+  }
+});
+
+test("gear that needs a profession is only for a character with that profession at that skill", function checksNeededProfession() {
+  const goggles = sampleItem({ skill: "Requires Engineering (245)" });
+  const { snapshot, state } = resetPlanner([goggles]);
+  assert.equal(canUseItem(goggles, snapshot, state), false);
+  snapshot.professions = [{ name: "Engineering", skillPoints: 244 }];
+  assert.equal(canUseItem(goggles, snapshot, state), false);
+  snapshot.professions = [{ name: "Engineering", skillPoints: 245 }];
+  assert.equal(canUseItem(goggles, snapshot, state), true);
+});
+
 test("the gold limit ignores AH prices when nothing is listed", function ignoresAuctionPricesForGoldLimit() {
   const vendorItem = sampleItem({ id: 7, vendorPrice: 500000 });
   const { character, snapshot, state } = resetPlanner([vendorItem], { maxGoldPerUpgrade: 20 });
   state.tsm = tsmPrices({ prices: { 7: tsmPrice(150000, 0, 0) } });
-  state.questie = questieDetails({ items: { 7: questieItem([{ type: "vendor", npc: "Trader", friendlyTo: "AH" }]) } });
+  state.questie = questieDetails({ items: { 7: questieItem([{ type: "vendor", npc: "Trader", zone: "Orgrimmar", friendlyTo: "AH" }]) } });
   assert.equal(cheapestCost(vendorItem, snapshot, character, state), 500000);
   assert.equal(isWithinGoldLimit(cheapestCost(vendorItem, snapshot, character, state), character), false);
 });
@@ -242,13 +265,18 @@ test("a listed item costs its cheapest listing, not its usual price", function c
   assert.equal(cheapestCost(blade, snapshot, character, state), 31000);
 });
 
-test("a vendor item without a known price is not a quick option under a gold limit", function vendorWithoutPriceIsNotQuick() {
-  const { character, snapshot } = resetPlanner([], { maxGoldPerUpgrade: 20 });
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), false);
-  const selected = selectedCharacter();
-  assert.ok(selected);
-  selected.maxGoldPerUpgrade = null;
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), true);
+test("a vendor sells an item only when its gold price and the vendor's place are known", function vendorNeedsPriceAndPlace() {
+  const priced = sampleItem({ id: 10, vendorPrice: 500 });
+  const unpriced = sampleItem({ id: 11 });
+  const placeless = sampleItem({ id: 12, vendorPrice: 500 });
+  const { character, snapshot, state } = resetPlanner([priced, unpriced, placeless], { maxGoldPerUpgrade: 1 });
+  const vendor = { type: "vendor" as const, npcId: 7, npc: "Trader", zone: "Orgrimmar", friendlyTo: "AH" };
+  state.questie = questieDetails({ items: { 10: questieItem([vendor]), 11: questieItem([vendor]), 12: questieItem([Object.assign({}, vendor, { zone: "" })]) } });
+  const sold = sourcesForCharacter(priced, snapshot, character, state);
+  assert.deepEqual(sold.map(sourceType), ["vendor"]);
+  assert.equal(isEasySource(sold[0], snapshot, character), true);
+  assert.equal(hasKnownSource(unpriced, snapshot, character, state), false);
+  assert.equal(hasKnownSource(placeless, snapshot, character, state), false);
 });
 
 test("random-suffix items are never bought on the AH", function neverBuysSuffixOnAuctionHouse() {
@@ -288,6 +316,21 @@ test("a skipped dungeon's drops stop counting", function skippedDungeonStopsCoun
   assert.ok(itemDungeons(item, snapshot, character, state).has("Zul'Farrak"));
 });
 
+test("a dungeon only the other side can enter gives nothing", function otherSidesDungeonGivesNothing() {
+  const stockadeDrop = sampleItem({ id: 31 });
+  const chasmDrop = sampleItem({ id: 32 });
+  const { snapshot, character, state } = resetPlanner([stockadeDrop, chasmDrop]);
+  state.questie = questieDetails({ items: {
+    31: questieItem([{ type: "drop", npcId: 9, npc: "Convict", zone: "The Stockade" }]),
+    32: questieItem([{ type: "drop", npcId: 10, npc: "Trogg", zone: "Ragefire Chasm" }])
+  } });
+  assert.equal(hasKnownSource(stockadeDrop, snapshot, character, state), false);
+  assert.equal(hasKnownSource(chasmDrop, snapshot, character, state), true);
+  const alliance = Object.assign({}, snapshot, { factionType: "ALLIANCE" });
+  assert.equal(hasKnownSource(stockadeDrop, alliance, character, state), true);
+  assert.equal(hasKnownSource(chasmDrop, alliance, character, state), false);
+});
+
 test("on a route, a quest reward counts from the quest's level", function questRewardCountsFromQuestLevel() {
   const item = sampleItem({ id: 40, usableLevel: 40, sources: [{ type: "quest", questId: 500, quest: "Late Quest", zone: "Tanaris", level: 48 }] });
   const { character, snapshot, state } = resetPlanner([item]);
@@ -307,6 +350,19 @@ test("on a route, an item you can buy now still names the path leg of its quest,
   assert.equal(availability?.level, 40);
   assert.equal(availability?.leg?.zone, "Tanaris");
   assert.deepEqual(routeAvailability(vendorOnly, snapshot, character, state), { level: 40, leg: null });
+});
+
+test("on a route, a vendor over the gold limit doesn't make up for a drop off the path", function vendorOverLimitIsNoWayAroundPath() {
+  const vendor: ItemSource = { type: "vendor", npcId: 8, npc: "Trader", zone: "Feralas", price: 50000 };
+  const gloves = sampleItem({ id: 48, slot: "HAND", stats: { AGILITY: 20 }, sources: [vendor, { type: "drop", npcId: 9, npc: "Rare Ogre", zone: "Feralas" }] });
+  const belt = sampleItem({ id: 49, slot: "WAIST", stats: { AGILITY: 20 }, sources: [vendor] });
+  const { character, snapshot, state } = resetPlanner([gloves, belt], { maxGoldPerUpgrade: 10 });
+  character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 50 }] };
+  assert.equal(typeof candidateVerdict(slotOf("HANDS"), gloves, snapshot, character, LOOKAHEAD_LEVELS, state), "object");
+  character.maxGoldPerUpgrade = 4;
+  assert.equal(candidateVerdict(slotOf("HANDS"), gloves, snapshot, character, LOOKAHEAD_LEVELS, state), "off-path");
+  assert.equal(candidateVerdict(slotOf("WAIST"), belt, snapshot, character, LOOKAHEAD_LEVELS, state), "gold-limit");
+  assert.equal(isOffPath(belt, snapshot, character, state), false, "a pick only a vendor sells is never off the path");
 });
 
 test("an elite quest counts from its required level, since you can group up for it", function eliteQuestCountsFromRequiredLevel() {
@@ -763,6 +819,31 @@ test("casters and healers keep lighter armor types; warriors get plate from 40",
   assert.equal(bestArmorType("Rogue", 60), "Leather");
 });
 
+test("an assassination rogue uses daggers from 40, when Mutilate can be learned; the ranged slot and the other rogue specs keep their choice", function assassinationUsesDaggers() {
+  const sword = sampleItem({ slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", usableLevel: 39 });
+  const laterSword = Object.assign({}, sword, { usableLevel: 40 });
+  const dagger = Object.assign({}, laterSword, { itemSubclass: "Dagger" });
+  const bow = Object.assign({}, laterSword, { slot: "RANGED", itemSubclass: "Bow" });
+  const { snapshot, state } = resetPlanner();
+  snapshot.className = "Rogue";
+  snapshot.level = 39;
+  assert.equal(suitsSpec(sword, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(laterSword, "rogue-assassination", snapshot, state), false);
+  snapshot.level = 40;
+  assert.equal(suitsSpec(sword, "rogue-assassination", snapshot, state), false);
+  assert.equal(suitsSpec(dagger, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(bow, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(sword, "rogue-combat", snapshot, state), true);
+});
+
+test("an item usable only past the look-ahead is turned down before its gain is worked out", function turnsDownLaterItemsFirst() {
+  const later = sampleItem({ id: 160, usableLevel: 60, stats: {}, sources: [questSource(960, "Late Errand", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([later]);
+  assert.equal(candidateVerdict(slotOf("HEAD"), later, snapshot, character, LOOKAHEAD_LEVELS, state), "beyond-look-ahead");
+  snapshot.level = 60;
+  assert.equal(candidateVerdict(slotOf("HEAD"), later, snapshot, character, LOOKAHEAD_LEVELS, state), "small-gain");
+});
+
 test("slots are ordered by their biggest improvement, even if it needs a level or two", function ordersSlotsByImprovement() {
   function quest(questId: number): ItemSource[] {
     return [questSource(questId, "Quest " + questId, "Stranglethorn Vale")];
@@ -859,9 +940,11 @@ test("an upgrade row shows its gain as a share of the item it replaces, and its 
   assert.equal(slotGainBadge(candidateOf(legs), character, slotOf("LEGS")), "");
   snapshot.equipment.LEGS = undefined;
   assert.equal(slotGainBadge(candidateOf(legs, { gain: gain }), character, slotOf("LEGS")), "+100%");
-  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = rowPrices(legs, null, snapshot, 10, "attack power", null);
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
+  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  assert.deepEqual(rowPrices(legs, null, snapshot, 10, "attack power", null), [], "no price for an item nobody lists");
 });
 
 test("a small upgrade still shows when it is free in a zone on your leveling path", function showsFreeSmallUpgrade() {
@@ -1087,6 +1170,25 @@ test("gear an alt on your side holds unbound in its bags or bank counts as free,
   assert.equal(describeSource(groups[0].entries[0].source as ItemSource), "On Bank Alt, in the bank: mail it");
 });
 
+test("one weapon you have is suggested for one hand, two of them or one you can also buy for both", function oneCopyFillsOneHand() {
+  const dagger = sampleItem({ id: 145, name: "Spare Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([dagger]);
+  snapshot.faction = "Horde";
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  function hands(): string[] {
+    return Object.keys(rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot).sort();
+  }
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND"]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 }, bank: { 145: 1 } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { unboundGear: { bags: { 145: [[]] }, bank: {} } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND"]);
+  state.tsm = tsmPrices({ prices: { 145: listed(5000) } });
+  assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
+});
+
 test("a random-suffix item on an alt is scored as the suffix that copy has", function scoresAltSuffix() {
   const suffixes: RandomSuffix[] = [
     { bonusId: 12758, name: "of the Monkey", stats: { AGILITY: 13, STAMINA: 13 } },
@@ -1214,7 +1316,7 @@ test("items the last game scan didn't find and items that can't be had yet are l
 });
 
 test("a vendor of your own side never drops its goods, but the other side can kill it", function ownSideDropsNothing() {
-  const maul = sampleItem({ id: 19323, name: "Quartermaster's Maul", slot: "TWOHWEAPON" });
+  const maul = sampleItem({ id: 19323, name: "Quartermaster's Maul", slot: "TWOHWEAPON", vendorPrice: 500 });
   const { character, snapshot, state } = resetPlanner([maul]);
   const quartermaster = { npcId: 13218, npc: "Grunnda Wolfheart", zone: "Alterac Valley", friendlyTo: "H" };
   state.questie = questieDetails({ items: { 19323: questieItem([Object.assign({ type: "vendor" as const }, quartermaster), Object.assign({ type: "drop" as const }, quartermaster)]) } });

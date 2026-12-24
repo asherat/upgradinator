@@ -185,7 +185,7 @@ function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): boolean {
   return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot) && QUESTIE.allowsRace(quest.races, snapshot.raceId);
 }
 
-function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
+export function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
   const profession = professionOf(snapshot, professionName);
   if (profession === null) {
     return false;
@@ -682,6 +682,26 @@ function ownedSources(item: Item, snapshot: Snapshot, character: Character, fold
   return altGearSources(item, snapshot, character, folder);
 }
 
+function ownedCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
+  let copies = 0;
+  for (const holder of ownHolders(snapshot, character, folder)) {
+    for (const place of OWNED_PLACES) {
+      copies += holder[place][item.id] || 0;
+    }
+  }
+  if (copies > 0) {
+    return copies;
+  }
+  for (const found of altUnboundCopies(item, snapshot, character, folder)) {
+    copies += found.copies.length;
+  }
+  return copies;
+}
+
+export function isOnlyCopy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+  return !isBuyableOnAuctionHouse(item, character, folder) && obtainableSources(item, snapshot, character, folder).every(isOwnedSource) && ownedCopies(item, snapshot, character, folder) === 1;
+}
+
 interface QuestContext {
   questieQuests: Map<number, QuestieQuest>;
   otherFactionQuestIds: Set<number>;
@@ -774,6 +794,13 @@ function unlistedQuestieQuests(context: QuestContext, listedQuestIds: Set<number
   return sources;
 }
 
+function goldVendorSource(item: Item, vendor: ItemSource, ownLetter: string, snapshot: Snapshot): ItemSource | null {
+  if (!item.vendorPrice || !vendor.zone || !isGoldVendor(vendor) || String(vendor.friendlyTo).indexOf(ownLetter) === -1) {
+    return null;
+  }
+  return Object.assign({}, vendor, { price: discountedVendorPrice(item.vendorPrice, perkRank(snapshot, "Bartering")) });
+}
+
 function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Snapshot): ItemSource[] {
   const sources: ItemSource[] = [];
   const ownLetter = factionLetterOf(snapshot.factionType);
@@ -789,18 +816,14 @@ function questieWorldSources(item: Item, detail: QuestieItemDetail, snapshot: Sn
     if (isWorldDrop && isDropSource(source)) {
       continue;
     }
-    const friendlyTo = source.friendlyTo;
-    if (source.type === "vendor" && typeof friendlyTo === "string" && friendlyTo.indexOf(ownLetter) === -1) {
+    if (source.type !== "vendor") {
+      sources.push(source);
       continue;
     }
-    if (source.type === "vendor" && !isGoldVendor(source)) {
-      continue;
+    const sold = goldVendorSource(item, source, ownLetter, snapshot);
+    if (sold !== null) {
+      sources.push(sold);
     }
-    if (source.type === "vendor" && item.vendorPrice) {
-      sources.push(Object.assign({}, source, { price: discountedVendorPrice(item.vendorPrice, perkRank(snapshot, "Bartering")) }));
-      continue;
-    }
-    sources.push(source);
   }
   return sources;
 }
@@ -832,6 +855,11 @@ function withDungeonParts(sources: ItemSource[], folder: FolderData): ItemSource
   });
 }
 
+function isInOtherSidesDungeon(source: ItemSource, snapshot: Snapshot): boolean {
+  const dungeon = dungeonOfSource(source);
+  return dungeon !== null && dungeon.faction !== undefined && dungeon.faction !== snapshot.factionType.toLowerCase();
+}
+
 function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
   const detail = questieDetail(item, folder);
   const context = questContext(detail, snapshot, folder.questie);
@@ -840,7 +868,9 @@ function collectSourcesForCharacter(item: Item, snapshot: Snapshot, character: C
   if (detail !== null) {
     sources = sources.concat(unlistedQuestieQuests(context, listedQuestIds), questieWorldSources(item, detail, snapshot));
   }
-  return withDungeonParts(sources, folder);
+  return withDungeonParts(sources, folder).filter(function isOpenToSide(source) {
+    return !isInOtherSidesDungeon(source, snapshot);
+  });
 }
 
 export function isDropOfOwnSide(source: ItemSource, ownLetter: string): boolean {
@@ -1181,10 +1211,7 @@ export function sourceCost(source: ItemSource, snapshot: Snapshot, folder: Folde
     return questMaterialsCost(source, snapshot, folder);
   }
   if (source.type === "vendor") {
-    if (source.price === undefined) {
-      return null;
-    }
-    return source.price;
+    return source.price as number;
   }
   if (isCraftSource(source)) {
     const cost = averageMaterialCost(source, snapshot, folder);
@@ -1223,9 +1250,6 @@ export function isEasySource(source: ItemSource, snapshot: Snapshot, character: 
     return true;
   }
   if (source.type === "vendor") {
-    if (source.price === undefined) {
-      return goldLimitInCopper(character) === null;
-    }
     return isWithinGoldLimit(source.price, character);
   }
   if (isCraftSource(source)) {

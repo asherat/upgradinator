@@ -12,7 +12,7 @@ import { setBreakOf } from "../item-sets.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
-import { factionLetterOf, formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
+import { factionLetterOf, formatMoney, isListed, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { CREATURE_RANK, QUESTIE } from "../questie.ts";
 import { selectedPlayer, snapshotOf, state } from "../state.ts";
 import { statLabel } from "./tooltip.ts";
@@ -271,15 +271,21 @@ export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snap
   return { title: upgradeItem.name, titleClass: qualityClass(upgradeItem.quality), subtitle: subtitle, lines: lines };
 }
 
-export function optionSubtitle(candidate: Candidate, snapshot: Snapshot): string {
-  const item = candidate.item;
+function availableText(candidate: Candidate, snapshot: Snapshot): string {
   if (candidate.availableLevel <= snapshot.level) {
-    return item.itemSubclass + " · usable now";
+    return "usable now";
   }
-  if (candidate.availableLevel > itemUsableLevel(item, snapshot, state)) {
-    return item.itemSubclass + " · from level " + candidate.availableLevel;
+  if (candidate.availableLevel > itemUsableLevel(candidate.item, snapshot, state)) {
+    return "from level " + candidate.availableLevel;
   }
-  return item.itemSubclass + " · " + levelText(item, snapshot, "level ");
+  return levelText(candidate.item, snapshot, "level ");
+}
+
+export function optionSubtitle(candidate: Candidate, snapshot: Snapshot): string {
+  if (candidate.item.itemSubclass === "Miscellaneous") {
+    return availableText(candidate, snapshot);
+  }
+  return candidate.item.itemSubclass + " · " + availableText(candidate, snapshot);
 }
 
 export type OptionKind = "best" | "quicker" | "onTheWay" | "offPath";
@@ -454,11 +460,10 @@ function selectedSideLetter(): string {
 
 export function sourcePlace(source: ItemSource): PlaceOnMap | null {
   if (source.type === "quest") {
-    const details = state.questie as Parameters<typeof QUESTIE.questStarterFor>[0] | null;
-    if (details === null || !details.reader || source.questId === undefined) {
+    if (state.questie === null || !state.questie.reader || source.questId === undefined) {
       return null;
     }
-    const starter = QUESTIE.questStarterFor(details, source.questId, selectedSideLetter());
+    const starter = QUESTIE.questStarterFor(state.questie, source.questId, selectedSideLetter());
     if (starter === null || !starter.zone) {
       return null;
     }
@@ -481,7 +486,7 @@ export interface RowPrice {
 
 function auctionPrice(item: Item, gain: number, unit: string): RowPrice | null {
   const price = unitCost(state.tsm, item.id);
-  if (price === null) {
+  if (price === null || !isListed(state.tsm, item.id)) {
     return null;
   }
   if (item.suffix) {

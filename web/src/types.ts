@@ -110,6 +110,7 @@ export interface Item {
   randomSuffixes?: RandomSuffix[];
   suffix?: RandomSuffix;
   vendorPrice?: number;
+  skill?: string;
   icon?: number;
   iconName?: string;
   iconUrl?: string | null;
@@ -243,6 +244,7 @@ interface SpecDefinition {
   preset: string;
   talentTree?: string;
   bestArmorOnly?: boolean;
+  daggersFromLevel?: number;
 }
 
 interface Playstyle {
@@ -438,7 +440,7 @@ export interface PairedUpgradeOptions {
 }
 
 export interface BlockList {
-  names: Set<string>;
+  pairKeys: Set<string>;
   questIds: Set<number>;
 }
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { candidateOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { priorityListView } from "../web/src/ui/upgrade-rows.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
@@ -400,6 +400,16 @@ test("only a pick you can't reach says why", function offPathNotes() {
   assert.equal(offPath.isOffPath, true);
 });
 
+test("a row names the dungeon an item comes from, but not once you have it", function ownedItemHasNoPlaceBadge() {
+  const gloves = sampleItem({ id: 53, name: "Dungeon Gloves", slot: "HAND", sources: [{ type: "drop", npcId: 9, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const { character, snapshot, state } = resetPlanner([gloves]);
+  snapshot.faction = "Horde";
+  const candidate = candidateOf(gloves, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 60, anywhere: true } });
+  assert.equal(upgradeOptionView("best", candidate, character, snapshot, slotOf("HANDS")).notes?.badge?.text, "Dungeon: Zul'Farrak, from level 44");
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 53: 1 } })]);
+  assert.equal(upgradeOptionView("best", candidate, character, snapshot, slotOf("HANDS")).notes, null);
+});
+
 test("a random-suffix upgrade names its suffix", function suffixNames() {
   const cloak = sampleItem({ id: 51, name: "Wild Cloak", slot: "CLOAK" });
   const { character, snapshot } = resetPlanner([cloak]);
@@ -445,7 +455,7 @@ test("the list says it's empty only once a connected folder has been read", func
 test("an upgrade's prices are per unit of the active spec", function optionPriceList() {
   const legs = sampleItem({ id: 114, name: "Market Legs", slot: "LEGS" });
   const { character, snapshot } = resetPlanner([legs]);
-  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = upgradeOptionView("best", candidateOf(legs, { gain: 10 }), character, snapshot, slotOf("LEGS")).prices;
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
 });

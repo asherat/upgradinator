@@ -16,6 +16,8 @@ export interface SimulatorItemEffect {
 export interface SimulatorItem {
   id: number;
   phase?: number;
+  unique?: boolean;
+  limitCategory?: number;
   itemEffects?: SimulatorItemEffect[];
 }
 

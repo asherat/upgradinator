@@ -173,6 +173,7 @@ jobs:
           node tools/build-scan-list.ts 2>&1 | tee -a rebuild.log
           node tools/build-race-bits.ts 2>&1 | tee -a rebuild.log
           node tools/build-item-sets.ts 2>&1 | tee -a rebuild.log
+          node tools/build-item-limits.ts 2>&1 | tee -a rebuild.log
           node tools/check-game-data.ts 2>&1 | tee -a rebuild.log
       - name: Report a failed rebuild
         if: failure()
