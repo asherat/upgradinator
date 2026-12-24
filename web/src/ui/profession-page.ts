@@ -785,7 +785,7 @@ export function boughtSeenAt(name: string, byMail: boolean): number {
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
-  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)) };
+  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)), mailboxAt: boughtSeenAt(nameOf(character), true) };
 }
 
 export function characterLook(name: string): CharacterLook {

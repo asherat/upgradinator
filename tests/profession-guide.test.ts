@@ -306,7 +306,12 @@ test("a material the plan keeps to sell isn't asked for again once the bags hold
   assert.equal(bought.stillToBuy, 0);
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 12 } })]);
   assert.equal(stageRows(savedPlan(guide), null, character)[0].stillToBuy, 3 * 300);
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 5 } })]);
+  const stillKept = savedPlan(guide);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 10 }, writtenAt: 1000 })]);
+  stillKept.boughtMaterials = ["Apprentice:" + WOOL];
+  stillKept.boughtAt = { ["Apprentice:" + WOOL]: 2000 };
+  assert.deepEqual(stageRows(stillKept, null, character)[0].materials.map(function rowOf(row) { return [row.quantity, row.bought]; }), [["5×", true]], "the save doesn't show the buy yet, so its line stays, ticked");
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [WOOL]: 5 }, writtenAt: 1000 })]);
   const sold = savedPlan(guide);
   assert.equal(stageRows(sold, null, character)[0].stillToBuy, 5 * 300, "5 wool could be what's left of the 10 to sell");
   sold.boughtMaterials = ["Apprentice:" + WOOL];

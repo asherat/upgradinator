@@ -1,4 +1,4 @@
-import { MADE_EARLIER, cheapestRecipeFor, collectNodes } from "./crafting-plan.ts";
+import { MADE_EARLIER, buyOffer, cheapestRecipeFor, collectNodes } from "./crafting-plan.ts";
 import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import { heldValueOf } from "./money-back.ts";
@@ -23,6 +23,7 @@ export interface CrafterContext {
   crafterElsewhere: CrafterLookup;
   ignoredCharacters: string[];
   inventoryAt?: number;
+  mailboxAt?: number;
 }
 
 export interface PrepPart {
@@ -365,17 +366,25 @@ export function boughtKeyOf(rankName: string, itemId: number): string {
   return rankName + ":" + itemId;
 }
 
-function hasBuyTick(saved: SavedGuide, key: string): boolean {
-  return saved.boughtMaterials.some(function isItsTick(ticked) {
-    return ticked === key || ticked.indexOf(key + ":") === 0;
+function buysSeenAt(itemId: number, context: CrafterContext, supply: Supply): number {
+  const offer = buyOffer(itemId, supply);
+  if (offer !== null && offer.where === "vendor") {
+    return context.inventoryAt || 0;
+  }
+  return context.mailboxAt || 0;
+}
+
+function wasBoughtBefore(saved: SavedGuide, key: string, savedAt: number): boolean {
+  return saved.boughtMaterials.some(function isItsOldTick(ticked) {
+    return (ticked === key || ticked.indexOf(key + ":") === 0) && !isBoughtTick(saved, ticked, savedAt);
   });
 }
 
-function withoutBoughtKept(saved: SavedGuide, step: GuideStep): GuideStep {
+function withoutBoughtKept(saved: SavedGuide, step: GuideStep, context: CrafterContext, supply: Supply): GuideStep {
   const kept = step.keptToSell || [];
   const rankName = skillRankAt(step.from).name;
   const stillKept = kept.filter(function isNotBought(itemId) {
-    return !hasBuyTick(saved, boughtKeyOf(rankName, itemId));
+    return !wasBoughtBefore(saved, boughtKeyOf(rankName, itemId), buysSeenAt(itemId, context, supply));
   });
   if (stillKept.length === kept.length) {
     return step;
@@ -539,14 +548,14 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     if (first === null) {
       return null;
     }
-    return withoutBoughtKept(saved, laterBatchPart(planning[index], first));
+    return withoutBoughtKept(saved, laterBatchPart(planning[index], first), context, supply);
   });
   const batched = planning.map(function firstPartOf(step, index) {
     const first = batches[index];
     if (first === null) {
-      return withoutBoughtKept(saved, step);
+      return withoutBoughtKept(saved, step, context, supply);
     }
-    return withoutBoughtKept(saved, batchPart(step, first));
+    return withoutBoughtKept(saved, batchPart(step, first), context, supply);
   });
   const planned = planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts, laterParts: laterParts });
   steps.forEach(function attach(entry, index) {
