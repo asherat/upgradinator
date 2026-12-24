@@ -66,7 +66,6 @@ interface NpcInfo {
   minLevel: number;
   maxLevel: number;
   rank: number;
-  zone: string;
   friendlyTo: string;
   factionTemplate: number;
 }
@@ -363,7 +362,7 @@ function npcZoneName(reader: QuestieReader, zones: Zones, row: CborMap, npcId: n
   return zoneName(zones, reader.npcZones[npcId]);
 }
 
-function npcInfo(reader: QuestieReader, zones: Zones, npcId: number): NpcInfo {
+function npcInfo(reader: QuestieReader, npcId: number): NpcInfo {
   const row = entityScalars(reader, "Npc", npcId);
   return {
     id: npcId,
@@ -372,7 +371,6 @@ function npcInfo(reader: QuestieReader, zones: Zones, npcId: number): NpcInfo {
     minLevel: asNumber(row[NPC_FIELDS.minLevel]),
     maxLevel: asNumber(row[NPC_FIELDS.maxLevel]),
     rank: asNumber(row[NPC_FIELDS.rank]),
-    zone: npcZoneName(reader, zones, row, npcId),
     friendlyTo: asText(row[NPC_FIELDS.friendlyTo], ""),
     factionTemplate: asNumber(row[NPC_FIELDS.factionTemplate])
   };
@@ -532,7 +530,7 @@ function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): 
 
 function dropSource(reader: QuestieReader, zones: Zones, drop: NpcInfo): ItemSource {
   const place = npcLocation(reader, zones, drop.id);
-  return { type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank, friendlyTo: drop.friendlyTo };
+  return { type: "drop", npcId: drop.id, npc: drop.name, zone: place.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank, friendlyTo: drop.friendlyTo };
 }
 
 function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: number[]): BossDrops | undefined {
@@ -545,17 +543,17 @@ function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: num
 }
 
 function bossSource(reader: QuestieReader, zones: Zones, boss: BossDrops): ItemSource {
-  return dropSource(reader, zones, Object.assign(npcInfo(reader, zones, boss.npcId), { name: boss.name }));
+  return dropSource(reader, zones, Object.assign(npcInfo(reader, boss.npcId), { name: boss.name }));
 }
 
 function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): QuestieItemDetail {
   const sources: ItemSource[] = [];
   const vendors: NpcInfo[] = [];
   for (const npcId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.vendors))) {
-    const vendor = npcInfo(reader, zones, npcId);
+    const vendor = npcInfo(reader, npcId);
     const place = npcLocation(reader, zones, npcId);
     vendors.push(vendor);
-    sources.push({ type: "vendor", npcId: npcId, npc: vendor.name, title: vendor.title, zone: place.zone || vendor.zone, x: place.x, y: place.y, friendlyTo: vendor.friendlyTo, factionTemplate: vendor.factionTemplate });
+    sources.push({ type: "vendor", npcId: npcId, npc: vendor.name, title: vendor.title, zone: place.zone, x: place.x, y: place.y, friendlyTo: vendor.friendlyTo, factionTemplate: vendor.factionTemplate });
   }
   const dropNpcIds = asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.npcDrops));
   if (dropNpcIds.length > WORLD_DROP_THRESHOLD) {
@@ -563,7 +561,7 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
   } else {
     const drops: NpcInfo[] = [];
     for (const npcId of dropNpcIds) {
-      drops.push(npcInfo(reader, zones, npcId));
+      drops.push(npcInfo(reader, npcId));
     }
     drops.sort(compareDropSources);
     for (const drop of drops.slice(0, MAX_DROP_SOURCES)) {

@@ -86,6 +86,21 @@ test("a creature Questie has no zone for takes the zone the simulator gives it, 
   assert.equal(questie.buildDetails(toc, [400], withZones, []).items[400].sources.find(function isGerstahn(source) { return source.npcId === 9018; })?.zone, "");
 });
 
+test("a creature with only a spawn point, like a vendor, stands in the zone it spawns in", function takesSpawnZone() {
+  const toc = buildToc([
+    tocLine("Item-400-2", encodeBase64([14233])),
+    tocLine("Item-400-14", encodeBase64([14234])),
+    tocLine("Npc-14233-S", encodeBase64({ 1: "Ripscale", 4: 39, 5: 39 })),
+    tocLine("Npc-14233-7", encodeBase64({ 440: [[42, 55]] })),
+    tocLine("Npc-14234-S", encodeBase64({ 1: "Wandering Trader" })),
+    tocLine("Npc-14234-7", encodeBase64({ 17: [[20, 30]] }))
+  ]);
+  const places = questie.buildDetails(toc, [400], zones, []).items[400].sources.map(function placeOf(source) {
+    return [source.type, source.zone, source.x, source.y];
+  });
+  assert.deepEqual(places, [["vendor", "The Barrens", 20, 30], ["drop", "Tanaris", 42, 55]]);
+});
+
 test("an item Questie names no creature for takes the boss confirmed in Forever, and Questie's own creatures win", function confirmedBossesFillGaps() {
   const toc = buildToc([
     tocLine("Item-400-2", encodeBase64([2])),
