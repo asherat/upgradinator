@@ -128,6 +128,7 @@ test("the spec chooser puts a third spec on a second line where its box is too n
 
 test("a jump or keyboard focus stops below the top bar however tall it is, and at the window's edge where the bar doesn't stick", function jumpBelowTopBar() {
   assert.equal(declared("html", "scroll-padding-top"), "calc(var(--topbar-height, 100px) + 8px)");
+  assert.equal(declared("html:has(.topbar :focus)", "scroll-padding-top"), "0", "a click or Tab in the bar itself never scrolls the page");
   assert.equal(declared(".topbar", "position"), "sticky");
   assert.equal(declared("html", "scroll-padding-top", "@media (max-width: 480px)"), "8px");
   assert.equal(declared(".topbar", "position", "@media (max-width: 480px)"), "static");
