@@ -48,4 +48,4 @@ Building, tests, game data and releases: [docs/development.md](docs/development.
 
 ## License
 
-MIT for the code. World of Warcraft data belongs to Blizzard Entertainment. See [LICENSE](LICENSE).
+[MIT](LICENSE) for the code. The game data in `web/public/data` and the maps in `web/public/maps` belong to Blizzard Entertainment, except the parts from wowsims/forever (MIT). Upgradinator isn't affiliated with or endorsed by Blizzard.
