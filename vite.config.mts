@@ -9,6 +9,7 @@ export default defineConfig({
   build: {
     outDir: "../dist",
     emptyOutDir: true,
+    license: { fileName: "licences.txt" },
     rollupOptions: {
       input: {
         gear: resolve(import.meta.dirname, "web/index.html"),

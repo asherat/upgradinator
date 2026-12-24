@@ -75,7 +75,7 @@ async function professionsPage(visit: Visit): Promise<void> {
   await makePlan.click();
   await page.locator(".guide-stage h2").first().waitFor({ timeout: PLAN_TIMEOUT });
   await capture(visit, "07-professions-plan");
-  await page.locator(".guide-tabs [role=tab]").nth(1).click();
+  await page.locator(".guide-tabs button").nth(1).click();
   await page.locator(".guide-stage h2").first().waitFor({ timeout: PLAN_TIMEOUT });
   await capture(visit, "08-professions-profit");
 }

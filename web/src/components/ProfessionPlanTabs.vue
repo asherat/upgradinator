@@ -24,8 +24,8 @@ function chosen(tab: PlanTab): void {
 </script>
 
 <template>
-  <div class="guide-tabs" role="tablist" aria-label="Plan">
-    <button v-for="tab in tabs" :key="tab.path" type="button" role="tab" :aria-selected="tab.open" :class="tabClasses(tab)" @click="chosen(tab)">
+  <div class="guide-tabs" role="group" aria-label="Plan">
+    <button v-for="tab in tabs" :key="tab.path" type="button" :aria-pressed="tab.open" :class="tabClasses(tab)" @click="chosen(tab)">
       <span class="guide-tab-head">
         <span class="guide-tab-title">{{ tab.title }}</span>
         <span v-if="tab.busy" class="muted">{{ MAKING_PLAN_LABEL }}</span>

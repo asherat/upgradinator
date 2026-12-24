@@ -19,12 +19,12 @@ Open the planner in Chrome or Edge on your gaming PC. It ticks off each step as 
 1. Connect your `World of Warcraft` or `_forever_` folder.
 2. Install the [Upgradinator addon from CurseForge](https://www.curseforge.com/wow/addons/upgradinator). The CurseForge app installs QuestieDB with it.
 3. Log in with each character you want to plan and type /reload: WoW writes the addon's save only then, or when you log out. Visit your bank and mailbox so it sees what's in them.
-4. After playing: /reload or log out. Switching back to the planner once you're out reads the new save; **Refresh** does it by hand.
+4. After playing, /reload or log out, then switch back to the planner: it reads the new save by itself. **Refresh** does it by hand.
 
 The planner also reads two addons if you have them. They don't need to be turned on.
 
 - **[QuestieDB](https://www.curseforge.com/wow/addons/questiedb)** (Questie installs it too): where items drop, who sells them, and quests. Without it the planner misses drops, vendors and some quest rewards, and setup's addon step stays open.
-- **[TradeSkillMaster](https://tradeskillmaster.com/)**: auction house prices. Without it there are no prices.
+- **[TradeSkillMaster](https://tradeskillmaster.com/)** with its desktop app: auction house prices. Without them there are no prices.
 
 **Chrome says the folder "contains system files"?** The game is in `C:\Program Files (x86)`, which Chrome never lets a website open. Close WoW and Battle.net, move the `World of Warcraft` folder to a folder like `C:\Games`, then click **Locate the game** in Battle.net and pick the new folder.
 
@@ -34,7 +34,7 @@ A character you deleted in game can be removed in **Settings → Characters**.
 
 - Your WoW files are read in the browser and never uploaded.
 - Your settings stay in your browser. **Settings → Backup** saves them to a file.
-- Portraits and icons load from Blizzard's servers.
+- Icons and portraits load from Blizzard's servers (a portrait by your character's ID), and the site from GitHub Pages, which logs IP addresses.
 
 ## Credits
 
@@ -48,4 +48,4 @@ Building, tests, game data and releases: [docs/development.md](docs/development.
 
 ## License
 
-MIT for the code. World of Warcraft data belongs to Blizzard Entertainment. See [LICENSE](LICENSE).
+[MIT](LICENSE) for the code. The game data in `web/public/data` and the maps in `web/public/maps` belong to Blizzard Entertainment, except the parts from wowsims/forever (MIT). Upgradinator isn't affiliated with or endorsed by Blizzard.

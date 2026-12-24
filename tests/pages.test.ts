@@ -6,7 +6,8 @@ const WEB_DIRECTORY = new URL("../web/", import.meta.url);
 const PUBLIC_DIRECTORY = new URL("../web/public/", import.meta.url);
 const PAGES = ["index.html", "crafting.html", "professions.html"];
 const BUILD_STAMP = "?build=__BUILD__";
-const NEW_ISSUE_PAGE = "https://github.com/asherat/upgradinator/issues/new";
+const NEW_ISSUE_PAGE = "https://github.com/asherat/upgradinator/issues/new?body=";
+const NEW_ISSUE_TEXT = "Version: __VERSION__\nPage:\nClass and level:\nWhat's wrong:";
 
 function pageText(fileName: string): string {
   return fs.readFileSync(new URL(fileName, WEB_DIRECTORY), "utf8").replace(/\r\n/g, "\n");
@@ -53,20 +54,27 @@ test("every page ends with the same footer", function sameFooter() {
   }
 });
 
-test("the footer credits Blizzard, wago.tools and Wowhead, names the trademarks and links Report a problem", function footerCredits() {
+test("the footer credits Blizzard, wago.tools and Wowhead and names the trademarks", function footerCredits() {
   const footer = footerOf("index.html");
   assert.match(footer, /Blizzard Entertainment's Battle\.net API/);
   assert.match(footer, /<a href="https:\/\/wago\.tools">wago\.tools<\/a>/);
   assert.match(footer, /<a href="https:\/\/www\.wowhead\.com\/forever">Wowhead<\/a>/);
   assert.match(footer, /World of Warcraft and Blizzard Entertainment are trademarks of Blizzard Entertainment, Inc\./);
   assert.match(footer, /not affiliated with or endorsed by Blizzard/);
-  assert.ok(footer.includes("<a href=\"" + NEW_ISSUE_PAGE + "\">Report a problem</a>"));
+});
+
+test("Report a problem opens an issue that asks for the version, page, class and level", function reportAProblem() {
+  const [link] = attributeValues(footerOf("index.html"), /<a href="([^"]+)">Report a problem<\/a>/g);
+  assert.ok(link.startsWith(NEW_ISSUE_PAGE), link);
+  assert.equal(decodeURIComponent(link.slice(NEW_ISSUE_PAGE.length)), NEW_ISSUE_TEXT);
 });
 
 test("the footer has a privacy policy and the wowsims MIT notice", function footerPrivacyAndLicences() {
   const footer = footerOf("index.html");
   const privacy = detailsTitled(footer, "Privacy");
   assert.match(privacy, /never uploaded/);
+  assert.match(privacy, /a portrait by your character's ID/);
+  assert.match(privacy, /GitHub Pages, which logs IP addresses/);
   assert.match(privacy, /collects nothing about you/);
   const licences = detailsTitled(footer, "Licences");
   assert.match(licences, /<a href="https:\/\/github\.com\/wowsims\/forever">wowsims\/forever<\/a>/);
@@ -74,6 +82,11 @@ test("the footer has a privacy policy and the wowsims MIT notice", function foot
   assert.match(licences, /Copyright \(c\) 2022 wowsims team/);
   assert.match(licences, /The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software\./);
   assert.match(licences, /THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND/);
+});
+
+test("the footer links the licences of the packages the build bundles, which the build writes", function bundledLicences() {
+  assert.match(detailsTitled(footerOf("index.html"), "Licences"), /<a href="licences\.txt">Vue<\/a>/);
+  assert.match(fs.readFileSync(new URL("../vite.config.mts", import.meta.url), "utf8"), /license: \{ fileName: "licences\.txt" \}/);
 });
 
 test("plain data scripts and stylesheets carry the build stamp, and only the page entry is bundled", function buildStamps() {
@@ -95,6 +108,13 @@ test("plain data scripts and stylesheets carry the build stamp, and only the pag
     const bundled = attributeValues(text, /<script type="module" src="([^"]+)"><\/script>/g);
     assert.equal(bundled.length, 1, fileName);
     assert.equal(attributeValues(text, /<script\b[^>]*\bsrc="([^"]+)"/g).length, scripts.length + bundled.length, fileName + " has a script tag neither plain nor the page entry");
+  }
+});
+
+test("every page tells search engines what Upgradinator is", function pageDescriptions() {
+  for (const fileName of PAGES) {
+    const descriptions = attributeValues(pageText(fileName), /<meta name="description" content="([^"]+)">/g);
+    assert.deepEqual(descriptions, ["Gear, leveling and crafting planner for World of Warcraft: Forever characters."], fileName);
   }
 });
 
