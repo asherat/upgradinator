@@ -267,10 +267,10 @@ test("gear that isn't bound is saved apart from the bags and the bank, so alts' 
 
 test("the weapon types a character has trained are saved by their proficiency spells after the loading screen, and a read that finds none keeps the last", async function weaponSpellsAreSaved() {
   const wow = await playedCharacter();
-  await wow.run("trainedWeapons = { [198] = true, [227] = true, [1180] = true }; IsPlayerSpell = function(spellId) return trainedWeapons[spellId] == true end");
+  await wow.run("player.knownSpells = { [198] = true, [227] = true, [1180] = true }");
   await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "198,227,1180");
-  await wow.run("trainedWeapons = {}; fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("player.knownSpells = {}; fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "198,227,1180");
   const characters = parseAddonSave(String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")")).replace(/\n/g, "\r\n"));
   assert.ok(isLuaTable(characters[0].record.weaponSpells));
@@ -336,8 +336,7 @@ test("a talent change just before a group switch waits for the switch's own read
 
 const TWO_PROFESSIONS = [
   "UpgradinatorRecipeSpells = { [165] = { 2149, 2149, 2153, 2152, 9001, 2160 }, [185] = { 2538, 1535 } }",
-  "knownSpells = { [2153] = true, [2538] = true }",
-  "IsPlayerSpell = function(spellId) return knownSpells[spellId] == true end",
+  "player.knownSpells = { [2153] = true, [2538] = true }",
   "GetProfessions = function() return 1, 2 end",
   "GetProfessionInfo = function(index) if index == 1 then return \"Lederverarbeitung\", 0, 170, 225, 0, 0, 165 end return \"Kochkunst\", 0, 225, 225, 0, 0, 185 end"
 ].join("; ");
@@ -350,7 +349,7 @@ test("known recipes are read from the spell list at login and added to what a pr
   assert.equal(await savedField(wow, "saved.professions[1].skillLineId"), 165);
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152");
   assert.equal(await savedField(wow, "table.concat(saved.professions[2].recipeIds, \",\")"), "1535");
-  await wow.run("knownSpells[9001] = true; fireEvent(\"NEW_RECIPE_LEARNED\")");
+  await wow.run("player.knownSpells[9001] = true; fireEvent(\"NEW_RECIPE_LEARNED\")");
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152,2160");
   wow.close();
 });
@@ -359,9 +358,9 @@ test("a spell list that fails to read keeps the window's recipes, and a skill-up
   const wow = await playedCharacter();
   await wow.run(TWO_PROFESSIONS);
   await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
-  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\"); IsPlayerSpell = function() error(\"broken\") end; fireEvent(\"NEW_RECIPE_LEARNED\")");
+  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\"); C_SpellBook.IsSpellKnown = function() error(\"broken\") end; fireEvent(\"NEW_RECIPE_LEARNED\")");
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149");
-  await wow.run("scans = 0; IsPlayerSpell = function() scans = scans + 1; return true end; fireEvent(\"SKILL_LINES_CHANGED\")");
+  await wow.run("scans = 0; C_SpellBook.IsSpellKnown = function() scans = scans + 1; return true end; fireEvent(\"SKILL_LINES_CHANGED\")");
   assert.equal(await wow.run("return scans"), 0);
   wow.close();
 });

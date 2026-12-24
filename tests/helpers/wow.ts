@@ -318,6 +318,12 @@ function C_QuestLog.IsComplete(questId)
   return player.completeQuests[questId] == true
 end
 
+C_SpellBook = {}
+
+function C_SpellBook.IsSpellKnown(spellId)
+  return player.knownSpells[spellId] == true
+end
+
 C_Reputation = {}
 
 function C_Reputation.GetNumFactions()

@@ -358,7 +358,7 @@ local function knownFromSpellList(skillLineId)
   end
   local recipeIds = {}
   for position = 1, #list - 1, 2 do
-    if IsPlayerSpell(list[position]) == true then
+    if C_SpellBook.IsSpellKnown(list[position]) == true then
       recipeIds[#recipeIds + 1] = list[position + 1]
     end
   end
@@ -623,7 +623,7 @@ end
 local function weaponSpells()
   local known = {}
   for _, spellId in ipairs(WEAPON_SPELL_IDS) do
-    if IsPlayerSpell(spellId) == true then
+    if C_SpellBook.IsSpellKnown(spellId) == true then
       known[#known + 1] = spellId
     end
   end
