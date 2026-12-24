@@ -8,7 +8,7 @@ import type { MoneyBack } from "./money-back.ts";
 import { SKILL_RANKS, needsRankTraining, rankBookOf, rankCost, rankFee, ranksBelow, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
-import { itemsCraftedForSkill } from "./profession-step-materials.ts";
+import { itemsCraftedForSkill, wholeStepPlans } from "./profession-step-materials.ts";
 import type { StepPlans, StepRoutes } from "./profession-step-materials.ts";
 import { mergeSameCraftSteps, partLeft, partsGivePoints, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
@@ -465,7 +465,7 @@ export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
   for (const stage of stages) {
     for (const planned of stage.steps) {
       if (!planned.done) {
-        addCraftedRecipes(recipeIds, planned.step.recipeId, planned.plans.concat(planned.laterPlans));
+        addCraftedRecipes(recipeIds, planned.step.recipeId, wholeStepPlans(planned));
       }
     }
   }

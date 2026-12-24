@@ -237,6 +237,15 @@ function restorePool(pool: StockPool, saved: StockPool): void {
   });
 }
 
+interface BatchedPlans {
+  plans: Plan[];
+  laterPlans: Plan[];
+}
+
+export function wholeStepPlans(planned: BatchedPlans): Plan[] {
+  return planned.plans.concat(planned.laterPlans);
+}
+
 function buysAnything(plans: Plan[]): boolean {
   return aggregatePlans(plans).shopping.length > 0;
 }
@@ -347,5 +356,6 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
     planned = planSteps(steps, overrides, options, routes, progress, supply);
   }
   markUncraftable(planned.plans, steps, canCraft, supply);
+  markUncraftable(planned.laterParts, steps, canCraft, supply);
   return planned;
 }
