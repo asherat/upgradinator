@@ -2200,7 +2200,9 @@ test("your crafter mails an alt what it holds of the materials that alt crafts w
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));
   addMiner("Horde");
   const guide = buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
-  const stage = stageRows(savedPlan(guide), null, character)[0];
+  const stages = stageRows(savedPlan(guide), null, character);
+  const stage = stages[0];
+  assert.deepEqual(otherCharacterTaking(stages, character, []).map(function nameOf(group) { return group.character; }), ["Alt Smith"], "your crafter isn't one of your other characters");
   assert.deepEqual(describeGroups(stage.groups), [
     [1, "Test Hero", "log in, mail", [["Mail to Alt Smith", "postage for 1 stack", [["3×", LINEN, "in bank"]]]], []],
     [2, "Alt Smith", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Test Hero", "", [["3×", LINEN]]], ["Buy", "on the auction house", [["5×", LINEN]]], ["Craft", "", [["4×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
