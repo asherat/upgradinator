@@ -2,7 +2,8 @@ import { toRaw } from "vue";
 import "../legacy.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
-import { ownFactionLetter } from "./price-scope.ts";
+import { patternReputation, reputationNeedText, unmetReputation } from "../reputations.ts";
+import { crafterReputations, ownFactionLetter } from "./price-scope.ts";
 import type { Holding, Recipe } from "../crafting-plan.ts";
 import type { MailedPattern } from "../profession-tallies.ts";
 import { placeLabel } from "./inventory-text.ts";
@@ -133,6 +134,16 @@ export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSo
     label = craftingItem(pattern).name;
   }
   return teachingItemSource(pattern, label);
+}
+
+export function vendorPatternSource(recipe: Recipe, patternId: number): RecipeSourceView {
+  const source = recipeSource(recipe, false);
+  const standings = { reputations: crafterReputations() };
+  const unmet = unmetReputation(patternReputation(patternId), standings);
+  if (unmet === null) {
+    return source;
+  }
+  return { text: reputationNeedText(unmet.factionId, unmet.tier, standings), lines: source.lines };
 }
 
 function teachingItemSource(itemId: number, label: string): RecipeSourceView {
