@@ -140,7 +140,11 @@ function itemDataSources(item: Item, snapshot: Snapshot, character: Character, c
       sources.push(source);
       continue;
     }
-    if (context.otherFactionQuestIds.has(source.questId) || isOtherClassQuest(source, snapshot) || !isQuestForCharacter(source.questId, snapshot, folder)) {
+    if (isOtherClassQuest(source, snapshot)) {
+      listedQuestIds.add(source.questId);
+      continue;
+    }
+    if (context.otherFactionQuestIds.has(source.questId) || !isQuestForCharacter(source.questId, snapshot, folder)) {
       continue;
     }
     listedQuestIds.add(source.questId);

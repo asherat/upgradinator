@@ -491,6 +491,13 @@ test("without Questie or a path another class's quest reward isn't suggested, yo
   assert.deepEqual(rankedCandidatesForSlot(slotOf("BACK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Grove Cloak"]);
 });
 
+test("another class's quest stays left out when Questie files it under a zone on your path and names no class", function keepsOtherClassQuestOut() {
+  const shieldCloak = sampleItem({ id: 189, name: "Shield Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 20 }, sources: [questSource(907, "Shield Lesson", "Warrior")] });
+  const { character, snapshot, state } = resetPlanner([shieldCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = questieDetails({ items: { 189: questieItem([], { quests: [questQuest({ id: 907, name: "Shield Lesson", questLevel: 44, requiredLevel: 40, zone: "Tanaris" })] }) } });
+  assert.deepEqual(sourcesForCharacter(shieldCloak, snapshot, character, state), []);
+});
+
 test("a class quest Battle.net names no zone for counts wherever you level too, by the class Questie files it under", function unzonedClassQuestCountsAnywhere() {
   const classCloak = sampleItem({ id: 186, name: "Feather Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(906, "Feather Lesson", "")] });
   const { character, snapshot, state } = resetPlanner([classCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
