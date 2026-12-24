@@ -16,14 +16,14 @@ import type { StepRoutes } from "../profession-step-materials.ts";
 import type { CrafterContext } from "../profession-plan.ts";
 import { sourceStatus } from "../folder-data.ts";
 import { dropPricesOfAnotherScope } from "./folder-actions.ts";
-import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
+import { barteringRankOf, classKeyOf, findCharacter, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
 import { taskKeysOf } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
 import { canPricePlans } from "./missing-data.ts";
-import { planning, planningLabel } from "./planning.ts";
+import { otherTabsSaved, planning, planningLabel } from "./planning.ts";
 import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
 
@@ -292,7 +292,13 @@ function savePlanChange(): void {
   saveSettings();
 }
 
-function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
+interface PlanBefore {
+  path: PlanPath;
+  previous: SavedGuide | null;
+  earlier: ReplacedPlan | null;
+}
+
+async function saveNewGuide(character: Character, request: GuideRequest): Promise<PlanBefore | null> {
   const path = pathOfGuide(request.countsAuctionSales);
   const previous = previousGuide(character, request.profession, path);
   const ignored = ignoredCharactersOf(previous);
@@ -300,9 +306,15 @@ function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
   const guide = guideWithoutSmallMails(character, request, previous, supply, buildGuideCheckingPatterns);
   const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignored };
   saved.stepRoutes = routesOf(character, saved, supply);
-  writableGuidesOf(character, path)[request.profession] = saved;
+  await otherTabsSaved();
+  const owner = findCharacter(character.slug);
+  if (owner === null) {
+    return null;
+  }
+  const before: PlanBefore = { path: path, previous: savedGuide(owner, request.profession, path), earlier: replacedPlan.value };
+  writableGuidesOf(owner, path)[request.profession] = saved;
   savePlanChange();
-  return path;
+  return before;
 }
 
 function routesOf(character: Character, saved: SavedGuide, supply: Supply): StepRoutes {
@@ -356,29 +368,55 @@ function noteReplaced(character: Character, profession: string, kind: ReplacedKi
   replacedPlan.value = { slug: character.slug, profession: profession, kind: kind, before: before };
 }
 
-export function makeGuide(path: PlanPath, alongside?: boolean): void {
-  const character = selectedCharacter();
-  if (character === null) {
-    return;
-  }
-  const from = Math.max(1, Math.min(MAX_SKILL - 1, Math.floor(guideForm.from)));
-  const to = Math.max(from + 1, Math.min(MAX_SKILL, Math.floor(guideForm.to)));
-  const previous = savedGuide(character, guideForm.profession, path);
-  let earlier: ReplacedPlan | null = null;
-  if (alongside === true) {
-    earlier = replacedPlan.value;
-  }
-  saveNewGuide(character, { profession: guideForm.profession, from: from, to: to, usesCooldowns: guideForm.usesCooldowns, countsAuctionSales: countsSalesOn(path), workingOvertimeRank: workingOvertimeRankOf(character), skippedRecipeIds: skippedRecipesOf(previous) });
-  noteReplaced(character, guideForm.profession, "made", path, previous, earlier);
+export interface AskedPlan {
+  slug: string | null;
+  profession: string;
+  from: number;
+  to: number;
+  usesCooldowns: boolean;
 }
 
-function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void {
+export function planAsked(): AskedPlan {
+  const from = Math.max(1, Math.min(MAX_SKILL - 1, Math.floor(guideForm.from)));
+  const to = Math.max(from + 1, Math.min(MAX_SKILL, Math.floor(guideForm.to)));
+  return { slug: state.settings.selectedCharacterSlug, profession: guideForm.profession, from: from, to: to, usesCooldowns: guideForm.usesCooldowns };
+}
+
+export async function makeGuide(asked: AskedPlan, path: PlanPath, alongside?: boolean): Promise<void> {
   const character = selectedCharacter();
+  if (character === null || character.slug !== asked.slug) {
+    return;
+  }
+  const skipped = skippedRecipesOf(savedGuide(character, asked.profession, path));
+  const before = await saveNewGuide(character, { profession: asked.profession, from: asked.from, to: asked.to, usesCooldowns: asked.usesCooldowns, countsAuctionSales: countsSalesOn(path), workingOvertimeRank: workingOvertimeRankOf(character), skippedRecipeIds: skipped });
+  if (before === null) {
+    return;
+  }
+  let earlier: ReplacedPlan | null = null;
+  if (alongside === true) {
+    earlier = before.earlier;
+  }
+  noteReplaced(character, asked.profession, "made", before.path, before.previous, earlier);
+}
+
+function ownerOf(saved: SavedGuide): Character | null {
+  const character = selectedCharacter();
+  function isSavedOn(path: PlanPath): boolean {
+    return savedGuide(character, saved.guide.profession, path)?.createdAt === saved.createdAt;
+  }
+  if (PLAN_PATHS.some(isSavedOn)) {
+    return character;
+  }
+  return null;
+}
+
+async function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): Promise<void> {
+  const character = ownerOf(saved);
   if (character === null) {
     return;
   }
   const from = planStartAt(saved, characterSkill(character, saved.guide.profession) || 0) ?? saved.guide.from;
-  saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipeIds));
+  await saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipeIds));
 }
 
 export interface NewPlanHint {
@@ -439,13 +477,15 @@ export function newPlanHint(saved: SavedGuide | null, character: Character | nul
   return entries.get(0) || null;
 }
 
-export function remakeFromSkill(saved: SavedGuide, from: number): void {
-  const character = selectedCharacter();
+export async function remakeFromSkill(saved: SavedGuide, from: number): Promise<void> {
+  const character = ownerOf(saved);
   if (character === null) {
     return;
   }
-  const path = saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)));
-  noteReplaced(character, saved.guide.profession, "made", path, saved, null);
+  const before = await saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)));
+  if (before !== null) {
+    noteReplaced(character, saved.guide.profession, "made", before.path, before.previous, null);
+  }
 }
 
 function isReplacedHere(replaced: ReplacedPlan | null, character: Character | null, kind: ReplacedKind): replaced is ReplacedPlan {
@@ -478,12 +518,12 @@ export function undoNewPlan(): void {
   savePlanChange();
 }
 
-export function skipRecipe(saved: SavedGuide, recipeId: number): void {
-  remakeWithSkipped(saved, skippedRecipesOf(saved).concat([recipeId]));
+export function skipRecipe(saved: SavedGuide, recipeId: number): Promise<void> {
+  return remakeWithSkipped(saved, skippedRecipesOf(saved).concat([recipeId]));
 }
 
-export function unskipRecipe(saved: SavedGuide, recipeId: number): void {
-  remakeWithSkipped(saved, skippedRecipesOf(saved).filter(function isOther(skippedId) {
+export function unskipRecipe(saved: SavedGuide, recipeId: number): Promise<void> {
+  return remakeWithSkipped(saved, skippedRecipesOf(saved).filter(function isOther(skippedId) {
     return skippedId !== recipeId;
   }));
 }

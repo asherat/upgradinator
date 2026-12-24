@@ -7,7 +7,7 @@ type View = Record<string, unknown>;
 const calls = vi.hoisted(function sharedCalls() {
   const log: unknown[][] = [];
   const controlsArguments: unknown[][] = [];
-  const shared: { log: unknown[][]; controlsArguments: unknown[][]; openPath: string; form: Record<string, unknown>; plan: Record<string, unknown> | null; otherPlan: Record<string, unknown> | null; controls: Record<string, unknown>; busyKey: string } = { busyKey: "", log: log, controlsArguments: controlsArguments, openPath: "easy", form: {}, plan: null, otherPlan: null, controls: {} };
+  const shared: { log: unknown[][]; controlsArguments: unknown[][]; openPath: string; form: Record<string, unknown>; plan: Record<string, unknown> | null; otherPlan: Record<string, unknown> | null; controls: Record<string, unknown>; busyKey: string; whileMaking: () => void } = { busyKey: "", whileMaking: function nothing() { return; }, log: log, controlsArguments: controlsArguments, openPath: "easy", form: {}, plan: null, otherPlan: null, controls: {} };
   return shared;
 });
 
@@ -23,7 +23,10 @@ vi.mock("../../web/src/ui/profession-page.ts", function professionPageMock() {
     chooseProfession: function profession(name: string) { calls.log.push(["chooseProfession", name]); },
     discardGuide: function discard(profession: string, path: string) { calls.log.push(["discardGuide", profession, path]); },
     guideForm: guideForm,
-    makeGuide: function make(path: string, isSecond?: boolean) { calls.log.push(["makeGuide", path, isSecond]); },
+    makeGuide: function make(asked: unknown, path: string, isSecond?: boolean) {
+      calls.log.push(["makeGuide", asked, path, isSecond]);
+      calls.whileMaking();
+    },
     openPlanPath: function openPath() { return calls.openPath; },
     otherPlanPath: function otherPath(path: string) {
       if (path === "easy") {
@@ -31,6 +34,7 @@ vi.mock("../../web/src/ui/profession-page.ts", function professionPageMock() {
       }
       return "easy";
     },
+    planAsked: function asked() { return Object.assign({}, guideForm); },
     professionFormView: function formView() { return calls.form; },
     remakeFromSkill: function remake(saved: unknown, from: number) { calls.log.push(["remakeFromSkill", saved, from]); },
     skipRecipe: function skip(saved: unknown, recipeId: number) { calls.log.push(["skipRecipe", saved, recipeId]); },
@@ -90,6 +94,7 @@ const STUBS = { DataStatusChip: true, FolderPermissionNotice: true, MissingDataN
 const SAVED = { profession: "Tailoring", made: "the saved Tailoring plan" };
 const FIRST_STAGE = { key: "stage-1", title: "Apprentice" };
 const SECOND_STAGE = { key: "stage-2", title: "Journeyman" };
+const ASKED = { profession: "Tailoring", from: 1, to: 300, usesCooldowns: false };
 const ROUTE_CHOICES = { 4: { 2589: "craft" } };
 
 function formFixture(): View {
@@ -151,6 +156,7 @@ beforeEach(function resetPage() {
   calls.plan = null;
   calls.otherPlan = null;
   calls.controls = controlsFixture();
+  calls.whileMaking = function nothing() { return; };
   Object.assign(guideForm, { profession: "Tailoring", from: 1, to: 300, usesCooldowns: false });
 });
 
@@ -209,7 +215,16 @@ test("Make a plan makes the open tab's plan first and then the other tab's as th
   expect(button.text()).toBe("Make a plan");
   await button.trigger("click");
   await flushPromises();
-  expect(calls.log).toEqual([["whilePlanning", "form"], ["makeGuide", "easy", undefined], ["whilePlanning", "tab:profit"], ["makeGuide", "profit", true]]);
+  expect(calls.log).toEqual([["whilePlanning", "form"], ["makeGuide", ASKED, "easy", undefined], ["whilePlanning", "tab:profit"], ["makeGuide", ASKED, "profit", true]]);
+});
+
+test("the second plan is for what the form asked at the click, also when the form changes while the first is made", async function secondPlanAsAsked() {
+  calls.whileMaking = function chooseCooking() {
+    guideForm.profession = "Cooking";
+  };
+  await page().find(".guide-form button.primary").trigger("click");
+  await flushPromises();
+  expect(calls.log).toEqual([["whilePlanning", "form"], ["makeGuide", ASKED, "easy", undefined], ["whilePlanning", "tab:profit"], ["makeGuide", ASKED, "profit", true]]);
 });
 
 test("Make new plans with the auction house tab open makes that one first and the vendor one second", async function makesOpenTabFirst() {
@@ -220,7 +235,7 @@ test("Make new plans with the auction house tab open makes that one first and th
   expect(button.text()).toBe("Make new plans");
   await button.trigger("click");
   await flushPromises();
-  expect(calls.log).toEqual([["whilePlanning", "form"], ["makeGuide", "profit", undefined], ["whilePlanning", "tab:easy"], ["makeGuide", "easy", true]]);
+  expect(calls.log).toEqual([["whilePlanning", "form"], ["makeGuide", ASKED, "profit", undefined], ["whilePlanning", "tab:easy"], ["makeGuide", ASKED, "easy", true]]);
 });
 
 test("Compare professions compares them as planning work and makes no plan", async function compares() {
@@ -295,7 +310,7 @@ test("a tab without a plan says so and its button makes only that tab's plan", a
   expect(panel.find("p").text()).toBe("There's no \"Use the auction house\" plan for these skills yet.");
   expect(panel.find("button").text()).toBe("Make this plan");
   await panel.find("button").trigger("click");
-  expect(calls.log).toEqual([["whilePlanning", "tab:profit"], ["makeGuide", "profit", undefined]]);
+  expect(calls.log).toEqual([["whilePlanning", "tab:profit"], ["makeGuide", ASKED, "profit", undefined]]);
 });
 
 test("the missing-plan button is off while the form can't make a plan", function missingPlanDisabled() {
@@ -430,13 +445,15 @@ test("a plan without skipped recipes has no skipped line, and the undo buttons a
   expect(pageWithPlan().find<HTMLButtonElement>(".crafting-list-column > p.muted button").element.disabled).toBe(true);
 });
 
-test("Remove this plan removes the open tab's plan of the chosen profession", async function removesPlan() {
+test("Remove this plan removes the open tab's plan of the chosen profession, but not while a plan is being made", async function removesPlan() {
   calls.openPath = "profit";
   guideForm.profession = "Cooking";
   const button = pageWithPlan().find(".crafting-list-column > div > button");
   expect(button.text()).toBe("Remove this plan");
   await button.trigger("click");
   expect(calls.log).toEqual([["discardGuide", "Cooking", "profit"]]);
+  calls.controls.busy = true;
+  expect(pageWithPlan().find<HTMLButtonElement>(".crafting-list-column > div > button").element.disabled).toBe(true);
 });
 
 test("the sidebar gets the plan's totals, and unticking a character there leaves it out of the saved plan", function sidebar() {
