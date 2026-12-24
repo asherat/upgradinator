@@ -7,24 +7,25 @@ on:
 
 permissions:
   actions: write
+  contents: read
 
 jobs:
   start:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Start the refresh 15 days after the last one
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REFRESH_DAYS: 15
-        run: |
-          RUNS="repos/${GITHUB_REPOSITORY}/actions/workflows/data-refresh.yml/runs"
-          OPEN=$(gh api "${RUNS}?per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
-          LAST=$(gh api "${RUNS}?status=success&per_page=1" --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"')
-          DAYS=$(( ($(date -u +%s) - $(date -u -d "$LAST" +%s)) / 86400 ))
-          echo "The last successful refresh started ${DAYS} days ago (${LAST}); ${OPEN} running or waiting."
-          if [ "$OPEN" -gt 0 ] || [ "$DAYS" -lt "$REFRESH_DAYS" ]; then
-            echo "Nothing to start."
-            exit 0
-          fi
-          gh workflow run data-refresh.yml --ref main --repo "$GITHUB_REPOSITORY"
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: See whether a refresh is due, and fail when the last refresh or deploy did
+        id: refresh
+        run: node tools/check-refresh-due.ts
+      - name: Start the refresh
+        if: steps.refresh.outputs.due == 'true'
+        run: gh workflow run data-refresh.yml --ref main

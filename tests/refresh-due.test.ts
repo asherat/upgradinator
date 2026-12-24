@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { failureText, isRefreshDue } from "../tools/check-refresh-due.ts";
+import type { WorkflowRun } from "../tools/check-refresh-due.ts";
+
+const NOW = new Date("2027-01-20T05:17:00Z");
+
+function lastRun(fields: Partial<WorkflowRun>): WorkflowRun {
+  return Object.assign({ name: "Refresh game data", status: "completed", conclusion: "success", created_at: "2027-01-10T05:17:00Z", html_url: "https://github.test/runs/7" }, fields);
+}
+
+test("a refresh is due 15 days after the last one, or as soon as the addon is out of date", function refreshIsDue() {
+  assert.equal(isRefreshDue(lastRun({}), false, NOW), false);
+  assert.equal(isRefreshDue(lastRun({ created_at: "2027-01-05T05:17:00Z" }), false, NOW), true);
+  assert.equal(isRefreshDue(lastRun({}), true, NOW), true);
+});
+
+test("no refresh starts while one runs or after one that failed, which would upload the addon a second time", function refreshWaits() {
+  const old = "2027-01-01T05:17:00Z";
+  assert.equal(isRefreshDue(lastRun({ status: "in_progress", conclusion: null, created_at: old }), true, NOW), false);
+  assert.equal(isRefreshDue(lastRun({ conclusion: "failure", created_at: old }), true, NOW), false);
+});
+
+test("a last run that failed or was cut off is reported with its link", function reportsFailures() {
+  assert.match(failureText(lastRun({ conclusion: "failure" })) || "", /^Refresh game data ended as failure: https:\/\/github\.test\/runs\/7\./);
+  assert.match(failureText(lastRun({ name: "Publish planner", conclusion: "cancelled" })) || "", /^Publish planner ended as cancelled/);
+  assert.equal(failureText(lastRun({})), null);
+  assert.equal(failureText(lastRun({ status: "queued", conclusion: null })), null);
+});
