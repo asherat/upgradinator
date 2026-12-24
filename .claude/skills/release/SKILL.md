@@ -126,3 +126,11 @@ V=X.Y.Z; if [ "$(git branch --show-current)" = "release/$V" ]; then git switch -
 ```
 
 If it isn't live, keep them until the fix is out. Report the version, what it holds and whether it's live. Never call it released before the live check passes.
+
+## When the live site is broken
+
+A bug that stops players from using the live site doesn't wait for everything on `develop`. The steps are the same, with these differences:
+
+- **Step 1:** the version is the next patch, whatever waits on `develop`. The user still says yes first.
+- **Step 4:** start the branch from what is live (`git switch --no-track -c "release/$V" refs/remotes/origin/main`) and commit only the fix, with a test that fails without it. Skip `simplify` and `real-data-check`; run every other check.
+- **Step 6:** the merge into `develop` may conflict where `develop` changed the same code. Keep both changes, and run lint and the tests on `develop` before the push.
