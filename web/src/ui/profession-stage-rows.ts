@@ -387,7 +387,7 @@ function stageStepRows(saved: SavedGuide, planned: PlannedStage, context: Crafte
     return stepRow(saved, step, stockContext);
   });
   attachLearnRows(steps, learnRows(saved, planned.rank, planned.lessons.filter(isFromTrainer), context.knownRecipeIds));
-  mergeNoSkillFirstCrafts(saved, steps, context);
+  mergeNoSkillFirstCrafts(saved, steps, stockContext);
   return steps;
 }
 

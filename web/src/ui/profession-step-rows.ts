@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { bySharedTrainer, givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
+import { anyRecipeById, bySharedTrainer, givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
 import type { RecipeColor, RecipeLevels, SkillRank, TrainerGroup } from "../profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "../profession-guide.ts";
 import { INVENTORY_PLACES, craftingItem, isIgnoredCharacter } from "../crafting-plan.ts";
@@ -571,26 +571,45 @@ function givesNoSkill(row: FirstCraftRow): boolean {
   });
 }
 
+interface FirstCraftPlace {
+  craft: FirstCraftRow;
+  row: number;
+}
+
+function lastPartRow(craft: FirstCraftRow, madeAt: Map<number, number>): number {
+  let last = -1;
+  const recipe = anyRecipeById(craft.crafts[0].tick.recipeId);
+  if (recipe !== null) {
+    for (const reagent of recipe.reagents) {
+      last = Math.max(last, madeAt.get(reagent[0]) ?? -1);
+    }
+  }
+  return last;
+}
+
 export function mergeNoSkillFirstCrafts(saved: SavedGuide, rows: StepRow[], context: CrafterContext): void {
-  const kept = new Map<string, FirstCraftRow>();
+  const kept = new Map<string, FirstCraftPlace>();
   const grown = new Set<FirstCraftRow>();
-  for (const row of rows) {
+  rows.forEach(function mergeIntoEarlier(row, index) {
+    const madeAt = new Map<number, number>();
     row.firstCrafts = row.firstCrafts.filter(function staysHere(craft) {
       const key = craft.itemId + ":" + craft.line.done;
       const earlier = kept.get(key);
+      madeAt.set(craft.itemId, index);
       if (!givesNoSkill(craft)) {
         return true;
       }
-      if (earlier === undefined) {
-        kept.set(key, craft);
+      if (earlier === undefined || lastPartRow(craft, madeAt) > earlier.row) {
+        kept.set(key, { craft: craft, row: index });
         return true;
       }
-      earlier.crafts.push(...craft.crafts);
-      earlier.steps.push(...craft.steps);
-      grown.add(earlier);
+      earlier.craft.crafts.push(...craft.crafts);
+      earlier.craft.steps.push(...craft.steps);
+      grown.add(earlier.craft);
+      madeAt.set(craft.itemId, earlier.row);
       return false;
     });
-  }
+  });
   function rebuilt(craft: FirstCraftRow): FirstCraftRow {
     if (!grown.has(craft)) {
       return craft;

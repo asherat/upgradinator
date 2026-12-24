@@ -760,6 +760,23 @@ test("a material's owners leave out an alt whose mail saves too little, as its c
   assert.deepEqual([row.count, row.owners.lines.map(function textOf(line) { return line.text; })], ["0 / 5 ×", ["None of your characters has any."]]);
 });
 
+test("the owners of a first craft made for two steps leave out that alt too", function mergedHoverLeavesOutSmallMails() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 7, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }
+    ],
+    levels: { 1: [1, 100, 110, 120], 2: [1, 100, 110, 120] },
+    prices: { [LINEN]: auction(200) },
+    inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 1 } })])
+  });
+  const step = { from: 10, to: 20, crafts: 10, cost: 2000, makes: 1, reagents: [[BOLT, 1]] as [number, number][] };
+  const steps = [guideStep(Object.assign({ recipeId: 1, itemId: 100 }, step)), guideStep(Object.assign({ recipeId: 2, itemId: 101 }, step, { from: 20, to: 30 }))];
+  const row = stageRows(savedPlan(guideOf({ from: 10, to: 30, steps: steps })), null, character)[0].steps[0].firstCrafts[0].materialTree[0];
+  assert.deepEqual([row.count, row.owners.lines.map(function textOf(line) { return line.text; })], ["0 / 20 ×", ["None of your characters has any."]]);
+});
+
 test("a new plan isn't shaped by what an alt holds when mailing it saves too little", function plansWithoutSmallMails() {
   const character = setUp(Object.assign({}, LINEN_OR_WOOL, { inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt", { bags: { [LINEN]: 2 } })]) }));
   startTailoringAt70(character);
@@ -2758,6 +2775,32 @@ test("parts that give no skill are made in one go at the first step of the stage
   togglePreps(saved, [steps[0].firstCrafts[0].ticks[0]]);
   const madeFirst = stageRows(saved, null, character)[0].steps;
   assert.deepEqual(madeFirst.map(function linesOf(row) { return row.firstCrafts.map(function lineOf(craft) { return [craft.line.items[0].quantity, craft.line.done]; }); }), [[["3×", true]], [["6×", false]]], "parts already made keep their own line");
+});
+
+test("a part that gives no skill is never listed before the parts it is made from", function smeltsPartsFirst() {
+  const ingot = 3575;
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[ingot, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[BOLT, 2]] },
+      { id: 7, profession: "Mining", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 8, profession: "Mining", itemId: ingot, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: { 1: [1, 30, 40, 50], 2: [1, 30, 40, 50] },
+    prices: { [LINEN]: auction(10) },
+    inventory: heroHolding({ [BOLT]: 3 }, 0)
+  });
+  window.FOREVER_CRAFTING_ITEMS[ingot] = { name: "Linen Ingot", quality: "COMMON", icon: 8, vendorPrice: 0 };
+  const ingots = guideStep({ recipeId: 1, itemId: 100, from: 10, to: 13, crafts: 3, makes: 1, reagents: [[ingot, 1]] });
+  const bolts = guideStep({ recipeId: 2, itemId: 101, from: 13, to: 16, crafts: 3, makes: 1, reagents: [[BOLT, 2]] });
+  function firstCrafts(steps: GuideStep[]): string[][] {
+    return stageRows(savedPlan(guideOf({ from: 10, to: 19, steps: steps })), null, character)[0].steps.map(function linesOf(row) {
+      return row.firstCrafts.map(function lineOf(craft) { return craft.line.items[0].quantity + " " + craft.itemId; });
+    });
+  }
+  const later = Object.assign({}, ingots, { from: 16, to: 19 });
+  assert.deepEqual(firstCrafts([ingots, bolts, later]), [["3× " + ingot], ["9× " + BOLT], ["3× " + ingot]], "the bolts of the last step are made at the second");
+  assert.deepEqual(firstCrafts([ingots, later, Object.assign({}, later, { from: 19, to: 22 })]), [["3× " + ingot], ["6× " + BOLT, "6× " + ingot], []], "later steps join the line that comes after its parts");
 });
 
 test("a step whose sure crafts are fewer than its points, because its components may add some, is about that many", function countsUnsureComponentPoints() {
