@@ -378,7 +378,7 @@ export function characterChainSteps(questie: QuestieDetails | null, questId: num
   if (questie === null || !isQuestieConnected(questie)) {
     return [];
   }
-  return QUESTIE.questChain(questie, questId).filter(function isForCharacter(step) {
+  return QUESTIE.questChain(questie, questId, factionLetterOf(snapshot.factionType)).filter(function isForCharacter(step) {
     return questSuitsCharacter(step, snapshot);
   });
 }

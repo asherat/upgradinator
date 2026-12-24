@@ -204,7 +204,7 @@ test("a quest locked out by its finished either-or partner is not offered", func
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3);
+  const chain = questie.questChain(details, 3, "H");
   function stepNames(steps: ChainStep[]): string[] {
     return steps.map(function stepName(step) {
       return step.name;
@@ -224,7 +224,7 @@ test("a needed quest counts as done once its either-or partner is done, as Quest
     tocLine("Quest-3-12", encodeBase64([1]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3);
+  const chain = questie.questChain(details, 3, "H");
   assert.deepEqual(questie.availableSteps(chain, new Set([2])).map(function stepName(step) {
     return step.name;
   }), ["Staff Quest"]);
@@ -277,7 +277,7 @@ test("orders a quest chain from its first step and finds each quest giver", func
     tocLine("Npc-10-7", encodeBase64({ 17: [[65, 21]] }))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 2);
+  const chain = questie.questChain(details, 2, "H");
   assert.deepEqual([chain[0].name, chain[1].name], ["First Step", "Second Step"]);
   assert.equal(chain[1].starter?.name, "Quest Giver");
   assert.equal(chain[1].starter?.zone, "The Barrens");
@@ -309,6 +309,28 @@ const DUNGEON_FILE = [
   "end"
 ].join("\r\n");
 const DUNGEON_ZONES = { 3: "Badlands", 8: "Swamp of Sorrows", 17: "The Barrens", 130: "Silverpine Forest", 209: "Shadowfang Keep", 357: "Feralas", 440: "Tanaris", 490: "Un'Goro Crater", 616: "Mount Hyjal", 718: "Wailing Caverns", 1176: "Zul'Farrak", 1417: "Sunken Temple", 1477: "The Temple of Atal'Hakkar", 1517: "Uldaman", 2557: "Dire Maul", 16597: "Hyjal Summit", 16985: "The Shaper's Terrace" };
+
+test("a quest's giver is the first one of your side or of no side, and the first of all when your side has none", function findsOwnSideGiver() {
+  const toc = buildToc([
+    tocLine("Quest-1-S", encodeBase64({ 1: "Library Friend", 5: 40, 17: 17 })),
+    tocLine("Quest-1-2", encodeBase64([[10, 11, 12]])),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Horde Errand", 5: 41, 17: 17 })),
+    tocLine("Quest-2-13", encodeBase64([1])),
+    tocLine("Quest-2-2", encodeBase64([[10]])),
+    tocLine("Npc-10-S", encodeBase64({ 1: "Horde Giver", 9: 17, 13: "H" })),
+    tocLine("Npc-11-S", encodeBase64({ 1: "Alliance Giver", 9: 440, 13: "A" })),
+    tocLine("Npc-12-S", encodeBase64({ 1: "Neutral Giver", 9: 440 }))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, []);
+  function givers(factionLetter: string): (string | undefined)[] {
+    return questie.questChain(details, 2, factionLetter).map(function giverOf(step) {
+      return step.starter?.name;
+    });
+  }
+  assert.deepEqual(givers("H"), ["Horde Giver", "Horde Giver"]);
+  assert.deepEqual(givers("A"), ["Alliance Giver", "Horde Giver"]);
+  assert.deepEqual(givers("H"), ["Horde Giver", "Horde Giver"]);
+});
 
 test("a dungeon's entrance is the one in Questie's own table, never one of the later expansions' that Forever doesn't run", function readsForeverEntrances() {
   const entrances = questie.parseDungeonEntrances(DUNGEON_FILE, DUNGEON_ZONES);
@@ -346,7 +368,7 @@ test("offers every quest whose prerequisites are done, not just the first open o
     tocLine("Quest-4-12", encodeBase64([2, 3]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 4);
+  const chain = questie.questChain(details, 4, "H");
   const names = function stepNames(steps: ChainStep[]): string[] {
     return Array.from(steps).map(function stepName(step) {
       return step.name;
@@ -367,7 +389,7 @@ test("treats an either-or prerequisite as met when one of them is done", functio
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const hordeChain = questie.questChain(details, 3).filter(function isNotAllianceStart(step) {
+  const hordeChain = questie.questChain(details, 3, "H").filter(function isNotAllianceStart(step) {
     return step.id !== 2;
   });
   assert.equal(questie.availableSteps(hordeChain, new Set([1]))[0].name, "Shared Next");
@@ -433,7 +455,7 @@ test("keeps a step after an either-or prerequisite locked until one of them is d
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3);
+  const chain = questie.questChain(details, 3, "H");
   const allianceChain = chain.filter(function isNotHordeStart(step) {
     return step.id !== 1;
   });
@@ -452,7 +474,7 @@ test("treats an either-or prerequisite outside the chain as met", function treat
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3).filter(function isShared(step) {
+  const chain = questie.questChain(details, 3, "H").filter(function isShared(step) {
     return step.id === 3;
   });
   assert.equal(questie.availableSteps(chain, new Set())[0].name, "Shared Next");

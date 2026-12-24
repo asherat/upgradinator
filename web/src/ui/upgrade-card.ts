@@ -12,9 +12,9 @@ import { setBreakOf } from "../item-sets.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
-import { formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
+import { factionLetterOf, formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { CREATURE_RANK, QUESTIE } from "../questie.ts";
-import { snapshotOf, state } from "../state.ts";
+import { selectedPlayer, snapshotOf, state } from "../state.ts";
 import { statLabel } from "./tooltip.ts";
 import type { Tooltip, TooltipLine } from "./tooltip.ts";
 
@@ -444,13 +444,21 @@ export function offPathText(item: Item, snapshot: Snapshot, character: Character
   return reachProblemText(offPathProblem(item, snapshot, character), item, snapshot, character);
 }
 
+function selectedSideLetter(): string {
+  const player = selectedPlayer();
+  if (player === null) {
+    return "";
+  }
+  return factionLetterOf(player.snapshot.factionType);
+}
+
 export function sourcePlace(source: ItemSource): PlaceOnMap | null {
   if (source.type === "quest") {
     const details = state.questie as Parameters<typeof QUESTIE.questStarterFor>[0] | null;
     if (details === null || !details.reader || source.questId === undefined) {
       return null;
     }
-    const starter = QUESTIE.questStarterFor(details, source.questId);
+    const starter = QUESTIE.questStarterFor(details, source.questId, selectedSideLetter());
     if (starter === null || !starter.zone) {
       return null;
     }

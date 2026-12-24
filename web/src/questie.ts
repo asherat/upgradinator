@@ -39,7 +39,7 @@ export interface QuestieDetails extends QuestieData {
   zones: Zones;
   modifiedAt?: number;
   dungeonEntrances?: Record<string, { zone: string; x: number; y: number }>;
-  starterCache?: Map<number, Place | null>;
+  starterCache?: Map<string, Place | null>;
 }
 
 export interface Trainer extends Place {
@@ -611,11 +611,19 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
   return { sources: sources, quests: quests, vendorFaction: vendorFaction(vendors) };
 }
 
-function questStarter(reader: QuestieReader, zones: Zones, questId: number): Place | null {
+function giverOfSide(reader: QuestieReader, npcIds: number[], factionLetter: string): number | undefined {
+  const ownGiver = npcIds.find(function givesToSide(npcId) {
+    const friendlyTo = npcInfo(reader, npcId).friendlyTo;
+    return friendlyTo === "" || friendlyTo.includes(factionLetter);
+  });
+  return ownGiver || npcIds[0];
+}
+
+function questStarter(reader: QuestieReader, zones: Zones, questId: number, factionLetter: string): Place | null {
   const startedBy = asList(decodedTocValue(reader, "Quest-" + questId + "-" + QUEST_FIELDS.startedBy));
-  const creatures = asNumbers(startedBy[0]);
-  if (creatures.length > 0) {
-    return npcLocation(reader, zones, creatures[0]);
+  const giver = giverOfSide(reader, asNumbers(startedBy[0]), factionLetter);
+  if (giver !== undefined) {
+    return npcLocation(reader, zones, giver);
   }
   const objects = asNumbers(startedBy[1]);
   if (objects.length > 0) {
@@ -787,14 +795,15 @@ export function trainersById(details: QuestieDetails, npcIds: number[]): Trainer
   return trainers;
 }
 
-function questStarterFor(details: QuestieDetails, questId: number): Place | null {
+function questStarterFor(details: QuestieDetails, questId: number, factionLetter: string): Place | null {
   if (!details.starterCache) {
     details.starterCache = new Map();
   }
-  let starter = details.starterCache.get(questId);
+  const key = factionLetter + questId;
+  let starter = details.starterCache.get(key);
   if (starter === undefined) {
-    starter = questStarter(details.reader, details.zones, questId);
-    details.starterCache.set(questId, starter);
+    starter = questStarter(details.reader, details.zones, questId, factionLetter);
+    details.starterCache.set(key, starter);
   }
   return starter;
 }
@@ -835,14 +844,14 @@ function withDungeonAreas(zones: Zones, text: string): Zones {
   return Object.assign(areas, zones);
 }
 
-function questChain(details: QuestieDetails, questId: number): ChainStep[] {
+function questChain(details: QuestieDetails, questId: number, factionLetter: string): ChainStep[] {
   const ordered: number[] = [];
   collectChain(details.reader, questId, ordered, new Set());
   const steps: ChainStep[] = [];
   for (const chainQuestId of ordered) {
     const prerequisites = prerequisitesOf(details.reader, chainQuestId);
     steps.push(Object.assign(questInfo(details.reader, details.zones, chainQuestId), {
-      starter: questStarterFor(details, chainQuestId),
+      starter: questStarterFor(details, chainQuestId, factionLetter),
       requiresAll: prerequisites.group,
       requiresAny: prerequisites.eitherOr
     }));
