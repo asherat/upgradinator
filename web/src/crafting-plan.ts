@@ -8,6 +8,8 @@ import { entriesFor, keyedCache } from "./keyed-cache.ts";
 export const MAX_RECIPE_DEPTH = 6;
 export const INVENTORY_PLACES: ("bags" | "bank" | "mail")[] = ["bags", "bank", "mail"];
 
+export const PLACE_NAMES: Record<string, string> = { bags: "bags", bank: "bank", mail: "mailbox" };
+
 export interface Recipe {
   id: number;
   profession: string;
@@ -437,7 +439,7 @@ function isBetterRecipe(option: CheapestRecipe, best: CheapestRecipe | null, sup
 
 function cheapestRecipe(itemId: number, depth: number, path: number[], supply: Supply): CheapestRecipe | null {
   const recipes = recipesByItem().get(itemId);
-  if (!recipes || depth >= MAX_RECIPE_DEPTH || path.indexOf(itemId) !== -1) {
+  if (!recipes || !canStillCraft(itemId, depth, path)) {
     return null;
   }
   const nextPath = path.concat([itemId]);

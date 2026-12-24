@@ -1,7 +1,6 @@
-import { INVENTORY_PLACES } from "./crafting-plan.ts";
+import { INVENTORY_PLACES, PLACE_NAMES } from "./crafting-plan.ts";
 import type { Character, FolderData, Item, ItemSource, RandomSuffix, Snapshot } from "./types.ts";
 
-const OWNED_PLACE_NAMES: Record<string, string> = { bags: "bags", bank: "bank", mail: "mailbox" };
 const ALT_GEAR_PLACES: ("bags" | "bank")[] = ["bags", "bank"];
 
 export function inventoryInScope(snapshot: Snapshot, folder: FolderData) {
@@ -81,7 +80,7 @@ export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Charact
 
 function altGearSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
   return altUnboundCopies(item, snapshot, character, folder).map(function sourceOf(found): ItemSource {
-    return { type: "owned", place: OWNED_PLACE_NAMES[found.place], holder: found.holder };
+    return { type: "owned", place: PLACE_NAMES[found.place], holder: found.holder };
   });
 }
 
@@ -90,7 +89,7 @@ export function ownedSources(item: Item, snapshot: Snapshot, character: Characte
   for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of INVENTORY_PLACES) {
       if (holder[place][item.id]) {
-        sources.push({ type: "owned", place: OWNED_PLACE_NAMES[place] });
+        sources.push({ type: "owned", place: PLACE_NAMES[place] });
       }
     }
   }
