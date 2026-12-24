@@ -144,3 +144,12 @@ test("sources in the gear plan have an icon and no bullet, and a disabled button
   assert.equal(declared(".sources", "list-style"), "none");
   assert.equal(declared("button:disabled", "cursor"), "default");
 });
+
+test("no selector has two rules of its own in one place", function oneRulePerSelector() {
+  const seen = new Set<string>();
+  for (const rule of RULES) {
+    const key = rule.media + " " + rule.selectors.join(", ");
+    assert.equal(seen.has(key), false, key);
+    seen.add(key);
+  }
+});

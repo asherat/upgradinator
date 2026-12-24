@@ -736,6 +736,7 @@ legend {
 }
 
 .file-button {
+  position: relative;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 6px 10px;
@@ -747,10 +748,6 @@ legend {
   width: 1px;
   height: 1px;
   opacity: 0;
-}
-
-.file-button {
-  position: relative;
 }
 
 .file-button:focus-within {
@@ -1038,6 +1035,9 @@ legend {
 }
 
 .mode-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: none;
   border-radius: 0;
   padding: 3px 10px;
@@ -1126,12 +1126,6 @@ legend {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-}
-
-.mode-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .mode-icon {
