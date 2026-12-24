@@ -10,7 +10,7 @@ import type { SkillRank } from "./profession-recipes.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 import { itemsCraftedForSkill, wholeStepPlans } from "./profession-step-materials.ts";
 import type { StepPlans, StepRoutes } from "./profession-step-materials.ts";
-import { mergeSameCraftSteps, partLeft, partsGivePoints, planMaterials, planSteps } from "./profession-plan.ts";
+import { mergeSameCraftSteps, partLeft, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
 import { agreeingRoutes, isOpenStep, mergedRoutes, routeCount, stepRoutesOf } from "./profession-material-tree.ts";
@@ -158,18 +158,6 @@ function pricedToday(steps: PlannedStep[], todays: StepToday[]): PlannedStep[] {
   });
 }
 
-function pointsLeft(step: GuideStep, fromSkill: number): GuideStep {
-  const share = (step.to - fromSkill) / (step.to - step.from);
-  return Object.assign({}, step, { from: fromSkill, crafts: Math.ceil(step.crafts * share), cost: step.cost * share });
-}
-
-function remainingPart(step: GuideStep, fromSkill: number, chanceBonus: number): GuideStep {
-  if (step.from < fromSkill && partsGivePoints(step, chanceBonus)) {
-    return pointsLeft(step, fromSkill);
-  }
-  return partLeft(step, fromSkill, chanceBonus);
-}
-
 const NEW_PLAN_MIN_SAVING = 10000;
 const NEW_PLAN_MIN_SHARE = 0.1;
 
@@ -183,7 +171,7 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   const remaining = guide.steps.filter(function isLeft(step) {
     return step.to > fromSkill;
   }).map(function partLeftOf(step) {
-    return remainingPart(step, fromSkill, chanceBonus);
+    return partLeft(step, fromSkill, chanceBonus);
   });
   const materials = planMaterials(saved, context, supply, remaining, {}, { made: [], finished: [], doneParts: [], laterParts: [] });
   const todays = stepsToday(saved, supply, remaining, materials);

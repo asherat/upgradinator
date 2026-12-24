@@ -3530,11 +3530,35 @@ test("a cheap step not started yet buys all it needs at once", function buysChea
   assert.deepEqual([planned.firstBatch, linenBought(planned.plans)], [null, 19]);
 });
 
-test("a step whose parts give points first stays whole part-way through, since the parts come before its crafts", function keepsBundleStepWhole() {
-  setUp(SHIRTS_FROM_OWN_BOLTS);
-  const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
-  const steps = planSteps(savedPlan(guide), heroAt(6), currentSupply()).steps;
-  assert.deepEqual(steps.map(function stepOf(planned) { return [planned.from, planned.step.crafts, planned.prep.map(prepOf)]; }), [[6, 5, [[BOLT, 5, 1, 6, false]]]]);
+const BOLTS_CHEAPER_TO_BUY: ProfessionData = Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(15) } });
+
+function shirtsLeftAt(skill: number, bolts: number): unknown[] {
+  const character = setUp(BOLTS_CHEAPER_TO_BUY);
+  const saved = savedPlan(buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
+  assert.deepEqual(stepsOf(saved.guide), [[1, 1, 11, 5]]);
+  assert.deepEqual(saved.guide.steps[0].craftedForPoints, [BOLT]);
+  state.inventory = heroHolding({ [BOLT]: bolts }, 1000);
+  const planned = planSteps(saved, heroAt(skill), planSupply({})).steps[0];
+  return [planned.step.from, planned.step.crafts, planned.prep.map(prepOf), stageRows(saved, skill, character)[0].toBuy];
+}
+
+test("a step whose parts give points takes the parts already made from your bags after a /reload, and asks for nothing twice", function usesPartsMadeForPoints() {
+  assert.deepEqual(shirtsLeftAt(6, 5), [6, 5, [], []]);
+});
+
+test("a step whose parts give points asks only for the crafts its own recipe still needs once those have begun", function plansRestOfPartsStep() {
+  assert.deepEqual(shirtsLeftAt(8, 3), [8, 3, [], []]);
+});
+
+test("a step whose parts give points still crafts the parts you haven't made yet, though buying them is cheaper", function craftsRestOfParts() {
+  assert.deepEqual(shirtsLeftAt(3, 2), [3, 5, [[BOLT, 3, 3, 6, false]], [{ itemId: LINEN, quantity: 6, fromVendor: false }]]);
+});
+
+test("the crafts done of a step whose parts give points keep the price of crafting those parts", function pricesPartsMadeForPoints() {
+  const character = setUp(BOLTS_CHEAPER_TO_BUY);
+  const saved = savedPlan(buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
+  state.inventory = heroHolding({ [BOLT]: 3 }, 1000);
+  assert.equal(planTotals(saved, 8, character).total, 2 * 20 + 3 * heldValueOf(BOLT, planSupply({})));
 });
 
 test("a step part-way through shows components ticked before the save as made, without points: your skill already has them", function keepsOldPrepTicksWithoutPoints() {
@@ -3576,10 +3600,12 @@ test("a pattern whose steps are all behind you counts neither in Still to buy no
   assert.equal(remainingNetCost(saved, heroAt(11), currentSupply(), 11), 0);
 });
 
-test("the new-plan hint counts a step whose parts give points by the share of points left", function hintSharesBundleStep() {
+test("the new-plan hint counts a step whose parts give points by the same crafts left, the parts in your bags first", function hintCountsRestOfPartsStep() {
   setUp(SHIRTS_FROM_OWN_BOLTS);
   const saved = savedPlan(buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
-  assert.equal(remainingNetCost(saved, heroAt(8), currentSupply(), 8), 2 * 2 * 10);
+  assert.equal(remainingNetCost(saved, heroAt(8), planSupply({}), 8), 3 * 2 * 10);
+  state.inventory = heroHolding({ [BOLT]: 2 }, 1000);
+  assert.equal(remainingNetCost(saved, heroAt(8), planSupply({}), 8), 2 * 10);
 });
 
 test("a step ticked after a save made part-way through it says to keep what it made before that save too", function keepsMadeBeforeSaveWhenTicked() {

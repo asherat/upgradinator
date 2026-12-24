@@ -358,7 +358,7 @@ function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus:
   return crafts;
 }
 
-export function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
+function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
   return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
 }
 
@@ -393,12 +393,16 @@ function withoutBoughtKept(saved: SavedGuide, step: GuideStep): GuideStep {
 }
 
 export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
-  if (skill === null || skill <= step.from || skill >= step.to || partsGivePoints(step, chanceBonus)) {
+  if (skill === null || skill <= step.from || skill >= step.to) {
     return step;
   }
-  const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
+  let wholeCrafts = expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
+  if (partsGivePoints(step, chanceBonus)) {
+    wholeCrafts = step.crafts;
+  }
+  const share = Math.min(1, expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / wholeCrafts);
   const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - WHOLE_TOLERANCE)));
-  return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share });
+  return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share, underway: true });
 }
 
 function partDone(step: GuideStep, left: GuideStep): GuideStep | null {

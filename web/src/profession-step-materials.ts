@@ -242,7 +242,7 @@ function donePartPlans(products: StockPool, progress: StepProgress, position: nu
   if (part === undefined || part === null) {
     return [];
   }
-  return planFinishedStep(products, part, position, overrides, options, supply);
+  return planFinishedStep(products, part, position, Object.assign(craftModes(itemsCraftedForSkill(part)), overrides), options, supply);
 }
 
 function planInStock(pool: StockPool, products: StockPool, step: GuideStep, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
@@ -280,12 +280,15 @@ function isCraftedBefore(routes: StepRoutes, position: number, itemId: string): 
   });
 }
 
-function routedOptions(options: PlanOptions, routes: StepRoutes, position: number): PlanOptions {
-  const route = Object.assign({}, routes[position]);
+function routedOptions(options: PlanOptions, routes: StepRoutes, step: GuideStep, position: number): PlanOptions {
+  const route: Record<string, PlanMode> = Object.assign({}, routes[position]);
   for (const itemId of Object.keys(route)) {
     if (route[itemId] !== "craft" && isCraftedBefore(routes, position, itemId)) {
       delete route[itemId];
     }
+  }
+  if (step.underway) {
+    Object.assign(route, craftModes(itemsCraftedForSkill(step)));
   }
   return Object.assign({}, options, { restChoices: Object.assign({}, route, options.restChoices) });
 }
@@ -301,7 +304,7 @@ function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], op
   const planned: StepPlans = { plans: [], doneParts: [], laterParts: steps.map(noPlans) };
   function planPart(part: GuideStep, position: number): Plan[] {
     addMadeForStep(pool, progress.made, ticked, position);
-    const plans = planInStock(pool, products, part, position, overrides[position], routedOptions(options, routes, position), supply);
+    const plans = planInStock(pool, products, part, position, overrides[position], routedOptions(options, routes, part, position), supply);
     dropMadeForStep(pool, progress.made, position);
     return plans;
   }
@@ -380,15 +383,26 @@ export function itemsCraftedForSkill(step: GuideStep): number[] {
   return step.craftedForPoints || [];
 }
 
+function craftModes(itemIds: number[]): Record<string, PlanMode> {
+  const modes: Record<string, PlanMode> = {};
+  for (const itemId of itemIds) {
+    modes[itemId] = "craft";
+  }
+  return modes;
+}
+
+function forcedModes(step: GuideStep, made: MadeForStep[], position: number): Record<string, PlanMode> {
+  if (step.underway) {
+    return {};
+  }
+  return craftModes(itemsCraftedForSkill(step).filter(function isNotMade(itemId) {
+    return !isMadeForStep(made, position, itemId);
+  }));
+}
+
 export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
-  const overrides = steps.map(function craftedForPoints(step, position): Record<string, PlanMode> {
-    const modes: Record<string, PlanMode> = {};
-    for (const itemId of itemsCraftedForSkill(step)) {
-      if (!isMadeForStep(progress.made, position, itemId)) {
-        modes[itemId] = "craft";
-      }
-    }
-    return modes;
+  const overrides = steps.map(function forcedAt(step, position) {
+    return forcedModes(step, progress.made, position);
   });
   const doneSteps = steps.map(function donePartOrStep(step, position) {
     return progress.doneParts[position] || step;
