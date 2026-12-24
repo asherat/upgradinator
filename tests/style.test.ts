@@ -135,9 +135,10 @@ test("the tool pages' side list scrolls by itself while it sticks, and is part o
   assert.equal(declared(".crafting-summary", "max-height", "@media (max-width: 860px)"), "none");
 });
 
-test("the crafting search shows an item's tooltip inside its list, so the window never cuts it off", function searchTooltipInside() {
+test("the crafting search shows an item's tooltip inside its list, where the window never cuts it off and the rows below it still take the mouse", function searchTooltipInside() {
   assert.equal(declared(".item-search-tooltip", "right"), "8px");
   assert.equal(declared(".item-search-tooltip", "left"), undefined);
+  assert.equal(declared(".item-search-tooltip", "pointer-events"), "none");
 });
 
 test("sources in the gear plan have an icon and no bullet, and a disabled button doesn't look busy", function plainSourcesAndButtons() {

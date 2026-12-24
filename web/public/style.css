@@ -3231,6 +3231,7 @@ legend {
   z-index: 41;
   top: calc(100% + 4px);
   right: 8px;
+  pointer-events: none;
 }
 
 .item-search-tooltip .tooltip,
