@@ -14,8 +14,8 @@ import { materialRoutes, remainingNetCost, savesEnough } from "../profession-sta
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
 import type { CrafterContext } from "../profession-plan.ts";
-import { readWowFolder, sourceStatus } from "../folder-data.ts";
-import { forgetPricesOfAnotherScope } from "./folder-actions.ts";
+import { sourceStatus } from "../folder-data.ts";
+import { dropPricesOfAnotherScope } from "./folder-actions.ts";
 import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
@@ -25,7 +25,6 @@ import { planSupply } from "./price-scope.ts";
 import { planning, planningLabel } from "./planning.ts";
 import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
-import { reportFolderError } from "./folder-error.ts";
 
 export { nameOf };
 
@@ -172,9 +171,9 @@ export function boughtKey(rank: SkillRank, itemId: number): string {
 export function chooseCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
   saveSettings();
-  forgetPricesOfAnotherScope();
+  dropPricesOfAnotherScope();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
-  readWowFolder(false).then(keepMaterialRoutes, reportFolderError);
+  keepMaterialRoutes();
 }
 
 export function startGuidePage(): void {

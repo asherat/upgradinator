@@ -11,6 +11,7 @@ export const isReading = ref(false);
 
 interface FolderPage {
   afterRefresh: () => void;
+  afterQuietRead: () => void;
   showsSetup: () => boolean;
 }
 
@@ -29,10 +30,11 @@ function hasNoSetup(): boolean {
   return false;
 }
 
-const folderPage: FolderPage = { afterRefresh: showPricesUpdated, showsSetup: hasNoSetup };
+const folderPage: FolderPage = { afterRefresh: showPricesUpdated, afterQuietRead: redrawPage, showsSetup: hasNoSetup };
 
 export function useFolderPage(page: FolderPage): void {
   folderPage.afterRefresh = page.afterRefresh;
+  folderPage.afterQuietRead = page.afterQuietRead;
   folderPage.showsSetup = page.showsSetup;
 }
 
@@ -47,19 +49,12 @@ async function readFolderReportingErrors(): Promise<boolean> {
 }
 
 export function readFolderQuietly(): Promise<void> {
-  return readWowFolder(false).then(redrawPage, reportFolderError);
-}
-
-export function forgetPricesOfAnotherScope(): boolean {
-  if (!hasPricesOfAnotherScope()) {
-    return false;
-  }
-  state.tsm = null;
-  return true;
+  return readWowFolder(false).then(folderPage.afterQuietRead, reportFolderError);
 }
 
 export function dropPricesOfAnotherScope(): void {
-  if (forgetPricesOfAnotherScope()) {
+  if (hasPricesOfAnotherScope()) {
+    state.tsm = null;
     readFolderQuietly();
   }
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { forgetFolderData, readWowFolder, sourceStatus, useFolderScope } from "../web/src/folder-data.ts";
+import { folderReadsDone, forgetFolderData, readWowFolder, sourceStatus, useFolderScope } from "../web/src/folder-data.ts";
 import type { DataSource, SourceStatus } from "../web/src/folder-data.ts";
 import { folderPermissionNotice, missingDataNotices } from "../web/src/ui/missing-data.ts";
 import { removeCharacter, settingsFolderView, undoRemoval } from "../web/src/ui/settings.ts";
@@ -9,10 +9,13 @@ import { disconnectFolder, refreshFolderData } from "../web/src/ui/folder-action
 import { setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { questieDetails, sampleItem, tsmPrices } from "./helpers/fixtures.ts";
-import { togglePick } from "../web/src/ui/gear-plan.ts";
+import { characterPlan, togglePick } from "../web/src/ui/gear-plan.ts";
+import { hideItem, undoNoticeView } from "../web/src/ui/not-interested.ts";
 import { selectCharacter, useGearFolderPage } from "../web/src/ui/top-bar.ts";
+import { startGearPage } from "../web/src/gear.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
+import type { Character } from "../web/src/types.ts";
 
 const MODIFIED_AT = 1700000000000;
 
@@ -407,19 +410,120 @@ test("the gear page's Refresh says what it dropped: equipped or outgrown picks, 
   localStorage.clear();
 });
 
-test("choosing a character on the gear page redraws through the page's own redraw", async function selectRedraws() {
-  resetPlanner();
-  let redraws = 0;
+interface GearPageSetUp {
+  statusLine: { textContent: string; dataset: Record<string, string> };
+  redraws: number;
+}
+
+function noListener(): void {
+  return;
+}
+
+function openGearPage(): GearPageSetUp {
+  const page: GearPageSetUp = { statusLine: { textContent: "", dataset: {} }, redraws: 0 };
+  globalThis.document = { getElementById: function statusElement() { return page.statusLine; }, addEventListener: noListener } as unknown as Document;
   usePageRedraw(function countedRedraw() {
-    redraws += 1;
+    page.redraws += 1;
   });
-  useFolder(null);
-  selectCharacter("test-hero");
-  await new Promise(function settled(resolve) {
-    setTimeout(resolve, 0);
-  });
-  assert.equal(redraws, 2);
+  useGearFolderPage();
+  return page;
+}
+
+function closeGearPage(): void {
+  Reflect.deleteProperty(globalThis, "document");
   localStorage.clear();
+}
+
+function countFolderReads(): { count: number } {
+  const reads = { count: 0 };
+  const loadHandle = WOW_FOLDER.loadHandle;
+  WOW_FOLDER.loadHandle = function countedLoad(key) {
+    reads.count += 1;
+    return loadHandle(key);
+  };
+  return reads;
+}
+
+const WORN_HELM = sampleItem({ id: 20, name: "Picked Helm", slot: "HEAD", stats: { AGILITY: 10 } });
+const WORN_HELM_REMOVED = "Removed from your gear plan because you equipped or outgrew them: Picked Helm.";
+
+function gameWearingHelm(): FakeFolder {
+  return gameWithSaves({ Main: wearing("Test", "|cnIQ2:|Hitem:20::::::::44:1484:::::::::|h[Picked Helm]|h|r") }, {});
+}
+
+async function gearPageRead(): Promise<void> {
+  await folderReadsDone();
+  await nextTurn();
+}
+
+test("opening the gear page drops the picks you equipped since, and says something only when it dropped one", async function openingPrunes() {
+  const { state } = resetPlanner([WORN_HELM]);
+  togglePick("HEAD", WORN_HELM);
+  useFolder(gameWearingHelm());
+  const page = openGearPage();
+  startGearPage();
+  await gearPageRead();
+  assert.equal(page.statusLine.textContent, WORN_HELM_REMOVED);
+  assert.deepEqual(state.settings.characters[0].plans, { "druid-feral-cat": {} });
+  page.statusLine.textContent = "";
+  startGearPage();
+  await gearPageRead();
+  assert.equal(page.statusLine.textContent, "");
+  closeGearPage();
+});
+
+test("a Refresh ends the offer to undo the last hide", async function refreshEndsUndo() {
+  resetPlanner([WORN_HELM]);
+  useFolder(gameWearingHelm());
+  openGearPage();
+  hideItem(WORN_HELM.id);
+  assert.equal(undoNoticeView(), "Hid Picked Helm.");
+  await refreshFolderData();
+  assert.equal(undoNoticeView(), null);
+  closeGearPage();
+});
+
+test("choosing a character on the gear page drops the picks it equipped and redraws once, without reading the folder again", function selectPrunes() {
+  const { state, character, snapshot } = resetPlanner([WORN_HELM]);
+  const other: Character = { slug: "other-hero", displayName: "Other Hero" };
+  state.settings.characters.push(other);
+  state.snapshots[other.slug] = Object.assign({}, snapshot);
+  togglePick("HEAD", WORN_HELM);
+  snapshot.equipment = { HEAD: WORN_HELM };
+  state.settings.selectedCharacterSlug = other.slug;
+  state.wowFolderConnected = true;
+  useFolder(null);
+  const reads = countFolderReads();
+  const page = openGearPage();
+  selectCharacter(character.slug);
+  assert.equal(page.statusLine.textContent, WORN_HELM_REMOVED);
+  assert.deepEqual(characterPlan(character), {});
+  assert.equal(page.redraws, 1);
+  selectCharacter(other.slug);
+  assert.equal(page.statusLine.textContent, "", "another character's message goes");
+  assert.equal(page.redraws, 2);
+  assert.equal(reads.count, 0);
+  closeGearPage();
+});
+
+test("choosing a character of another auction house drops its worn picks only once its prices are read", async function selectPrunesAfterRead() {
+  const { state, character } = resetPlanner([WORN_HELM], { hiddenItemIds: [999] });
+  togglePick("HEAD", WORN_HELM);
+  state.wowFolderConnected = true;
+  state.tsm = tsmPrices({ scope: "Normal-Alliance", readFor: { ruleset: "Normal", faction: "Alliance" } });
+  scopeOf("Normal", "Horde");
+  useFolder(gameWearingHelm());
+  const reads = countFolderReads();
+  const page = openGearPage();
+  selectCharacter(character.slug);
+  assert.equal(state.tsm, null);
+  assert.deepEqual(character.hiddenItemIds, [999]);
+  await gearPageRead();
+  assert.equal(reads.count, 1);
+  assert.deepEqual(characterPlan(character), {});
+  assert.deepEqual(character.hiddenItemIds, []);
+  assert.match(page.statusLine.textContent, /Picked Helm/);
+  closeGearPage();
 });
 
 function allianceScope(): { ruleset: string; faction: string } {
@@ -432,18 +536,14 @@ function noIds(): number[] {
 
 test("choosing a character of another auction house drops the old prices at once", async function selectDropsOtherPrices() {
   const { state } = resetPlanner();
-  usePageRedraw(function noRedraw() {
-    return;
-  });
+  openGearPage();
   useFolder(null);
   useFolderScope({ currentPriceScope: allianceScope, questieItemIds: noIds, questieQuestIds: noIds });
   state.tsm = tsmPrices({ scope: "Normal-Horde", readFor: { ruleset: "Normal", faction: "Horde" } });
   selectCharacter("test-hero");
   assert.equal(state.tsm, null);
-  await new Promise(function settled(resolve) {
-    setTimeout(resolve, 0);
-  });
-  localStorage.clear();
+  await folderReadsDone();
+  closeGearPage();
 });
 
 test("a gear page Refresh that Chrome isn't allowed to read says nothing was updated and leaves the plan alone", async function refusedRefresh() {

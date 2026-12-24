@@ -109,6 +109,16 @@ test("a dungeon listed by wing finds the entrance of its first wing, and nothing
   assert.equal(dungeonEntrance("Scarlet Monastery"), null);
 });
 
+test("a dungeon Questie lists by another of its names has that entrance", function dungeonByOtherName() {
+  const { state } = resetPlanner();
+  state.questie = questieWithSources();
+  const entrance = { zone: "Swamp of Sorrows", x: 69.7, y: 53.5 };
+  state.questie.dungeonEntrances = { "The Temple of Atal'Hakkar": entrance };
+  assert.deepEqual(dungeonEntrance("Sunken Temple"), entrance);
+  assert.deepEqual(dungeonEntrance("The Temple of Atal'Hakkar"), entrance);
+  assert.equal(dungeonEntrance("Zul'Farrak"), null);
+});
+
 test("a dungeon part has its instance's entrance and zone", function partOfInstance() {
   const { state } = resetPlanner();
   state.questie = questieWithSources();

@@ -100,13 +100,17 @@ export function detectTalentHit(className: string, specializations: TalentSpecia
   });
 }
 
+export function specWithoutTalents(className: string): string {
+  const classSpecKeys = rules().classSpecs[className] || ["druid-feral-cat"];
+  return classSpecKeys[0];
+}
+
 export function talentSpecsOf(snapshot: Snapshot): string[] {
   const specs = snapshot.talentSpecs || [];
   if (specs.length > 0) {
     return specs;
   }
-  const classSpecKeys = rules().classSpecs[snapshot.className] || ["druid-feral-cat"];
-  return [classSpecKeys[0]];
+  return [specWithoutTalents(snapshot.className)];
 }
 
 export function inFeralForm(character: Character, specKey: string): string {

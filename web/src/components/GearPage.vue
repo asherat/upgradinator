@@ -68,8 +68,8 @@ function lookaheadChanged(event: Event): void {
         <p class="muted">Biggest gain first, within <input id="lookahead-input" class="inline-number" type="number" min="0" :max="MAX_LOOKAHEAD_LEVELS" step="1" inputmode="numeric" aria-label="Levels above you" :value="view.lookahead" @change="lookaheadChanged"> levels of you. Click one to add it to your plan.</p>
         <FolderPermissionNotice />
         <MissingDataNotices />
-        <div id="undo-notice"><UndoNotice /></div>
         <ol id="priority-list" class="priority-list"><PriorityList /></ol>
+        <div id="undo-notice"><UndoNotice /></div>
         <div id="not-interested"><NotInterested /></div>
       </section>
     </div>

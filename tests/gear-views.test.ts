@@ -30,7 +30,7 @@ function optionsWithBest(slotKey: string, item: Item, gain?: number): UpgradeOpt
 }
 
 function planEntryOf(kind: PlanKind, fields?: Partial<PlanEntry>): PlanEntry {
-  return Object.assign({ key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: kind, source: null, price: null, offPathNote: "", trainingNote: "", patternNote: "" }, fields);
+  return Object.assign({ key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: kind, source: null, price: null, offPathNote: "", trainingNote: "", reputationNote: "" }, fields);
 }
 
 function dropSource(npc: string): ItemSource {
