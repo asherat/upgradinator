@@ -142,7 +142,6 @@ jobs:
         with:
           path: data/cache
           key: game-data-${{ github.run_id }}
-          restore-keys: game-data-
       - name: Battle.net key
         env:
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
