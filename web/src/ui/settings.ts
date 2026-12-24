@@ -171,7 +171,7 @@ export function removeCharacter(slug: string): void {
   if (!state.settings.removedCharacters) {
     state.settings.removedCharacters = {};
   }
-  state.settings.removedCharacters[slug] = Date.now();
+  state.settings.removedCharacters[slug] = Math.max(Date.now(), savedAtOf(slug));
   removal.slug = slug;
   removal.name = character.displayName;
   showCharacterChange();

@@ -448,6 +448,20 @@ test("removing a character in the settings leaves its bags out at once, and Undo
   assert.equal(state.inventory, null);
 });
 
+test("a character saved while the PC's clock was ahead can still be removed", function removesSaveFromTheFuture() {
+  const { state } = resetPlanner(CATALOG);
+  usePageRedraw(function noRedraw() {
+    return;
+  });
+  const characters = parseAddonSave(savedFile([heroRecord("Test", "true"), heroRecord("Other", "false")]));
+  characters[1].savedAt = Date.now() + 2 * 60 * 60 * 1000;
+  rememberAddonCharacters(characters);
+  removeCharacter("other-hero");
+  assert.deepEqual(Object.keys(state.snapshots), ["test-hero"]);
+  undoRemoval();
+  assert.deepEqual(Object.keys(state.snapshots), ["test-hero", "other-hero"]);
+});
+
 test("a removal still leaves the bags out after the folder permission lapses, and a backup without it brings them back", async function removalAfterPermissionLapse() {
   const { state } = resetPlanner(CATALOG);
   function holding(name: string): string[] {
