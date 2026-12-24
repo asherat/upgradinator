@@ -279,6 +279,19 @@ test("a vendor sells an item only when its gold price and the vendor's place are
   assert.equal(hasKnownSource(placeless, snapshot, character, state), false);
 });
 
+test("a vendor doesn't count for gear that needs a PvP rank", function vendorNeedsPvpRank() {
+  const cloak = sampleItem({ id: 10, vendorPrice: 500 });
+  const { character, snapshot, state } = resetPlanner([cloak]);
+  state.questie = questieDetails({ items: { 10: questieItem([{ type: "vendor", npcId: 7, npc: "Quartermaster", zone: "Orgrimmar", friendlyTo: "AH" }]) } });
+  assert.equal(hasKnownSource(cloak, snapshot, character, state), true);
+  window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, pvpRanked: [10] };
+  try {
+    assert.equal(hasKnownSource(cloak, snapshot, character, state), false);
+  } finally {
+    window.FOREVER_VENDOR_REPUTATIONS = undefined;
+  }
+});
+
 test("random-suffix items are never bought on the AH", function neverBuysSuffixOnAuctionHouse() {
   const maul = sampleItem({ id: 9 });
   const { character, snapshot, state } = resetPlanner([maul]);

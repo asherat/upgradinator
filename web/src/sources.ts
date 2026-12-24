@@ -564,7 +564,7 @@ function isQuestForCharacter(questId: number, snapshot: Snapshot, folder: Folder
 }
 
 function sourceInputs(snapshot: Snapshot, character: Character, folder: FolderData): unknown[] {
-  return [snapshot, folder.questie, folder.tsm, folder.inventory, character, character.displayName, goldLimitInCopper(character), skippedDungeons(character).join("|"), perkRank(snapshot, "Bartering"), window.FOREVER_DUNGEONS, window.FOREVER_ELITE_QUEST_IDS, window.FOREVER_RECIPES, window.FOREVER_RECIPE_LEVELS, window.FOREVER_TRAINING_COSTS, window.FOREVER_FAVOR_ITEMS, window.FOREVER_CRAFTING_ITEMS];
+  return [snapshot, folder.questie, folder.tsm, folder.inventory, character, character.displayName, goldLimitInCopper(character), skippedDungeons(character).join("|"), perkRank(snapshot, "Bartering"), window.FOREVER_DUNGEONS, window.FOREVER_ELITE_QUEST_IDS, window.FOREVER_RECIPES, window.FOREVER_RECIPE_LEVELS, window.FOREVER_TRAINING_COSTS, window.FOREVER_FAVOR_ITEMS, window.FOREVER_CRAFTING_ITEMS, window.FOREVER_VENDOR_REPUTATIONS];
 }
 
 function characterSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): CharacterSources {
@@ -794,8 +794,12 @@ function unlistedQuestieQuests(context: QuestContext, listedQuestIds: Set<number
   return sources;
 }
 
+function needsPvpRank(item: Item): boolean {
+  return (window.FOREVER_VENDOR_REPUTATIONS?.pvpRanked || []).indexOf(item.id) !== -1;
+}
+
 function goldVendorSource(item: Item, vendor: ItemSource, ownLetter: string, snapshot: Snapshot): ItemSource | null {
-  if (!item.vendorPrice || !vendor.zone || !isGoldVendor(vendor) || String(vendor.friendlyTo).indexOf(ownLetter) === -1) {
+  if (!item.vendorPrice || !vendor.zone || !isGoldVendor(vendor) || needsPvpRank(item) || String(vendor.friendlyTo).indexOf(ownLetter) === -1) {
     return null;
   }
   return Object.assign({}, vendor, { price: discountedVendorPrice(item.vendorPrice, perkRank(snapshot, "Bartering")) });

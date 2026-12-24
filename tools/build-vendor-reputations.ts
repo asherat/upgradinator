@@ -19,6 +19,7 @@ interface VendorReputations {
   items: Record<string, number>;
   templates: Record<string, [number, string]>;
   patterns: Record<string, [number, number]>;
+  pvpRanked: number[];
 }
 
 function patternStandings(recipes: Recipe[], sparseRows: WagoRow[]): Record<string, [number, number]> {
@@ -63,6 +64,20 @@ function standingsFromVendor(items: Item[], sparseRows: WagoRow[]): Record<strin
   return standings;
 }
 
+function itemsForPvpRanks(items: Item[], sparseRows: WagoRow[]): number[] {
+  const ranked = new Set<number>();
+  for (const row of sparseRows) {
+    if (Number(row.RequiredPVPRank) > 0) {
+      ranked.add(Number(row.ID));
+    }
+  }
+  return items.map(function idOf(item) {
+    return item.id;
+  }).filter(function needsRank(itemId) {
+    return ranked.has(itemId);
+  });
+}
+
 function reputationFactions(templateRows: WagoRow[], factionRows: WagoRow[]): Record<string, [number, string]> {
   const names = new Map<string, string>();
   for (const row of factionRows) {
@@ -81,14 +96,14 @@ function reputationFactions(templateRows: WagoRow[], factionRows: WagoRow[]): Re
 }
 
 export function vendorReputations(items: Item[], recipes: Recipe[], sparseRows: WagoRow[], templateRows: WagoRow[], factionRows: WagoRow[]): VendorReputations {
-  return { items: standingsFromVendor(items, sparseRows), templates: reputationFactions(templateRows, factionRows), patterns: patternStandings(recipes, sparseRows) };
+  return { items: standingsFromVendor(items, sparseRows), templates: reputationFactions(templateRows, factionRows), patterns: patternStandings(recipes, sparseRows), pvpRanked: itemsForPvpRanks(items, sparseRows) };
 }
 
 async function main(): Promise<void> {
   const build = await latestBuild();
   const reputations = vendorReputations(publicData("items.js", "FOREVER_ITEMS"), publicData("recipes.js", "FOREVER_RECIPES"), await wagoTable("ItemSparse", build), await wagoTable("FactionTemplate", build), await wagoTable("Faction", build));
   writePublicData(OUTPUT_FILE, { FOREVER_VENDOR_REPUTATIONS: reputations });
-  console.log("Wrote the vendor's standing for " + Object.keys(reputations.items).length + " items, " + Object.keys(reputations.templates).length + " vendor factions and the standing " + Object.keys(reputations.patterns).length + " patterns need to web/public/data/" + OUTPUT_FILE);
+  console.log("Wrote the vendor's standing for " + Object.keys(reputations.items).length + " items, " + Object.keys(reputations.templates).length + " vendor factions and the standing " + Object.keys(reputations.patterns).length + " patterns need, and " + reputations.pvpRanked.length + " items that need a PvP rank, to web/public/data/" + OUTPUT_FILE);
 }
 
 if (import.meta.main) {
