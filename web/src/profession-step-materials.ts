@@ -4,7 +4,7 @@ import type { CraftCheck } from "./profession-recipes.ts";
 import { toolCategory } from "./profession-tools.ts";
 import { canCraftAt, recipeInfos } from "./profession-candidates.ts";
 import type { Pricing } from "./profession-candidates.ts";
-import type { GuideStep } from "./profession-guide.ts";
+import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 
 export const TICKED_PREP = "ticked";
 
@@ -47,11 +47,15 @@ function stepEntries(step: GuideStep): CraftingEntry[] {
   return entries;
 }
 
-export function stepCraftCheck(profession: string, knownRecipeIds: number[], taughtRecipeIds: number[], canCraft: CraftCheck, skippedRecipeIds: number[], supply: Supply): StepCraftCheck {
+export function stepCraftCheck(profession: string, knownRecipeIds: number[], lessons: GuideLesson[], canCraft: CraftCheck, skippedRecipeIds: number[], supply: Supply): StepCraftCheck {
   const pricing: Pricing = { profession: profession, canCraft: canCraft, countsAuctionSales: false, infos: recipeInfos(profession, knownRecipeIds, 0, skippedRecipeIds, new Map(), supply), cache: new Map() };
-  const learned = new Set(knownRecipeIds.concat(taughtRecipeIds));
+  function isLearnedBy(recipe: Recipe, step: GuideStep): boolean {
+    return knownRecipeIds.includes(recipe.id) || lessons.some(function teaches(lesson) {
+      return lesson.recipeId === recipe.id && lesson.learnAt < step.to;
+    });
+  }
   return function canCraftInStep(recipe: Recipe, step: GuideStep): boolean {
-    return (recipe.profession !== profession || learned.has(recipe.id)) && canCraftAt(pricing, recipe, step.from, supply);
+    return (recipe.profession !== profession || isLearnedBy(recipe, step)) && canCraftAt(pricing, recipe, step.from, supply);
   };
 }
 

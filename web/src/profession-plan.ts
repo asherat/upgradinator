@@ -6,7 +6,6 @@ import type { MoneyBack } from "./money-back.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillRankAt, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem } from "./profession-tools.ts";
-import { lessonRecipeId } from "./profession-guide.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
 import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStepPlans } from "./profession-step-materials.ts";
@@ -453,7 +452,7 @@ function openPlans(planned: StepPlans, progress: StepProgress): Plan[] {
 }
 
 export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): MailedPlans {
-  const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, saved.guide.lessons.map(lessonRecipeId), context.canCraft, unlearnedRecipesOf(saved), supply);
+  const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, saved.guide.lessons, context.canCraft, unlearnedRecipesOf(saved), supply);
   function stockValue(itemId: number): number {
     return heldValueOf(itemId, supply);
   }

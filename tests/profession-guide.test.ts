@@ -2459,7 +2459,7 @@ const SHIRTS_FROM_OWN_BOLTS: ProfessionData = {
   prices: { [LINEN]: auction(10) }
 };
 
-test("a saved plan crafts a part of its own profession only when the crafter knows it or the plan teaches it", function buysPartsNobodyTeaches() {
+test("a saved plan crafts a part of its own profession only when the crafter knows it or the plan has taught it by then", function buysPartsNobodyTeaches() {
   const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(100) } }));
   const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 11, crafts: 10, reagents: [[BOLT, 1]] });
   function boltsOf(fields: Partial<Guide>): number[] {
@@ -2468,6 +2468,7 @@ test("a saved plan crafts a part of its own profession only when the crafter kno
   }
   assert.deepEqual(boltsOf({}), [10, 0]);
   assert.deepEqual(boltsOf({ lessons: [{ recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: null, cost: 0 }] }), [0, 10]);
+  assert.deepEqual(boltsOf({ lessons: [{ recipeId: 5, itemId: BOLT, learnAt: 11, teachingItemId: null, cost: 0 }] }), [10, 0]);
   state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [5] }];
   assert.deepEqual(boltsOf({}), [0, 10]);
 });
