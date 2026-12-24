@@ -430,6 +430,22 @@ test("a plan buys a reputation vendor's pattern only within one standing of what
   assert.deepEqual(lessonsTo11(), [[200, 200]]);
 });
 
+test("a pattern's row names the standing its vendor still asks for, but not when the plan buys it on the auction house", function namesStandingForVendorOnly() {
+  const character = setUpTimbermawPattern({});
+  window.FOREVER_REPUTATIONS = { "Timbermaw Hold": { id: TIMBERMAW_HOLD, side: null } };
+  const lesson = { recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: PATTERN, cost: 40 };
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 11, crafts: 10, reagents: [[BOLT, 1]] });
+  const saved = savedPlan(guideOf({ from: 1, to: 11, steps: [step], lessons: [lesson] }));
+  function patternSources(): (string | undefined)[] {
+    const lines = stageRows(saved, 1, character)[0].groups.flatMap(function linesOf(group) { return group.lines; });
+    return lines.filter(function isPattern(line) { return line.pattern !== null; }).map(function sourceOf(line) { return line.pattern?.source.text; });
+  }
+  assert.deepEqual(patternSources(), ["Requires Timbermaw Hold - Honored (you're Neutral)"]);
+  window.FOREVER_REPUTATIONS = undefined;
+  setUpTimbermawPattern({ [PATTERN]: { minBuyout: 20, numAuctions: 1, marketValue: 20 } });
+  assert.deepEqual(patternSources(), ["Source unknown, check the auction house"]);
+});
+
 test("a saved plan that teaches a reputation vendor's pattern out of reach keeps crafting with it, at the vendor's price", function keepsTaughtPatternOutOfReach() {
   const character = setUpTimbermawPattern({});
   const lesson = { recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: PATTERN, cost: 40 };

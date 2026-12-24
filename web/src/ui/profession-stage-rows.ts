@@ -17,7 +17,7 @@ import type { StepRoutes } from "../profession-step-materials.ts";
 import { placesText } from "./inventory-text.ts";
 import { selectedCharacter, snapshotOf, state } from "../state.ts";
 import type { Character, PlanPath, SavedGuide } from "../types.ts";
-import { heldBookSource, recipeSource, trainerSource } from "./recipe-sources.ts";
+import { heldBookSource, recipeSource, trainerSource, vendorPatternSource } from "./recipe-sources.ts";
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
@@ -81,13 +81,19 @@ function shownLessonItemId(lesson: PatternLesson): number {
   return made;
 }
 
-function lessonRow(guide: Guide, lesson: PatternLesson): LessonRow {
+function lessonSource(guide: Guide, lesson: PatternLesson): RecipeSourceView {
   const recipe = recipeById(guide.profession, lesson.recipeId);
-  let source: RecipeSourceView = { text: "", lines: [] };
-  if (recipe !== null && lesson.heldBy === null) {
-    source = recipeSource(recipe, false);
+  if (recipe === null || lesson.heldBy !== null) {
+    return { text: "", lines: [] };
   }
-  return { key: lesson.recipeId, itemId: shownLessonItemId(lesson), patternItemId: lesson.teachingItemId, name: stepName(lesson.recipeId, lesson.itemId), where: "from skill " + lesson.learnAt, cost: lesson.cost, hasCost: lesson.cost > 0, source: source, skipNote: skipNote(guide, lesson.recipeId), fromVendor: lesson.fromVendor, heldBy: lesson.heldBy };
+  if (lesson.fromVendor) {
+    return vendorPatternSource(recipe, lesson.teachingItemId);
+  }
+  return recipeSource(recipe, false);
+}
+
+function lessonRow(guide: Guide, lesson: PatternLesson): LessonRow {
+  return { key: lesson.recipeId, itemId: shownLessonItemId(lesson), patternItemId: lesson.teachingItemId, name: stepName(lesson.recipeId, lesson.itemId), where: "from skill " + lesson.learnAt, cost: lesson.cost, hasCost: lesson.cost > 0, source: lessonSource(guide, lesson), skipNote: skipNote(guide, lesson.recipeId), fromVendor: lesson.fromVendor, heldBy: lesson.heldBy };
 }
 
 function buyerSuffix(buyer: string): string {

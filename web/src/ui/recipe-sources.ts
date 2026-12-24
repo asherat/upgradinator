@@ -136,17 +136,14 @@ export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSo
   return teachingItemSource(pattern, label);
 }
 
-function isVendor(source: ItemSource): boolean {
-  return source.type === "vendor";
-}
-
-function vendorNeedText(itemId: number, sources: ItemSource[]): string {
+export function vendorPatternSource(recipe: Recipe, patternId: number): RecipeSourceView {
+  const source = recipeSource(recipe, false);
   const standings = { reputations: crafterReputations() };
-  const unmet = unmetReputation(patternReputation(itemId), standings);
-  if (unmet === null || !sources.some(isVendor)) {
-    return "";
+  const unmet = unmetReputation(patternReputation(patternId), standings);
+  if (unmet === null) {
+    return source;
   }
-  return reputationNeedText(unmet.factionId, unmet.tier, standings);
+  return { text: reputationNeedText(unmet.factionId, unmet.tier, standings), lines: source.lines };
 }
 
 function teachingItemSource(itemId: number, label: string): RecipeSourceView {
@@ -155,7 +152,7 @@ function teachingItemSource(itemId: number, label: string): RecipeSourceView {
     return { text: labelled(label, "source unknown, check the auction house"), lines: [] };
   }
   return {
-    text: vendorNeedText(itemId, sources),
+    text: "",
     lines: sources.slice(0, RECIPE_SOURCES_SHOWN).map(function lineFor(source, index) {
       return sourceLine(label, source, index);
     })
