@@ -89,7 +89,7 @@ function csvRecords(text: string): string[][] {
   return records;
 }
 
-function refuseMissingColumn(columns: object, column: string | symbol): void {
+function refuseMissingColumn(_columns: object, column: string | symbol): void {
   if (typeof column === "string") {
     throw new Error("The game files have no column " + column + ".");
   }
