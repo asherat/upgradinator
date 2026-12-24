@@ -118,6 +118,8 @@ test("the focus ring of a chosen option has another colour than the option, insi
   assert.equal(declared(".choice input:checked:focus-visible + span", "outline-color"), "var(--accent-fg)");
   assert.equal(declared(".choices", "overflow"), "hidden");
   assert.equal(declared(".choice input:focus-visible + span", "outline-offset"), "-4px");
+  assert.equal(declared(".mode-button:focus-visible", "outline-offset"), "-4px");
+  assert.equal(declared(".mode-button[aria-pressed=\"true\"]:focus-visible", "outline-color"), "var(--accent-fg)");
 });
 
 test("a jump to a slot or one of its parts stops below a top bar of two rows", function jumpBelowTopBar() {
