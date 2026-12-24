@@ -370,6 +370,58 @@ test("a settings file's profession plans load, also those saved with the materia
   assert.deepEqual(planTotals(loaded.profitGuides.Tailoring, 70, character), planTotals(loaded.professionGuides.Tailoring, 70, character));
 });
 
+function planWithEveryPart(): SavedGuide {
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 70, to: 80, crafts: 10, reagents: [[LINEN, 1]], tools: [COPPER_ROD], toolCost: 5, makes: 1, craftedForPoints: [BOLT], keptToSell: [100], keptHeld: [[100, 2]], extraCrafts: [[1, 1]], backSoFar: 3 });
+  const guide = guideOf({ from: 70, to: 80, steps: [step], lessons: [{ recipeId: 1, itemId: 100, learnAt: 70, teachingItemId: null, cost: 20 }], total: 125 });
+  Object.assign(guide, { moneyBack: 30, heldUsed: 4, usesCooldowns: true, countsAuctionSales: true, workingOvertimeRank: 2, skippedRecipeIds: [2], leftOutRecipeIds: [3], skipCosts: [{ recipeId: 1, extra: 50, stuckAt: null, spendsMore: 10 }] });
+  return Object.assign(savedPlan(guide), {
+    doneSteps: [0],
+    doneStepsAt: { 0: 1000 },
+    donePrep: [{ step: 0, itemId: BOLT, recipeId: 5, count: 2, at: 1000 }],
+    doneTasks: ["mail:Test Hero:1"],
+    doneTasksAt: { "mail:Test Hero:1": 1000 },
+    boughtMaterials: ["2589"],
+    boughtAt: { 2589: 1000 },
+    materialChoices: { [BOLT]: "craft" },
+    stepRoutes: { 1: { [BOLT]: "ah" } },
+    ignoredCharacters: ["Alt Smith"]
+  });
+}
+
+const DAMAGED_PLAN_PARTS: [string, unknown][] = [
+  ["createdAt", "yesterday"], ["doneSteps", [null]], ["doneStepsAt", { 0: null }], ["donePrep", [{}]], ["doneTasks", 5], ["doneTasksAt", { mail: "x" }], ["boughtMaterials", [null]], ["boughtAt", 5],
+  ["materialChoices", 5], ["stepRoutes", { 1: null }], ["ignoredCharacters", "Alt Smith"], ["guide.from", null], ["guide.to", undefined], ["guide.total", "x"], ["guide.stuckAt", undefined],
+  ["guide.usesCooldowns", 5], ["guide.lessons", [null]], ["guide.lessons.0.learnAt", "x"], ["guide.lessons.0.teachingItemId", undefined], ["guide.skippedRecipeIds", 5], ["guide.leftOutRecipeIds", {}],
+  ["guide.skipCosts", [null]], ["guide.skipCosts.0.extra", null], ["guide.steps", [null]], ["guide.steps.0.itemId", "x"], ["guide.steps.0.unitCost", null], ["guide.steps.0.reagents", [null]],
+  ["guide.steps.0.reagents.0", [LINEN]], ["guide.steps.0.makes", "x"], ["guide.steps.0.tools", 5], ["guide.steps.0.craftedForPoints", 5], ["guide.steps.0.keptToSell", {}], ["guide.steps.0.keptHeld", [5]],
+  ["guide.steps.0.extraCrafts", [[1, null]]]
+];
+
+function planWithDamage(path: string, value: unknown): SavedGuide {
+  const saved = planWithEveryPart();
+  const keys = path.split(".");
+  let owner = saved as unknown as Record<string, unknown>;
+  for (const key of keys.slice(0, -1)) {
+    owner = owner[key] as Record<string, unknown>;
+  }
+  owner[keys[keys.length - 1]] = value;
+  return saved;
+}
+
+function planInFile(saved: SavedGuide): SavedGuide | undefined {
+  const file = { characters: [{ slug: "test-hero", displayName: "Test Hero", professionGuides: { Tailoring: saved } }] };
+  const loaded = validatedSettings(JSON.parse(JSON.stringify(file)));
+  assert.equal(loaded?.characters.length, 1);
+  return loaded?.characters[0].professionGuides?.Tailoring;
+}
+
+test("a profession plan with a damaged part is dropped from a settings file, not the file, and a whole one keeps every part", function dropsDamagedPlans() {
+  assert.deepEqual(planInFile(planWithEveryPart()), JSON.parse(JSON.stringify(planWithEveryPart())));
+  for (const [path, value] of DAMAGED_PLAN_PARTS) {
+    assert.equal(planInFile(planWithDamage(path, value)), undefined, path);
+  }
+});
+
 const BANDAGES: ProfessionData = {
   recipes: [
     { id: 1, profession: "First Aid", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
