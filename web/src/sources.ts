@@ -5,7 +5,7 @@ import { itemUsableLevel } from "./item-levels.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { ownedCopies, ownedSources } from "./owned-gear.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, unitCost } from "./prices.ts";
-import { isEliteQuest, isQuestForCharacter, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
+import { isEliteQuest, isOtherClassQuest, isQuestForCharacter, isReadyToHandIn, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
 import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
@@ -115,6 +115,14 @@ function withQuestLevel(source: ItemSource, questId: number, context: QuestConte
   return source;
 }
 
+function withQuestZone(source: ItemSource, questId: number, folder: FolderData): ItemSource {
+  const knownQuest = questieQuest(questId, folder);
+  if (source.zone || knownQuest === null || !knownQuest.zone) {
+    return source;
+  }
+  return Object.assign({}, source, { zone: knownQuest.zone });
+}
+
 function itemDataSources(item: Item, snapshot: Snapshot, character: Character, context: QuestContext, listedQuestIds: Set<number>, folder: FolderData): ItemSource[] {
   const sources: ItemSource[] = [];
   for (const source of item.sources || []) {
@@ -132,11 +140,11 @@ function itemDataSources(item: Item, snapshot: Snapshot, character: Character, c
       sources.push(source);
       continue;
     }
-    if (context.otherFactionQuestIds.has(source.questId) || !isQuestForCharacter(source.questId, snapshot, folder)) {
+    if (context.otherFactionQuestIds.has(source.questId) || isOtherClassQuest(source, snapshot) || !isQuestForCharacter(source.questId, snapshot, folder)) {
       continue;
     }
     listedQuestIds.add(source.questId);
-    sources.push(withQuestLevel(source, source.questId, context, folder));
+    sources.push(withQuestLevel(withQuestZone(source, source.questId, folder), source.questId, context, folder));
   }
   return sources;
 }
@@ -385,11 +393,12 @@ export function hasNoSourceLeft(item: Item, snapshot: Snapshot, character: Chara
   return !canBeOnAuctionHouse(item) && obtainableSources(item, snapshot, character, folder).length === 0;
 }
 
-export function isGroupQuest(source: ItemSource): boolean {
-  if (source.elite === true || dungeonOfSource(source) !== null) {
+export function isGroupQuest(source: ItemSource, snapshot: Snapshot, folder: FolderData): boolean {
+  const isReady = source.questId !== undefined && isReadyToHandIn(source.questId, snapshot);
+  if (!isReady && (source.elite === true || dungeonOfSource(source) !== null)) {
     return true;
   }
-  return source.questId !== undefined && isEliteQuest(source.questId);
+  return source.questId !== undefined && needsGroup(folder.questie, source.questId, snapshot);
 }
 
 export function isEasySource(source: ItemSource, snapshot: Snapshot, character: Character): boolean {

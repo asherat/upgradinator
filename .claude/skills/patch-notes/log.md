@@ -19,7 +19,7 @@ Decided:
 Waiting:
 - 8 cooking recipes (Soaring Pamplona, Bat Hachee, Savory Turtle Stew, Flank au Poivre, Bear Bruscitti, Swiftstrike Steak, Prehistoric Pulled Raptor, Clam Linguine) and Formula: Enchant Bracer - Agility are no longer bind-on-pickup in the game files. The next refresh takes that from there (`bound_on_pickup_ids` in `build.py`); Battle.net still has their old vendor prices.
 - The reward of "The Wild King Must Die" (15 December) isn't in Battle.net's data yet.
-- The Barrow Deeps and Hyjal Summit are still not in the game's dungeon finder table.
+- The Barrow Deeps and Hyjal Summit are still not in the game's dungeon finder table. Since 24 December `data/build.py` takes them from the group finder: check that they offer "Skip" after the next refresh.
 
 ## Up to 2026-12-11
 

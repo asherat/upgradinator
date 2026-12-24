@@ -1291,15 +1291,18 @@ def instance_dungeons(instance, tuning_level, part_levels):
     return [{"name": instance, "minLevel": min(part_levels.values(), default=tuning_level)}]
 
 
-def build_dungeons(hidden_gear):
-    area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
-    area_ids = {}
-    for area in area_index.get("areas", []):
-        area_ids.setdefault(area["name"], []).append(area["id"])
+def raids_only_the_group_finder_lists(group_finder_rows, listed, area_ids):
+    raids = []
+    for name, rows in group_finder_rows.items():
+        if name not in listed and name in area_ids and rows[0]["GroupFinderCategoryID"] == GROUP_FINDER_RAID_CATEGORY:
+            raids.append(name)
+    return raids
+
+
+def dungeon_instances(group_finder_rows, area_ids):
     tuning_levels = {}
     for row in wago_table("ContentTuning"):
         tuning_levels[row["ID"]] = int(row["MinLevelSquish"])
-    group_finder_rows = group_finder_rows_by_instance()
     instances = {}
     for row in wago_table("LFGDungeons"):
         if row["TypeID"] != DUNGEON_FINDER_INSTANCE_TYPE:
@@ -1309,9 +1312,20 @@ def build_dungeons(hidden_gear):
         if name not in instances:
             instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row["Faction"])}
         instances[name]["level"] = min(instances[name]["level"], level)
+    for name in raids_only_the_group_finder_lists(group_finder_rows, instances, area_ids):
+        instances[name] = {"level": MAX_REQUIRED_LEVEL, "faction": None}
+    return instances
+
+
+def build_dungeons(hidden_gear):
+    area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
+    area_ids = {}
+    for area in area_index.get("areas", []):
+        area_ids.setdefault(area["name"], []).append(area["id"])
+    group_finder_rows = group_finder_rows_by_instance()
     dungeons = []
     dungeon_areas = []
-    for name, instance in instances.items():
+    for name, instance in dungeon_instances(group_finder_rows, area_ids).items():
         areas = [name] + DUNGEON_EXTRA_AREAS.get(name, [])
         dungeon_areas.extend(areas)
         quest_ids = sorted(set(area_quest_ids(areas, area_ids) + hidden_quest_ids(hidden_gear, areas)))

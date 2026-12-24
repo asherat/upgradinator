@@ -424,6 +424,15 @@ test("empty levels name the removed zones and offer up to three other zones that
   ]);
 });
 
+test("a race's own starting zone is the first to fill a gap or empty levels with", function fillsWithOwnStartingZone() {
+  useTestGuide();
+  window.ZONE_GUIDE = { tierOrder: ["S", "A", "B", "C", "D"], zones: [SUNFIELD, EMBERPEAK, Object.assign({}, GREYWOOD, { races: [96] })] };
+  const gap: PendingGap = { zone: "Frostcliff", fromLevel: 46, startLevel: 50 };
+  assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", false, 96).fillers), ["Greywood", "Sunfield", "Emberpeak"]);
+  assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", false, 2).fillers), ["Sunfield", "Emberpeak", "Greywood"]);
+  assert.deepEqual(zoneNames(emptyLevelsView(leg(null, 42, 46), "Frostcliff", "HORDE", false, 96).fillers), ["Greywood", "Sunfield", "Emberpeak"]);
+});
+
 test("starting the next zone earlier warns only when it starts above the empty levels", function startsNextZoneEarlier() {
   useTestGuide();
   assert.equal(emptyLevelsView(leg(null, 46, 50), "Frostcliff", "HORDE", false).startEarlyText, "Start Frostcliff at 46 (quests will be harder)");

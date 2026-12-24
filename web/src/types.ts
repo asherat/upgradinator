@@ -278,6 +278,7 @@ export interface GameRules {
   unknownIconId: number;
   favorVendorIds: number[];
   favorFactionIds: Record<string, number>;
+  capitals: Record<string, string[]>;
   weaponSkills: WeaponSkill[];
 }
 
@@ -403,6 +404,7 @@ export interface GuideZone {
   minLevel: number;
   maxLevel: number;
   faction: string;
+  races?: number[];
   note: string;
   dungeons?: { name: string }[];
   isDungeon?: boolean;

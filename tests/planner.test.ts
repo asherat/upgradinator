@@ -470,10 +470,27 @@ test("while questing, a quest of your own class counts wherever you level, from 
   const { character, snapshot, state } = resetPlanner([classCloak, otherClassCloak, cityCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   assert.deepEqual(routeAvailability(classCloak, snapshot, character, state), { level: 44, leg: null });
   assert.equal(isOffPath(classCloak, snapshot, character, state), false);
-  assert.equal(isOffPath(otherClassCloak, snapshot, character, state), true);
+  assert.deepEqual(sourcesForCharacter(otherClassCloak, snapshot, character, state), []);
   assert.equal(isOffPath(cityCloak, snapshot, character, state), true);
   character.playstyle = "dungeons";
   assert.equal(isOffPath(classCloak, snapshot, character, state), true);
+});
+
+test("without Questie or a path another class's quest reward isn't suggested, your own class's is", function leavesOutOtherClassQuests() {
+  const shieldCloak = sampleItem({ id: 187, name: "Shield Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 20 }, sources: [questSource(903, "Shield Lesson", "Warrior")] });
+  const groveCloak = sampleItem({ id: 188, name: "Grove Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(902, "Grove Lesson", "Druid")] });
+  const { character, snapshot, state } = resetPlanner([shieldCloak, groveCloak], { playstyle: "questing" });
+  assert.equal(state.questie, null);
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("BACK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Grove Cloak"]);
+});
+
+test("a class quest Battle.net names no zone for counts wherever you level too, by the class Questie files it under", function unzonedClassQuestCountsAnywhere() {
+  const classCloak = sampleItem({ id: 186, name: "Feather Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(906, "Feather Lesson", "")] });
+  const { character, snapshot, state } = resetPlanner([classCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = buildQuestieDetails(buildToc([tocLine("Quest-906-S", encodeBase64({ 1: "Feather Lesson", 4: 40, 5: 44, 7: 1024, 17: -263 }))]), [], {}, [906]);
+  assert.deepEqual(routeAvailability(classCloak, snapshot, character, state), { level: 44, leg: null });
+  togglePick("BACK", classCloak);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Druid"]);
 });
 
 test("a quest you already carry counts whatever the path says, in Dungeons mode too, and its pick goes under the quest's zone", function carriedQuestCountsOffPath() {
@@ -693,6 +710,76 @@ test("the quicker option takes only sources that count, and while questing no el
   assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Dungeon Quest Helm", "outdoor quests don't count in Dungeons mode");
   character.skippedDungeons = ["Zul'Farrak"];
   assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Vendor Helm", "a skipped dungeon's quest doesn't count");
+});
+
+test("while questing the quicker option takes no quest with an elite or dungeon step left, wherever it's handed in", function quickerTakesNoGroupChain() {
+  const { character, snapshot, state } = resetPlanner(null, { playstyle: "questing" });
+  function questLines(questId: number, zoneId: number): string[] {
+    return [tocLine("Quest-" + questId + "-S", encodeBase64({ 1: "Quest " + questId, 4: 40, 5: 43, 17: zoneId })), tocLine("Quest-" + questId + "-2", encodeBase64([[10]]))];
+  }
+  state.questie = buildQuestieDetails(buildToc([
+    tocLine("Npc-10-S", encodeBase64({ 1: "Quest Giver", 9: 440 })),
+    tocLine("Npc-11-S", encodeBase64({ 1: "Desert Bandit", 9: 440 })),
+    tocLine("Npc-20-S", encodeBase64({ 1: "Dungeon Boss", 9: 1176 })),
+    tocLine("Object-30-S", encodeBase64({ 1: "Lost Tablet" })),
+    tocLine("Item-40-S", encodeBase64({ 1: "Boss's Letter" })),
+    tocLine("Item-40-2", encodeBase64([20])),
+    ...questLines(711, 440), tocLine("Quest-711-10", encodeBase64([[[11], [20]]])),
+    ...questLines(712, 440), tocLine("Quest-712-12", encodeBase64([713])),
+    tocLine("Quest-713-S", encodeBase64({ 1: "Boss's Letter", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-713-2", encodeBase64({ 3: [40] })),
+    ...questLines(714, 440), tocLine("Quest-714-12", encodeBase64([715])),
+    ...questLines(715, 440), tocLine("Quest-715-16", encodeBase64([725])),
+    ...questLines(716, 440), tocLine("Quest-716-12", encodeBase64([717])),
+    ...questLines(717, 1176), tocLine("Quest-717-10", encodeBase64({ 2: [[30]] })),
+    ...questLines(718, 440), tocLine("Quest-718-12", encodeBase64([719])),
+    ...questLines(719, 1176), tocLine("Quest-719-10", encodeBase64([[[11]]])),
+    ...questLines(720, 440), tocLine("Quest-720-10", encodeBase64({ 3: [[41]] })), tocLine("Item-41-S", encodeBase64({ 1: "Common Scale" })), tocLine("Item-41-2", encodeBase64([11, 20]))
+  ]), [], { 440: "Tanaris", 1176: "Zul'Farrak" }, [711, 712, 713, 714, 715, 716, 717, 718, 719, 720]);
+  window.FOREVER_ELITE_QUEST_IDS = [715];
+  forgetAllEntries();
+  const dropBest = candidateOf(sampleItem({ id: 60, name: "Boss Helm" }), { availableLevel: 43, gain: 30 });
+  function isQuicker(questId: number): boolean {
+    const questHelm = candidateOf(sampleItem({ id: 61, name: "Quest Helm", sources: [questSource(questId, "Quest " + questId, "Tanaris")] }), { availableLevel: 43, gain: 10 });
+    forgetAllEntries();
+    return quickerOption(dropBest, [dropBest, questHelm], snapshot, character, state) !== null;
+  }
+  assert.equal(isQuicker(711), false, "one of its objectives is a dungeon's boss");
+  assert.equal(isQuicker(712), false, "the step before it starts from an item a dungeon's boss drops");
+  assert.equal(isQuicker(714), false, "the step before it is an elite quest");
+  assert.equal(isQuicker(716), false, "an object Questie gives no place counts as being in its quest's zone");
+  assert.equal(isQuicker(718), true, "a step Questie files under a dungeon is outdoors when its creatures are");
+  assert.equal(isQuicker(720), true, "an item outdoor creatures drop too needs no dungeon");
+  snapshot.completedQuestIds = [713, 715];
+  assert.equal(isQuicker(712), true, "a step already done needs nothing");
+  assert.equal(isQuicker(714), true);
+  snapshot.completedQuestIds = [725];
+  assert.equal(isQuicker(714), true, "a step its partner closed isn't left");
+});
+
+test("while questing a quest you only have to hand in is quicker, an elite or dungeon one too, unless that is in a dungeon", function quickerTakesReadyQuests() {
+  const { character, snapshot, state } = resetPlanner(null, { playstyle: "questing" });
+  state.questie = buildQuestieDetails(buildToc([
+    tocLine("Npc-10-S", encodeBase64({ 1: "Quest Giver", 9: 440 })),
+    tocLine("Npc-20-S", encodeBase64({ 1: "Dungeon Boss", 9: 1176 })),
+    tocLine("Npc-21-S", encodeBase64({ 1: "Lost Scout" })),
+    tocLine("Quest-721-S", encodeBase64({ 1: "Boss Hunt", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-721-3", encodeBase64([[10]])), tocLine("Quest-721-10", encodeBase64([[[20]]])),
+    tocLine("Quest-722-S", encodeBase64({ 1: "Vault Errand", 4: 40, 5: 43, 17: 1176 })), tocLine("Quest-722-3", encodeBase64([[10]])),
+    tocLine("Quest-723-S", encodeBase64({ 1: "Vault Meeting", 4: 40, 5: 43, 17: 1176 })), tocLine("Quest-723-3", encodeBase64([[21]])),
+    tocLine("Quest-724-S", encodeBase64({ 1: "Ogre Duel", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-724-3", encodeBase64([[10]]))
+  ]), [], { 440: "Tanaris", 1176: "Zul'Farrak" }, [721, 722, 723, 724]);
+  window.FOREVER_ELITE_QUEST_IDS = [724];
+  forgetAllEntries();
+  const dropBest = candidateOf(sampleItem({ id: 60, name: "Boss Helm" }), { availableLevel: 43, gain: 30 });
+  function isQuicker(questId: number, zone: string, complete: boolean): boolean {
+    const questHelm = candidateOf(sampleItem({ id: 61, name: "Quest Helm", sources: [questSource(questId, "Quest " + questId, zone)] }), { availableLevel: 43, gain: 10 });
+    snapshot.questLog = [{ questId: questId, complete: complete }];
+    forgetAllEntries();
+    return quickerOption(dropBest, [dropBest, questHelm], snapshot, character, state) !== null;
+  }
+  assert.deepEqual([isQuicker(721, "Tanaris", false), isQuicker(721, "Tanaris", true)], [false, true], "the dungeon's boss is dead");
+  assert.deepEqual([isQuicker(722, "Zul'Farrak", false), isQuicker(722, "Zul'Farrak", true)], [false, true], "a dungeon's quest handed in outside it");
+  assert.deepEqual([isQuicker(724, "Tanaris", false), isQuicker(724, "Tanaris", true)], [false, true], "an elite quest");
+  assert.equal(isQuicker(723, "Zul'Farrak", true), false, "a creature Questie gives no place takes the hand-in to its quest's dungeon");
 });
 
 test("one quest reward can't fill both ring slots", function oneRewardFillsOneRing() {

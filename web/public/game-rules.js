@@ -224,5 +224,7 @@ window.GAME_RULES = {
   favorVendorIds: [248196, 248197, 248198, 248199, 248200, 248201, 248202, 256729, 256730, 256731, 256732, 256733, 256734, 256735],
   favorFactionIds: { HORDE: 2587, ALLIANCE: 2586 },
 
+  capitals: { HORDE: ["Orgrimmar", "Undercity", "Thunder Bluff"], ALLIANCE: ["Stormwind City", "Ironforge", "Darnassus"] },
+
   qualityOrder: ["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]
 };

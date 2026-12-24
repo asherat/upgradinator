@@ -63,6 +63,25 @@ test("a quest with a giver per side is picked up at the character's own side's",
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, Object.assign({}, snapshot, { factionType: "ALLIANCE" }), database), { count: 1, places: ["Tanaris"] });
 });
 
+test("a quest given in the other side's capital isn't counted, unless the dungeon's entrance is in that city", function skipsOtherSidesCapital() {
+  const { snapshot } = resetPlanner();
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1, 2] }];
+  const lines = [
+    ...giver(10, "City Giver", 1657),
+    ...giver(11, "Outside Giver", 17),
+    ...quest(1, { 1: "City Quest", 4: 40, 5: 44, 17: 1176 }, 10),
+    ...quest(2, { 1: "Outside Quest", 4: 40, 5: 44, 17: 1176 }, 11)
+  ];
+  const database = buildQuestieDetails(buildToc(lines), [], Object.assign({ 1657: "Darnassus" }, ZONES), [1, 2]);
+  const alliance = Object.assign({}, snapshot, { factionType: "ALLIANCE" });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database), { count: 1, places: ["The Barrens"] });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, alliance, database), { count: 2, places: ["Darnassus", "The Barrens"] });
+  database.dungeonEntrances = { "Zul'Farrak": { zone: "Tanaris", x: 38, y: 20 } };
+  assert.equal(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database).count, 1);
+  database.dungeonEntrances = { "Zul'Farrak": { zone: "Darnassus", x: 38, y: 20 } };
+  assert.equal(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database).count, 2);
+});
+
 function carrying(questIds: number[]): { questId: number; complete: boolean }[] {
   return questIds.map(function entryOf(questId) {
     return { questId: questId, complete: false };

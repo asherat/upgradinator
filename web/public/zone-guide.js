@@ -62,7 +62,7 @@ window.ZONE_GUIDE = {
     { name: "Elwynn Forest", tier: "A", minLevel: 1, maxLevel: 10, faction: "alliance", note: "Starting zone." },
     { name: "Dun Morogh", tier: "A", minLevel: 1, maxLevel: 10, faction: "alliance", note: "Starting zone." },
     { name: "Teldrassil", tier: "A", minLevel: 1, maxLevel: 10, faction: "alliance", note: "Starting zone." },
-    { name: "Zephras Isle", tier: "A", minLevel: 1, maxLevel: 12, faction: "both", note: "Starting zone." },
+    { name: "Zephras Isle", tier: "A", minLevel: 1, maxLevel: 12, faction: "both", races: [95, 96], note: "Starting zone." },
     { name: "Arathi Highlands", tier: "B", minLevel: 30, maxLevel: 40, faction: "both", note: "Drop quests fill up as you travel; not many quests overall." },
     { name: "Feralas", tier: "B", minLevel: 40, maxLevel: 50, faction: "both", note: "Very good for Horde: Camp Mojache is close to the objectives.", dungeons: [{ name: "Dire Maul" }] },
     { name: "Ashenvale", tier: "B", minLevel: 18, maxLevel: 30, faction: "both", note: "Better for Alliance; Blackfathom Deeps is a must-do.", dungeons: [{ name: "Blackfathom Deeps" }] },

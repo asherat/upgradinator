@@ -24,8 +24,8 @@ const calls = vi.hoisted(function sharedCalls() {
 
 vi.mock("../../web/src/ui/route-views.ts", function routeViewsMock() {
   return {
-    emptyLevelsView: function emptyView(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean) {
-      calls.viewArguments.push([leg, nextZone, factionType, dungeons]);
+    emptyLevelsView: function emptyView(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean, raceId?: number) {
+      calls.viewArguments.push([leg, nextZone, factionType, dungeons, raceId]);
       return calls.view;
     }
   };
@@ -39,7 +39,7 @@ vi.mock("../../web/src/ui/route-actions.ts", function routeActionsMock() {
 
 const EmptyLevels = (await import("../../web/src/components/EmptyLevels.vue")).default;
 
-const SNAPSHOT: Snapshot = { level: 31, className: "Priest", factionType: "ALLIANCE", ruleset: "Normal", equipment: {}, professions: [], reputations: {} };
+const SNAPSHOT: Snapshot = { level: 31, className: "Priest", factionType: "ALLIANCE", raceId: 95, ruleset: "Normal", equipment: {}, professions: [], reputations: {} };
 const EMPTY_LEG: RouteLeg = { zone: null, fromLevel: 35, toLevel: 40, removedZones: ["Stranglethorn Vale"] };
 const DESOLACE: GuideZone = { name: "Desolace", tier: "B", minLevel: 33, maxLevel: 40, faction: "", note: "" };
 const DUSTWALLOW: GuideZone = { name: "Dustwallow Marsh", tier: "A", minLevel: 35, maxLevel: 45, faction: "", note: "" };
@@ -72,12 +72,12 @@ test("empty levels are a row of the path that says which levels and what was rem
   expect(view.classes()).toEqual(["route-gap"]);
   expect(view.find("p").text()).toBe("Levels 35–40 are empty (you removed Stranglethorn Vale). Where do you want to level instead?");
   expect(view.findAll("button").map(textOf)).toEqual(["Dustwallow Marsh from 35 to 40", "Desolace from 35 to 40", "Start Tanaris at 35 (quests will be harder)"]);
-  expect(calls.viewArguments[0]).toEqual([EMPTY_LEG, "Tanaris", "ALLIANCE", false]);
+  expect(calls.viewArguments[0]).toEqual([EMPTY_LEG, "Tanaris", "ALLIANCE", false, 95]);
 });
 
 test("the choices are worked out for dungeons when you level in dungeons", function dungeonChoices() {
   emptyLevels(1, true);
-  expect(calls.viewArguments[0]).toEqual([EMPTY_LEG, "Tanaris", "ALLIANCE", true]);
+  expect(calls.viewArguments[0]).toEqual([EMPTY_LEG, "Tanaris", "ALLIANCE", true, 95]);
 });
 
 test("each zone shows its tier and colour, and choosing one fills these levels with it", async function fills() {

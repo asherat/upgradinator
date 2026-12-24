@@ -324,7 +324,11 @@ function hasOpenDungeon(level: number, factionType: string): boolean {
   });
 }
 
-export function nextZoneSuggestions(level: number, factionType: string, previousZone: string | null, dungeons: boolean): ZoneSuggestions {
+function isStartingZoneOf(zone: GuideZone, raceId: number | undefined): boolean {
+  return raceId !== undefined && (zone.races || []).indexOf(raceId) !== -1;
+}
+
+export function nextZoneSuggestions(level: number, factionType: string, previousZone: string | null, dungeons: boolean, raceId?: number): ZoneSuggestions {
   const ready: GuideZone[] = [];
   const later: GuideZone[] = [];
   const areDungeons = dungeons && hasOpenDungeon(level, factionType);
@@ -344,7 +348,9 @@ export function nextZoneSuggestions(level: number, factionType: string, previous
       later.push(zone);
     }
   }
-  ready.sort(compareReady);
+  ready.sort(function ownStartingZoneFirst(first, second) {
+    return Number(isStartingZoneOf(second, raceId)) - Number(isStartingZoneOf(first, raceId)) || compareReady(first, second);
+  });
   later.sort(compareZoneSuggestions);
   return { ready: ready, later: later, areDungeons: areDungeons };
 }
@@ -357,7 +363,7 @@ export function lastZoneOf(legs: RouteLeg[]): string | null {
 }
 
 export function pathSuggestions(character: Character, snapshot: Snapshot, dungeons: boolean): ZoneSuggestions {
-  return nextZoneSuggestions(routeEndLevel(character, snapshot), snapshot.factionType, lastZoneOf(routeLegs(character, snapshot)), dungeons);
+  return nextZoneSuggestions(routeEndLevel(character, snapshot), snapshot.factionType, lastZoneOf(routeLegs(character, snapshot)), dungeons, snapshot.raceId);
 }
 
 export function defaultLegEnd(zone: GuideZone, fromLevel: number): number {
