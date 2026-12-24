@@ -43,8 +43,6 @@ export interface Offer {
 
 interface InventoryProfession {
   name: string;
-  level: number;
-  maxLevel: number;
   recipeIds: number[];
 }
 
@@ -71,7 +69,6 @@ export interface UnboundGear {
 
 export interface Inventory {
   characters: Record<string, InventoryCharacter>;
-  modifiedAt: number;
 }
 
 export interface Supply {

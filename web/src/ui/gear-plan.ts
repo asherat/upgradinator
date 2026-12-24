@@ -123,7 +123,7 @@ interface EmptiedPlan {
 
 export const emptiedPlan = ref<EmptiedPlan | null>(null);
 
-function isPaired(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
+export function isPaired(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
   return "group" in options;
 }
 

@@ -6,7 +6,7 @@ import { ownFactionLetter } from "./price-scope.ts";
 import type { Holding, Recipe } from "../crafting-plan.ts";
 import type { MailedPattern } from "../profession-tallies.ts";
 import { placeLabel } from "./inventory-text.ts";
-import { placeForSource } from "./map-popover.ts";
+import { coordinatesText, placeForSource } from "./map-popover.ts";
 import { WOWHEAD_URL, isVendorSourceFor } from "../prices.ts";
 import { isDropOfOwnSide } from "../sources.ts";
 import { state } from "../state.ts";
@@ -52,7 +52,7 @@ function placedOnMap(line: RecipeSourceLine, attributes: MapAttributes): RecipeS
 function lineAt(line: RecipeSourceLine, source: { zone: string; x: number | null; y: number | null; npc?: string }): RecipeSourceLine {
   const place = placeForSource(source);
   if (place.x !== null && place.y !== null) {
-    line.coordinates = " (" + place.x.toFixed(1) + ", " + place.y.toFixed(1) + ")";
+    line.coordinates = " " + coordinatesText(place.x, place.y);
   }
   return placedOnMap(line, mapTargetAttributes(place.zone, place.x, place.y, place.caption));
 }

@@ -346,7 +346,7 @@ test("what the addon saved in bags, bank and mailbox is the characters' inventor
   const hero = inventory.characters["Test Hero"];
   assert.deepEqual([hero.faction, hero.ruleset, hero.classKey, hero.money], ["Horde", "PvP", "DRUID", 5000]);
   assert.deepEqual([hero.bags, hero.bank, hero.mail], [{ 2589: 25 }, { 2592: 10 }, {}]);
-  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 225, recipeIds: [2149, 2152] }]);
+  assert.deepEqual(hero.professions, [{ name: "Leatherworking", recipeIds: [2149, 2152] }]);
 });
 
 test("mail a character sent counts in the receiver's mailbox until the receiver next opens it", function mailOnItsWay() {
@@ -398,7 +398,6 @@ test("a removed character is left out, its inventory too, until the addon saves 
   assert.equal(state.snapshots["other-hero"], undefined);
   assert.equal(state.settings.selectedCharacterSlug, "test-hero");
   assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero"]);
-  assert.equal(state.inventory?.modifiedAt, savedSeconds * 1000);
   assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero"]);
   const newer = withBags(heroRecord("Other", "true")).map(function savedLater(line) { return line.replace(String(savedSeconds), String(savedSeconds + 60)); });
   rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), newer])));
@@ -406,20 +405,6 @@ test("a removed character is left out, its inventory too, until the addon saves 
   assert.deepEqual(namesOf(listedCharacters()), ["Test Hero", "Other Hero"]);
   assert.equal(state.settings.removedCharacters["other-hero"], undefined);
   assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero", "Other Hero"]);
-});
-
-test("a removed character's later save doesn't move the inventory's time", function aRemovedSaveKeepsTheTime() {
-  const { state } = resetPlanner(CATALOG);
-  const savedSeconds = 1795956253;
-  function withBags(record: string[]): string[] {
-    const holding = record.slice();
-    holding.splice(holding.length - 1, 0, "[\"bags\"] = {", "[2589] = 5,", "},");
-    return holding;
-  }
-  const later = withBags(heroRecord("Other", "true")).map(function savedLater(line) { return line.replace(String(savedSeconds), String(savedSeconds + 30)); });
-  rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), later])));
-  state.settings.removedCharacters = { "other-hero": (savedSeconds + 60) * 1000 };
-  assert.equal(addonInventory(state.addonCharacters)?.modifiedAt, savedSeconds * 1000);
 });
 
 test("removing a character in the settings leaves its bags out at once, and Undo brings them back", function removingLeavesBagsOut() {

@@ -562,21 +562,17 @@ function addedKept(kept: KeptFor[], entry: KeptFor): KeptFor[] {
   return kept;
 }
 
-function addedCount(counts: CraftCount[], entry: CraftCount): CraftCount[] {
-  const same = counts.findIndex(function isSameItem(other) {
-    return other.itemId === entry.itemId;
-  });
-  if (same === -1) {
-    return counts.concat([Object.assign({}, entry)]);
+function withCounts(total: CraftCount[], added: CraftCount[]): CraftCount[] {
+  for (const entry of added) {
+    addCount(total, entry.itemId, entry.count);
   }
-  counts[same] = { itemId: entry.itemId, count: counts[same].count + entry.count };
-  return counts;
+  return total;
 }
 
 function addedPart(total: StepPart, part: StepPart): StepPart {
   return {
     kept: part.kept.reduce(addedKept, total.kept),
-    used: part.used.reduce(addedCount, total.used),
+    used: withCounts(total.used, part.used),
     cooldowns: { crafts: total.cooldowns.crafts + part.cooldowns.crafts, waiting: total.cooldowns.waiting + part.cooldowns.waiting, longest: Math.max(total.cooldowns.longest, part.cooldowns.longest) }
   };
 }

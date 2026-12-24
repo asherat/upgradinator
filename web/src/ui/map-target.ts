@@ -1,6 +1,6 @@
 import "../legacy.ts";
 import type { GuideZone } from "../types.ts";
-import { dungeonEntrance, mapZone, placeForSource } from "./map-popover.ts";
+import { coordinatesText, dungeonEntrance, mapZone, placeForSource } from "./map-popover.ts";
 import { dungeonForArea } from "../route.ts";
 
 export type MapAttributes = Record<string, string>;
@@ -28,7 +28,7 @@ export function zoneMapAttributes(zone: GuideZone): MapAttributes {
     const entrance = dungeonEntrance(dungeon.name);
     if (entrance !== null && entrance.zone === zone.name) {
       pins.push({ x: entrance.x, y: entrance.y });
-      captions.push(dungeon.name + " entrance (" + entrance.x.toFixed(1) + ", " + entrance.y.toFixed(1) + ")");
+      captions.push(dungeon.name + " entrance " + coordinatesText(entrance.x, entrance.y));
     }
   }
   const attributes = mapTargetAttributes(zone.name, null, null, captions.join(" · "));

@@ -163,17 +163,17 @@ test("an Alliance character's Favor pattern needs its standing with the Alliance
 test("a recipe you or an alt already know counts whatever its pattern takes, but a bind-on-pickup craft only when you know it yourself", function knownRecipes() {
   const tradable = tradeBoots("ON_EQUIP");
   const { character, snapshot } = setUpPattern(tradable);
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", level: 200, maxLevel: 225, recipeIds: [RECIPE] }] })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", recipeIds: [RECIPE] }] })]);
   forgetAllEntries();
   const craft = craftOf(tradable, snapshot, character);
   assert.equal(wayOf(craft), "known");
   assert.equal(describeSource(craft as CraftSource), "Crafted: Leatherworking");
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { ruleset: "PvP", professions: [{ name: "Leatherworking", level: 200, maxLevel: 225, recipeIds: [RECIPE] }] })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { ruleset: "PvP", professions: [{ name: "Leatherworking", recipeIds: [RECIPE] }] })]);
   forgetAllEntries();
   assert.equal(craftOf(tradable, snapshot, character), null, "an alt on another auction house can't craft for you");
   const bound = tradeBoots("ON_ACQUIRE");
   window.FOREVER_ITEMS = [bound];
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", level: 200, maxLevel: 225, recipeIds: [RECIPE] }] })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", recipeIds: [RECIPE] }] })]);
   withLeatherworking(snapshot, []);
   assert.equal(craftOf(bound, snapshot, character), null);
   const problem = reachProblem(bound, snapshot, character, state);

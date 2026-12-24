@@ -1,10 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseDisenchantTable, readTsmPrices, tsmItemId } from "../web/src/tsm.ts";
-
-function toBase32(value: number): string {
-  return value.toString(32).toUpperCase();
-}
+import { toBase32 } from "./release/fixtures.ts";
 
 const appData = [
   'select(2, ...).LoadData("AUCTIONDB_REGION_STAT","Forever-EU",[[return {downloadTime=1795652983,fields={"itemString","regionMarketValue"},data={{4304,' + toBase32(4500) + '},{4291,' + toBase32(300) + '}}}]]) --<x>',

@@ -204,14 +204,6 @@ export function classKeyOf(name: string): string {
       return snapshot.className.toLowerCase();
     }
   }
-  const inventory = state.inventory as Inventory | null;
-  if (inventory !== null) {
-    for (const known of Object.values(inventory.characters)) {
-      if (known.name === name && known.classKey) {
-        return known.classKey.toLowerCase();
-      }
-    }
-  }
   return "";
 }
 

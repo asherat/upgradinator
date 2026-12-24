@@ -12,13 +12,6 @@ export function scopeKey(ruleset: string, faction: string): string {
 
 export function availableScopes(): PriceScope[] {
   const scopes = new Map<string, PriceScope>();
-  const known = state.inventory;
-  if (known !== null) {
-    for (const name of Object.keys(known.characters)) {
-      const character = known.characters[name];
-      scopes.set(scopeKey(character.ruleset, character.faction), { ruleset: character.ruleset, faction: character.faction });
-    }
-  }
   for (const character of state.settings.characters) {
     const snapshot = snapshotOf(character);
     if (snapshot && snapshot.ruleset && snapshot.faction) {
@@ -118,14 +111,8 @@ function isEnchanter(found: CharacterInScope): boolean {
   return professionOf(found.snapshot, ENCHANTING) !== null;
 }
 
-function hasEnchantingInBags(character: InventoryCharacter): boolean {
-  return (character.professions || []).some(function isEnchanting(profession) {
-    return profession.name === ENCHANTING;
-  });
-}
-
 function supplyWith(stock: InventoryCharacter[], usesCooldowns: boolean): Supply {
-  const hasEnchanter = snapshotsInScope().some(isEnchanter) || stock.some(hasEnchantingInBags);
+  const hasEnchanter = snapshotsInScope().some(isEnchanter);
   return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: barteringRankOf(crafterInScope()), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter, usesCooldowns: usesCooldowns };
 }
 

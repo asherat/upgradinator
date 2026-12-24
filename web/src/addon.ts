@@ -554,7 +554,7 @@ function unboundGearOf(record: LuaTable): UnboundGear | undefined {
 function inventoryProfessions(value: LuaValue | undefined): InventoryCharacter["professions"] {
   return listOf(value).map(function inventoryProfession(entry) {
     const profession = tableOf(entry);
-    return { name: professionName(profession), level: numberOf(profession.skillPoints), maxLevel: numberOf(profession.maxSkillPoints), recipeIds: numbersOf(profession.recipeIds) };
+    return { name: professionName(profession), recipeIds: numbersOf(profession.recipeIds) };
   });
 }
 
@@ -636,15 +636,13 @@ export function addonInventory(characters: AddonCharacter[] | null): Inventory |
     return null;
   }
   const byName: Record<string, InventoryCharacter> = {};
-  let newest = 0;
   for (const character of holders) {
     if (!isRemovedSave(character)) {
       byName[character.displayName] = inventoryCharacterOf(character);
-      newest = Math.max(newest, character.savedAt);
     }
   }
   addMailOnItsWay(byName, characters || []);
-  return { characters: byName, modifiedAt: newest };
+  return { characters: byName };
 }
 
 function newestAddonCharacters(characters: AddonCharacter[]): AddonCharacter[] {

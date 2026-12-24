@@ -322,7 +322,7 @@ test("characters removed in the settings don't decide the addon version or the c
 
 test("with no folder, everything read from it is forgotten, bags and disenchanting included", async function forgetsEverything() {
   const { state } = resetPlanner();
-  state.inventory = { characters: {}, modifiedAt: MODIFIED_AT };
+  state.inventory = { characters: {} };
   state.disenchant = { materials: [], excluded: [38] };
   useFolder(null);
   await readWowFolder(false);

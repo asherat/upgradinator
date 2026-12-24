@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, guideOf, guideStep, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
 import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
@@ -70,16 +70,6 @@ function auctionHouse(prices: TsmPrices["prices"], fields?: Partial<TsmPrices>):
 function savedPlan(guide: Guide, fields?: Partial<SavedGuide>): SavedGuide {
   const saved: SavedGuide = { createdAt: 0, guide: guide, doneSteps: [], boughtMaterials: [] };
   return Object.assign(saved, fields);
-}
-
-function guideStep(fields: Partial<GuideStep>): GuideStep {
-  const step: GuideStep = { recipeId: 0, itemId: null, from: 0, to: 0, crafts: 0, unitCost: 0, cost: 0, color: "orange", reagents: [] };
-  return Object.assign(step, fields);
-}
-
-function guideOf(fields: Partial<Guide>): Guide {
-  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], total: 0, stuckAt: null };
-  return Object.assign(guide, fields);
 }
 
 function vendorPays(vendor: number): MoneyBack {
@@ -1658,7 +1648,9 @@ test("the crafting page's stock switch and unticked characters don't change a pr
 });
 
 test("an unticked enchanter still counts for disenchanting what the plan makes", function keepsUntickedEnchanter() {
-  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Enchanter", { professions: [{ name: "Enchanting", level: 100, maxLevel: 150, recipeIds: [] }] })]) }, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [DUST]: auction(100) } }));
+  const character = setUp(Object.assign({ inventory: inventoryOf([inventoryCharacter("Enchanter")]) }, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [DUST]: auction(100) } }));
+  state.settings.characters.push({ slug: "enchanter", displayName: "Enchanter" });
+  state.snapshots.enchanter = Object.assign({}, state.snapshots["test-hero"], { professions: [{ name: "Enchanting", skillPoints: 100 }] });
   state.tsm = auctionHouse({ [LINEN]: auction(10), [DUST]: auction(100) }, { saleRates: { [DUST]: 1 } });
   state.disenchant = { materials: [{ itemId: DUST, sources: [{ kind: "armor", quality: 2, minItemLevel: 5, maxItemLevel: 15, amount: 1 }] }], excluded: [] };
   window.FOREVER_CRAFT_PRODUCTS = { 100: [30, 2, 10, "armor"] };
@@ -2769,9 +2761,7 @@ test("a component crafted for skill can be ticked on its own, and then counts as
 });
 
 function heroHolding(bags: Record<string, number>, savedAt: number): Inventory {
-  const inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: bags, writtenAt: savedAt })]);
-  inventory.modifiedAt = savedAt;
-  return inventory;
+  return inventoryOf([inventoryCharacter("Test Hero", { bags: bags, writtenAt: savedAt })]);
 }
 
 function boltRows(row: StepRow): string[][] {
@@ -2798,7 +2788,6 @@ test("a component ticked before the last inventory read is in your bags by then,
 test("a tick counts against when the crafter's own save was written, not another character's newer save or an earlier read in game", function ticksAgainstCraftersSave() {
   function boltsShown(heroWrittenAt: number): string[][] {
     const inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [BOLT]: 5 }, writtenAt: heroWrittenAt }), inventoryCharacter("Alt", { writtenAt: 9000 })]);
-    inventory.modifiedAt = 1000;
     const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { inventory: inventory }));
     const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
     const saved = savedPlan(guide, { donePrep: [{ step: 0, itemId: BOLT, recipeId: 5, count: 5, at: 2000 }] });
