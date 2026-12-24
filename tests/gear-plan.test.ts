@@ -8,6 +8,7 @@ import { itemWithSuffix } from "../web/src/scoring.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanGroup } from "../web/src/ui/gear-plan.ts";
+import { planEntryView } from "../web/src/ui/plan-entry.ts";
 import { offPathText } from "../web/src/ui/upgrade-card.ts";
 import { upgradeRows } from "../web/src/ui/upgrade-rows.ts";
 import type { PairedUpgradeRow, SlotUpgradeRow, UpgradeRow } from "../web/src/ui/upgrade-rows.ts";
@@ -233,6 +234,25 @@ test("the plan buys gear from a vendor unless the auction house is more than 15%
   assert.equal(groups[0].entries[0].price, 20000);
   assert.equal(groups[1].entries[0].item.name, "Fair Belt");
   assert.equal(groups[1].entries[0].price, 50000);
+});
+
+test("a quest or drop with no known place is filed under Other with its name, and only an item with no source at all has no known way", function filesPlacelessSource() {
+  const visor = sampleItem({ id: 37, name: "Quest Visor", slot: "HEAD", sources: [{ type: "quest", questId: 501, quest: "Voodoo Errand" }] });
+  const windband = sampleItem({ id: 38, name: "Drop Band", slot: "WRIST", sources: [{ type: "drop", npcId: 502, npc: "Soul of the Dunes" }] });
+  const gone = sampleItem({ id: 39, name: "Lost Boots", slot: "FEET" });
+  const listedToo = sampleItem({ id: 40, name: "Listed Belt", slot: "WAIST", sources: [{ type: "drop", npcId: 502, npc: "Soul of the Dunes" }] });
+  const { character, snapshot, state } = resetPlanner([visor, windband, gone, listedToo]);
+  state.tsm = tsmPrices({ prices: { 40: listed(5000) } });
+  togglePick("HEAD", visor);
+  togglePick("WRIST", windband);
+  togglePick("FEET", gone);
+  togglePick("WAIST", listedToo);
+  const groups = planGroups(character, snapshot);
+  assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Other"]);
+  const views = groups[1].entries.map(planEntryView);
+  assert.deepEqual(views.map(function questOf(view) { return view.quest?.name; }), ["Voodoo Errand", undefined, undefined]);
+  assert.deepEqual(views.map(function npcOf(view) { return view.sourceLine?.npc; }), [undefined, "Soul of the Dunes", undefined]);
+  assert.deepEqual(views.map(function unknownOf(view) { return view.unknownText; }), ["", "", "No known way to get it right now"]);
 });
 
 test("the plan crafts gear unless the auction house is more than 15% cheaper than the materials and the pattern", function prefersCraftWithinMargin() {

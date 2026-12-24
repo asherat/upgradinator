@@ -152,9 +152,9 @@ export function placement(item: Item, snapshot: Snapshot, character: Character, 
   }
   const ordered = questLogFirst(sources, snapshot);
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character, folder) || questLogPlacement(sources, snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement();
+    return pathPlacement(item, snapshot, character, folder) || questLogPlacement(sources, snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement(ordered);
   }
-  return questOrDropPlacement(freeSources(ordered, snapshot, folder), snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement();
+  return questOrDropPlacement(freeSources(ordered, snapshot, folder), snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement(ordered);
 }
 
 function questLogFirst(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
@@ -193,7 +193,11 @@ function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot
   return null;
 }
 
-function otherPlacement(): Placement {
-  return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: "unknown", source: null };
+function otherPlacement(sources: ItemSource[]): Placement {
+  const source = questsThenDrops(sources)[0];
+  if (source === undefined) {
+    return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: "unknown", source: null };
+  }
+  return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: source.type as PlanKind, source: source };
 }
 
