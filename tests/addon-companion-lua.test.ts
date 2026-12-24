@@ -188,14 +188,28 @@ test("a character's first save says so once in chat, and a character saved befor
   await wow.run("fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.equal(wow.printed().length, 1);
   wow.close();
-  const known = await playedCharacter("UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = {} } }");
+  const known = await playedCharacter("UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { level = 43 } } }");
   await known.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.deepEqual(known.printed(), []);
   known.close();
 });
 
+test("a character that logged out before its first full read isn't listed yet, and gets the chat line with the first full save", async function saysSavedAfterFullRead() {
+  const wow = await playedCharacter();
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(4)");
+  const early = String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")"));
+  assert.deepEqual(wow.printed(), []);
+  assert.deepEqual(parseAddonSave(early), []);
+  wow.close();
+  const next = await playedCharacter(early);
+  await next.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.equal(next.printed().length, 1);
+  assert.equal(parseAddonSave(String(await next.run("return savedVariablesText(\"UpgradinatorDB\")"))).length, 1);
+  next.close();
+});
+
 test("a new character under a saved name starts a fresh record, and the same character keeps its own", async function aNewCharacterUnderSavedName() {
-  const earlier = "UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { character = { guid = \"Player-1234-00AAAAAA\" }, bank = { [2589] = 5 }, money = 77 } } }";
+  const earlier = "UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { character = { guid = \"Player-1234-00AAAAAA\" }, level = 43, bank = { [2589] = 5 }, money = 77 } } }";
   const recreated = await playedCharacter(earlier);
   await recreated.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   const fresh = await savedCharacter(recreated) as SavedCharacter & { bank?: unknown };

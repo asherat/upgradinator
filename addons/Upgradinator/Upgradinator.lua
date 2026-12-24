@@ -87,9 +87,9 @@ local function attachToSavedVariables()
   if isAnotherCharacter(UpgradinatorDB.characters[key]) then
     UpgradinatorDB.characters[key] = nil
   end
-  isNewCharacter = UpgradinatorDB.characters[key] == nil
   UpgradinatorDB.characters[key] = UpgradinatorDB.characters[key] or {}
   current = UpgradinatorDB.characters[key]
+  isNewCharacter = current.level == nil
 end
 
 local function read(field, reader)
