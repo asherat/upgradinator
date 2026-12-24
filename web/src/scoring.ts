@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { armorTrainingLevel, armorTypeOf, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
+import { armorTrainingLevel, armorTypeOf, hasSkill, isAccessory, itemById, itemFaction, itemUsableLevel } from "./sources.ts";
 import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {
@@ -482,9 +482,19 @@ export function untrainedWeaponSkill(item: Item, snapshot: Snapshot): WeaponSkil
   return skill;
 }
 
+const NEEDED_PROFESSION = /^Requires (.+) \((\d+)\)$/;
+
+function hasNeededProfession(item: Item, snapshot: Snapshot): boolean {
+  const needed = NEEDED_PROFESSION.exec(item.skill || "");
+  return needed === null || hasSkill(snapshot, needed[1], Number(needed[2]));
+}
+
 export function canUseItem(item: Item, snapshot: Snapshot, folder: FolderData): boolean {
   const proficiencies = rules().classProficiencies[snapshot.className];
   if (item.classes && item.classes.indexOf(snapshot.className) === -1) {
+    return false;
+  }
+  if (!hasNeededProfession(item, snapshot)) {
     return false;
   }
   const faction = itemFaction(item, folder);

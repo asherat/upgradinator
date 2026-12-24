@@ -109,6 +109,7 @@ export interface Item {
   randomSuffixes?: RandomSuffix[];
   suffix?: RandomSuffix;
   vendorPrice?: number;
+  skill?: string;
   icon?: number;
   iconName?: string;
   iconUrl?: string | null;

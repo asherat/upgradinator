@@ -177,6 +177,16 @@ test("druids can't use plate, and anyone can wear rings", function checksProfici
   assert.equal(canUseItem(sampleItem({ slot: "FINGER", itemSubclass: "Miscellaneous" }), snapshot, state), true);
 });
 
+test("gear that needs a profession is only for a character with that profession at that skill", function checksNeededProfession() {
+  const goggles = sampleItem({ skill: "Requires Engineering (245)" });
+  const { snapshot, state } = resetPlanner([goggles]);
+  assert.equal(canUseItem(goggles, snapshot, state), false);
+  snapshot.professions = [{ name: "Engineering", skillPoints: 244 }];
+  assert.equal(canUseItem(goggles, snapshot, state), false);
+  snapshot.professions = [{ name: "Engineering", skillPoints: 245 }];
+  assert.equal(canUseItem(goggles, snapshot, state), true);
+});
+
 test("the gold limit ignores AH prices when nothing is listed", function ignoresAuctionPricesForGoldLimit() {
   const vendorItem = sampleItem({ id: 7, vendorPrice: 500000 });
   const { character, snapshot, state } = resetPlanner([vendorItem], { maxGoldPerUpgrade: 20 });

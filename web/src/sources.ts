@@ -185,7 +185,7 @@ function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): boolean {
   return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot) && QUESTIE.allowsRace(quest.races, snapshot.raceId);
 }
 
-function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
+export function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
   const profession = professionOf(snapshot, professionName);
   if (profession === null) {
     return false;
