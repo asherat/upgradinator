@@ -2273,6 +2273,30 @@ test("gets a rod once, the first time an enchant needs it, and lets a better rod
   assert.deepEqual(guide.lessons.map(function lessonOf(lesson) { return lesson.recipeId; }), [12, 10, 13, 11]);
 });
 
+test("skipping the pattern of a rod leaves out the enchants that need it, and the skip note counts that", function skipsRodPattern() {
+  const recipes = ENCHANTING.recipes.map(function rodFromPattern(recipe) {
+    if (recipe.id === 11) {
+      return Object.assign({}, recipe, { teachingItemId: PATTERN });
+    }
+    return recipe;
+  }).concat([{ id: 14, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[WOOL, 1]] }]);
+  setUp(Object.assign({}, ENCHANTING, { recipes: recipes, levels: Object.assign({ 14: [1, 30, 35, 40] }, ENCHANTING.levels), prices: { [DUST]: auction(10), [WOOL]: auction(100), [PATTERN]: auction(200) } }));
+  function planned(skippedRecipeIds: number[]): Guide {
+    return buildGuideCheckingPatterns("Enchanting", 10, 30, { knownRecipeIds: [12, 13], canCraft: ANYONE, ownedTools: [373], skippedRecipeIds: skippedRecipeIds }, currentSupply());
+  }
+  function recipesOf(guide: Guide): number[] {
+    return guide.steps.map(function idOf(step) { return step.recipeId; });
+  }
+  const guide = planned([]);
+  assert.deepEqual(recipesOf(guide), [12, 13]);
+  assert.deepEqual(guide.lessons.map(function costOf(lesson) { return [lesson.recipeId, lesson.cost]; }), [[11, 200]]);
+  const skipped = planned([11]);
+  assert.equal(recipesOf(skipped).indexOf(13), -1);
+  assert.equal(skipped.lessons.some(function isRod(lesson) { return lesson.recipeId === 11; }), false);
+  assert.deepEqual(guide.skipCosts, [{ recipeId: 11, extra: skipped.total - guide.total, stuckAt: null }]);
+  assert.ok(skipped.total > guide.total);
+});
+
 test("doesn't get a rod the character already has a better one of", function skipsOwnedRod() {
   setUp(ENCHANTING);
   const guide = buildGuide("Enchanting", 1, 10, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [374] }, currentSupply());
