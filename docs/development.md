@@ -29,6 +29,7 @@ Three tools read your real WoW folder (`<WoW folder>` is the `_forever_` folder)
 
 - `node tools/review-profession-plans.ts "<WoW folder>"` writes both profession plans of every character as the page shows them, and lists anything that reads wrong.
 - `node tools/capture-pages.ts "<WoW folder>" <base site> <branch site>` saves nine page states of two builds as HTML and says which differ.
+- `node tools/take-screenshots.ts "<WoW folder>" <version> [portrait.png] [race]` retakes the three screenshots in `docs/images` from the built site, with a made-up character. They are uploaded to the CurseForge page by hand.
 - `node tools/why-not-suggested.ts "<WoW folder>" <item ID or name> [class or character name]` explains why the gear page does or doesn't suggest an item.
 
 Claude Code runs them through the project skills in `.claude/skills/` (`real-data-check`, `why-not`), finishes features into `develop` with the `finish-feature` skill and releases with the `release` skill.
