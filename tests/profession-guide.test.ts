@@ -27,7 +27,7 @@ import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comp
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
-import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows } from "../web/src/ui/profession-stage-rows.ts";
+import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows, toggleStageBought } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
@@ -2141,6 +2141,23 @@ test("your crafter mails an alt what it holds of the materials that alt crafts w
     [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
   ]);
   assert.equal(stage.stillToBuy, 5 * 10 + 2 * 30, "both mails' postage counts");
+});
+
+test("the crafter's copy buttons and Tick all leave out what an alt buys", function crafterListLeavesOutAltBuys() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_BOLTS, {
+    recipes: [{ id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1], [WOOL, 1]] }, SHIRTS_FROM_BOLTS.recipes[1]],
+    prices: { [LINEN]: auction(10), [BOLT]: auction(100), [WOOL]: auction(5) }
+  }));
+  addMiner("Horde");
+  const saved = savedPlan(buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
+  const stage = stageRows(saved, null, character)[0];
+  assert.deepEqual(stage.materials.map(function buyOf(row) { return [row.itemId, row.buyer]; }), [[LINEN, "Alt Smith"], [WOOL, ""]]);
+  assert.deepEqual([stage.toBuy, stage.hasToBuy, stage.hasMaterials], [[{ itemId: WOOL, quantity: 4, fromVendor: false }], true, true]);
+  toggleStageBought(saved, stage);
+  assert.deepEqual(saved.boughtMaterials, ["Apprentice:" + WOOL]);
+  const ticked = stageRows(saved, null, character)[0];
+  assert.deepEqual([ticked.allBought, ticked.toBuy, ticked.hasToBuy], [true, [], false]);
+  assert.equal(ticked.stillToBuy, 8 * 10 + 30, "the alt's linen and its mail are still to pay");
 });
 
 function describeTree(rows: MaterialTreeRow[]): TreeSummary[] {

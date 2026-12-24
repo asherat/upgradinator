@@ -22,7 +22,7 @@ import { heldBookSource, recipeSource, trainerSource } from "./recipe-sources.ts
 import { shortDateTime } from "../dates.ts";
 import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
-import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
+import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isBoughtByCharacter, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
 import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, crafterInputs, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, removedPlanNotice, savedGuide, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
@@ -458,18 +458,19 @@ function unpaidFees(requirements: RequirementRow[], steps: StepRow[], stillCraft
 }
 
 function stageShopping(guide: Guide, planned: PlannedStage, materials: MaterialRow[], groups: ChecklistGroup[], fees: number): StageShopping {
-  const allBought = materials.length > 0 && materials.every(isBoughtRow);
+  const crafterBuys = materials.filter(isBoughtByCharacter(""));
+  const allBought = crafterBuys.length > 0 && crafterBuys.every(isBoughtRow);
   return {
     materials: materials,
-    hasMaterials: materials.length > 0,
+    hasMaterials: crafterBuys.length > 0,
     taking: planned.taking,
     altCrafts: planned.altCrafts,
     allBought: allBought,
     tickAllLabel: tickAllLabel(allBought),
     stillToBuy: materials.reduce(addUnboughtCost, 0) + planned.laterCost + unpaidPostage(groups) + fees,
     exportName: guide.profession + " " + planned.rank.name,
-    toBuy: materials.filter(isNotBoughtRow).map(exportLine),
-    hasToBuy: !allBought && materials.length > 0
+    toBuy: crafterBuys.filter(isNotBoughtRow).map(exportLine),
+    hasToBuy: !allBought && crafterBuys.length > 0
   };
 }
 
@@ -516,7 +517,7 @@ function keyOfRow(row: MaterialRow): string {
 }
 
 export function toggleStageBought(saved: SavedGuide, stage: StageRow): void {
-  setBoughtTicks(saved, stage.materials.map(keyOfRow), !stage.allBought);
+  setBoughtTicks(saved, stage.materials.filter(isBoughtByCharacter("")).map(keyOfRow), !stage.allBought);
 }
 
 export interface ShoppingRow {

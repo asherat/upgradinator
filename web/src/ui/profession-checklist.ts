@@ -286,7 +286,7 @@ function altCollectLines(saved: SavedGuide, checklist: StageChecklist, parts: Al
   return lines;
 }
 
-function isBoughtByCharacter(buyer: string): (row: { buyer: string }) => boolean {
+export function isBoughtByCharacter(buyer: string): (row: { buyer: string }) => boolean {
   return function boughtBy(row: { buyer: string }): boolean {
     return row.buyer === buyer;
   };
