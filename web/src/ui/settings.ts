@@ -282,7 +282,7 @@ function folderStatusText(): string {
 }
 
 function sourceStatusRows(): SourceStatusRow[] {
-  if (!state.wowFolderConnected) {
+  if (!state.wowFolderConnected || isWrongFolder()) {
     return [];
   }
   return [

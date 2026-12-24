@@ -220,6 +220,9 @@ test("a folder that isn't being read gets no source lines, so nothing says to in
   assert.deepEqual(settingsFolderView(), { status: "Not connected.", sources: [], canDisconnect: false });
   state.wowFolderConnected = true;
   assert.equal(settingsFolderView().canDisconnect, true);
+  state.folderCheck = { isGameFolder: false, addons: [] };
+  assert.deepEqual(settingsFolderView(), { status: "That isn't the World of Warcraft folder. Pick the one that holds _forever_.", sources: [], canDisconnect: true }, "the game moved");
+  state.folderCheck = null;
   state.wowFolderConnected = false;
 });
 
