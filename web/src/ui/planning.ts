@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { state } from "../state.ts";
+import { saveSettings, state } from "../state.ts";
 import type { Settings } from "../types.ts";
 
 export const MAKING_PLAN_LABEL = "Making the plan…";
@@ -35,6 +35,13 @@ export async function otherTabsSaved(): Promise<void> {
     settings = state.settings;
     await shortWait();
   }
+}
+
+export async function saveAfterPlanning(): Promise<void> {
+  while (planning.busy) {
+    await otherTabsSaved();
+  }
+  saveSettings();
 }
 
 export async function whilePlanning(key: string, action: () => void | Promise<void>): Promise<void> {

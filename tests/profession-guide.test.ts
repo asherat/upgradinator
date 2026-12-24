@@ -34,6 +34,7 @@ import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/professio
 import { currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
 import { STORAGE_KEYS, selectedCharacter, state } from "../web/src/state.ts";
 import { takeChangeFromOtherTab } from "../web/src/ui/other-tabs.ts";
+import { otherTabsSaved, planning } from "../web/src/ui/planning.ts";
 import { validatedSettings } from "../web/src/settings.ts";
 import type { TsmPrices } from "../web/src/tsm.ts";
 import type { Character, PlanPath, SavedGuide } from "../web/src/types.ts";
@@ -1298,6 +1299,22 @@ test("everything other tabs save while a plan is being made is kept, also when t
   await making;
   const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}").characters[0];
   assert.deepEqual([stored.plans, Object.keys(stored.professionGuides)], [{ "druid|0": { HEAD: [{ itemId: 8 }] } }, ["Tailoring"]]);
+  localStorage.clear();
+});
+
+test("a tick clicked while a plan is being made is saved after it, so it can't write over what another tab saved meanwhile", async function savesTicksAfterPlanning() {
+  const character = setUp(LINEN_OR_WOOL);
+  startTailoringAt70(character);
+  await makeGuide(planAsked(), "easy");
+  function savedSteps(): number[] {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}").characters[0].professionGuides.Tailoring.doneSteps;
+  }
+  planning.busy = true;
+  toggleSteps(tailoringGuide(character, "easy"), [0]);
+  const meanwhile = savedSteps();
+  planning.busy = false;
+  await otherTabsSaved();
+  assert.deepEqual([meanwhile, savedSteps()], [[], [0]]);
   localStorage.clear();
 });
 

@@ -23,7 +23,7 @@ import { taskKeysOf } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
 import { canPricePlans } from "./missing-data.ts";
-import { otherTabsSaved, planning, planningLabel } from "./planning.ts";
+import { otherTabsSaved, planning, planningLabel, saveAfterPlanning } from "./planning.ts";
 import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
 
@@ -47,7 +47,7 @@ export function openPlanPath(): PlanPath {
 
 export function choosePlanPath(path: PlanPath): void {
   state.settings.professionPlanPath = path;
-  saveSettings();
+  saveAfterPlanning();
 }
 
 export function otherPlanPath(path: PlanPath): PlanPath {
@@ -171,7 +171,7 @@ export function boughtKey(rank: SkillRank, itemId: number): string {
 
 export function chooseCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
-  saveSettings();
+  saveAfterPlanning();
   dropPricesOfAnotherScope();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
   keepMaterialRoutes();
@@ -289,7 +289,7 @@ const replacedPlan = ref<ReplacedPlan | null>(null);
 
 function savePlanChange(): void {
   replacedPlan.value = null;
-  saveSettings();
+  saveAfterPlanning();
 }
 
 interface PlanBefore {
@@ -313,7 +313,8 @@ async function saveNewGuide(character: Character, request: GuideRequest): Promis
   }
   const before: PlanBefore = { path: path, previous: savedGuide(owner, request.profession, path), earlier: replacedPlan.value };
   writableGuidesOf(owner, path)[request.profession] = saved;
-  savePlanChange();
+  replacedPlan.value = null;
+  saveSettings();
   return before;
 }
 
@@ -340,7 +341,7 @@ export function keepMaterialRoutes(): void {
     }
   }
   if (kept) {
-    saveSettings();
+    saveAfterPlanning();
   }
 }
 
