@@ -195,7 +195,7 @@ export function parseAddonSave(text: string): AddonCharacter[] {
     const record = tableOf(records[key]);
     const identity = tableOf(record.character);
     const name = textOf(identity.name);
-    if (name === "") {
+    if (name === "" || numberOf(record.level) < 1) {
       continue;
     }
     const surname = textOf(identity.surname);

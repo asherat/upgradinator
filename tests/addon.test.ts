@@ -9,6 +9,7 @@ import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
 import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
+import { setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { missingDataNotices, toolPageNotices } from "../web/src/ui/missing-data.ts";
 import { useFolderScope } from "../web/src/folder-data.ts";
 import { isPvpRuleset } from "../web/src/scoring.ts";
@@ -96,6 +97,18 @@ test("reads the characters of a CRLF saved variables file", function readsTheCha
   assert.equal(characters[0].slug, "test-hero");
   assert.equal(characters[0].displayName, "Test Hero");
   assert.equal(characters[0].savedAt, 1795956253000);
+});
+
+test("a character saved before the addon could read its level, a /reload seconds after logging in, isn't listed yet", function skipsHalfSavedCharacters() {
+  const { state } = resetPlanner();
+  const halfSaved = heroRecord("New", "true").filter(function isNotLevel(line) {
+    return !line.startsWith("[\"level\"]");
+  });
+  rememberAddonCharacters(parseAddonSave(savedFile([halfSaved, heroRecord("Test", "true")])));
+  assert.deepEqual(Object.keys(state.snapshots), ["test-hero"]);
+  assert.equal(setupStepsView().steps[2].note, "Found 1 character");
+  assert.deepEqual(parseAddonSave(savedFile([halfSaved])), []);
+  localStorage.clear();
 });
 
 test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInto() {
