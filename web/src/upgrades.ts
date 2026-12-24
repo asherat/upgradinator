@@ -931,8 +931,43 @@ function addOptions(ranking: RankingRun, options: UpgradeOptions | null): void {
   ranking.allOptions.push(options);
 }
 
-function rankSlot(ranking: RankingRun, slotDefinition: SlotDefinition): void {
-  addOptions(ranking, upgradeOptions(slotDefinition, ranking.snapshot, ranking.character, emptyBlockList(), ranking.lookaheadLevels, ranking.folder));
+function singleSlotOptions(ranking: RankingRun, slotDefinition: SlotDefinition, blocked: BlockList): UpgradeOptions | null {
+  return upgradeOptions(slotDefinition, ranking.snapshot, ranking.character, blocked, ranking.lookaheadLevels, ranking.folder);
+}
+
+function holdsBlockedPick(options: UpgradeOptions, blocked: BlockList): boolean {
+  return picksOf(options).some(function isBlocked(pick) {
+    return blocked.pairKeys.has(pairKeyOf(pick.item));
+  });
+}
+
+function blockWornOnce(options: UpgradeOptions, blocked: BlockList): void {
+  for (const pick of picksOf(options)) {
+    if (isWornOnce(pick.item)) {
+      blocked.pairKeys.add(pairKeyOf(pick.item));
+    }
+  }
+}
+
+function rankSingleSlots(ranking: RankingRun, slotDefinitions: SlotDefinition[]): void {
+  const blocked = emptyBlockList();
+  const strongestFirst: UpgradeOptions[] = [];
+  for (const slotDefinition of slotDefinitions) {
+    const options = singleSlotOptions(ranking, slotDefinition, blocked);
+    if (options !== null) {
+      strongestFirst.push(options);
+    }
+  }
+  for (const options of strongestFirst.sort(compareUpgradeOptions)) {
+    let kept: UpgradeOptions | null = options;
+    if (holdsBlockedPick(options, blocked)) {
+      kept = singleSlotOptions(ranking, options.slotDefinition, blocked);
+    }
+    if (kept !== null) {
+      blockWornOnce(kept, blocked);
+    }
+    addOptions(ranking, kept);
+  }
 }
 
 function isOneHanded(candidate: Candidate): boolean {
@@ -981,7 +1016,7 @@ function isTwoHandedCandidate(candidate: Candidate): boolean {
 function rankWeapons(ranking: RankingRun, mainHand: SlotDefinition): void {
   const offHand = slotDefinitionByKey("OFF_HAND");
   if (offHand === null) {
-    rankSlot(ranking, mainHand);
+    rankSingleSlots(ranking, [mainHand]);
     return;
   }
   ranking.handledPairs.add(offHand.key);
@@ -992,6 +1027,7 @@ function rankWeapons(ranking: RankingRun, mainHand: SlotDefinition): void {
 
 export function rankEverySlot(snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): SlotRanking {
   const ranking: RankingRun = { character: character, snapshot: snapshot, lookaheadLevels: lookaheadLevels, folder: folder, optionsBySlot: {}, allOptions: [], handledPairs: new Set<string>() };
+  const singleSlots: SlotDefinition[] = [];
   for (const slotDefinition of window.GAME_RULES.equipmentSlots) {
     if (slotDefinition.cosmetic || ranking.handledPairs.has(slotDefinition.key)) {
       continue;
@@ -1001,9 +1037,10 @@ export function rankEverySlot(snapshot: Snapshot, character: Character, lookahea
     } else if (slotDefinition.key === "MAIN_HAND") {
       rankWeapons(ranking, slotDefinition);
     } else {
-      rankSlot(ranking, slotDefinition);
+      singleSlots.push(slotDefinition);
     }
   }
+  rankSingleSlots(ranking, singleSlots);
   ranking.allOptions.sort(compareUpgradeOptions);
   return { optionsBySlot: ranking.optionsBySlot, allOptions: ranking.allOptions };
 }

@@ -86,6 +86,18 @@ test("beside a worn one of the category the other slot gets none, but the worn o
   });
 });
 
+test("two crafts the game lets you wear only one of never fill two slots: the slot that gains more keeps it", function keepsCategoryInOneSlot() {
+  const ARTISANS_TIER = 708;
+  const tierLegs = sold(1, "Artisan's Legs", { slot: "LEGS", stats: { AGILITY: 20 } });
+  const tierHands = sold(2, "Artisan's Gloves", { slot: "HAND", stats: { AGILITY: 30 } });
+  const plainLegs = sold(3, "Plain Legs", { slot: "LEGS", stats: { AGILITY: 10 } });
+  const { character, snapshot, state } = resetPlanner([tierLegs, tierHands, plainLegs]);
+  withLimits({ 1: ARTISANS_TIER, 2: ARTISANS_TIER }, [], function check() {
+    const slots = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot;
+    assert.deepEqual([picked(slots.HANDS.best), picked(slots.LEGS.best)], ["Artisan's Gloves", "Plain Legs"]);
+  });
+});
+
 test("a unique weapon is suggested for one hand, any other one-hander for both", function keepsUniqueWeaponInOneHand() {
   const { character, snapshot, state } = resetPlanner([dagger(4, "Shadow Dagger", 40), dagger(6, "Plain Dagger", 30)]);
   asRogue(snapshot);
