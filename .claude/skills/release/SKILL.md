@@ -37,7 +37,7 @@ $runs = (Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/ac
 
 If it lists a run that isn't completed, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. The refresh releases by itself, and the two once raced for the same version.
 
-If the last completed refresh or deploy didn't end in `success`, tell the user before going on, with the failed job's annotation (step 7 says how to read it): a refresh, addon update or deploy that fails by itself tells nobody else, and a failed refresh starts again every day.
+If the last completed refresh or deploy didn't end in `success`, tell the user before going on, with the failed job's annotation (step 7 says how to read it): only the daily check (`data-refresh-due.yml`) reports it otherwise, and no refresh starts by itself until a run succeeds.
 
 Then bring the main folder up to date as in `finish-feature` step 3, and `main` too: `git fetch origin main:main`.
 

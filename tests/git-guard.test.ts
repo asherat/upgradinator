@@ -123,7 +123,7 @@ test("a release takes fixes on its branch, and main and develop both take it, pu
   assert.match(repo.git("push", "origin", "main", "v0.1.0").output, /develop holds all of main/);
   repo.git("switch", "--quiet", "develop");
   repo.git("merge", "--no-ff", "main", "-m", "merges release/0.1.0 into develop");
-  assert.match(repo.git("push", "origin", "develop", "main").output, /together with its vX\.Y\.Z tag/);
+  assert.match(repo.git("push", "origin", "develop", "main").output, /together with its v0\.1\.0 tag/);
   assert.equal(repo.git("push", "--quiet", "--atomic", "origin", "develop", "main", "v0.1.0").status, 0);
   assert.equal(repo.guard("unlock", "release/0.1.0").status, 0);
 });
@@ -173,6 +173,23 @@ test("main moves only when the develop pushed with it holds all of main", functi
   assert.match(pushProblems(RELEASE_PUSH, factsFrom(RELEASE_ANSWERS, "release/0.1.0", [])).join(), /develop holds all of main/);
   const mainAlone = pushedRefsOf("refs/heads/main mmm refs/heads/main ooo\nrefs/tags/v0.1.0 mmm refs/tags/v0.1.0 " + NO_OBJECT + "\n");
   assert.match(pushProblems(mainAlone, factsFrom(RELEASE_ANSWERS, "release/0.1.0", ["mmm in ddd"])).join(), /push develop, main and the tag together/);
+});
+
+test("a release goes out only under the version its branch names", function tagMatchesTheRelease() {
+  const wrongTag = RELEASE_PUSH.slice(0, 2).concat(pushedRefsOf("refs/tags/v1.0.0 mmm refs/tags/v1.0.0 " + NO_OBJECT + "\n"));
+  assert.deepEqual(pushProblems(wrongTag, factsFrom(RELEASE_ANSWERS, "release/0.1.0", ["mmm in ddd"])), ["Push main together with its v0.1.0 tag, in one atomic push."]);
+});
+
+test("a forced push can't take commits back from develop", function developOnlyMovesForward() {
+  const repo = repository();
+  finishedFeature(repo);
+  repo.guard("lock", "feature/a");
+  repo.git("merge", "--no-ff", "feature/a", "-m", "merges feature/a into develop");
+  assert.equal(repo.git("push", "--quiet", "origin", "develop").status, 0);
+  repo.git("reset", "--quiet", "--hard", "HEAD~1");
+  const forced = repo.git("push", "--force", "origin", "develop");
+  assert.notEqual(forced.status, 0);
+  assert.match(forced.output, /develop only moves forward: this push would drop "merges feature\/a into develop"/);
 });
 
 test("merges into develop happen only in the main folder", function mergesInTheMainFolder() {

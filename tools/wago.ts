@@ -89,12 +89,23 @@ function csvRecords(text: string): string[][] {
   return records;
 }
 
-function parseCsv(text: string): WagoRow[] {
+function refuseMissingColumn(_columns: object, column: string | symbol): void {
+  if (typeof column === "string") {
+    throw new Error("The game files have no column " + column + ".");
+  }
+}
+
+const ONLY_KNOWN_COLUMNS = new Proxy({}, { get: refuseMissingColumn });
+
+export function parseCsv(text: string): WagoRow[] {
   const records = csvRecords(text);
+  if (records.length < 2) {
+    throw new Error("wago.tools gave a table without rows: " + text.slice(0, 80));
+  }
   const header = records[0];
   const rows: WagoRow[] = [];
   for (const values of records.slice(1)) {
-    const row: WagoRow = {};
+    const row: WagoRow = Object.create(ONLY_KNOWN_COLUMNS);
     for (let index = 0; index < header.length; index += 1) {
       row[header[index]] = values[index];
     }

@@ -17,7 +17,7 @@ Decided:
 - Not modelled, so nothing to do: twice the herbs per node and the bonus Black Lotus (prices follow through TSM), potion and food drop rates, raid and boss tuning, class fixes, Winter Veil hats and Revelers, snowballs, mounts, set bonuses, Darkmoon Card: Heroism, Tarnished Undermine Reals from the Shaper's Terrace, the Pants of Conviction requirement, quest and NPC fixes. Hyjal Berries from Hyjal bears and Deadwood furbolgs come through QuestieDB.
 
 Waiting:
-- 8 cooking recipes (Soaring Pamplona, Bat Hachee, Savory Turtle Stew, Flank au Poivre, Bear Bruscitti, Swiftstrike Steak, Prehistoric Pulled Raptor, Clam Linguine) and Formula: Enchant Bracer - Agility are no longer bind-on-pickup in the game files, but Battle.net still says they are, with the old vendor prices. The next refresh brings them in once Battle.net has them.
+- 8 cooking recipes (Soaring Pamplona, Bat Hachee, Savory Turtle Stew, Flank au Poivre, Bear Bruscitti, Swiftstrike Steak, Prehistoric Pulled Raptor, Clam Linguine) and Formula: Enchant Bracer - Agility are no longer bind-on-pickup in the game files. The next refresh takes that from there (`bound_on_pickup_ids` in `build.py`); Battle.net still has their old vendor prices.
 - The reward of "The Wild King Must Die" (15 December) isn't in Battle.net's data yet.
 - The Barrow Deeps and Hyjal Summit are still not in the game's dungeon finder table.
 

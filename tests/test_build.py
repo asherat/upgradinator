@@ -182,7 +182,7 @@ class SimulatorItemTest(unittest.TestCase):
     def sample(self, **overrides):
         item = {
             "id": 279480, "name": "Bigger Rock on Bigger Stick", "type": 13, "weaponType": 4, "handType": 4,
-            "weaponSpeed": 3.4, "reqLvl": 1, "phase": 1, "quality": 3,
+            "weaponSpeed": 3.4, "reqLvl": 1, "bindType": 1, "phase": 1, "quality": 3,
             "sources": [{"quest": {"id": 94968, "name": "Eye of Mugg", "faction": 2, "zoneId": 16842}}],
             "scalingOptions": {"0": {"randPropPoints": 27, "weaponDamageMin": 112, "weaponDamageMax": 168, "unroundedDps": 41.197216, "stats": {"0": 14}, "ilvl": 47}},
             "itemEffects": [{"buffName": "Bigger Rock to the Face (1306816)", "proc": {"ppm": 1.5}}],
@@ -195,13 +195,14 @@ class SimulatorItemTest(unittest.TestCase):
         record = build.compact_simulator_item(self.sample(), {16842: "Krol'dok Stronghold"}, {}, {})
         self.assertEqual(record["slot"], "TWOHWEAPON")
         self.assertEqual(record["itemSubclass"], "Mace")
+        self.assertEqual(record["binding"], "ON_ACQUIRE")
         self.assertEqual(record["stats"], {"STRENGTH": 14})
         self.assertEqual(record["weapon"]["damagePerSecond"], 41.2)
         self.assertEqual(record["effects"], ["Chance on hit: Bigger Rock to the Face"])
         self.assertEqual(record["sources"], [{"type": "quest", "questId": 94968, "quest": "Eye of Mugg", "zone": "Krol'dok Stronghold", "faction": "HORDE"}])
 
     def test_skips_items_from_later_phases(self):
-        self.assertIsNone(build.compact_simulator_item(self.sample(phase=2), {}, {}, {}))
+        self.assertIsNone(build.compact_simulator_item(self.sample(phase=build.SIMULATOR_CURRENT_PHASE + 1), {}, {}, {}))
 
     def test_equal_healing_and_damage_is_spell_power(self):
         self.assertEqual(build.simulator_stats({"4": 36, "5": 36}), {"SPELL_POWER": 36})
@@ -267,7 +268,7 @@ class DungeonNameTest(unittest.TestCase):
     @mock.patch.object(build, "cached_get", return_value={"areas": []})
     @mock.patch.object(build, "wago_table", side_effect=dungeon_tables(GROUP_FINDER_ROWS).get)
     def test_takes_the_levels_the_group_finder_shows(self, wago_table, cached_get):
-        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons()}
+        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons([])}
         self.assertEqual(dungeons["Razorfen Kraul"]["minLevel"], 29)
         self.assertEqual(dungeons["Stratholme"]["minLevel"], 58)
         self.assertEqual(dungeons["Blackfathom Deeps"]["minLevel"], 24)
@@ -275,7 +276,7 @@ class DungeonNameTest(unittest.TestCase):
     @mock.patch.object(build, "cached_get", return_value={"areas": []})
     @mock.patch.object(build, "wago_table", side_effect=dungeon_tables(GROUP_FINDER_ROWS).get)
     def test_splits_a_dungeon_whose_parts_open_at_different_levels(self, wago_table, cached_get):
-        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons()}
+        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons([])}
         self.assertNotIn("Scarlet Monastery", dungeons)
         self.assertEqual([dungeons[name]["minLevel"] for name in ["Scarlet Graveyard", "Scarlet Library", "Scarlet Armory", "Scarlet Cathedral"]], [30, 33, 36, 38])
         self.assertEqual(dungeons["Scarlet Library"]["instance"], "Scarlet Monastery")
@@ -289,7 +290,7 @@ class DungeonNameTest(unittest.TestCase):
     @mock.patch.object(build, "wago_table", side_effect=dungeon_tables(GROUP_FINDER_ROWS + [group_finder_row("Stratholme (Back Door)", "Stratholme (Back Door)", 60)]).get)
     def test_refuses_a_part_without_its_creatures(self, wago_table, cached_get):
         with self.assertRaisesRegex(ValueError, "Stratholme"):
-            build.build_dungeons()
+            build.build_dungeons([])
 
     @mock.patch.object(build, "cached_get", return_value={"areas": []})
     @mock.patch.object(build, "wago_table", side_effect={
@@ -298,7 +299,7 @@ class DungeonNameTest(unittest.TestCase):
         "GroupFinderActivity": [],
     }.get)
     def test_keeps_the_dungeon_finder_level_when_the_group_finder_lacks_it(self, wago_table, cached_get):
-        self.assertEqual(build.build_dungeons()[0]["minLevel"], 13)
+        self.assertEqual(build.build_dungeons([])[0]["minLevel"], 13)
 
     @mock.patch.object(build, "cached_get", return_value={"areas": []})
     @mock.patch.object(build, "wago_table", side_effect={
@@ -307,7 +308,7 @@ class DungeonNameTest(unittest.TestCase):
         "GroupFinderActivity": [group_finder_row("Molten Core", "Molten Core", 60, "114")],
     }.get)
     def test_takes_a_raid_level_from_its_raid_row(self, wago_table, cached_get):
-        self.assertEqual(build.build_dungeons()[0]["minLevel"], 60)
+        self.assertEqual(build.build_dungeons([])[0]["minLevel"], 60)
 
     def test_puts_each_creature_and_object_in_one_part_only(self):
         for field in ["creatureIds", "objectIds"]:
@@ -331,8 +332,23 @@ class DungeonNameTest(unittest.TestCase):
     }.get)
     def test_reads_the_quests_of_every_area_with_the_dungeons_name(self, wago_table, cached_get):
         with mock.patch("builtins.print") as printed:
-            self.assertEqual(build.build_dungeons()[0]["questIds"], [2904, 2928])
+            self.assertEqual(build.build_dungeons([])[0]["questIds"], [2904, 2928])
         printed.assert_called_once_with("::notice::Dungeon quest areas named more than once, read together: Gnomeregan (area 133: 1 quests, area 721: 1 quests).")
+
+    @mock.patch.object(build, "cached_get", side_effect={
+        "quest-area-index": {"areas": [{"name": "Gnomeregan", "id": 133}]},
+        "quest-area/133": {"quests": [{"id": 2904, "name": "A Fine Mess"}]},
+    }.get)
+    @mock.patch.object(build, "wago_table", side_effect={
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "24"}],
+        "LFGDungeons": [{"Name_lang": "Gnomeregan", "TypeID": "0", "Faction": "-1", "ContentTuningID": "1"}],
+        "GroupFinderActivity": [],
+    }.get)
+    def test_adds_the_quests_battle_net_hides_but_hidden_gear_names(self, wago_table, cached_get):
+        def reward(quest_id, title, zone):
+            return {"id": quest_id, "sources": [{"type": "quest", "questId": quest_id, "quest": title, "zone": zone}]}
+        hidden_gear = [reward(2929, "The Grand Betrayal", "Gnomeregan"), reward(2904, "A Fine Mess", "Gnomeregan"), reward(7, "<NYI> Rig Test", "Gnomeregan"), reward(8, "Wolves", "Dun Morogh"), {"id": 9}]
+        self.assertEqual(build.build_dungeons(hidden_gear)[0]["questIds"], [2904, 2929])
 
     @mock.patch.object(build, "cached_get", side_effect={
         "quest-area/133": {"quests": [{"id": 2904, "name": "A Fine Mess"}]},
@@ -354,7 +370,7 @@ class DungeonNameTest(unittest.TestCase):
         "GroupFinderActivity": [],
     }.get)
     def test_keeps_the_side_a_dungeon_is_only_for(self, wago_table, cached_get):
-        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons()}
+        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons([])}
         self.assertEqual(dungeons["Ragefire Chasm"]["faction"], "horde")
         self.assertEqual(dungeons["The Stockade"]["faction"], "alliance")
         self.assertNotIn("faction", dungeons["Shadowfang Keep"])
@@ -378,6 +394,14 @@ class CacheTest(unittest.TestCase):
     def test_fetches_answers_never_saved(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertFalse(build.is_fresh_cache(Path(directory) / "never.json"))
+
+    @mock.patch.object(build, "WAGO_THROTTLE_SECONDS", 0)
+    @mock.patch.object(build, "current_wago_build", return_value="1.60.1.71619")
+    @mock.patch.object(build, "download_text", return_value="<!doctype html><title>Just a moment</title>")
+    def test_refuses_a_game_table_without_rows(self, download_text, current_wago_build):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(build, "CACHE_DIR", Path(directory)):
+            with self.assertRaisesRegex(RuntimeError, "no rows for ItemAppearance"):
+                build.wago_table("ItemAppearance")
 
 
 class WagoBuildTest(unittest.TestCase):
@@ -583,9 +607,9 @@ class RankBookTest(unittest.TestCase):
 
 WAGO_BUNDLE_TABLES = {
     "ItemSparse": [
-        {"ID": "8925", "VendorStackCount": "5"},
-        {"ID": "3030", "VendorStackCount": "200"},
-        {"ID": "2320", "VendorStackCount": "1"},
+        {"ID": "8925", "VendorStackCount": "5", "Bonding": "0"},
+        {"ID": "3030", "VendorStackCount": "200", "Bonding": "0"},
+        {"ID": "2320", "VendorStackCount": "1", "Bonding": "1"},
     ],
 }
 
@@ -594,19 +618,66 @@ def battle_net_crafting_item(item_id, name, purchase_price):
     return {"id": item_id, "name": name, "quality": {"type": "COMMON"}, "purchase_price": purchase_price}
 
 
+WAGO_ICON_TABLES = {
+    "ItemAppearance": [
+        {"ID": "8829", "DefaultIconFileDataID": "133766"},
+        {"ID": "8830", "DefaultIconFileDataID": "0"},
+    ],
+    "Item": [
+        {"ID": "17", "IconFileDataID": "132759"},
+        {"ID": "34085", "IconFileDataID": "0"},
+        {"ID": "34086", "IconFileDataID": "0"},
+    ],
+    "ItemModifiedAppearance": [
+        {"ItemID": "17", "ItemAppearanceID": "8829"},
+        {"ItemID": "34085", "ItemAppearanceID": "8829"},
+        {"ItemID": "34086", "ItemAppearanceID": "8830"},
+    ],
+}
+
+
+class GameFileIconTest(unittest.TestCase):
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_ICON_TABLES.get)
+    def test_takes_an_items_own_icon_else_the_icon_of_how_it_looks(self, wago_table):
+        items = [{"id": 17}, {"id": 34085, "fromSimulator": True}, {"id": 34086}, {"id": 5}]
+        build.add_icons(items, build.game_file_icons())
+        self.assertEqual(items, [{"id": 17, "icon": 132759}, {"id": 34085, "fromSimulator": True, "icon": 133766}, {"id": 34086}, {"id": 5}])
+
+
 class VendorBundleTest(unittest.TestCase):
-    @mock.patch.object(build, "item_icons", return_value={})
     @mock.patch.object(build, "fetch_many", return_value={
         8925: battle_net_crafting_item(8925, "Crystal Vial", 2500),
         3030: battle_net_crafting_item(3030, "Razor Arrow", 300),
         2320: battle_net_crafting_item(2320, "Coarse Thread", 10),
     })
     @mock.patch.object(build, "wago_table", side_effect=WAGO_BUNDLE_TABLES.get)
-    def test_prices_a_material_vendors_sell_in_bundles_per_item(self, wago_table, fetch_many, item_icons):
-        items = build.build_crafting_items([], [8925, 3030, 2320], {})
+    def test_prices_a_material_vendors_sell_in_bundles_per_item(self, wago_table, fetch_many):
+        items = build.build_crafting_items([], [8925, 3030, 2320], {}, {8925: 132793}, [])
+        self.assertEqual(items[8925]["icon"], 132793)
         self.assertEqual(items[8925]["vendorPrice"], 500)
         self.assertEqual(items[3030]["vendorPrice"], 1.5)
         self.assertEqual(items[2320]["vendorPrice"], 10)
+
+    @mock.patch.object(build, "fetch_many", return_value={
+        8925: dict(battle_net_crafting_item(8925, "Crystal Vial", 2500), preview_item={"binding": {"type": "ON_ACQUIRE"}}),
+        2320: battle_net_crafting_item(2320, "Coarse Thread", 10),
+    })
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_BUNDLE_TABLES.get)
+    def test_reads_from_the_game_files_whether_a_crafting_item_binds_on_pickup(self, wago_table, fetch_many):
+        items = build.build_crafting_items([], [8925, 2320], {}, {}, [])
+        self.assertNotIn("bindOnPickup", items[8925])
+        self.assertTrue(items[2320]["bindOnPickup"])
+
+    @mock.patch.object(build, "fetch_many", return_value={2320: battle_net_crafting_item(2320, "Coarse Thread", 10)})
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_BUNDLE_TABLES.get)
+    def test_lists_a_craft_battle_net_hides_with_what_its_gear_record_says(self, wago_table, fetch_many):
+        recipes = [{"itemId": 273907, "reagents": [[2320, 1]]}]
+        boots = {"id": 273907, "name": "Manaflare Boots", "quality": "EPIC", "binding": "ON_ACQUIRE", "icon": 132537}
+        belt = {"id": 5, "name": "Uncrafted Belt", "quality": "RARE", "binding": "ON_EQUIP"}
+        items = build.build_crafting_items(recipes, [], {}, {}, [boots, belt])
+        self.assertEqual(items[273907], {"name": "Manaflare Boots", "quality": "EPIC", "vendorPrice": 0, "bindOnPickup": True, "icon": 132537})
+        self.assertEqual(items[2320]["name"], "Coarse Thread")
+        self.assertNotIn(5, items)
 
 
 WAGO_AREA_TABLES = {
