@@ -157,6 +157,9 @@ export interface DataStatusView {
 }
 
 export function dataStatusView(now: number): DataStatusView {
+  if (state.folderNeedsPermission) {
+    return { text: "", isChip: false, isStale: false };
+  }
   if (!state.wowFolderConnected) {
     return { text: "Connect your WoW folder for prices, vendor info and your characters' materials.", isChip: false, isStale: false };
   }

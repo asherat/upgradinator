@@ -17,7 +17,7 @@ import type { SearchSuggestion } from "../web/src/ui/crafting-page.ts";
 import { craftingItemSearchView } from "../web/src/ui/crafting-item-search.ts";
 import { craftedItemTooltip } from "../web/src/ui/item-tooltip.ts";
 import { settingsDialogView, settingsFolderView } from "../web/src/ui/settings.ts";
-import { dataStatusView, missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { dataStatusView, folderPermissionNotice, missingDataNotices } from "../web/src/ui/missing-data.ts";
 import { useFolderScope } from "../web/src/folder-data.ts";
 import { professionGuideChecklistGroupView, professionGuideChecklistLineView } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, LessonRow, SkipNote } from "../web/src/ui/profession-checklist.ts";
@@ -238,6 +238,15 @@ test("the tool pages' data status asks for the folder, shows the price date as a
   assert.equal(chip.isStale, false);
   assert.deepEqual(missingDataNotices(), []);
   state.wowFolderConnected = false;
+});
+
+test("while Chrome waits for permission to read the folder, nothing asks to connect it", function noConnectBesideAllow() {
+  resetPlanner([]);
+  state.folderNeedsPermission = true;
+  assert.equal(dataStatusView(0).text, "");
+  assert.match(folderPermissionNotice()?.title || "", /^Chrome asks again/);
+  state.folderNeedsPermission = false;
+  assert.match(dataStatusView(0).text, /^Connect your WoW folder/);
 });
 
 test("the price chip keeps its words and is marked stale once the prices are more than three days old", function stalePriceChip() {
