@@ -476,86 +476,7 @@ local function recordOpenProfession()
 end
 
 local function lastBagIndex()
-  return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
-end
-
-local function containerSlots(bag)
-  if C_Container and C_Container.GetContainerNumSlots then
-    return C_Container.GetContainerNumSlots(bag) or 0
-  end
-  return GetContainerNumSlots(bag) or 0
-end
-
-local function slotItem(bag, slot)
-  if C_Container and C_Container.GetContainerItemInfo then
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if info then
-      return info.itemID, info.stackCount
-    end
-    return nil, nil
-  end
-  local _, count, _, _, _, _, _, _, _, itemId = GetContainerItemInfo(bag, slot)
-  return itemId, count
-end
-
-local function addContainer(counts, bag)
-  local slots = containerSlots(bag)
-  for slot = 1, slots do
-    local itemId, count = slotItem(bag, slot)
-    if itemId then
-      counts[itemId] = (counts[itemId] or 0) + (count or 1)
-    end
-  end
-  return slots
-end
-
-local function isGear(itemId)
-  if not (C_Item and C_Item.GetItemInfoInstant) then
-    return false
-  end
-  local _, _, _, equipLocation = C_Item.GetItemInfoInstant(itemId)
-  return type(equipLocation) == "string" and not NOT_GEAR[equipLocation]
-end
-
-local function addLink(links, itemId, link)
-  local list = links[itemId] or {}
-  for _, known in ipairs(list) do
-    if known == link then
-      return
-    end
-  end
-  list[#list + 1] = link
-  links[itemId] = list
-end
-
-local function anyCopy()
-  return true
-end
-
-local function unboundCopy(info)
-  return info.isBound == false
-end
-
-local function addMatchingLinks(links, bag, matches)
-  local slots = containerSlots(bag)
-  if not (C_Container and C_Container.GetContainerItemInfo) then
-    return slots
-  end
-  for slot = 1, slots do
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if info and info.itemID and info.hyperlink and matches(info) and isGear(info.itemID) then
-      addLink(links, info.itemID, info.hyperlink)
-    end
-  end
-  return slots
-end
-
-local function addContainerLinks(links, bag)
-  return addMatchingLinks(links, bag, anyCopy)
-end
-
-local function addUnboundLinks(links, bag)
-  return addMatchingLinks(links, bag, unboundCopy)
+  return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS
 end
 
 local function bagIndices()
@@ -575,49 +496,86 @@ local function bankIndices()
   return indices
 end
 
-local function readContainers(indices, addFrom)
-  local found = {}
+local function isGear(itemId)
+  local _, _, _, equipLocation = C_Item.GetItemInfoInstant(itemId)
+  return type(equipLocation) == "string" and not NOT_GEAR[equipLocation]
+end
+
+local function addLink(links, itemId, link)
+  local list = links[itemId] or {}
+  for _, known in ipairs(list) do
+    if known == link then
+      return
+    end
+  end
+  list[#list + 1] = link
+  links[itemId] = list
+end
+
+local function noHoldings()
+  return { counts = {}, links = {}, unboundLinks = {} }
+end
+
+local function addItem(holdings, itemId, count, link, isBound)
+  holdings.counts[itemId] = (holdings.counts[itemId] or 0) + (count or 1)
+  if link and isGear(itemId) then
+    addLink(holdings.links, itemId, link)
+    if isBound == false then
+      addLink(holdings.unboundLinks, itemId, link)
+    end
+  end
+end
+
+local function addContainer(holdings, bag)
+  local slots = C_Container.GetContainerNumSlots(bag) or 0
+  for slot = 1, slots do
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if info and info.itemID then
+      addItem(holdings, info.itemID, info.stackCount, info.hyperlink, info.isBound)
+    end
+  end
+  return slots
+end
+
+local function readContainers(indices)
+  local holdings = noHoldings()
   local slots = 0
   for _, bag in ipairs(indices) do
-    slots = slots + addFrom(found, bag)
+    slots = slots + addContainer(holdings, bag)
   end
   if slots == 0 then
     return nil
   end
-  return found
+  return holdings
 end
 
 local function bags()
-  return readContainers(bagIndices(), addContainer)
-end
-
-local function bagLinks()
-  return readContainers(bagIndices(), addContainerLinks)
-end
-
-local function bagUnboundLinks()
-  return readContainers(bagIndices(), addUnboundLinks)
+  return readContainers(bagIndices())
 end
 
 local function bank()
-  if not bankOpen then
-    return nil
-  end
-  return readContainers(bankIndices(), addContainer)
+  return readContainers(bankIndices())
 end
 
-local function bankLinks()
-  if not bankOpen then
-    return nil
+local function updateBags()
+  local holdings = read("bags", bags)
+  if holdings then
+    save("bags", holdings.counts)
+    save("bagLinks", holdings.links)
+    save("bagUnboundLinks", holdings.unboundLinks)
   end
-  return readContainers(bankIndices(), addContainerLinks)
 end
 
-local function bankUnboundLinks()
+local function updateBank()
   if not bankOpen then
-    return nil
+    return
   end
-  return readContainers(bankIndices(), addUnboundLinks)
+  local holdings = read("bank", bank)
+  if holdings then
+    save("bank", holdings.counts)
+    save("bankLinks", holdings.links)
+    save("bankUnboundLinks", holdings.unboundLinks)
+  end
 end
 
 local function weaponSpells()
@@ -794,9 +752,7 @@ local function refreshAll()
   update("equipment", equipment)
   update("equipmentIcons", equipmentIcons)
   update("equipmentDetails", equipmentDetails)
-  update("bags", bags)
-  update("bagLinks", bagLinks)
-  update("bagUnboundLinks", bagUnboundLinks)
+  updateBags()
   update("weaponSpells", weaponSpells)
   update("talents", talents)
   update("legacy", legacyPerks)
@@ -843,18 +799,6 @@ local function scheduleReputationsUpdate()
   end
   reputationsScheduled = true
   C_Timer.After(CHANGE_DELAY_SECONDS, runReputationsUpdate)
-end
-
-local function updateBags()
-  update("bags", bags)
-  update("bagLinks", bagLinks)
-  update("bagUnboundLinks", bagUnboundLinks)
-end
-
-local function updateBank()
-  update("bank", bank)
-  update("bankLinks", bankLinks)
-  update("bankUnboundLinks", bankUnboundLinks)
 end
 
 local function updateTalents()

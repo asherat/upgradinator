@@ -210,6 +210,23 @@ test("bags are saved after the loading screen and when they change; the bank and
   wow.close();
 });
 
+test("each bag slot is looked at once per change, and a read that fails halfway keeps the saved bags", async function readsEachSlotOnce() {
+  const wow = await playedCharacter();
+  await wow.run([
+    "player.containerSlots[0] = 16",
+    "player.containers[0] = { [1] = { itemID = 2589, stackCount = 20 } }",
+    "slotReads = 0; readSlot = C_Container.GetContainerItemInfo",
+    "C_Container.GetContainerItemInfo = function(bag, slot) slotReads = slotReads + 1; return readSlot(bag, slot) end",
+    "fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"BAG_UPDATE_DELAYED\")"
+  ].join("; "));
+  assert.equal(await wow.run("return slotReads"), 16);
+  await wow.run("C_Container.GetContainerItemInfo = function(bag, slot) if slot > 1 then error(\"slot unreadable\") end return { itemID = 2592, stackCount = 1 } end; fireEvent(\"BAG_UPDATE_DELAYED\")");
+  assert.equal(await savedField(wow, "saved.bags[2589]"), 20);
+  assert.equal(await savedField(wow, "saved.bags[2592] == nil"), true);
+  assert.match(String(await wow.run("return UpgradinatorDB.failedReads.bags")), /slot unreadable/);
+  wow.close();
+});
+
 const SUFFIX_PANTS_LINK = "|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12757:1:28:5253:::::|h[Twilight Pants of Fiery Wrath]|h|r";
 const SUFFIX_PANTS_OTHER_LINK = "|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12758:1:28:5253:::::|h[Twilight Pants of the Owl]|h|r";
 
