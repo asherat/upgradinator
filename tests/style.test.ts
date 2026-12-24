@@ -126,11 +126,11 @@ test("the spec chooser puts a third spec on a second line where its box is too n
   assert.equal(declared(".pane-box .choices", "flex-wrap"), "wrap");
 });
 
-test("a jump to a slot or one of its parts stops below a top bar of two rows", function jumpBelowTopBar() {
-  const twoRows = 107;
-  for (const selector of [".priority", ".priority-part"]) {
-    assert.ok(parseInt(declared(selector, "scroll-margin-top") as string, 10) > twoRows, selector);
-  }
+test("a jump or keyboard focus stops below the top bar however tall it is, and at the window's edge where the bar doesn't stick", function jumpBelowTopBar() {
+  assert.equal(declared("html", "scroll-padding-top"), "calc(var(--topbar-height, 100px) + 8px)");
+  assert.equal(declared(".topbar", "position"), "sticky");
+  assert.equal(declared("html", "scroll-padding-top", "@media (max-width: 480px)"), "8px");
+  assert.equal(declared(".topbar", "position", "@media (max-width: 480px)"), "static");
 });
 
 test("the tool pages' side list scrolls by itself while it sticks, and is part of the page on narrow screens", function sideListScrolls() {

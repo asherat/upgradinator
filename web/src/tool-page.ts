@@ -11,6 +11,7 @@ import { loadState, setStatus } from "./state.ts";
 import { reportFolderError } from "./ui/folder-error.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
 import { followOtherTabs } from "./ui/other-tabs.ts";
+import { followTopBarHeight } from "./ui/top-bar-height.ts";
 import { refreshOnReturn } from "./ui/folder-actions.ts";
 import SettingsDialog from "./components/SettingsDialog.vue";
 import { createPageApp, watchPageErrors } from "./ui/page-errors.ts";
@@ -55,6 +56,7 @@ export function startToolPage(toolPage: ToolPage): void {
   toolPage.start();
   createPageApp(toolPage.page).mount(toolPage.mountSelector);
   followOtherTabs();
+  followTopBarHeight();
   refreshOnReturn();
   readWowFolder(false).then(folderRead, reportFolderError);
 }

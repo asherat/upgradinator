@@ -98,6 +98,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-padding-top: calc(var(--topbar-height, 100px) + 8px);
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -652,10 +656,6 @@ button:disabled {
   font-family: var(--font-display);
   font-weight: 600;
   color: var(--accent);
-}
-
-.priority {
-  scroll-margin-top: 108px;
 }
 
 .priority-heading {
@@ -1405,7 +1405,6 @@ legend {
   display: grid;
   gap: 6px;
   margin-bottom: 10px;
-  scroll-margin-top: 108px;
 }
 
 .priority-part-heading {
@@ -2605,6 +2604,10 @@ legend {
 }
 
 @media (max-width: 480px) {
+  html {
+    scroll-padding-top: 8px;
+  }
+
   .topbar {
     position: static;
   }

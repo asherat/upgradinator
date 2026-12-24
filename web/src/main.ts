@@ -8,6 +8,7 @@ import { refreshOnReturn } from "./ui/folder-actions.ts";
 import { usePageRedraw } from "./ui/page-redraw.ts";
 import { followOtherTabs } from "./ui/other-tabs.ts";
 import { useGearFolderPage } from "./ui/top-bar.ts";
+import { followTopBarHeight } from "./ui/top-bar-height.ts";
 import { createPageApp, watchPageErrors } from "./ui/page-errors.ts";
 
 watchPageErrors();
@@ -20,4 +21,5 @@ gear.startGearPage();
 recheckSetupOnReturn();
 refreshOnReturn();
 followOtherTabs();
+followTopBarHeight();
 createPageApp(GearPage).mount("#gear-page");
