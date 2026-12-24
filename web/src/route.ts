@@ -461,10 +461,19 @@ function mergeEmptyLegs(route: SavedRoute, index: number): void {
   }
 }
 
-export function removeLeg(character: Character, index: number): void {
+function skipReachedLevels(route: SavedRoute, snapshot: Snapshot): void {
+  route.startLevel = Math.max(route.startLevel || 0, Math.min(snapshot.level, route.legs[0].toLevel));
+}
+
+export function removeLeg(character: Character, snapshot: Snapshot, index: number): void {
   const route = characterRoute(character);
   const removed = route.legs[index];
-  if (index === route.legs.length - 1) {
+  if (index === 0) {
+    skipReachedLevels(route, snapshot);
+  }
+  if (index === 0 && route.startLevel === removed.toLevel) {
+    route.legs.splice(0, 1);
+  } else if (index === route.legs.length - 1) {
     route.legs.splice(index, 1);
     while (route.legs.length > 0 && isEmptyLeg(route.legs[route.legs.length - 1])) {
       route.legs.pop();

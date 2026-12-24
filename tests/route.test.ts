@@ -78,7 +78,7 @@ test("a zone that starts too late asks how to close the gap", function asksAbout
   assert.deepEqual(gap, { zone: "Burning Steppes", fromLevel: 45, startLevel: 50 });
   assert.equal(routeLegs(character, snapshot).length, 1);
   assert.equal(isGapAtPathEnd(gap, character, snapshot), true);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   assert.equal(isGapAtPathEnd(gap, character, snapshot), false);
 });
 
@@ -189,7 +189,7 @@ function fullPath(character: Character, snapshot: Snapshot): void {
 test("removing a zone in the middle leaves its levels empty", function leavesLevelsEmpty() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   const legs = routeLegs(character, snapshot);
   assert.equal(legs[0].zone, null);
   assert.equal(legs[0].fromLevel, 42);
@@ -199,11 +199,27 @@ test("removing a zone in the middle leaves its levels empty", function leavesLev
   assert.equal(legs[1].fromLevel, 45);
 });
 
+test("removing the zone you are in leaves only the levels still ahead of you empty, and a zone whose levels you have goes without a question", function leavesReachedLevels() {
+  const { character, snapshot } = freshRoute();
+  function legsAfterRemovingAt(level: number): unknown[][] {
+    character.route = { startLevel: 10, legs: [{ zone: "Westfall", toLevel: 20 }, { zone: "Duskwood", toLevel: 30 }] };
+    snapshot.level = level;
+    removeLeg(character, snapshot, 0);
+    return routeLegs(character, snapshot).map(function rangeOf(leg) { return [leg.zone, leg.fromLevel, leg.toLevel]; });
+  }
+  assert.deepEqual(legsAfterRemovingAt(10), [[null, 10, 20], ["Duskwood", 20, 30]]);
+  assert.deepEqual(legsAfterRemovingAt(15), [[null, 15, 20], ["Duskwood", 20, 30]]);
+  assert.deepEqual(legsAfterRemovingAt(21), [["Duskwood", 20, 30]]);
+  character.route = { startLevel: 10, legs: [{ zone: "Westfall", toLevel: 20 }] };
+  removeLeg(character, snapshot, 0);
+  assert.deepEqual(character.route, { startLevel: null, legs: [] });
+});
+
 test("two removed zones each keep their own empty levels", function keepsOwnEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
-  removeLeg(character, 2);
+  removeLeg(character, snapshot, 0);
+  removeLeg(character, snapshot, 2);
   const legs = routeLegs(character, snapshot);
   assert.deepEqual(Array.from(legs, function zoneOf(leg) { return leg.zone; }), [null, "Tanaris", null, "Mount Hyjal"]);
   assert.equal(legs[2].fromLevel, 50);
@@ -213,8 +229,8 @@ test("two removed zones each keep their own empty levels", function keepsOwnEmpt
 test("removing zones next to each other merges their empty levels", function mergesEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
-  removeLeg(character, 1);
+  removeLeg(character, snapshot, 0);
+  removeLeg(character, snapshot, 1);
   const legs = routeLegs(character, snapshot);
   assert.equal(legs[0].zone, null);
   assert.equal(legs[0].toLevel, 50);
@@ -225,7 +241,7 @@ test("removing zones next to each other merges their empty levels", function mer
 test("filling empty levels puts the new zone in their place", function fillsEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   fillEmptyLevels(character, 0, "The Hinterlands");
   const legs = routeLegs(character, snapshot);
   assert.deepEqual([legs[0].zone, legs[0].toLevel, legs[1].zone, legs[1].fromLevel], ["The Hinterlands", 45, "Tanaris", 45]);
@@ -234,7 +250,7 @@ test("filling empty levels puts the new zone in their place", function fillsEmpt
 test("starting the next zone earlier closes the empty levels", function startsNextZoneEarlier() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   startNextZoneEarlier(character, 0);
   const legs = routeLegs(character, snapshot);
   assert.equal(legs[0].zone, "Tanaris");
@@ -244,8 +260,8 @@ test("starting the next zone earlier closes the empty levels", function startsNe
 test("removing the last zone leaves no empty levels behind", function leavesNoTrailingEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 2);
-  removeLeg(character, 3);
+  removeLeg(character, snapshot, 2);
+  removeLeg(character, snapshot, 3);
   const legs = routeLegs(character, snapshot);
   assert.deepEqual(Array.from(legs, function zoneOf(leg) { return leg.zone; }), ["Riverglades", "Tanaris"]);
 });

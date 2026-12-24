@@ -41,8 +41,8 @@ export function toggleAllZones(): void {
 }
 
 export function removeZone(index: number): void {
-  withCharacter(function removeTheZone(character) {
-    removeLeg(character, index);
+  withCharacter(function removeTheZone(character, snapshot) {
+    removeLeg(character, snapshot, index);
     routeEditor.pendingGap = null;
   });
 }
