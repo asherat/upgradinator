@@ -109,6 +109,7 @@ export function buildGuideCheckingPatterns(profession: string, from: number, to:
     tryWithoutEachPattern(trial, lowestNetGuide(guides));
   }
   tryWithoutTheHighestTrainerFees(trial, chosenGuide(triedGuides(trial)));
+  tryWithoutEachPattern(trial, chosenGuide(triedGuides(trial)));
   const best = chosenGuide(triedGuides(trial));
   best.skipCosts = skipCostsOf(trial, best);
   return best;

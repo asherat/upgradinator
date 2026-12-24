@@ -2521,6 +2521,23 @@ test("patterns that cost more than a trainer fee don't keep the fee from being t
   assert.equal(guide.total, 70 * 1 + 4 * 100 + 3 * 1100);
 });
 
+test("a pattern that no longer pays once a trainer fee is left out is left out too", function checksPatternsAfterFees() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] },
+      cheapPattern(3, 901)
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140], 3: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(200), [WOOL]: auction(50), [DUST]: auction(62), 901: auction(600) },
+    trainingCosts: { recipes: { 2: 650 }, ranks: {} }
+  });
+  const guide = buildGuideCheckingPatterns("Tailoring", 1, 3, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.equal(guide.total, 2 * 200);
+  assert.deepEqual(guide.leftOutRecipeIds, [2, 3]);
+  assert.deepEqual(guide.skipCosts, []);
+});
+
 function comparedWithFreshPlans(from: number, to: number, leftOut: number): { reused: number; variants: number } {
   const options = { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] };
   const withoutIt = Object.assign({ leftOutRecipeIds: [leftOut] }, options);
