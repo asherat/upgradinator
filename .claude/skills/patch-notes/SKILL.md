@@ -39,7 +39,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Skill-up chance, rank caps | `skillUpChance`, `SKILL_RANKS` (`profession-recipes.ts`) | Code change |
 | Auction house cut, postage | `AUCTION_HOUSE_CUT` (`money-back.ts`), `POSTAGE_PER_STACK` (`profession-tallies.ts`) | Code change |
 | Game version | The addon's `## Interface` | The refresh's addon-update job |
-| Addon API, talent tree layout | `Upgradinator.lua`, `talentTreeOrder` (`game-rules.js`) | Check in game with the probe addon first |
+| Addon API, talent tree layout | `Upgradinator.lua`, `talentTreeOrder` (`game-rules.js`) | Look at `failedReads` and `rejectedEvents` in the newest `Upgradinator.lua` save, then check in game with the probe addon |
 
 ## 3. Check the game files
 

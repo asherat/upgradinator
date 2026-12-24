@@ -54,15 +54,15 @@ export function startToolPage(toolPage: ToolPage): void {
   useFolderScope({ currentPriceScope: currentPriceScope, questieItemIds: questieItemIds, questieQuestIds: questieQuestIds });
   usePageRedraw(folderRead);
   exposeForDebugging({ currentPriceScope: currentPriceScope, questieItemIds: questieItemIds, questieQuestIds: questieQuestIds });
+  createPageApp(SettingsDialog).mount("#settings-root");
+  createPageApp(FolderTopControls, { choosesScope: toolPage.choosesScope }).mount("#crafting-top-controls");
+  createPageApp(AddonNotice).mount("#addon-notice");
   enableMapPopovers();
   loadState();
   restoreAddonCharacters();
   loadCraftingList();
   toolPage.start();
   createPageApp(toolPage.page).mount(toolPage.mountSelector);
-  createPageApp(FolderTopControls, { choosesScope: toolPage.choosesScope }).mount("#crafting-top-controls");
-  createPageApp(AddonNotice).mount("#addon-notice");
-  createPageApp(SettingsDialog).mount("#settings-root");
   followOtherTabs();
   refreshOnReturn();
   readWowFolder(false).then(folderRead, reportFolderError);

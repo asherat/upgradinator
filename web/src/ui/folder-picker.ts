@@ -9,6 +9,10 @@ export const FOLDER_REFUSALS: Record<FolderRefusal, string> = {
   "wrong-folder": "That isn't the World of Warcraft folder. Pick the one that holds _forever_."
 };
 
+export function isWrongFolder(): boolean {
+  return state.folderCheck !== null && !state.folderCheck.isGameFolder;
+}
+
 export function canReadFolders(): boolean {
   return typeof window.showDirectoryPicker === "function";
 }

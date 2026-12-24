@@ -45,6 +45,7 @@ function heroSave(name: string): string {
     "[\"characters\"] = {",
     "[\"" + name + "-Hero\"] = {",
     "[\"savedAt\"] = 1790000000,",
+    "[\"level\"] = 44,",
     "[\"character\"] = {",
     "[\"name\"] = \"" + name + "\",",
     "[\"surname\"] = \"Hero\",",

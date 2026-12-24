@@ -18,12 +18,12 @@ const CONNECTED_SOURCES: SourceRow[] = [
   { key: "tsm-status", text: "TradeSkillMaster: couldn't be read", className: "" }
 ];
 
-const folder = reactive({ status: "Connected.", sources: CONNECTED_SOURCES });
+const folder = reactive({ status: "Connected.", sources: CONNECTED_SOURCES, canDisconnect: true });
 
 vi.mock("../../web/src/ui/settings.ts", function settingsMock() {
   return {
     settingsFolderView: function view() {
-      return { status: folder.status, sources: folder.sources };
+      return { status: folder.status, sources: folder.sources, canDisconnect: folder.canDisconnect };
     }
   };
 });
@@ -41,6 +41,7 @@ beforeEach(function resetCalls() {
   calls.disconnected = 0;
   folder.status = "Connected.";
   folder.sources = CONNECTED_SOURCES;
+  folder.canDisconnect = true;
 });
 
 function settingsFolder() {
@@ -50,7 +51,7 @@ function settingsFolder() {
 test("the tab says which folder to pick and that it's only read", function intro() {
   const intro = settingsFolder().find("p.muted");
   expect(intro.findAll("code").map(function textOf(code) { return code.text(); })).toEqual(["World of Warcraft", "_forever_"]);
-  expect(intro.text()).toContain("The planner only reads it, on every Refresh; nothing leaves your PC.");
+  expect(intro.text()).toContain("The planner only reads it and never uploads it.");
 });
 
 test("the folder status follows what the folder is: connected, not connected or the wrong folder", async function folderStatus() {
@@ -102,6 +103,14 @@ test("Disconnect is a quiet link beside Connect that forgets the folder", async 
   await disconnect.trigger("click");
   expect(calls.disconnected).toBe(1);
   expect(calls.picked).toBe(0);
+});
+
+test("without a folder there is no source list and nothing to disconnect", function noFolder() {
+  folder.sources = [];
+  folder.canDisconnect = false;
+  const view = settingsFolder();
+  expect(view.find(".source-checklist").exists()).toBe(false);
+  expect(view.findAll(".inline-fields button").map(function idOf(button) { return button.attributes("id"); })).toEqual(["wow-folder-connect-button"]);
 });
 
 test("a folded hint under the buttons explains Chrome's Program Files refusal", function programFilesHint() {

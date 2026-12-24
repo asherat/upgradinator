@@ -2,7 +2,7 @@ import { SETUP_ADDONS, readWowFolder } from "../folder-data.ts";
 import { keptAddonCharacters } from "../addon.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { selectedPlayer, state } from "../state.ts";
-import { FOLDER_REFUSALS, canReadFolders } from "./folder-picker.ts";
+import { FOLDER_REFUSALS, canReadFolders, isWrongFolder } from "./folder-picker.ts";
 import { reportFolderError } from "./folder-error.ts";
 import { pickFolderAndRead, readFolderQuietly } from "./folder-actions.ts";
 
@@ -60,7 +60,7 @@ function folderNote(stepState: SetupStepState): string {
   if (stepState === "done") {
     return "Connected";
   }
-  if (state.folderCheck !== null && !state.folderCheck.isGameFolder) {
+  if (isWrongFolder()) {
     return FOLDER_REFUSALS["wrong-folder"];
   }
   return "Pick the World of Warcraft folder.";

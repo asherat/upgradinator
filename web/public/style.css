@@ -1552,6 +1552,10 @@ legend {
   font-size: var(--text-sm);
 }
 
+.settings-load-refused {
+  color: var(--error);
+}
+
 .folder-status {
   font-weight: 600;
 }

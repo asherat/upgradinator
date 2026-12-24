@@ -164,7 +164,7 @@ player = {
   name = "Testa", surname = "Hero", guid = "Player-1234-0012D687", className = "Druid", classFile = "DRUID",
   race = "Tauren", raceFile = "Tauren", raceId = 6, faction = "Horde", level = 44, money = 123456, pvp = true,
   links = {}, icons = {}, completedQuests = {}, questLog = {}, completeQuests = {}, factions = {},
-  containerSlots = {}, containers = {}, inbox = {}, sendSlots = {}, openProfession = nil, recipes = {}, equipLocations = {}
+  containerSlots = {}, containers = {}, inbox = {}, sendSlots = {}, openProfession = nil, recipes = {}, equipLocations = {}, knownSpells = {}
 }
 
 function hooksecurefunc(owner, name, hook)
@@ -213,6 +213,14 @@ end
 
 function GetInboxNumItems()
   return #player.inbox
+end
+
+function GetInboxHeaderInfo(index)
+  local letter = player.inbox[index]
+  if letter then
+    return nil, nil, "Sender", "Subject", 0, letter.codAmount or 0, 29.9, #letter
+  end
+  return nil
 end
 
 function GetInboxItem(index, attachment)
@@ -318,14 +326,39 @@ function C_QuestLog.IsComplete(questId)
   return player.completeQuests[questId] == true
 end
 
+C_SpellBook = {}
+
+function C_SpellBook.IsSpellKnown(spellId)
+  return player.knownSpells[spellId] == true
+end
+
 C_Reputation = {}
 
+local function listedFactions()
+  local listed = {}
+  for _, faction in ipairs(player.factions) do
+    if not faction.underFoldedHeader then
+      listed[#listed + 1] = faction
+    end
+  end
+  return listed
+end
+
 function C_Reputation.GetNumFactions()
-  return #player.factions
+  return #listedFactions()
 end
 
 function C_Reputation.GetFactionDataByIndex(index)
-  return player.factions[index]
+  return listedFactions()[index]
+end
+
+function C_Reputation.GetFactionDataByID(factionId)
+  for _, faction in ipairs(player.factions) do
+    if faction.factionID == factionId then
+      return faction
+    end
+  end
+  return nil
 end
 
 local function sortedKeys(source)

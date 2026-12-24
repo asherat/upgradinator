@@ -1,4 +1,4 @@
-local ADDON_VERSION = "0.9.0"
+local ADDON_VERSION = "0.10.0"
 local DATA_VERSION = 1
 local REFRESH_DELAY_SECONDS = 5
 local CHANGE_DELAY_SECONDS = 2
@@ -16,8 +16,7 @@ local SLOT_NAMES = {
 local GAME_RULES = {
   pvp = "PvPRuleset",
   hardcore = "HardcoreRuleset",
-  roleplay = "RPRuleset",
-  selfFound = "SelfFoundAllowed"
+  roleplay = "RPRuleset"
 }
 local LISTENED_EVENTS = {
   "PLAYER_LOGIN",
@@ -29,6 +28,7 @@ local LISTENED_EVENTS = {
   "ACTIVE_TALENT_GROUP_CHANGED",
   "ACTIVE_COMBAT_CONFIG_CHANGED",
   "SKILL_LINES_CHANGED",
+  "SPELLS_CHANGED",
   "NEW_RECIPE_LEARNED",
   "TRADE_SKILL_LIST_UPDATE",
   "QUEST_LOG_UPDATE",
@@ -82,21 +82,35 @@ local function attachToSavedVariables()
   end
   UpgradinatorDB.addonVersion = ADDON_VERSION
   UpgradinatorDB.rejectedEvents = rejectedEvents
+  UpgradinatorDB.failedReads = {}
   local key = characterKey()
   if isAnotherCharacter(UpgradinatorDB.characters[key]) then
     UpgradinatorDB.characters[key] = nil
   end
-  isNewCharacter = UpgradinatorDB.characters[key] == nil
   UpgradinatorDB.characters[key] = UpgradinatorDB.characters[key] or {}
   current = UpgradinatorDB.characters[key]
+  isNewCharacter = current.level == nil
 end
 
-local function update(field, reader)
+local function read(field, reader)
   local succeeded, value = pcall(reader)
-  if succeeded and value ~= nil then
+  if succeeded then
+    UpgradinatorDB.failedReads[field] = nil
+    return value
+  end
+  UpgradinatorDB.failedReads[field] = tostring(value)
+  return nil
+end
+
+local function save(field, value)
+  if value ~= nil then
     current[field] = value
     current.savedAt = time()
   end
+end
+
+local function update(field, reader)
+  save(field, read(field, reader))
 end
 
 local function identity()
@@ -309,12 +323,11 @@ local function legacyPerks()
     for _, nodeId in ipairs(C_Traits.GetTreeNodes(treeId)) do
       local node = C_Traits.GetNodeInfo(configId, nodeId)
       if node and (node.ranksPurchased or 0) > 0 then
-        perks[nodeId] = { name = perkName(configId, node), rank = node.ranksPurchased, maxRank = node.maxRanks }
+        perks[nodeId] = { name = perkName(configId, node), rank = node.ranksPurchased }
       end
     end
   end
-  local points = C_Traits.GetTreeCurrencyInfo(configId, LEGACY_TREE_ID, false)[1]
-  return { perks = perks, pointsSpent = points.spent, pointsEarned = points.maxQuantity }
+  return { perks = perks }
 end
 
 local function knownProfession(name)
@@ -344,7 +357,7 @@ local function knownFromSpellList(skillLineId)
   end
   local recipeIds = {}
   for position = 1, #list - 1, 2 do
-    if IsPlayerSpell(list[position]) == true then
+    if C_SpellBook.IsSpellKnown(list[position]) == true then
       recipeIds[#recipeIds + 1] = list[position + 1]
     end
   end
@@ -360,16 +373,20 @@ local function addMissing(merged, seen, recipeIds)
   end
 end
 
-local function withKnownRecipes(savedIds, skillLineId)
-  local succeeded, knownIds = pcall(knownFromSpellList, skillLineId)
-  if not succeeded or knownIds == nil or #knownIds == 0 then
-    return savedIds
-  end
+local function mergedIds(savedIds, knownIds)
   local merged = {}
   local seen = {}
   addMissing(merged, seen, savedIds or {})
   addMissing(merged, seen, knownIds)
   return merged
+end
+
+local function withKnownRecipes(savedIds, skillLineId)
+  local succeeded, knownIds = pcall(knownFromSpellList, skillLineId)
+  if not succeeded or knownIds == nil or #knownIds == 0 then
+    return savedIds
+  end
+  return mergedIds(savedIds, knownIds)
 end
 
 local function recipesOf(savedIds, skillLineId, scansRecipes)
@@ -393,8 +410,7 @@ local function readProfessions(scansRecipes)
       skillLineId = skillLineId,
       skillPoints = skillLevel,
       maxSkillPoints = maxSkillLevel,
-      recipeIds = recipesOf(previous.recipeIds, skillLineId, scansRecipes),
-      recipesSeenAt = previous.recipesSeenAt
+      recipeIds = recipesOf(previous.recipeIds, skillLineId, scansRecipes)
     }
   end
   return list
@@ -456,92 +472,12 @@ local function recordOpenProfession()
   profession.skillPoints = open.skillLevel
   profession.maxSkillPoints = open.maxSkillLevel
   profession.recipeIds = recipeIds
-  profession.recipesSeenAt = time()
   current.savedAt = time()
   return open.professionName
 end
 
 local function lastBagIndex()
-  return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
-end
-
-local function containerSlots(bag)
-  if C_Container and C_Container.GetContainerNumSlots then
-    return C_Container.GetContainerNumSlots(bag) or 0
-  end
-  return GetContainerNumSlots(bag) or 0
-end
-
-local function slotItem(bag, slot)
-  if C_Container and C_Container.GetContainerItemInfo then
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if info then
-      return info.itemID, info.stackCount
-    end
-    return nil, nil
-  end
-  local _, count, _, _, _, _, _, _, _, itemId = GetContainerItemInfo(bag, slot)
-  return itemId, count
-end
-
-local function addContainer(counts, bag)
-  local slots = containerSlots(bag)
-  for slot = 1, slots do
-    local itemId, count = slotItem(bag, slot)
-    if itemId then
-      counts[itemId] = (counts[itemId] or 0) + (count or 1)
-    end
-  end
-  return slots
-end
-
-local function isGear(itemId)
-  if not (C_Item and C_Item.GetItemInfoInstant) then
-    return false
-  end
-  local _, _, _, equipLocation = C_Item.GetItemInfoInstant(itemId)
-  return type(equipLocation) == "string" and not NOT_GEAR[equipLocation]
-end
-
-local function addLink(links, itemId, link)
-  local list = links[itemId] or {}
-  for _, known in ipairs(list) do
-    if known == link then
-      return
-    end
-  end
-  list[#list + 1] = link
-  links[itemId] = list
-end
-
-local function anyCopy()
-  return true
-end
-
-local function unboundCopy(info)
-  return info.isBound == false
-end
-
-local function addMatchingLinks(links, bag, matches)
-  local slots = containerSlots(bag)
-  if not (C_Container and C_Container.GetContainerItemInfo) then
-    return slots
-  end
-  for slot = 1, slots do
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if info and info.itemID and info.hyperlink and matches(info) and isGear(info.itemID) then
-      addLink(links, info.itemID, info.hyperlink)
-    end
-  end
-  return slots
-end
-
-local function addContainerLinks(links, bag)
-  return addMatchingLinks(links, bag, anyCopy)
-end
-
-local function addUnboundLinks(links, bag)
-  return addMatchingLinks(links, bag, unboundCopy)
+  return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS
 end
 
 local function bagIndices()
@@ -561,102 +497,135 @@ local function bankIndices()
   return indices
 end
 
-local function readContainers(indices, addFrom)
-  local found = {}
+local function isGear(itemId)
+  local _, _, _, equipLocation = C_Item.GetItemInfoInstant(itemId)
+  return type(equipLocation) == "string" and not NOT_GEAR[equipLocation]
+end
+
+local function addLink(links, itemId, link)
+  local list = links[itemId] or {}
+  for _, known in ipairs(list) do
+    if known == link then
+      return
+    end
+  end
+  list[#list + 1] = link
+  links[itemId] = list
+end
+
+local function noHoldings()
+  return { counts = {}, links = {}, unboundLinks = {} }
+end
+
+local function addItem(holdings, itemId, count, link, isBound)
+  holdings.counts[itemId] = (holdings.counts[itemId] or 0) + (count or 1)
+  if link and isGear(itemId) then
+    addLink(holdings.links, itemId, link)
+    if isBound == false then
+      addLink(holdings.unboundLinks, itemId, link)
+    end
+  end
+end
+
+local function addContainer(holdings, bag)
+  local slots = C_Container.GetContainerNumSlots(bag) or 0
+  for slot = 1, slots do
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if info and info.itemID then
+      addItem(holdings, info.itemID, info.stackCount, info.hyperlink, info.isBound)
+    end
+  end
+  return slots
+end
+
+local function readContainers(indices)
+  local holdings = noHoldings()
   local slots = 0
   for _, bag in ipairs(indices) do
-    slots = slots + addFrom(found, bag)
+    slots = slots + addContainer(holdings, bag)
   end
   if slots == 0 then
     return nil
   end
-  return found
+  return holdings
 end
 
 local function bags()
-  return readContainers(bagIndices(), addContainer)
-end
-
-local function bagLinks()
-  return readContainers(bagIndices(), addContainerLinks)
-end
-
-local function bagUnboundLinks()
-  return readContainers(bagIndices(), addUnboundLinks)
+  return readContainers(bagIndices())
 end
 
 local function bank()
-  if not bankOpen then
-    return nil
-  end
-  return readContainers(bankIndices(), addContainer)
+  return readContainers(bankIndices())
 end
 
-local function bankLinks()
-  if not bankOpen then
-    return nil
+local function updateBags()
+  local holdings = read("bags", bags)
+  if holdings then
+    save("bags", holdings.counts)
+    save("bagLinks", holdings.links)
+    save("bagUnboundLinks", holdings.unboundLinks)
   end
-  return readContainers(bankIndices(), addContainerLinks)
 end
 
-local function bankUnboundLinks()
+local function updateBank()
   if not bankOpen then
-    return nil
+    return
   end
-  return readContainers(bankIndices(), addUnboundLinks)
+  local holdings = read("bank", bank)
+  if holdings then
+    save("bank", holdings.counts)
+    save("bankLinks", holdings.links)
+    save("bankUnboundLinks", holdings.unboundLinks)
+  end
 end
 
 local function weaponSpells()
   local known = {}
   for _, spellId in ipairs(WEAPON_SPELL_IDS) do
-    if IsPlayerSpell(spellId) == true then
+    if C_SpellBook.IsSpellKnown(spellId) == true then
       known[#known + 1] = spellId
     end
   end
   if #known == 0 then
     return nil
   end
-  return known
+  return mergedIds(current.weaponSpells, known)
+end
+
+local function isUnpaid(letter)
+  local _, _, _, _, _, codAmount = GetInboxHeaderInfo(letter)
+  return (codAmount or 0) > 0
+end
+
+local function addLetter(holdings, letter)
+  for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
+    local _, itemId, _, count = GetInboxItem(letter, attachment)
+    if itemId then
+      addItem(holdings, itemId, count, GetInboxItemLink(letter, attachment))
+    end
+  end
 end
 
 local function mail()
-  if not mailOpen then
-    return nil
-  end
-  local counts = {}
-  for index = 1, GetInboxNumItems() do
-    for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-      local _, itemId, _, count = GetInboxItem(index, attachment)
-      if itemId then
-        counts[itemId] = (counts[itemId] or 0) + (count or 1)
-      end
+  local holdings = noHoldings()
+  for letter = 1, GetInboxNumItems() do
+    if not isUnpaid(letter) then
+      addLetter(holdings, letter)
     end
   end
-  return counts
+  return holdings
 end
 
-local function mailLinks()
+local function updateMail()
   if not mailOpen then
-    return nil
+    return
   end
-  local links = {}
-  for index = 1, GetInboxNumItems() do
-    for attachment = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-      local _, itemId = GetInboxItem(index, attachment)
-      local link = itemId and GetInboxItemLink and GetInboxItemLink(index, attachment)
-      if link and isGear(itemId) then
-        addLink(links, itemId, link)
-      end
-    end
+  local holdings = read("mail", mail)
+  if holdings then
+    save("mail", holdings.counts)
+    save("mailLinks", holdings.links)
+    save("mailReadAt", time())
   end
-  return links
-end
-
-local function mailReadTime()
-  if not mailOpen then
-    return nil
-  end
-  return time()
 end
 
 local function sentItems()
@@ -709,20 +678,35 @@ local function keepSentMail()
   pendingSend = nil
 end
 
-local function reputations()
-  local merged = current.reputations or {}
-  local seen = 0
+local function standingOf(faction)
+  if faction and (faction.reaction or 0) > 0 then
+    return { reaction = faction.reaction, standing = faction.currentStanding }
+  end
+  return nil
+end
+
+local function listedStandings()
+  local standings = {}
   for index = 1, C_Reputation.GetNumFactions() do
     local faction = C_Reputation.GetFactionDataByIndex(index)
     if faction and faction.factionID and faction.factionID > 0 and (not faction.isHeader or faction.isHeaderWithRep) then
-      merged[faction.factionID] = { reaction = faction.reaction, standing = faction.currentStanding }
-      seen = seen + 1
+      standings[faction.factionID] = standingOf(faction)
     end
   end
-  if seen == 0 then
+  return standings
+end
+
+local function reputations()
+  local standings = listedStandings()
+  for factionId, saved in pairs(current.reputations or {}) do
+    if not standings[factionId] then
+      standings[factionId] = standingOf(C_Reputation.GetFactionDataByID(factionId)) or saved
+    end
+  end
+  if next(standings) == nil then
     return nil
   end
-  return merged
+  return standings
 end
 
 local function completedQuests()
@@ -780,9 +764,7 @@ local function refreshAll()
   update("equipment", equipment)
   update("equipmentIcons", equipmentIcons)
   update("equipmentDetails", equipmentDetails)
-  update("bags", bags)
-  update("bagLinks", bagLinks)
-  update("bagUnboundLinks", bagUnboundLinks)
+  updateBags()
   update("weaponSpells", weaponSpells)
   update("talents", talents)
   update("legacy", legacyPerks)
@@ -831,18 +813,6 @@ local function scheduleReputationsUpdate()
   C_Timer.After(CHANGE_DELAY_SECONDS, runReputationsUpdate)
 end
 
-local function updateBags()
-  update("bags", bags)
-  update("bagLinks", bagLinks)
-  update("bagUnboundLinks", bagUnboundLinks)
-end
-
-local function updateBank()
-  update("bank", bank)
-  update("bankLinks", bankLinks)
-  update("bankUnboundLinks", bankUnboundLinks)
-end
-
 local function updateTalents()
   update("talents", talents)
   update("legacy", legacyPerks)
@@ -863,12 +833,20 @@ local function updateProfessions()
   update("professions", professions)
 end
 
+local function updateWeaponSpells()
+  update("weaponSpells", weaponSpells)
+end
+
 local function scheduleTalentsUpdate()
   readAfterLastChange("talents", TALENT_DELAY_SECONDS, updateTalents)
 end
 
 local function scheduleProfessionsUpdate()
   readAfterLastChange("professions", CHANGE_DELAY_SECONDS, updateProfessions)
+end
+
+local function scheduleWeaponSpellsUpdate()
+  readAfterLastChange("weaponSpells", CHANGE_DELAY_SECONDS, updateWeaponSpells)
 end
 
 local function displayName()
@@ -920,6 +898,9 @@ local function onEvent(_, event, ...)
     scheduleTalentsUpdate()
   elseif event == "SKILL_LINES_CHANGED" then
     update("professions", professionsKeepingRecipes)
+    scheduleWeaponSpellsUpdate()
+  elseif event == "SPELLS_CHANGED" then
+    scheduleWeaponSpellsUpdate()
   elseif event == "NEW_RECIPE_LEARNED" then
     updateProfessions()
     scheduleProfessionsUpdate()
@@ -938,9 +919,7 @@ local function onEvent(_, event, ...)
   elseif event == "MAIL_SHOW" then
     mailOpen = true
   elseif event == "MAIL_INBOX_UPDATE" then
-    update("mail", mail)
-    update("mailLinks", mailLinks)
-    update("mailReadAt", mailReadTime)
+    updateMail()
   elseif event == "MAIL_CLOSED" then
     mailOpen = false
   elseif event == "MAIL_SEND_SUCCESS" then

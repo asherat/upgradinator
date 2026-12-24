@@ -227,6 +227,7 @@ function save(name: string, savedAt: number, addonVersion: string): FakeFile {
     "[\"characters\"] = {",
     "[\"" + name + "-Hero\"] = {",
     "[\"savedAt\"] = " + savedAt + ",",
+    "[\"level\"] = 44,",
     "[\"character\"] = {",
     "[\"name\"] = \"" + name + "\",",
     "[\"surname\"] = \"Hero\",",
