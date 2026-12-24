@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { QUESTIE } from "../web/src/questie.ts";
-import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, canTakeQuest, questLogQuests, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
@@ -1129,6 +1129,25 @@ test("gear an alt on your side holds unbound in its bags or bank counts as free,
   const groups = planGroups(character, snapshot);
   assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["You have it"]);
   assert.equal(describeSource(groups[0].entries[0].source as ItemSource), "On Bank Alt, in the bank: mail it");
+});
+
+test("one weapon you have is suggested for one hand, two of them or one you can also buy for both", function oneCopyFillsOneHand() {
+  const dagger = sampleItem({ id: 145, name: "Spare Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([dagger]);
+  snapshot.faction = "Horde";
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  function hands(): string[] {
+    return Object.keys(rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot).sort();
+  }
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND"]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 }, bank: { 145: 1 } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { unboundGear: { bags: { 145: [[]] }, bank: {} } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND"]);
+  state.tsm = tsmPrices({ prices: { 145: listed(5000) } });
+  assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
 });
 
 test("a random-suffix item on an alt is scored as the suffix that copy has", function scoresAltSuffix() {

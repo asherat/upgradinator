@@ -4,7 +4,7 @@ import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, charact
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
@@ -474,19 +474,19 @@ function weaponSlotDefinition(slotKey: string): SlotDefinition {
   return slotDefinitionByKey(slotKey) as SlotDefinition;
 }
 
-function fitsBeside(offHand: Candidate, mainHand: Candidate): boolean {
-  return !isWornOnce(mainHand.item) || pairKeyOf(offHand.item) !== pairKeyOf(mainHand.item);
+function fitsOneHandOnly(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+  return isWornOnce(item) || isOnlyCopy(item, snapshot, character, folder);
 }
 
 function mainHandsBeside(offHands: Candidate[], search: SlotSearch): MainHands {
   const bestOffHand = bestGainAmong(offHands);
   const main = rankedIn(Object.assign({}, search, { partners: { mainHand: bestOffHand, offHand: null } }));
   const bestOneHander = main.find(isOneHanded);
-  if (bestOneHander === undefined) {
+  if (bestOneHander === undefined || !fitsOneHandOnly(bestOneHander.item, search.snapshot, search.character, search.folder)) {
     return { main: main, bestOffHand: bestOffHand };
   }
-  const besideBest = offHands.filter(function fits(offHand) {
-    return fitsBeside(offHand, bestOneHander);
+  const besideBest = offHands.filter(function isOtherItem(offHand) {
+    return pairKeyOf(offHand.item) !== pairKeyOf(bestOneHander.item);
   });
   if (bestGainAmong(besideBest) === bestOffHand) {
     return { main: main, bestOffHand: bestOffHand };
@@ -823,7 +823,7 @@ function blockPicks(options: UpgradeOptions, snapshot: Snapshot, character: Char
 
 function blockMainHandPicks(options: UpgradeOptions, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): void {
   for (const pick of picksOf(options)) {
-    if (isWornOnce(pick.item)) {
+    if (fitsOneHandOnly(pick.item, snapshot, character, folder)) {
       blocked.pairKeys.add(pairKeyOf(pick.item));
     }
     blockQuestsOf(pick, snapshot, character, blocked, folder);

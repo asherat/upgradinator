@@ -682,6 +682,26 @@ function ownedSources(item: Item, snapshot: Snapshot, character: Character, fold
   return altGearSources(item, snapshot, character, folder);
 }
 
+function ownedCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
+  let copies = 0;
+  for (const holder of ownHolders(snapshot, character, folder)) {
+    for (const place of OWNED_PLACES) {
+      copies += holder[place][item.id] || 0;
+    }
+  }
+  if (copies > 0) {
+    return copies;
+  }
+  for (const found of altUnboundCopies(item, snapshot, character, folder)) {
+    copies += found.copies.length;
+  }
+  return copies;
+}
+
+export function isOnlyCopy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+  return !isBuyableOnAuctionHouse(item, character, folder) && obtainableSources(item, snapshot, character, folder).every(isOwnedSource) && ownedCopies(item, snapshot, character, folder) === 1;
+}
+
 interface QuestContext {
   questieQuests: Map<number, QuestieQuest>;
   otherFactionQuestIds: Set<number>;
