@@ -1,57 +1,36 @@
-import { latestBuild, wagoTable } from "./wago.ts";
-import type { WagoRow } from "./wago.ts";
 import { simulatorDatabase } from "./wowsims.ts";
 import type { SimulatorDatabase } from "./wowsims.ts";
-import { publicData, writePublicData } from "./public-data.ts";
+import { writePublicData } from "./public-data.ts";
 
 const OUTPUT_FILE = "npc-zones.js";
+const FIRST_NEW_CREATURE_ID = 200000;
 
-function zoneIdsByName(zones: Record<string, string>): Map<string, number> {
-  const ids = new Map<string, number>();
-  const repeated = new Set<string>();
-  for (const [zoneId, name] of Object.entries(zones)) {
-    if (ids.has(name)) {
-      repeated.add(name);
-    }
-    ids.set(name, Number(zoneId));
-  }
-  for (const name of repeated) {
-    ids.delete(name);
-  }
-  return ids;
-}
-
-function knownZoneId(zoneId: number, zones: Record<string, string>, idsByName: Map<string, number>, areaNames: Map<string, string>): number {
-  if (zones[zoneId] !== undefined) {
-    return zoneId;
-  }
-  return idsByName.get(areaNames.get(String(zoneId)) || "") || zoneId;
-}
-
-export function npcZones(database: SimulatorDatabase, zones: Record<string, string>, areaNames: Map<string, string>): Record<string, number> {
-  const idsByName = zoneIdsByName(zones);
-  const npcZoneIds: Record<string, number> = {};
+export function npcZones(database: SimulatorDatabase): Record<string, number> {
+  const zoneIds: Record<string, number> = {};
   for (const npc of database.npcs || []) {
     if (npc.id && npc.zoneId) {
-      npcZoneIds[npc.id] = knownZoneId(npc.zoneId, zones, idsByName, areaNames);
+      zoneIds[npc.id] = npc.zoneId;
     }
   }
-  return npcZoneIds;
+  return zoneIds;
 }
 
-function areaNamesOf(rows: WagoRow[]): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const row of rows) {
-    names.set(row.ID, row.AreaName_lang);
+export function newNpcNames(database: SimulatorDatabase): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const npc of database.npcs || []) {
+    if (npc.id >= FIRST_NEW_CREATURE_ID && npc.name) {
+      names[npc.id] = npc.name.trim();
+    }
   }
   return names;
 }
 
 async function main(): Promise<void> {
-  const areaNames = areaNamesOf(await wagoTable("AreaTable", await latestBuild()));
-  const zones = npcZones(await simulatorDatabase(), publicData("zones.js", "FOREVER_ZONES"), areaNames);
-  writePublicData(OUTPUT_FILE, { FOREVER_NPC_ZONES: zones });
-  console.log("Wrote " + Object.keys(zones).length + " creature zones to web/public/data/" + OUTPUT_FILE);
+  const database = await simulatorDatabase();
+  const zones = npcZones(database);
+  const names = newNpcNames(database);
+  writePublicData(OUTPUT_FILE, { FOREVER_NPC_ZONES: zones, FOREVER_NPC_NAMES: names });
+  console.log("Wrote " + Object.keys(zones).length + " creature zones and " + Object.keys(names).length + " names to web/public/data/" + OUTPUT_FILE);
 }
 
 if (import.meta.main) {

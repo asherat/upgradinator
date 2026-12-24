@@ -71,17 +71,25 @@ function hasKnownPlace(source: ItemSource): boolean {
   return source.type === "world-drop" || Boolean(source.zone);
 }
 
+function creatureVerb(source: ItemSource): string {
+  if (source.type === "vendor") {
+    return "sold by ";
+  }
+  if (!source.npc) {
+    return "drops in ";
+  }
+  return "drops from ";
+}
+
 function sourceLine(teachingName: string, source: ItemSource, index: number): RecipeSourceLine {
   const line: RecipeSourceLine = { key: index, prefix: "", npcUrl: "", npcName: "", suffix: "", coordinates: "", mapAttributes: {}, classes: "recipe-source-line", tabIndex: undefined };
   if (source.type === "vendor" || source.type === "drop") {
-    let verb = "drops from ";
-    if (source.type === "vendor") {
-      verb = "sold by ";
-    }
-    line.prefix = labelled(teachingName, verb);
+    line.prefix = labelled(teachingName, creatureVerb(source));
     line.npcUrl = WOWHEAD_URL + "npc=" + source.npcId;
-    line.npcName = source.npc as string;
-    line.suffix = " in " + source.zone;
+    line.npcName = source.npc || String(source.zone);
+    if (source.npc) {
+      line.suffix = " in " + source.zone;
+    }
   } else {
     line.prefix = recipeSourceText(teachingName, source);
   }

@@ -12,6 +12,7 @@ interface QuestieReader {
   entries: Map<string, string>;
   cache: Map<string, CborValue | null>;
   npcZones: Record<string, number>;
+  npcNames: Record<string, string>;
   bossDrops: BossDrops[];
 }
 
@@ -362,11 +363,15 @@ function npcZoneName(reader: QuestieReader, zones: Zones, row: CborMap, npcId: n
   return zoneName(zones, reader.npcZones[npcId]);
 }
 
+function npcName(reader: QuestieReader, row: CborMap, npcId: number): string {
+  return asText(row[NPC_FIELDS.name], reader.npcNames[npcId] || "");
+}
+
 function npcInfo(reader: QuestieReader, npcId: number): NpcInfo {
   const row = entityScalars(reader, "Npc", npcId);
   return {
     id: npcId,
-    name: asText(row[NPC_FIELDS.name], "Unknown creature"),
+    name: npcName(reader, row, npcId),
     title: asText(row[NPC_FIELDS.title], ""),
     minLevel: asNumber(row[NPC_FIELDS.minLevel]),
     maxLevel: asNumber(row[NPC_FIELDS.maxLevel]),
@@ -519,7 +524,7 @@ function placeAt(kind: string, name: string, title: string, spawn: { zone: strin
 function npcLocation(reader: QuestieReader, zones: Zones, npcId: number): Place {
   const row = entityScalars(reader, "Npc", npcId);
   const spawn = centralSpawn(decodedTocValue(reader, "Npc-" + npcId + "-" + NPC_FIELDS.spawns), row[NPC_FIELDS.zone], zones);
-  return placeAt("npc", asText(row[NPC_FIELDS.name], "Unknown creature"), asText(row[NPC_FIELDS.title], ""), spawn, npcZoneName(reader, zones, row, npcId));
+  return placeAt("npc", npcName(reader, row, npcId), asText(row[NPC_FIELDS.title], ""), spawn, npcZoneName(reader, zones, row, npcId));
 }
 
 function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): Place {
@@ -531,6 +536,29 @@ function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): 
 function dropSource(reader: QuestieReader, zones: Zones, drop: NpcInfo): ItemSource {
   const place = npcLocation(reader, zones, drop.id);
   return { type: "drop", npcId: drop.id, npc: drop.name, zone: place.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank, friendlyTo: drop.friendlyTo };
+}
+
+function isRepeatedPlace(source: ItemSource, listed: ItemSource[]): boolean {
+  return !source.npc && listed.some(function isNamelessThere(other) {
+    return !other.npc && other.zone === source.zone;
+  });
+}
+
+function dropSources(reader: QuestieReader, zones: Zones, drops: NpcInfo[]): ItemSource[] {
+  const sources: ItemSource[] = [];
+  for (const drop of drops) {
+    if (sources.length === MAX_DROP_SOURCES) {
+      break;
+    }
+    const source = dropSource(reader, zones, drop);
+    if (!isRepeatedPlace(source, sources)) {
+      sources.push(source);
+    }
+  }
+  if (drops.length > sources.length) {
+    sources.push({ type: "more-drops", count: drops.length - sources.length });
+  }
+  return sources;
 }
 
 function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: number[]): BossDrops | undefined {
@@ -563,13 +591,7 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
     for (const npcId of dropNpcIds) {
       drops.push(npcInfo(reader, npcId));
     }
-    drops.sort(compareDropSources);
-    for (const drop of drops.slice(0, MAX_DROP_SOURCES)) {
-      sources.push(dropSource(reader, zones, drop));
-    }
-    if (drops.length > MAX_DROP_SOURCES) {
-      sources.push({ type: "more-drops", count: drops.length - MAX_DROP_SOURCES });
-    }
+    sources.push(...dropSources(reader, zones, drops.sort(compareDropSources)));
   }
   const boss = confirmedBoss(reader, itemId, dropNpcIds);
   if (boss !== undefined) {
@@ -828,12 +850,12 @@ function questChain(details: QuestieDetails, questId: number): ChainStep[] {
   return steps;
 }
 
-function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[]): QuestieDetails {
+function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[], npcNames?: Record<string, string>): QuestieDetails {
   const index = indexToc(text);
   if (index.entries.size === 0) {
     throw new Error("QuestieDB holds no records the planner can read.");
   }
-  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, bossDrops: bossDrops || [] };
+  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, npcNames: npcNames || {}, bossDrops: bossDrops || [] };
   const items: Record<string, QuestieItemDetail> = {};
   for (const itemId of itemIds) {
     const itemDetail = itemDetails(reader, zones, itemId);

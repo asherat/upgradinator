@@ -101,6 +101,23 @@ test("a creature with only a spawn point, like a vendor, stands in the zone it s
   assert.deepEqual(places, [["vendor", "The Barrens", 20, 30], ["drop", "Tanaris", 42, 55]]);
 });
 
+test("a creature Questie has no name for takes the simulator's, and one without any is left nameless, once per zone", function namesCreatures() {
+  const toc = buildToc([
+    tocLine("Item-400-2", encodeBase64([1, 2, 3, 4, 5])),
+    tocLine("Npc-1-S", encodeBase64({ 9: 17 })),
+    tocLine("Npc-2-S", encodeBase64({ 9: 17 })),
+    tocLine("Npc-3-S", encodeBase64({ 9: 17 })),
+    tocLine("Npc-4-S", encodeBase64({ 9: 440 })),
+    tocLine("Npc-5-S", encodeBase64({ 1: "Sandscale Raider", 4: 44, 5: 45, 9: 440 }))
+  ]);
+  const details = questie.buildDetails(toc, [400], zones, [], {}, [], { 1: "Elder Minderel", 5: "Another Name" });
+  const drops = details.items[400].sources.map(function describe(source) {
+    return [source.type, source.npc, source.zone, source.count];
+  });
+  assert.deepEqual(drops, [["drop", "Elder Minderel", "The Barrens", undefined], ["drop", "", "The Barrens", undefined], ["drop", "", "Tanaris", undefined], ["more-drops", undefined, undefined, 2]]);
+  assert.equal(questie.buildDetails(toc, [400], zones, []).items[400].sources[2].npc, "Sandscale Raider");
+});
+
 test("an item Questie names no creature for takes the boss confirmed in Forever, and Questie's own creatures win", function confirmedBossesFillGaps() {
   const toc = buildToc([
     tocLine("Item-400-2", encodeBase64([2])),

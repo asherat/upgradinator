@@ -157,6 +157,14 @@ test("a vendor without a spawn point is shown on its zone's map without coordina
   assert.equal(line.classes, "recipe-source-line has-map");
 });
 
+test("a pattern dropped by a creature without a name says only where it drops", function namelessDropPattern() {
+  const state = setUp();
+  patternSoldBy(state, [{ type: "drop", npcId: 260152, npc: "", zone: "Tanaris", x: null, y: null }]);
+  const line = recipeSource(PATTERN_RECIPE, false).lines[0];
+  assert.equal(line.prefix + line.npcName + line.suffix + line.coordinates, "Drops in Tanaris");
+  assert.equal(line.npcUrl, "https://www.wowhead.com/forever/npc=260152");
+});
+
 test("a pattern that drops in a dungeon points at the dungeon's entrance on the zone outside", function dungeonDropPattern() {
   const state = setUp();
   patternSoldBy(state, [{ type: "drop", npcId: 2, npc: "Chief Ukorz", zone: "Zul'Farrak", x: 30, y: 40 }]);
