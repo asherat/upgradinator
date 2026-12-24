@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import "./helpers/globals.ts";
 import { WOW_FOLDER, addonsDirectory, readAddonFile, readSavedVariablesFiles } from "../web/src/wow-folder.ts";
 import { asHandle, fakeFile, fakeFolder, notFound } from "./helpers/fake-folder.ts";
 import type { FakeFolder } from "./helpers/fake-folder.ts";
@@ -34,6 +35,28 @@ function gameFolder(name: string): FakeFolder {
     })
   });
 }
+
+function databaseThatFails(message: string): object {
+  return {
+    open: function open(): object {
+      const request = { error: new Error(message), onerror: function unset(): void { return; } };
+      queueMicrotask(function fail() { request.onerror(); });
+      return request;
+    }
+  };
+}
+
+test("a browser that blocks the site's storage is told to allow it, and any other storage failure keeps its own message", async function explainsBlockedStorage(context) {
+  context.after(function removeDatabase() { Reflect.deleteProperty(globalThis, "indexedDB"); });
+  Object.assign(globalThis, { indexedDB: databaseThatFails("the disk is full") });
+  await assert.rejects(WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey), { message: "the disk is full" });
+  context.mock.getter(globalThis, "localStorage", function blocked(): Storage {
+    throw new Error("Access is denied for this document.");
+  });
+  const told = { message: "Your browser blocks this site's storage. Allow cookies and site data for this site, then reload." };
+  await assert.rejects(WOW_FOLDER.loadHandle(WOW_FOLDER.folderKey), told);
+  await assert.rejects(WOW_FOLDER.storeHandle(WOW_FOLDER.folderKey, asHandle(gameFolder("_forever_"))), told);
+});
 
 test("finds AddOns in the World of Warcraft folder or the _forever_ folder, never an AddOns folder picked as the game", async function findsAddonsInTheWorld() {
   const forever = gameFolder("_forever_");

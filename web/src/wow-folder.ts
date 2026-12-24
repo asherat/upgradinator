@@ -24,6 +24,16 @@ export interface AccountSaveTime {
   modifiedAt: number;
 }
 
+const BLOCKED_STORAGE = "Your browser blocks this site's storage. Allow cookies and site data for this site, then reload.";
+
+function isStorageBlocked(): boolean {
+  try {
+    return !window.localStorage;
+  } catch {
+    return true;
+  }
+}
+
 function openHandleDatabase(): Promise<IDBDatabase> {
   return new Promise(function executeOpen(resolve, reject) {
     const request = indexedDB.open(HANDLE_DATABASE_NAME, HANDLE_DATABASE_VERSION);
@@ -34,6 +44,10 @@ function openHandleDatabase(): Promise<IDBDatabase> {
       resolve(request.result);
     };
     request.onerror = function openFailed() {
+      if (isStorageBlocked()) {
+        reject(new Error(BLOCKED_STORAGE));
+        return;
+      }
       reject(request.error);
     };
   });

@@ -214,6 +214,14 @@ test("each page loads every data script its code reads, apart from data only ano
   }
 });
 
+test("every page has a top bar and keeps its height for the styles that need it", function pagesFollowTopBar() {
+  for (const fileName of PAGES) {
+    assert.match(pageText(fileName), /<header class="topbar">/, fileName);
+    const code = Array.from(pageModules(PAGE_ENTRIES[fileName]).values()).join("\n");
+    assert.match(code, /^ *followTopBarHeight\(\);/m, fileName);
+  }
+});
+
 test("the tool pages bundle none of the gear page's ranking and card modules", function toolPagesLeaveGearModulesOut() {
   const gearModules = [new URL("upgrades.ts", SOURCE_DIRECTORY).href, new URL("ui/upgrade-card.ts", SOURCE_DIRECTORY).href];
   for (const fileName of ["crafting.html", "professions.html"]) {

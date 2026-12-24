@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAKING_PLAN_LABEL, planning, planningLabel, whilePlanning } from "../web/src/ui/planning.ts";
+import { MAKING_PLAN_LABEL, otherTabsSaved, planning, planningLabel, whilePlanning } from "../web/src/ui/planning.ts";
 
 if (globalThis.requestAnimationFrame === undefined) {
   globalThis.requestAnimationFrame = function nextFrame(callback: FrameRequestCallback): number {
@@ -30,10 +30,23 @@ test("a second click while a plan is being made does nothing", async function ig
   assert.deepEqual(made, ["first"]);
 });
 
-test("a plan that fails still frees the buttons", async function freesButtonsOnFailure() {
+test("the buttons wait until a plan is saved, not only worked out", async function waitsForTheSave() {
+  const seen: boolean[] = [];
+  await whilePlanning("form", async function makePlan() {
+    await otherTabsSaved();
+    seen.push(planning.busy);
+  });
+  assert.deepEqual([seen, planning.busy], [[true], false]);
+});
+
+test("a plan that fails still frees the buttons, also when it fails while saving, and the error goes on to the page", async function freesButtonsOnFailure() {
   await assert.rejects(whilePlanning("form", function failToPlan() {
     throw new Error("no prices");
-  }));
+  }), /no prices/);
+  await assert.rejects(whilePlanning("form", async function failToSave() {
+    await otherTabsSaved();
+    throw new Error("not saved");
+  }), /not saved/);
   assert.equal(planning.busy, false);
   assert.equal(planning.key, "");
 });

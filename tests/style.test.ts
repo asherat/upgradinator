@@ -122,16 +122,21 @@ test("the focus ring of a chosen option has another colour than the option, insi
   assert.equal(declared(".mode-button[aria-pressed=\"true\"]:focus-visible", "outline-color"), "var(--accent-fg)");
 });
 
-test("a jump to a slot or one of its parts stops below a top bar of two rows", function jumpBelowTopBar() {
-  const twoRows = 107;
-  for (const selector of [".priority", ".priority-part"]) {
-    assert.ok(parseInt(declared(selector, "scroll-margin-top") as string, 10) > twoRows, selector);
-  }
+test("the spec chooser puts a third spec on a second line where its box is too narrow for three", function specsWrap() {
+  assert.equal(declared(".pane-box .choices", "flex-wrap"), "wrap");
 });
 
-test("the tool pages' side list scrolls by itself while it sticks, and is part of the page on narrow screens", function sideListScrolls() {
+test("a jump or keyboard focus stops below the top bar however tall it is, and at the window's edge where the bar doesn't stick", function jumpBelowTopBar() {
+  assert.equal(declared("html", "scroll-padding-top"), "calc(var(--topbar-height, 100px) + 8px)");
+  assert.equal(declared(".topbar", "position"), "sticky");
+  assert.equal(declared("html", "scroll-padding-top", "@media (max-width: 480px)"), "8px");
+  assert.equal(declared(".topbar", "position", "@media (max-width: 480px)"), "static");
+});
+
+test("the tool pages' side list scrolls by itself while it sticks below the top bar, and is part of the page on narrow screens", function sideListScrolls() {
   assert.equal(declared(".crafting-summary", "position"), "sticky");
-  assert.equal(declared(".crafting-summary", "max-height"), "calc(100vh - 88px)");
+  assert.equal(declared(".crafting-summary", "top"), "calc(var(--topbar-height, 58px) + 14px)");
+  assert.equal(declared(".crafting-summary", "max-height"), "calc(100vh - var(--topbar-height, 58px) - 30px)");
   assert.equal(declared(".crafting-summary", "overflow-y"), "auto");
   assert.equal(declared(".crafting-summary", "position", "@media (max-width: 860px)"), "static");
   assert.equal(declared(".crafting-summary", "max-height", "@media (max-width: 860px)"), "none");

@@ -23,7 +23,7 @@ import type { RecipeSourceView } from "./recipe-sources.ts";
 import type { ExportLine } from "./shopping-export.ts";
 import { TRAINING_REQUIREMENT, altPartsByStage, checklistDone, checklistGroups, crafterTitle, craftsNote, foldHeadTag, foldWrapperTag, isAuctionRow, isBoughtByCharacter, isOwnTally, isVendorRow, requirementRows, stageMaterials, unboughtPatterns, unpaidPostage } from "./profession-checklist.ts";
 import type { AltPart, CharacterLook, ChecklistGroup, ChecklistLine, LessonRow, MaterialRow, RequirementRow, SkipNote, StageAlts } from "./profession-checklist.ts";
-import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, removedPlanNotice, savedGuide, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
+import { PLAN_PATHS, boughtKey, boughtSeenAt, canUndoNewPlan, characterLook, characterSkill, crafterContext, guideForm, ignoredCharactersOf, madeLine, nameOf, newPlanHint, openPlanPath, otherPlanPath, removedPlanNotice, saveWrittenAt, savedGuide, setBoughtTicks, skippedRecipeRows } from "./profession-page.ts";
 import type { NewPlanHint, SkippedRecipeRow } from "./profession-page.ts";
 import { comparison, comparisonNote, comparisonRows } from "./profession-comparison.ts";
 import type { ComparisonRow } from "./profession-comparison.ts";
@@ -467,7 +467,7 @@ function stageRow(saved: SavedGuide, planned: PlannedStage, context: CrafterCont
   const training = trainingLine(planned.rank, guide, context.trainedTo);
   const lessons = patternLessonRows(guide, planned);
   const steps = stageStepRows(saved, planned, context);
-  const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, ownTally: planned.tallies.find(isOwnTally(context.name)), altParts: altParts, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, firstNumber: firstNumber });
+  const groups = checklistGroups(saved, { rankName: planned.rank.name, ownName: context.name, ownTally: planned.tallies.find(isOwnTally(context.name)), altParts: altParts, materials: materials, patterns: lessons, vendorTips: planned.vendorTips, knownRecipeIds: context.knownRecipeIds, lookOf: characterLook, savedAt: saveWrittenAt, firstNumber: firstNumber });
   const requirements = stageRequirements(guide, planned, context.skill, training, trainers);
   const shopping = stageShopping(guide, planned, materials, groups, unpaidFees(requirements, steps, stillCrafted) + unboughtPatterns(groups, stillCrafted));
   return Object.assign(

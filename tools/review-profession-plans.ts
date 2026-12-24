@@ -297,7 +297,7 @@ for (const character of state.settings.characters) {
         page.chooseProfession(profession.name);
         page.guideForm.to = target;
         const started = performance.now();
-        page.makeGuide(planPath);
+        await page.makeGuide(page.planAsked(), planPath);
         const seconds = (performance.now() - started) / 1000;
         const label = character.displayName + " " + planPath + " to " + target;
         if (seconds > slowest.seconds) {

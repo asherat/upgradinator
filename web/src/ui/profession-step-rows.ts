@@ -678,7 +678,11 @@ function firstBatchHint(planned: PlannedStep): string {
   if (planned.firstBatch === null) {
     return "";
   }
-  return "Buy for " + planned.firstBatch + " crafts first. When they're used up, /reload: the plan then shows what's left to buy";
+  let crafts = planned.firstBatch + " crafts first. When they're used up";
+  if (planned.firstBatch === 1) {
+    crafts = "1 craft first. When it's used up";
+  }
+  return "Buy for " + crafts + ", /reload: the plan then shows what's left to buy";
 }
 
 export function stepRow(saved: SavedGuide, planned: PlannedStep, context: CrafterContext): StepRow {
