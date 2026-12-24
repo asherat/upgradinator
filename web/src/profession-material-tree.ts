@@ -1,6 +1,6 @@
 import { chosenSource, collectNodes, craftRecipeOf, recommendedSource, restTotal } from "./crafting-plan.ts";
 import type { MaterialSource, Plan, PlanNode, Supply } from "./crafting-plan.ts";
-import { tickedPrepCount } from "./profession-step-materials.ts";
+import { tickedPrepCount, wholeStepPlans } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
 import type { StepRoutes } from "./profession-step-materials.ts";
 
@@ -191,7 +191,7 @@ function cheapestCandidate(candidates: SourceCandidate[]): MaterialSource {
 
 function stepNodes(planned: PlannedStep): PlanNode[] {
   const nodes: PlanNode[] = [];
-  for (const plan of planned.plans) {
+  for (const plan of wholeStepPlans(planned)) {
     collectNodes(plan.root, nodes);
   }
   return nodes;

@@ -8,7 +8,7 @@ import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
-import { TICKED_PREP, planStepMaterials, stepCraftCheck } from "./profession-step-materials.ts";
+import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStepPlans } from "./profession-step-materials.ts";
 import { firstBatch } from "./profession-batches.ts";
 import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
 import { altsWithSmallMails } from "./profession-tallies.ts";
@@ -517,10 +517,10 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     }
     const plans = planned.plans[index];
     splitOffComponents(entry, tickedComponents(saved, entry.index, prepTicksCountedAfter(saved, entry, context)).concat(craftedComponents(plans, profession)), chanceBonus, context);
-    entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, plans);
-    noteKeptProducts(steps, finished, entry, plans.concat(planned.laterParts[index]));
     entry.plans = plans;
     entry.laterPlans = planned.laterParts[index];
+    entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, wholeStepPlans(entry));
+    noteKeptProducts(steps, finished, entry, wholeStepPlans(entry));
     entry.firstBatch = firstBatchIfLater(batches[index], entry.laterPlans);
   });
   return Object.assign({}, planned, { steps: steps });
