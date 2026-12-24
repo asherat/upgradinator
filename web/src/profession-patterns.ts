@@ -83,10 +83,16 @@ function tryWithoutTheHighestTrainerFees(trial: PatternTrial, guide: Guide): voi
   }
 }
 
+function guidesWithout(trial: PatternTrial, guide: Guide, recipeId: number): Guide[] {
+  variantsLeavingOut(trial, (guide.leftOutRecipeIds || []).concat([recipeId]));
+  return triedGuides(trial).filter(function doesNotTeach(tried) {
+    return !patternIds(tried).includes(recipeId);
+  });
+}
+
 function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
-  const leftOut = guide.leftOutRecipeIds || [];
   return patternIds(guide).map(function skipCostOf(recipeId) {
-    const without = chosenGuide(variantsLeavingOut(trial, leftOut.concat([recipeId])));
+    const without = chosenGuide(guidesWithout(trial, guide, recipeId));
     const skipCost: GuideSkipCost = { recipeId: recipeId, extra: Math.round(netCost(without) - netCost(guide)), stuckAt: without.stuckAt };
     if (skipCost.extra < 0 && without.stuckAt === null && chosenGuide([guide, without]) === guide) {
       skipCost.spendsMore = Math.round(spendOf(without) - spendOf(guide));

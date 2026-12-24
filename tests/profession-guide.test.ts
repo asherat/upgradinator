@@ -5,7 +5,7 @@ import { auction, guideOf, guideStep, inventoryCharacter, inventoryOf, questieDe
 import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
 import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { buildGuide, guideVariants, levelingCosts, netCost } from "../web/src/profession-guide.ts";
+import { buildGuide, guideVariants, lessonRecipeId, levelingCosts, netCost } from "../web/src/profession-guide.ts";
 import { buildGuideCheckingPatterns } from "../web/src/profession-patterns.ts";
 import { SKILL_RANKS, learnCost, patternOf, recipeColor, skillRankAt, skillUpChance, workingOvertimeBonus } from "../web/src/profession-recipes.ts";
 import type { RecipeLevels, TrainingCosts } from "../web/src/profession-recipes.ts";
@@ -2029,6 +2029,31 @@ test("a pattern whose skip lowers the net cost by a poor trade says how much mor
     } finally {
       window.FOREVER_CRAFT_PRODUCTS = undefined;
     }
+  }
+});
+
+test("a pattern's skip note counts the best plan without it, which can teach a pattern the plan leaves out", function skipNoteCountsBestPlan() {
+  const secondPattern = 9001;
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]], teachingItemId: secondPattern },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: { 1: [10, 30, 40, 50], 2: [1, 41, 51, 61], 3: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(60), [WOOL]: auction(220), [BOLT]: auction(260), [PATTERN]: auction(700), [secondPattern]: auction(700) }
+  });
+  window.FOREVER_CRAFTING_ITEMS[secondPattern] = { name: "Pattern: Fancy Linen", quality: "UNCOMMON", icon: 3, vendorPrice: 0 };
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [10, 1, 10, ""], 101: [40, 1, 10, ""], 102: [0, 1, 10, ""] };
+  try {
+    const options = { knownRecipeIds: [3], canCraft: ANYONE, ownedTools: [] };
+    const guide = buildGuideCheckingPatterns("Tailoring", 1, 75, options, currentSupply());
+    const skipped = buildGuideCheckingPatterns("Tailoring", 1, 75, Object.assign({ skippedRecipeIds: [1] }, options), currentSupply());
+    assert.deepEqual(guide.leftOutRecipeIds, [2]);
+    assert.deepEqual(skipped.lessons.map(lessonRecipeId), [2]);
+    assert.deepEqual(guide.skipCosts, [{ recipeId: 1, extra: Math.round(netCost(skipped) - netCost(guide)), stuckAt: null }]);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
   }
 });
 
