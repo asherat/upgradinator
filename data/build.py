@@ -821,7 +821,21 @@ def price_per_item(bundle_price, bundle_size):
     return price
 
 
-def build_crafting_items(recipes, extra_item_ids, books, icons):
+def hidden_crafting_items(hidden_gear, item_ids):
+    crafting_items = {}
+    for gear in hidden_gear:
+        if gear["id"] not in item_ids:
+            continue
+        record = {"name": gear["name"], "quality": gear["quality"], "vendorPrice": 0}
+        if gear["binding"] == "ON_ACQUIRE":
+            record["bindOnPickup"] = True
+        if "icon" in gear:
+            record["icon"] = gear["icon"]
+        crafting_items[gear["id"]] = record
+    return crafting_items
+
+
+def build_crafting_items(recipes, extra_item_ids, books, icons, hidden_gear):
     bundle_sizes = vendor_bundle_sizes()
     bound_on_pickup = bound_on_pickup_ids()
     item_ids = set(extra_item_ids) | set(books)
@@ -833,7 +847,7 @@ def build_crafting_items(recipes, extra_item_ids, books, icons):
         for reagent_id, quantity in recipe["reagents"]:
             item_ids.add(reagent_id)
     items = fetch_many("item", "/data/wow/item/{}", item_ids, "crafting items")
-    crafting_items = {}
+    crafting_items = hidden_crafting_items(hidden_gear, item_ids)
     for item_id, item in items.items():
         record = {
             "name": item["name"],
@@ -1228,7 +1242,16 @@ def area_quest_ids(areas, area_ids):
     for area_name in areas:
         for area_id in area_ids.get(area_name, []):
             quest_ids.extend(area_quests(area_id))
-    return sorted(set(quest_ids))
+    return quest_ids
+
+
+def hidden_quest_ids(hidden_gear, areas):
+    quest_ids = []
+    for item in hidden_gear:
+        for source in item.get("sources", []):
+            if source["zone"] in areas and not is_unreleased_quest(source["quest"]):
+                quest_ids.append(source["questId"])
+    return quest_ids
 
 
 def merged_areas_notice(area_names, area_ids):
@@ -1257,7 +1280,7 @@ def instance_dungeons(instance, tuning_level, part_levels):
     return [{"name": instance, "minLevel": min(part_levels.values(), default=tuning_level)}]
 
 
-def build_dungeons():
+def build_dungeons(hidden_gear):
     area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
     area_ids = {}
     for area in area_index.get("areas", []):
@@ -1280,7 +1303,7 @@ def build_dungeons():
     for name, instance in instances.items():
         areas = [name] + DUNGEON_EXTRA_AREAS.get(name, [])
         dungeon_areas.extend(areas)
-        quest_ids = area_quest_ids(areas, area_ids)
+        quest_ids = sorted(set(area_quest_ids(areas, area_ids) + hidden_quest_ids(hidden_gear, areas)))
         part_levels = group_finder_part_levels(group_finder_rows.get(name, []))
         for dungeon in instance_dungeons(name, instance["level"], part_levels):
             dungeon["areas"] = areas
@@ -1389,7 +1412,8 @@ def main():
     for name, faction in reputation_names().items():
         reputation_names_by_id[int(faction["id"])] = {"name": name, "side": faction["side"]}
     known_item_ids = set(record["id"] for record in compact_items)
-    compact_items.extend(simulator_items(known_item_ids, reputation_names_by_id))
+    hidden_gear = simulator_items(known_item_ids, reputation_names_by_id)
+    compact_items.extend(hidden_gear)
     icons = game_file_icons()
     add_icons(compact_items, icons)
     compact_items.sort(key=record_id)
@@ -1404,11 +1428,11 @@ def main():
     outputs = [
         ("items.js", "FOREVER_ITEMS", compact_items),
         ("zones.js", "FOREVER_ZONES", zone_names_by_id),
-        ("dungeons.js", "FOREVER_DUNGEONS", build_dungeons()),
+        ("dungeons.js", "FOREVER_DUNGEONS", build_dungeons(hidden_gear)),
         ("maps.js", "FOREVER_MAPS", build_maps()),
         ("reputations.js", "FOREVER_REPUTATIONS", reputation_names()),
         ("recipes.js", "FOREVER_RECIPES", recipes),
-        ("crafting-items.js", "FOREVER_CRAFTING_ITEMS", build_crafting_items(recipes, tool_item_ids(tools), rank_books(), icons)),
+        ("crafting-items.js", "FOREVER_CRAFTING_ITEMS", build_crafting_items(recipes, tool_item_ids(tools), rank_books(), icons, hidden_gear)),
         ("tools.js", "FOREVER_TOOLS", tools),
         ("quests.js", "FOREVER_ELITE_QUEST_IDS", elite_quest_ids(quests)),
     ]
