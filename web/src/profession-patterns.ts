@@ -1,8 +1,9 @@
 import type { Supply } from "./crafting-plan.ts";
 import { chosenGuide, guideVariants, hasCost, isPattern, lessonRecipeId, lowestNetGuide, netCost, spendOf } from "./profession-guide.ts";
-import type { Guide, GuideOptions, GuideSkipCost, PlannedGuide } from "./profession-guide.ts";
+import type { Guide, GuideLesson, GuideOptions, GuideSkipCost, PlannedGuide } from "./profession-guide.ts";
 
 const MORE_PATTERN_ROUNDS = 3;
+const HIGHEST_FEES_TRIED = 3;
 
 interface PatternTrial {
   profession: string;
@@ -66,9 +67,14 @@ function tryWithoutEachPattern(trial: PatternTrial, guide: Guide): void {
   }
 }
 
-function tryWithoutEachPaidLesson(trial: PatternTrial, guide: Guide): void {
+function byHighestCost(first: GuideLesson, second: GuideLesson): number {
+  return second.cost - first.cost;
+}
+
+function tryWithoutTheHighestFees(trial: PatternTrial, guide: Guide): void {
   const leftOut = guide.leftOutRecipeIds || [];
-  for (const recipeId of guide.lessons.filter(hasCost).map(lessonRecipeId)) {
+  const highest = guide.lessons.filter(hasCost).sort(byHighestCost).slice(0, HIGHEST_FEES_TRIED);
+  for (const recipeId of highest.map(lessonRecipeId)) {
     variantsLeavingOut(trial, leftOut.concat([recipeId]));
   }
 }
@@ -98,7 +104,7 @@ export function buildGuideCheckingPatterns(profession: string, from: number, to:
     tryWithoutEachPattern(trial, chosenGuide(guides));
     tryWithoutEachPattern(trial, lowestNetGuide(guides));
   }
-  tryWithoutEachPaidLesson(trial, chosenGuide(triedGuides(trial)));
+  tryWithoutTheHighestFees(trial, chosenGuide(triedGuides(trial)));
   const best = chosenGuide(triedGuides(trial));
   best.skipCosts = skipCostsOf(trial, best);
   return best;
