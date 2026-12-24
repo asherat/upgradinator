@@ -432,6 +432,15 @@ test("the plan button offers new plans once the profession has one, and says so 
   }
 });
 
+test("making a plan waits until the whole folder is read, so it never misses the vendors", function waitsForFirstRead() {
+  resetPlanner();
+  state.tsm = tsmPrices({ scope: "Normal-Horde" });
+  state.wowFolderConnected = true;
+  assert.deepEqual([professionFormView().hasNoPrices, professionFormView().makeDisabled], [true, true]);
+  state.folderRead = true;
+  assert.deepEqual([professionFormView().hasNoPrices, professionFormView().makeDisabled], [false, false]);
+});
+
 test("making a plan waits for auction house prices and for the plan being made", function makePlansDisabled() {
   resetPlanner();
   assert.equal(professionFormView().hasNoPrices, true);

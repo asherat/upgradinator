@@ -656,6 +656,9 @@ test("after prices change, says how much a new plan from your current skill woul
   const saved = savedPlan(guide);
   assert.equal(newPlanHint(saved, character, 70), null);
   state.tsm = auctionHouse({ [LINEN]: auction(3000), [WOOL]: auction(300) });
+  state.wowFolderConnected = true;
+  assert.equal(newPlanHint(saved, character, 70), null, "while the folder is still being read");
+  state.folderRead = true;
   assert.deepEqual(newPlanHint(saved, character, 70), { from: 70, text: "A new plan from 70 would cost about 2g 70s less with today's prices, counting the money back." });
   assert.equal(newPlanHint(saved, character, 75)?.text, "A new plan from 75 would cost about 1g 35s less with today's prices, counting the money back.");
   state.tsm = auctionHouse({ [LINEN]: auction(320), [WOOL]: auction(3000) });

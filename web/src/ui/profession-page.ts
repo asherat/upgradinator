@@ -22,6 +22,7 @@ import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
 import { toggledTaskKeys } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
+import { canPricePlans } from "./missing-data.ts";
 import { planning, planningLabel } from "./planning.ts";
 import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
@@ -426,7 +427,7 @@ function crafterInputs(): unknown[] {
 }
 
 export function newPlanHint(saved: SavedGuide | null, character: Character | null, skill: number | null): NewPlanHint | null {
-  if (saved === null || character === null || skill === null || sourceStatus("tsm") !== "found") {
+  if (saved === null || character === null || skill === null || !canPricePlans()) {
     return null;
   }
   const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
@@ -768,7 +769,7 @@ interface ProfessionFormView {
 export function professionFormView(): ProfessionFormView {
   const character = selectedCharacter();
   const path = openPlanPath();
-  const hasNoPrices = sourceStatus("tsm") !== "found";
+  const hasNoPrices = !canPricePlans();
   return {
     characters: characterOptions(),
     selectedSlug: state.settings.selectedCharacterSlug || "",
