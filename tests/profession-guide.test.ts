@@ -1303,6 +1303,18 @@ test("a plan goes to the character and profession it was asked for, whatever is 
   assert.deepEqual([tailoringGuide(character, "easy"), alt?.professionGuides], [plan, undefined]);
 });
 
+test("skills no plan can use are replaced in the form by the ones the plan is made for", function showsUsedSkills() {
+  setUp(LINEN_OR_WOOL);
+  const seen: number[][] = [];
+  for (const [from, to] of [[200, 100], ["", ""], [-3, 0], [70.5, 80.5], [400, 500], [70, 80]]) {
+    Object.assign(guideForm, { from: from, to: to });
+    const asked = planAsked();
+    assert.deepEqual([guideForm.from, guideForm.to], [asked.from, asked.to]);
+    seen.push([asked.from, asked.to]);
+  }
+  assert.deepEqual(seen, [[200, 201], [1, 2], [1, 2], [70, 80], [299, 300], [70, 80]]);
+});
+
 test("a plan whose character is removed while it is made is dropped", async function dropsPlanOfRemovedCharacter() {
   const character = setUp(LINEN_OR_WOOL);
   startTailoringAt70(character);

@@ -28,7 +28,9 @@ function movedDown(): void {
 }
 
 function quantityChanged(event: Event): void {
-  changeQuantity(props.index, (event.target as HTMLInputElement).value);
+  const field = event.target as HTMLInputElement;
+  changeQuantity(props.index, field.value);
+  field.value = view.value.quantity;
 }
 
 </script>

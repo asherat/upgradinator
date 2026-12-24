@@ -377,9 +377,9 @@ export interface AskedPlan {
 }
 
 export function planAsked(): AskedPlan {
-  const from = Math.max(1, Math.min(MAX_SKILL - 1, Math.floor(guideForm.from)));
-  const to = Math.max(from + 1, Math.min(MAX_SKILL, Math.floor(guideForm.to)));
-  return { slug: state.settings.selectedCharacterSlug, profession: guideForm.profession, from: from, to: to, usesCooldowns: guideForm.usesCooldowns };
+  guideForm.from = Math.max(1, Math.min(MAX_SKILL - 1, Math.floor(guideForm.from)));
+  guideForm.to = Math.max(guideForm.from + 1, Math.min(MAX_SKILL, Math.floor(guideForm.to)));
+  return { slug: state.settings.selectedCharacterSlug, profession: guideForm.profession, from: guideForm.from, to: guideForm.to, usesCooldowns: guideForm.usesCooldowns };
 }
 
 export async function makeGuide(asked: AskedPlan, path: PlanPath, alongside?: boolean): Promise<void> {
