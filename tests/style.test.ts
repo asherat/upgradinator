@@ -112,3 +112,10 @@ test("the button that removes a pick you can't reach is red on a plain backgroun
   assert.equal(declared(".is-off-path .pick-toggle", "color"), "var(--gain-negative)");
   assert.equal(declared(".is-off-path .pick-toggle", "background"), "var(--surface)");
 });
+
+test("the focus ring of a chosen option has another colour than the option, inside the box that cuts off what sticks out", function choiceFocusRing() {
+  assert.equal(declared(".choice input:checked + span", "background"), "var(--accent)");
+  assert.equal(declared(".choice input:checked:focus-visible + span", "outline-color"), "var(--accent-fg)");
+  assert.equal(declared(".choices", "overflow"), "hidden");
+  assert.equal(declared(".choice input:focus-visible + span", "outline-offset"), "-4px");
+});
