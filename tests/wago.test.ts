@@ -14,3 +14,9 @@ test("a column the game table doesn't have stops the build instead of reading as
   const [page] = parseCsv("<!doctype html>\n<title>Just a moment</title>\n");
   assert.throws(function readId() { return page.ID; }, /The game files have no column ID/);
 });
+
+test("an answer without rows, such as a web page on one line, stops the build instead of emptying a data file", function refusesEmptyTables() {
+  for (const answer of ["<!doctype html><title>Just a moment</title>", "ID,SellPrice\n", ""]) {
+    assert.throws(function readAnswer() { parseCsv(answer); }, /without rows/);
+  }
+});

@@ -908,8 +908,11 @@ def wago_table(table_name):
     if not cache_file.exists():
         write_atomically(cache_file, download_text(f"{WAGO_HOST}/db2/{table_name}/csv?build={build}", 60))
         time.sleep(WAGO_THROTTLE_SECONDS)
-    wago_tables[(build, table_name)] = list(csv.DictReader(io.StringIO(cache_file.read_text())))
-    return wago_tables[(build, table_name)]
+    rows = list(csv.DictReader(io.StringIO(cache_file.read_text())))
+    if not rows:
+        raise RuntimeError(f"wago.tools gave no rows for {table_name}.")
+    wago_tables[(build, table_name)] = rows
+    return rows
 
 
 def map_region(assignment):

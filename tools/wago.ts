@@ -99,6 +99,9 @@ const ONLY_KNOWN_COLUMNS = new Proxy({}, { get: refuseMissingColumn });
 
 export function parseCsv(text: string): WagoRow[] {
   const records = csvRecords(text);
+  if (records.length < 2) {
+    throw new Error("wago.tools gave a table without rows: " + text.slice(0, 80));
+  }
   const header = records[0];
   const rows: WagoRow[] = [];
   for (const values of records.slice(1)) {

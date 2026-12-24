@@ -395,6 +395,14 @@ class CacheTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertFalse(build.is_fresh_cache(Path(directory) / "never.json"))
 
+    @mock.patch.object(build, "WAGO_THROTTLE_SECONDS", 0)
+    @mock.patch.object(build, "current_wago_build", return_value="1.60.1.71619")
+    @mock.patch.object(build, "download_text", return_value="<!doctype html><title>Just a moment</title>")
+    def test_refuses_a_game_table_without_rows(self, download_text, current_wago_build):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(build, "CACHE_DIR", Path(directory)):
+            with self.assertRaisesRegex(RuntimeError, "no rows for ItemAppearance"):
+                build.wago_table("ItemAppearance")
+
 
 class WagoBuildTest(unittest.TestCase):
     def setUp(self):
