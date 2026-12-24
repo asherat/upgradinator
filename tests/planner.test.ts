@@ -820,6 +820,14 @@ test("an assassination rogue uses daggers from 40, when Mutilate can be learned;
   assert.equal(suitsSpec(sword, "rogue-combat", snapshot, state), true);
 });
 
+test("an item usable only past the look-ahead is turned down before its gain is worked out", function turnsDownLaterItemsFirst() {
+  const later = sampleItem({ id: 160, usableLevel: 60, stats: {}, sources: [questSource(960, "Late Errand", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([later]);
+  assert.equal(candidateVerdict(slotOf("HEAD"), later, snapshot, character, LOOKAHEAD_LEVELS, state), "beyond-look-ahead");
+  snapshot.level = 60;
+  assert.equal(candidateVerdict(slotOf("HEAD"), later, snapshot, character, LOOKAHEAD_LEVELS, state), "small-gain");
+});
+
 test("slots are ordered by their biggest improvement, even if it needs a level or two", function ordersSlotsByImprovement() {
   function quest(questId: number): ItemSource[] {
     return [questSource(questId, "Quest " + questId, "Stranglethorn Vale")];

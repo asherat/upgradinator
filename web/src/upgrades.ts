@@ -364,6 +364,9 @@ function wearRejection(search: SlotSearch, item: Item): Rejection | null {
   if (!isReputationWithinReach(item, search.snapshot, search.folder)) {
     return "reputation";
   }
+  if (itemUsableLevel(item, search.snapshot, search.folder) > search.maximumLevel) {
+    return "beyond-look-ahead";
+  }
   return null;
 }
 
@@ -639,9 +642,6 @@ function addPlaceUpgrade(found: PlaceUpgrades, placeName: string, slotDefinition
 }
 
 function canComeFromNextLeg(item: Item, search: SlotSearch): boolean {
-  if (itemUsableLevel(item, search.snapshot, search.folder) > search.maximumLevel) {
-    return false;
-  }
   const sources = obtainableSources(item, search.snapshot, search.character, search.folder);
   return !sources.some(isOwnedSource) && sources.some(isQuestOrDrop) && questLogQuests(sources, search.snapshot).length === 0;
 }
