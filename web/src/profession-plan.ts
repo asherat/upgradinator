@@ -1,4 +1,4 @@
-import { MADE_EARLIER, collectNodes } from "./crafting-plan.ts";
+import { MADE_EARLIER, cheapestRecipeFor, collectNodes } from "./crafting-plan.ts";
 import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import { heldValueOf } from "./money-back.ts";
@@ -8,7 +8,7 @@ import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem, toolsFirst } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
-import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStep, wholeStepPlans } from "./profession-step-materials.ts";
+import { TICKED_PREP, itemsCraftedForSkill, planStepMaterials, stepCraftCheck, wholeStep, wholeStepPlans } from "./profession-step-materials.ts";
 import { firstBatch } from "./profession-batches.ts";
 import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
 import { altsWithSmallMails, craftingAlts } from "./profession-tallies.ts";
@@ -352,7 +352,7 @@ function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus:
 }
 
 function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
-  return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
+  return itemsCraftedForSkill(step).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
 }
 
 export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
@@ -385,7 +385,18 @@ function withoutBoughtKept(saved: SavedGuide, step: GuideStep): GuideStep {
   return Object.assign({}, step, { keptToSell: stillKept });
 }
 
-export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
+function partsMadeBy(step: GuideStep, skill: number, chanceBonus: number, supply: Supply): [number, number][] {
+  const made: [number, number][] = [];
+  for (const itemId of itemsCraftedForSkill(step)) {
+    const recipe = cheapestRecipeFor(itemId, supply);
+    if (recipe !== null) {
+      made.push([itemId, Math.ceil(expectedCrafts(recipe.id, step.from, skill, chanceBonus) - WHOLE_TOLERANCE) * recipe.quantity]);
+    }
+  }
+  return made;
+}
+
+export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number, supply: Supply): GuideStep {
   if (skill === null || skill <= step.from || skill >= step.to) {
     return step;
   }
@@ -395,7 +406,7 @@ export function partLeft(step: GuideStep, skill: number | null, chanceBonus: num
   }
   const share = Math.min(1, expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / wholeCrafts);
   const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - WHOLE_TOLERANCE)));
-  return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share, underway: true });
+  return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share, partsMade: partsMadeBy(step, skill, chanceBonus, supply) });
 }
 
 function partDone(step: GuideStep, left: GuideStep): GuideStep | null {
@@ -506,7 +517,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
   const profession = saved.guide.profession;
   const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
   const lefts = saved.guide.steps.map(function leftOf(step) {
-    return partLeft(step, context.skill, chanceBonus);
+    return partLeft(step, context.skill, chanceBonus, supply);
   });
   const steps = saved.guide.steps.map(function stepOf(step, index) {
     return unplannedStep(saved, step, index, context.skill, lefts[index]);

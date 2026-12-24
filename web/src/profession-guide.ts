@@ -39,7 +39,7 @@ export interface GuideStep {
   keptHeld?: [number, number][];
   extraCrafts?: [number, number][];
   backSoFar?: number;
-  underway?: boolean;
+  partsMade?: [number, number][];
 }
 
 export interface GuideOptions {

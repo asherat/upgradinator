@@ -1,4 +1,4 @@
-import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, isOnAnUnusedCooldown, keepSpareParts, planEntries } from "./crafting-plan.ts";
+import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, isOnAnUnusedCooldown, keepSpareParts, planEntries, stockAvailable } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import { recipeLevels } from "./profession-recipes.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
@@ -156,6 +156,16 @@ function setAsideKept(pool: StockPool, step: GuideStep): SetAside[] {
   return aside;
 }
 
+function setAsideUnmadeParts(pool: StockPool, step: GuideStep, made: MadeForStep[], position: number): SetAside[] {
+  const aside: SetAside[] = [];
+  for (const [itemId, count] of step.partsMade || []) {
+    if (!isMadeForStep(made, position, itemId)) {
+      setAsideFrom(pool.get(itemId) || [], stockAvailable(pool, itemId) - count, aside);
+    }
+  }
+  return aside;
+}
+
 function setAsideMadeAfter(pool: StockPool, position: number): SetAside[] {
   const aside: SetAside[] = [];
   for (const holding of Array.from(pool.values()).flat()) {
@@ -292,16 +302,17 @@ function isCraftedBefore(routes: StepRoutes, position: number, itemId: string): 
 }
 
 function routedOptions(options: PlanOptions, routes: StepRoutes, step: GuideStep, position: number): PlanOptions {
-  const route: Record<string, PlanMode> = Object.assign({}, routes[position]);
+  const route = Object.assign({}, routes[position]);
   for (const itemId of Object.keys(route)) {
     if (route[itemId] !== "craft" && isCraftedBefore(routes, position, itemId)) {
       delete route[itemId];
     }
   }
-  if (step.underway) {
-    Object.assign(route, craftModes(itemsCraftedForSkill(step)));
+  const restChoices: Record<string, PlanMode> = Object.assign({}, route, options.restChoices);
+  if (step.partsMade !== undefined) {
+    Object.assign(restChoices, craftModes(itemsCraftedForSkill(step)));
   }
-  return Object.assign({}, options, { restChoices: Object.assign({}, route, options.restChoices) });
+  return Object.assign({}, options, { restChoices: restChoices });
 }
 
 function noPlans(): Plan[] {
@@ -314,9 +325,11 @@ function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], op
   const ticked = progress.made.map(tickedHolding);
   const planned: StepPlans = { plans: [], doneParts: [], laterParts: steps.map(noPlans) };
   function planPart(part: GuideStep, position: number): Plan[] {
+    const aside = setAsideUnmadeParts(pool, part, progress.made, position);
     addMadeForStep(pool, progress.made, ticked, position);
     const plans = planInStock(pool, products, part, position, overrides[position], routedOptions(options, routes, part, position), supply);
     dropMadeForStep(pool, progress.made, position);
+    returnSetAside(aside);
     return plans;
   }
   steps.forEach(function planFirstPart(step, position) {
@@ -403,7 +416,7 @@ function craftModes(itemIds: number[]): Record<string, PlanMode> {
 }
 
 function forcedModes(step: GuideStep, made: MadeForStep[], position: number): Record<string, PlanMode> {
-  if (step.underway) {
+  if (step.partsMade !== undefined) {
     return {};
   }
   return craftModes(itemsCraftedForSkill(step).filter(function isNotMade(itemId) {

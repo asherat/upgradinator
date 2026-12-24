@@ -172,7 +172,7 @@ export function remainingNetCost(saved: SavedGuide, context: CrafterContext, sup
   const remaining = guide.steps.filter(function isLeft(step) {
     return step.to > fromSkill;
   }).map(function partLeftOf(step) {
-    return partLeft(step, fromSkill, chanceBonus);
+    return partLeft(step, fromSkill, chanceBonus, supply);
   });
   const materials = planMaterials(saved, context, supply, remaining, {}, { made: [], finished: [], doneParts: [], laterParts: [] });
   const todays = stepsToday(saved, supply, remaining, materials);
