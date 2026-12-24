@@ -410,6 +410,24 @@ test("Refresh keeps a ring pick while it beats either worn ring, filed under the
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Middling Ring"]);
 });
 
+test("Refresh drops a planned trinket of a group you can wear only one of once another is worn, unless it beats that one", function dropsLimitedPick() {
+  const planned = sampleItem({ id: 75, name: "Raider's Seal", slot: "TRINKET", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
+  const { character, snapshot } = resetPlanner([planned]);
+  const saved = window.FOREVER_ITEM_LIMITS;
+  window.FOREVER_ITEM_LIMITS = { categories: { 75: 715, 76: 715, 77: 715 }, unique: [] };
+  try {
+    togglePick("TRINKET_2", planned);
+    assert.deepEqual(pruneGearPlan(character, snapshot), []);
+    snapshot.equipment.TRINKET_1 = sampleItem({ id: 76, name: "Weak Seal", slot: "TRINKET", stats: { AGILITY: 2 } });
+    assert.deepEqual(pruneGearPlan(character, snapshot), []);
+    assert.deepEqual(characterPlan(character), { TRINKET_1: [{ itemId: 75 }] });
+    snapshot.equipment.TRINKET_1 = sampleItem({ id: 77, name: "Voodoo Seal", slot: "TRINKET", stats: { AGILITY: 8 } });
+    assert.deepEqual(pruneGearPlan(character, snapshot), ["Raider's Seal"]);
+  } finally {
+    window.FOREVER_ITEM_LIMITS = saved;
+  }
+});
+
 test("Refresh drops a ring moved to the other slot when that slot already plans the same ring", function dropsMovedDuplicate() {
   const ring = sampleItem({ id: 79, name: "Twin Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot } = resetPlanner([ring]);

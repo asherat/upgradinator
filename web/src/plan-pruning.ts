@@ -1,4 +1,5 @@
 import "./legacy.ts";
+import { isLimitWorn } from "./item-limits.ts";
 import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
 import { itemById } from "./sources.ts";
@@ -100,9 +101,14 @@ function keptSlot(slotKey: string, pick: PlanPick, item: Item, context: PruneCon
   return upgradedSlot(slotKey, item, context, partnerGain);
 }
 
+function canBeWornIn(slotKey: string, item: Item, snapshot: Snapshot): boolean {
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  return slotDefinition !== null && !isLimitWorn(item, slotDefinition, snapshot);
+}
+
 function upgradedSlot(slotKey: string, item: Item, context: PruneContext, partnerGain: number): string | null {
   for (const key of pairKeys(slotKey)) {
-    if (beatsWornItem(key, item, context.weights, context.snapshot, partnerGain)) {
+    if (canBeWornIn(key, item, context.snapshot) && beatsWornItem(key, item, context.weights, context.snapshot, partnerGain)) {
       return key;
     }
   }
