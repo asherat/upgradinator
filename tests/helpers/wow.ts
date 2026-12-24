@@ -164,7 +164,7 @@ player = {
   name = "Testa", surname = "Hero", guid = "Player-1234-0012D687", className = "Druid", classFile = "DRUID",
   race = "Tauren", raceFile = "Tauren", raceId = 6, faction = "Horde", level = 44, money = 123456, pvp = true,
   links = {}, icons = {}, completedQuests = {}, questLog = {}, completeQuests = {}, factions = {},
-  containerSlots = {}, containers = {}, inbox = {}, sendSlots = {}, openProfession = nil, recipes = {}, equipLocations = {}
+  containerSlots = {}, containers = {}, inbox = {}, sendSlots = {}, openProfession = nil, recipes = {}, equipLocations = {}, knownSpells = {}
 }
 
 function hooksecurefunc(owner, name, hook)

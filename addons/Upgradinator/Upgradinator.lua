@@ -82,6 +82,7 @@ local function attachToSavedVariables()
   end
   UpgradinatorDB.addonVersion = ADDON_VERSION
   UpgradinatorDB.rejectedEvents = rejectedEvents
+  UpgradinatorDB.failedReads = {}
   local key = characterKey()
   if isAnotherCharacter(UpgradinatorDB.characters[key]) then
     UpgradinatorDB.characters[key] = nil
@@ -91,12 +92,25 @@ local function attachToSavedVariables()
   current = UpgradinatorDB.characters[key]
 end
 
-local function update(field, reader)
+local function read(field, reader)
   local succeeded, value = pcall(reader)
-  if succeeded and value ~= nil then
+  if succeeded then
+    UpgradinatorDB.failedReads[field] = nil
+    return value
+  end
+  UpgradinatorDB.failedReads[field] = tostring(value)
+  return nil
+end
+
+local function save(field, value)
+  if value ~= nil then
     current[field] = value
     current.savedAt = time()
   end
+end
+
+local function update(field, reader)
+  save(field, read(field, reader))
 end
 
 local function identity()

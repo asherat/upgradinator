@@ -86,6 +86,16 @@ test("a read that fails or comes back empty keeps what was saved before", async 
   wow.close();
 });
 
+test("a read that fails is named in the save with its error, and leaves it once it works again", async function namesFailedReads() {
+  const wow = await playedCharacter("UpgradinatorDB = { dataVersion = 1, failedReads = { bags = \"an old error\" }, characters = {} }");
+  await wow.run("workingGetMoney = GetMoney; GetMoney = nil; fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.match(String(await wow.run("return UpgradinatorDB.failedReads.money")), /attempt to call a nil value/);
+  assert.equal(await wow.run("return UpgradinatorDB.failedReads.bags == nil and UpgradinatorDB.failedReads.level == nil"), true);
+  await wow.run("GetMoney = workingGetMoney; fireEvent(\"PLAYER_MONEY\")");
+  assert.equal(await wow.run("return UpgradinatorDB.failedReads.money == nil"), true);
+  wow.close();
+});
+
 const TWO_TALENT_GROUPS = [
   "GetNumSpecGroups = function() return 2 end",
   "talentState = { activeGroup = 1, meleeHit = 5, spellHit = 0 }",
