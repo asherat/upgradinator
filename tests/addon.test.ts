@@ -164,7 +164,7 @@ function heroWithDetails(): string[] {
   });
   const details = ["[\"equipmentDetails\"] = {"].concat(
     detailLines("BACK", CLOAK_LINK, { name: "Hawk Cloak", quality: 2, itemLevel: 35, requiredLevel: 30, itemType: "Armor", itemSubType: "Cloth", equipLocation: "INVTYPE_CLOAK" }, { ITEM_MOD_STRENGTH_SHORT: 3, RESISTANCE0_NAME: 23, ITEM_MOD_AGILITY_SHORT: 7 }),
-    detailLines("MAIN_HAND", STAFF_LINK, { name: "Old Staff", quality: 2, itemLevel: 30, requiredLevel: 25, itemType: "Weapon", itemSubType: "Staves", equipLocation: "INVTYPE_2HWEAPON" }, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT: 15.17241382598877, ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT: 6, ITEM_MOD_SPELL_POWER_SHORT: 26, RESISTANCE5_NAME: 5 }),
+    detailLines("MAIN_HAND", STAFF_LINK, { name: "Old Staff", quality: 2, itemLevel: 30, requiredLevel: 25, itemType: "Weapon", itemSubType: "Staves", equipLocation: "INVTYPE_2HWEAPON" }, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT: 15.17241382598877, ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT: 6, ITEM_MOD_PHYSICAL_DAMAGE_DONE_SHORT: 2, ITEM_MOD_SPELL_POWER_SHORT: 26, RESISTANCE5_NAME: 5 }),
     detailLines("SHIRT", "|cnIQ1:|Hitem:301::::::::44:1484::75:::::::|h[Other Shirt]|h|r", { name: "Other Shirt", quality: 1, equipLocation: "INVTYPE_BODY" }, { ITEM_MOD_STAMINA_SHORT: 9 }),
     ["},"]
   );
@@ -185,7 +185,7 @@ test("gear the planner's item data lacks gets the stats the addon read in game",
   const staff = worn(snapshot, "MAIN_HAND");
   assert.equal(staff.slot, "TWOHWEAPON");
   assert.deepEqual(staff.weapon, { damagePerSecond: 15.17 });
-  assert.deepEqual(staff.stats, { BONUS_STAT_SHADOW_DAMAGE_DONE: 6, SPELL_POWER: 26 });
+  assert.deepEqual(staff.stats, { BONUS_STAT_SHADOW_DAMAGE_DONE: 6, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 2, SPELL_POWER: 26 });
   assert.deepEqual(worn(snapshot, "SHIRT").stats, {});
   assert.deepEqual(worn(snapshot, "FEET").stats, { INTELLECT: 4, SPIRIT: 4 });
 });
