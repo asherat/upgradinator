@@ -149,6 +149,19 @@ class NotFoundTest(unittest.TestCase):
             build.refuse_mostly_not_found("quests", 100, 10)
 
 
+class WagoTableTest(unittest.TestCase):
+    @mock.patch.object(build.time, "sleep")
+    @mock.patch.object(build, "current_wago_build", return_value="test-build")
+    @mock.patch.object(build, "download_text", side_effect=["<!doctype html>\n<title>Just a moment</title>\n", "ID,SellPrice\n25,7\n"])
+    def test_does_not_keep_a_web_page_answered_instead_of_a_table(self, download_text, current_wago_build, sleep):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(build, "CACHE_DIR", Path(folder)), mock.patch.dict(build.wago_tables, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "no rows"):
+                build.wago_table("ItemSparse")
+            self.assertEqual(build.wago_table("ItemSparse")[0]["SellPrice"], "7")
+            build.wago_tables.clear()
+            self.assertEqual(build.wago_table("ItemSparse")[0]["SellPrice"], "7")
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -300,6 +313,16 @@ class DungeonNameTest(unittest.TestCase):
     }.get)
     def test_keeps_the_dungeon_finder_level_when_the_group_finder_lacks_it(self, wago_table, cached_get):
         self.assertEqual(build.build_dungeons([])[0]["minLevel"], 13)
+
+    @mock.patch.object(build, "cached_get", return_value={"areas": []})
+    @mock.patch.object(build, "wago_table", side_effect={
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "13"}],
+        "LFGDungeons": [{"Name_lang": "Ragefire Chasm", "TypeID": "0", "Field_1_60_2": "0", "ContentTuningID": "1"}],
+        "GroupFinderActivity": [],
+    }.get)
+    def test_stops_when_the_dungeon_table_has_no_faction_column(self, wago_table, cached_get):
+        with self.assertRaisesRegex(KeyError, "Faction"):
+            build.build_dungeons([])
 
     @mock.patch.object(build, "cached_get", return_value={"areas": []})
     @mock.patch.object(build, "wago_table", side_effect={

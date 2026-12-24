@@ -99,7 +99,7 @@ const ONLY_KNOWN_COLUMNS = new Proxy({}, { get: refuseMissingColumn });
 
 export function parseCsv(text: string): WagoRow[] {
   const records = csvRecords(text);
-  if (records.length < 2) {
+  if (records.length < 2 || text.startsWith("<")) {
     throw new Error("wago.tools gave a table without rows: " + text.slice(0, 80));
   }
   const header = records[0];
@@ -116,9 +116,12 @@ export function parseCsv(text: string): WagoRow[] {
 
 export async function wagoTable(tableName: string, build: string): Promise<WagoRow[]> {
   const cacheFile = path.join(TABLE_DIRECTORY, build, tableName + ".csv");
-  if (!fs.existsSync(cacheFile)) {
-    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-    fs.writeFileSync(cacheFile, await download(WAGO_HOST + "/db2/" + tableName + "/csv?build=" + build));
+  if (fs.existsSync(cacheFile)) {
+    return parseCsv(fs.readFileSync(cacheFile, "utf8"));
   }
-  return parseCsv(fs.readFileSync(cacheFile, "utf8"));
+  const text = String(await download(WAGO_HOST + "/db2/" + tableName + "/csv?build=" + build));
+  const rows = parseCsv(text);
+  fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+  fs.writeFileSync(cacheFile, text);
+  return rows;
 }

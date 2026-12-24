@@ -900,17 +900,25 @@ def add_recipe_cooldowns(recipes):
             recipe["cooldown"] = seconds
 
 
+def wago_rows(table_name, text):
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if not rows or text.startswith("<"):
+        raise RuntimeError(f"wago.tools gave no rows for {table_name}.")
+    return rows
+
+
 def wago_table(table_name):
     build = current_wago_build()
     if (build, table_name) in wago_tables:
         return wago_tables[(build, table_name)]
     cache_file = CACHE_DIR / "wago" / build / f"{table_name}.csv"
-    if not cache_file.exists():
-        write_atomically(cache_file, download_text(f"{WAGO_HOST}/db2/{table_name}/csv?build={build}", 60))
+    if cache_file.exists():
+        rows = wago_rows(table_name, cache_file.read_text())
+    else:
+        text = download_text(f"{WAGO_HOST}/db2/{table_name}/csv?build={build}", 60)
+        rows = wago_rows(table_name, text)
+        write_atomically(cache_file, text)
         time.sleep(WAGO_THROTTLE_SECONDS)
-    rows = list(csv.DictReader(io.StringIO(cache_file.read_text())))
-    if not rows:
-        raise RuntimeError(f"wago.tools gave no rows for {table_name}.")
     wago_tables[(build, table_name)] = rows
     return rows
 
@@ -1299,7 +1307,7 @@ def build_dungeons(hidden_gear):
         name = instance_name(row["Name_lang"])
         level = tuning_levels.get(row["ContentTuningID"], 0)
         if name not in instances:
-            instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row.get("Faction", ""))}
+            instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row["Faction"])}
         instances[name]["level"] = min(instances[name]["level"], level)
     dungeons = []
     dungeon_areas = []
