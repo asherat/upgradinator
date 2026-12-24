@@ -80,6 +80,15 @@ export function reputationRequirementText(item: Item, snapshot: Snapshot, folder
   return requirement.text + " (you're " + current + ")";
 }
 
+function vendorFactionName(factionId: number): string | null {
+  for (const [vendorFactionId, name] of Object.values(window.FOREVER_VENDOR_REPUTATIONS?.templates || {})) {
+    if (vendorFactionId === factionId) {
+      return name;
+    }
+  }
+  return null;
+}
+
 function factionName(factionId: number): string | null {
   const reputations = window.FOREVER_REPUTATIONS || {};
   for (const name of Object.keys(reputations)) {
@@ -87,7 +96,7 @@ function factionName(factionId: number): string | null {
       return name;
     }
   }
-  return null;
+  return vendorFactionName(factionId);
 }
 
 export function reputationNeedText(factionId: number, tier: number, standings: Standings): string {

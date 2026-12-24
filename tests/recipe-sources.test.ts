@@ -117,6 +117,9 @@ test("a vendor's pattern that needs a standing you don't have yet says so", func
   try {
     patternSoldBy(state, [vendor(1, "Quartermaster", "Tanaris", "AH")]);
     assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Timbermaw Hold - Honored (you're Neutral)");
+    window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: { 1254: [749, "Hydraxian Waterlords"] }, patterns: { [PATTERN]: [749, 6] } };
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Hydraxian Waterlords - Revered (you're Neutral)");
+    window.FOREVER_VENDOR_REPUTATIONS.patterns = { [PATTERN]: [576, 5] };
     state.snapshots["test-hero"].reputations = { 576: 4 };
     assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Timbermaw Hold - Honored (you're Friendly)");
     assert.deepEqual(prefixes(vendorPatternSource(PATTERN_RECIPE, PATTERN)), ["Sold by Quartermaster in Tanaris (45.0, 58.0)"]);
