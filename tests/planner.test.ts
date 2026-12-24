@@ -97,6 +97,13 @@ test("every spec preset weighs the stat its gain badge counts in at exactly 1", 
   }
 });
 
+test("rogues and ferals weigh the physical damage some gear adds to every hit", function weighsPhysicalDamage() {
+  const presets = window.GAME_RULES.specPresets;
+  const weighing = Object.keys(presets).filter(function weighsIt(name) { return presets[name].weights.BONUS_STAT_PHYSICAL_DAMAGE_DONE > 0; });
+  assert.deepEqual(weighing, ["feral-cat", "feral-bear", "rogue-combat", "rogue-assassination", "rogue-subtlety"]);
+  assert.equal(itemScore(sampleItem({ stats: { AGILITY: 1, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 2 } }), { AGILITY: 2, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 8 }, "FINGER"), 18);
+});
+
 function closeTo(actual: number, expected: number): boolean {
   return Math.abs(actual - expected) < 0.000001;
 }

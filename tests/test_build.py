@@ -221,6 +221,9 @@ class SimulatorItemTest(unittest.TestCase):
         self.assertEqual(build.simulator_stats({"4": 36, "5": 36}), {"SPELL_POWER": 36})
         self.assertEqual(build.simulator_stats({"4": 22, "5": 7}), {"SPELL_HEALING_DONE": 22, "SPELL_DAMAGE_DONE": 7})
 
+    def test_reads_physical_damage_and_health_regeneration(self):
+        self.assertEqual(build.simulator_stats({"37": 2, "39": 12}), {"BONUS_STAT_PHYSICAL_DAMAGE_DONE": 2, "HEALTH_REGEN": 12})
+
     def test_reads_reputation_requirements(self):
         item = self.sample(sources=[{"rep": {"repFactionId": 530, "repLevel": 6}}])
         record = build.compact_simulator_item(item, {}, {530: {"name": "Darkspear Trolls", "side": "HORDE"}}, {})
