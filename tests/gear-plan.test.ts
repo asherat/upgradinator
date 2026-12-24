@@ -307,6 +307,31 @@ test("Refresh keeps a pick whose item left the game data, and leaves a plan of a
   assert.equal(planGroups(character, snapshot).length, 1);
 });
 
+test("a pick whose random suffix left the game data stays unseen, and shows again once the suffix is back", function keepsPickOfLostSuffix() {
+  const tigerSuffix: RandomSuffix = { name: "of the Tiger", bonusId: 1, stats: { AGILITY: 3 } };
+  const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK", randomSuffixes: [] });
+  const { character, snapshot } = resetPlanner([cloak]);
+  character.plans = { "druid-feral-cat": { BACK: [{ itemId: 3, suffixName: "of the Tiger" }] } };
+  assert.deepEqual(planGroups(character, snapshot), []);
+  assert.deepEqual(plannedItemsBySlot(character), { BACK: [] });
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  window.FOREVER_ITEMS = [Object.assign({}, cloak, { randomSuffixes: [tigerSuffix] })];
+  resetSourceCaches();
+  assert.equal(planGroups(character, snapshot)[0].entries[0].item.name, "Wild Cloak of the Tiger");
+});
+
+test("a pick with a better random suffix stays while you wear the same item with another one, and goes once you wear it", function keepsBetterSuffix() {
+  const monkeySuffix: RandomSuffix = { name: "of the Monkey", bonusId: 1, stats: { AGILITY: 3 } };
+  const tigerSuffix: RandomSuffix = { name: "of the Tiger", bonusId: 2, stats: { AGILITY: 12 } };
+  const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK", randomSuffixes: [monkeySuffix, tigerSuffix] });
+  const { character, snapshot } = resetPlanner([cloak]);
+  togglePick("BACK", itemWithSuffix(cloak, tigerSuffix));
+  snapshot.equipment.BACK = itemWithSuffix(cloak, monkeySuffix);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  snapshot.equipment.BACK = itemWithSuffix(cloak, tigerSuffix);
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Wild Cloak of the Tiger"]);
+});
+
 test("Refresh keeps a ring pick while it beats either worn ring, filed under the one it beats", function keepsPairPickBeatingOtherSlot() {
   const ring = sampleItem({ id: 71, name: "Middling Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot } = resetPlanner([ring]);
