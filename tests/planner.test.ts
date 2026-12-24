@@ -476,6 +476,15 @@ test("while questing, a quest of your own class counts wherever you level, from 
   assert.equal(isOffPath(classCloak, snapshot, character, state), true);
 });
 
+test("a class quest Battle.net names no zone for counts wherever you level too, by the class Questie files it under", function unzonedClassQuestCountsAnywhere() {
+  const classCloak = sampleItem({ id: 186, name: "Feather Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(906, "Feather Lesson", "")] });
+  const { character, snapshot, state } = resetPlanner([classCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = buildQuestieDetails(buildToc([tocLine("Quest-906-S", encodeBase64({ 1: "Feather Lesson", 4: 40, 5: 44, 7: 1024, 17: -263 }))]), [], {}, [906]);
+  assert.deepEqual(routeAvailability(classCloak, snapshot, character, state), { level: 44, leg: null });
+  togglePick("BACK", classCloak);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Druid"]);
+});
+
 test("a quest you already carry counts whatever the path says, in Dungeons mode too, and its pick goes under the quest's zone", function carriedQuestCountsOffPath() {
   const boots = sampleItem({ id: 185, name: "Marsh Boots", slot: "FEET", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(905, "Marsh Errand", "Wetlands")] });
   const { character, snapshot, state } = resetPlanner([boots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });

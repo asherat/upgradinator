@@ -13,7 +13,9 @@ function encodeHead(majorType: number, value: number, bytes: number[]): void {
 }
 
 function encodeValue(value: CborValue, bytes: number[]): void {
-  if (typeof value === "number") {
+  if (typeof value === "number" && value < 0) {
+    encodeHead(1, -1 - value, bytes);
+  } else if (typeof value === "number") {
     encodeHead(0, value, bytes);
   } else if (typeof value === "string") {
     const encoded = Buffer.from(value, "utf8");

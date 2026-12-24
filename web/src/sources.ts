@@ -115,6 +115,14 @@ function withQuestLevel(source: ItemSource, questId: number, context: QuestConte
   return source;
 }
 
+function withQuestZone(source: ItemSource, questId: number, folder: FolderData): ItemSource {
+  const knownQuest = questieQuest(questId, folder);
+  if (source.zone || knownQuest === null || !knownQuest.zone) {
+    return source;
+  }
+  return Object.assign({}, source, { zone: knownQuest.zone });
+}
+
 function itemDataSources(item: Item, snapshot: Snapshot, character: Character, context: QuestContext, listedQuestIds: Set<number>, folder: FolderData): ItemSource[] {
   const sources: ItemSource[] = [];
   for (const source of item.sources || []) {
@@ -136,7 +144,7 @@ function itemDataSources(item: Item, snapshot: Snapshot, character: Character, c
       continue;
     }
     listedQuestIds.add(source.questId);
-    sources.push(withQuestLevel(source, source.questId, context, folder));
+    sources.push(withQuestLevel(withQuestZone(source, source.questId, folder), source.questId, context, folder));
   }
   return sources;
 }

@@ -93,6 +93,7 @@ const NPC_FIELDS = { name: 1, minLevel: 4, maxLevel: 5, rank: 6, spawns: 7, zone
 const OBJECT_FIELDS = { name: 1, spawns: 4, zone: 5 };
 const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectivesText: 8, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, exclusiveTo: 16, zone: 17, requiredSkill: 18, requiredMinRep: 19 };
 export const REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
+const CLASS_CATEGORIES: Record<number, string> = { [-61]: "Warlock", [-81]: "Warrior", [-82]: "Shaman", [-141]: "Paladin", [-161]: "Mage", [-162]: "Rogue", [-261]: "Hunter", [-262]: "Priest", [-263]: "Druid" };
 const REPUTATION_TIER_FLOORS = [-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000];
 const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
@@ -388,6 +389,10 @@ function npcInfo(reader: QuestieReader, npcId: number): NpcInfo {
   };
 }
 
+function questZone(zones: Zones, category: CborValue | undefined): string {
+  return zoneName(zones, category) || CLASS_CATEGORIES[asNumber(category)] || "";
+}
+
 function questInfo(reader: QuestieReader, zones: Zones, questId: number): QuestieQuest {
   const row = entityScalars(reader, "Quest", questId);
   const raceMask = asNumber(row[QUEST_FIELDS.requiredRaces]);
@@ -404,7 +409,7 @@ function questInfo(reader: QuestieReader, zones: Zones, questId: number): Questi
     name: asText(row[QUEST_FIELDS.name], ""),
     requiredLevel: asNumber(row[QUEST_FIELDS.requiredLevel]),
     questLevel: asNumber(row[QUEST_FIELDS.questLevel]),
-    zone: zoneName(zones, row[QUEST_FIELDS.zone]),
+    zone: questZone(zones, row[QUEST_FIELDS.zone]),
     faction: faction,
     classes: asNumber(row[QUEST_FIELDS.requiredClasses]),
     races: raceMask,
