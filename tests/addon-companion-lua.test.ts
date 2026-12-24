@@ -93,6 +93,10 @@ test("a read that fails is named in the save with its error, and leaves it once 
   assert.equal(await wow.run("return UpgradinatorDB.failedReads.bags == nil and UpgradinatorDB.failedReads.level == nil"), true);
   await wow.run("GetMoney = workingGetMoney; fireEvent(\"PLAYER_MONEY\")");
   assert.equal(await wow.run("return UpgradinatorDB.failedReads.money == nil"), true);
+  await wow.run(LEATHERWORKING_WINDOW + "; workingRecipeList = C_TradeSkillUI.GetAllRecipeIDs; C_TradeSkillUI.GetAllRecipeIDs = nil; fireEvent(\"TRADE_SKILL_LIST_UPDATE\")");
+  assert.match(String(await wow.run("return UpgradinatorDB.failedReads.recipes")), /attempt to call a nil value/);
+  await wow.run("C_TradeSkillUI.GetAllRecipeIDs = workingRecipeList; fireEvent(\"TRADE_SKILL_LIST_UPDATE\")");
+  assert.equal(await wow.run("return UpgradinatorDB.failedReads.recipes == nil"), true);
   wow.close();
 });
 

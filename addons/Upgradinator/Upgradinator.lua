@@ -92,8 +92,8 @@ local function attachToSavedVariables()
   isNewCharacter = current.level == nil
 end
 
-local function read(field, reader)
-  local succeeded, value = pcall(reader)
+local function read(field, reader, ...)
+  local succeeded, value = pcall(reader, ...)
   if succeeded then
     UpgradinatorDB.failedReads[field] = nil
     return value
@@ -653,7 +653,7 @@ local function rememberSend(recipient)
 end
 
 local function onSendMail(recipient)
-  pcall(rememberSend, recipient)
+  read("sentMail", rememberSend, recipient)
 end
 
 local function recentSentMail(now)
@@ -905,7 +905,7 @@ local function onEvent(_, event, ...)
     updateProfessions()
     scheduleProfessionsUpdate()
   elseif event == "TRADE_SKILL_LIST_UPDATE" then
-    pcall(recordOpenProfession)
+    read("recipes", recordOpenProfession)
   elseif event == "BAG_UPDATE_DELAYED" then
     updateBags()
     updateBank()
