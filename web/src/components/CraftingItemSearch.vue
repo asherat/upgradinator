@@ -104,7 +104,7 @@ function closed(): void {
     <div class="item-search-field">
       <input id="crafting-search" :value="text" type="text" role="combobox" aria-autocomplete="list" aria-controls="crafting-search-list" :aria-expanded="view.showsList" :aria-activedescendant="view.activeOption" placeholder="Type an item name" autocomplete="off" @input="typed" @keydown="keyPressed" @blur="closed">
       <ul v-if="view.showsList" id="crafting-search-list" class="item-search-list" role="listbox" aria-label="Craftable items">
-        <li v-for="(option, index) in view.options" :id="option.id" :key="option.key" :class="option.classes" role="option" :aria-selected="option.selected" @mouseenter="pointAt(index)" @mousedown.prevent="choose(option.suggestion)">
+        <li v-for="(option, index) in view.options" :id="option.id" :key="option.key" :class="option.classes" role="option" :aria-selected="option.selected" @mousemove="pointAt(index)" @mousedown.prevent="choose(option.suggestion)">
           <ItemIcon :item="option.icon" size="icon-tiny" />
           <span :class="option.suggestion.qualityClass">{{ option.suggestion.before }}<b>{{ option.suggestion.match }}</b>{{ option.suggestion.after }}</span>
           <span class="item-search-profession">{{ option.suggestion.professions }}</span>

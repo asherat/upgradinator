@@ -107,7 +107,7 @@ test("pointing at a suggestion, or picking it with the arrow keys, shows its sta
   const view = search();
   await view.find("#crafting-search").setValue("bla");
   expect(view.find(".item-search-tooltip").exists()).toBe(false);
-  await view.findAll(".item-search-option")[1].trigger("mouseenter");
+  await view.findAll(".item-search-option")[1].trigger("mousemove");
   expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7002");
   expect(calls.loads).toBe(1);
   await view.find("#crafting-search").trigger("keydown", { key: "ArrowDown" });
