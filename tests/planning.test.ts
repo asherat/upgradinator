@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import "./helpers/globals.ts";
 import { MAKING_PLAN_LABEL, otherTabsSaved, planning, planningLabel, whilePlanning } from "../web/src/ui/planning.ts";
 
 if (globalThis.requestAnimationFrame === undefined) {

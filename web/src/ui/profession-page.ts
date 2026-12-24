@@ -314,16 +314,18 @@ interface PlanBefore {
 async function saveNewGuide(character: Character, request: GuideRequest): Promise<PlanBefore | null> {
   const path = pathOfGuide(request.countsAuctionSales);
   const previous = previousGuide(character, request.profession, path);
-  const ignored = ignoredCharactersOf(previous);
   const supply = planSupply(request);
   const guide = guideWithoutSmallMails(character, request, previous, supply, buildGuideCheckingPatterns);
-  const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignored };
+  const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignoredCharactersOf(previous) };
   saved.stepRoutes = routesOf(character, saved, supply);
   await otherTabsSaved();
   const owner = findCharacter(character.slug);
   if (owner === null) {
     return null;
   }
+  const latest = previousGuide(owner, request.profession, path);
+  saved.materialChoices = materialChoicesOf(latest);
+  saved.ignoredCharacters = ignoredCharactersOf(latest);
   const before: PlanBefore = { path: path, previous: savedGuide(owner, request.profession, path), earlier: replacedPlan.value };
   writableGuidesOf(owner, path)[request.profession] = saved;
   replacedPlan.value = null;

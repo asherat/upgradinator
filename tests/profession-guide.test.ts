@@ -1401,6 +1401,38 @@ test("a tick clicked while a plan is being made is saved after it, so it can't w
   localStorage.clear();
 });
 
+test("a character unticked while a new plan is being made stays unticked in that plan", async function keepsUntickWhilePlanning() {
+  const character = setUp(LINEN_OR_WOOL);
+  startTailoringAt70(character);
+  await makeGuide(planAsked(), "easy");
+  const making = makeGuide(planAsked(), "easy");
+  toggleIgnoredCharacter(tailoringGuide(character, "easy"), "Alt Smith");
+  await making;
+  assert.deepEqual(tailoringGuide(character, "easy").ignoredCharacters, ["Alt Smith"]);
+  localStorage.clear();
+});
+
+test("leaving the page right after a plan is worked out saves it, and what was clicked meanwhile", async function savesPlanWhenLeaving(context) {
+  context.after(function endPlanning() { planning.busy = false; });
+  const character = setUp(LINEN_OR_WOOL);
+  startTailoringAt70(character);
+  await makeGuide(planAsked(), "easy");
+  function storedGuide(): SavedGuide {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}").characters[0].professionGuides.Tailoring;
+  }
+  const earlier = tailoringGuide(character, "easy");
+  earlier.createdAt = 1;
+  planning.busy = true;
+  const making = makeGuide(planAsked(), "easy");
+  toggleIgnoredCharacter(earlier, "Alt Smith");
+  window.dispatchEvent(new Event("pagehide"));
+  await new Promise(function afterLeaving(resolve) { setImmediate(resolve); });
+  assert.notEqual(storedGuide().createdAt, 1);
+  assert.deepEqual(storedGuide().ignoredCharacters, ["Alt Smith"]);
+  await making;
+  localStorage.clear();
+});
+
 test("a plan goes to the character and profession it was asked for, whatever is chosen while it is made", async function savesPlanWhereAsked() {
   const character = setUp(LINEN_OR_WOOL);
   addMiner("Horde");

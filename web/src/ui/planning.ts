@@ -23,23 +23,33 @@ function nextPaint(): Promise<void> {
 
 const OTHER_TAB_SAVES_MS = 50;
 
-function shortWait(): Promise<void> {
+function leavesWhileWaiting(): Promise<boolean> {
   return new Promise(function waitForSaves(resolve) {
-    setTimeout(resolve, OTHER_TAB_SAVES_MS);
+    function leave(): void {
+      resolve(true);
+    }
+    window.addEventListener("pagehide", leave, { once: true });
+    setTimeout(function stay() {
+      window.removeEventListener("pagehide", leave);
+      resolve(false);
+    }, OTHER_TAB_SAVES_MS);
   });
 }
 
-export async function otherTabsSaved(): Promise<void> {
+export async function otherTabsSaved(): Promise<boolean> {
   let settings: Settings | null = null;
-  while (settings !== state.settings) {
+  let isLeaving = false;
+  while (!isLeaving && settings !== state.settings) {
     settings = state.settings;
-    await shortWait();
+    isLeaving = await leavesWhileWaiting();
   }
+  return isLeaving;
 }
 
 export async function saveAfterPlanning(): Promise<void> {
-  while (planning.busy) {
-    await otherTabsSaved();
+  let isLeaving = false;
+  while (planning.busy && !isLeaving) {
+    isLeaving = await otherTabsSaved();
   }
   saveSettings();
 }
