@@ -182,7 +182,7 @@ class SimulatorItemTest(unittest.TestCase):
     def sample(self, **overrides):
         item = {
             "id": 279480, "name": "Bigger Rock on Bigger Stick", "type": 13, "weaponType": 4, "handType": 4,
-            "weaponSpeed": 3.4, "reqLvl": 1, "phase": 1, "quality": 3,
+            "weaponSpeed": 3.4, "reqLvl": 1, "bindType": 1, "phase": 1, "quality": 3,
             "sources": [{"quest": {"id": 94968, "name": "Eye of Mugg", "faction": 2, "zoneId": 16842}}],
             "scalingOptions": {"0": {"randPropPoints": 27, "weaponDamageMin": 112, "weaponDamageMax": 168, "unroundedDps": 41.197216, "stats": {"0": 14}, "ilvl": 47}},
             "itemEffects": [{"buffName": "Bigger Rock to the Face (1306816)", "proc": {"ppm": 1.5}}],
@@ -195,6 +195,7 @@ class SimulatorItemTest(unittest.TestCase):
         record = build.compact_simulator_item(self.sample(), {16842: "Krol'dok Stronghold"}, {}, {})
         self.assertEqual(record["slot"], "TWOHWEAPON")
         self.assertEqual(record["itemSubclass"], "Mace")
+        self.assertEqual(record["binding"], "ON_ACQUIRE")
         self.assertEqual(record["stats"], {"STRENGTH": 14})
         self.assertEqual(record["weapon"]["damagePerSecond"], 41.2)
         self.assertEqual(record["effects"], ["Chance on hit: Bigger Rock to the Face"])
@@ -583,9 +584,9 @@ class RankBookTest(unittest.TestCase):
 
 WAGO_BUNDLE_TABLES = {
     "ItemSparse": [
-        {"ID": "8925", "VendorStackCount": "5"},
-        {"ID": "3030", "VendorStackCount": "200"},
-        {"ID": "2320", "VendorStackCount": "1"},
+        {"ID": "8925", "VendorStackCount": "5", "Bonding": "0"},
+        {"ID": "3030", "VendorStackCount": "200", "Bonding": "0"},
+        {"ID": "2320", "VendorStackCount": "1", "Bonding": "1"},
     ],
 }
 
@@ -633,6 +634,16 @@ class VendorBundleTest(unittest.TestCase):
         self.assertEqual(items[8925]["vendorPrice"], 500)
         self.assertEqual(items[3030]["vendorPrice"], 1.5)
         self.assertEqual(items[2320]["vendorPrice"], 10)
+
+    @mock.patch.object(build, "fetch_many", return_value={
+        8925: dict(battle_net_crafting_item(8925, "Crystal Vial", 2500), preview_item={"binding": {"type": "ON_ACQUIRE"}}),
+        2320: battle_net_crafting_item(2320, "Coarse Thread", 10),
+    })
+    @mock.patch.object(build, "wago_table", side_effect=WAGO_BUNDLE_TABLES.get)
+    def test_reads_from_the_game_files_whether_a_crafting_item_binds_on_pickup(self, wago_table, fetch_many):
+        items = build.build_crafting_items([], [8925, 2320], {}, {})
+        self.assertNotIn("bindOnPickup", items[8925])
+        self.assertTrue(items[2320]["bindOnPickup"])
 
 
 WAGO_AREA_TABLES = {

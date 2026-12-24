@@ -36,6 +36,7 @@ LEARN_SPELL_EFFECT = "36"
 SKILL_RANK_EFFECT = "118"
 CREATE_ITEM_EFFECT = "24"
 REAGENT_SLOTS = 8
+BIND_ON_PICKUP = "1"
 TEACHING_ITEM_PREFIXES = ["Pattern: ", "Plans: ", "Formula: ", "Recipe: ", "Schematic: ", "Design: ", "Manual: "]
 
 EQUIPPABLE_ITEM_CLASSES = {"Armor", "Weapon"}
@@ -115,6 +116,7 @@ SIMULATOR_STAT_NAMES = {
     "35": "NATURE_RESISTANCE", "36": "SHADOW_RESISTANCE",
 }
 SIMULATOR_QUALITIES = {1: "COMMON", 2: "UNCOMMON", 3: "RARE", 4: "EPIC", 5: "LEGENDARY"}
+SIMULATOR_BINDINGS = {1: "ON_ACQUIRE", 2: "ON_EQUIP", 3: "ON_USE", 4: "QUEST"}
 SIMULATOR_ARMOR_SLOTS = {
     1: "HEAD", 2: "NECK", 3: "SHOULDER", 4: "CLOAK", 5: "CHEST", 6: "WRIST", 7: "HAND",
     8: "WAIST", 9: "LEGS", 10: "FEET", 11: "FINGER", 12: "TRINKET",
@@ -808,6 +810,10 @@ def vendor_bundle_sizes():
     return sizes
 
 
+def bound_on_pickup_ids():
+    return set(int(row["ID"]) for row in wago_table("ItemSparse") if row["Bonding"] == BIND_ON_PICKUP)
+
+
 def price_per_item(bundle_price, bundle_size):
     price = bundle_price / bundle_size
     if price == int(price):
@@ -817,6 +823,7 @@ def price_per_item(bundle_price, bundle_size):
 
 def build_crafting_items(recipes, extra_item_ids, books, icons):
     bundle_sizes = vendor_bundle_sizes()
+    bound_on_pickup = bound_on_pickup_ids()
     item_ids = set(extra_item_ids) | set(books)
     for recipe in recipes:
         if recipe["itemId"] is not None:
@@ -833,7 +840,7 @@ def build_crafting_items(recipes, extra_item_ids, books, icons):
             "quality": item["quality"]["type"],
             "vendorPrice": price_per_item(item.get("purchase_price", 0), bundle_sizes.get(item_id, 1)),
         }
-        if item.get("preview_item", {}).get("binding", {}).get("type") == "ON_ACQUIRE":
+        if item_id in bound_on_pickup:
             record["bindOnPickup"] = True
         if icons.get(item_id):
             record["icon"] = icons[item_id]
@@ -1123,7 +1130,7 @@ def compact_simulator_item(item, zone_names_by_id, reputation_names_by_id, suffi
         "itemSubclass": slot[2],
         "itemLevel": scaling.get("ilvl", 0),
         "requiredLevel": item.get("reqLvl", 0),
-        "binding": "",
+        "binding": SIMULATOR_BINDINGS.get(item.get("bindType"), ""),
         "armor": raw_stats.get(SIMULATOR_ARMOR, 0),
         "stats": simulator_stats(raw_stats),
         "effects": [],
