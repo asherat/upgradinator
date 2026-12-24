@@ -91,6 +91,17 @@ test("a plan made before the first talent carries on in the spec the talents the
   assert.equal(isPicked(character, "HEAD", helm), true, "the plan it came from is still there");
 });
 
+test("a second spec without a plan starts empty when your first one has its own", function keepsSecondSpecEmpty() {
+  const helm = sampleItem({ id: 5, name: "Fighter Helm", itemSubclass: "Mail", stats: { STRENGTH: 5 } });
+  const { character, snapshot } = resetPlanner([helm]);
+  snapshot.className = "Warrior";
+  snapshot.talentSpecs = ["warrior-fury", "warrior-protection"];
+  character.plans = { "warrior-arms": { HEAD: [{ itemId: 5 }] }, "warrior-fury": {} };
+  character.spec = "warrior-protection";
+  pruneGearPlan(character, snapshot);
+  assert.deepEqual(characterPlan(character), {});
+});
+
 test("choosing bear for the first time doesn't take over the cat plan", function keepsBearPlanEmpty() {
   const helm = sampleItem({ id: 5, name: "Cat Helm", stats: { AGILITY: 5 } });
   const { character, snapshot } = resetPlanner([helm]);

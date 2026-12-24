@@ -132,10 +132,12 @@ function fileMovedPicks(plan: Record<string, PlanPick[]>, moved: MovedPick[], re
 }
 
 function startFromPlanWithoutTalents(plans: SpecPlans, character: Character, snapshot: Snapshot): void {
-  const specKey = activeSpec(character, snapshot);
-  const earlierSpec = specWithoutTalents(snapshot.className);
-  if (plans[specKey] === undefined && plans[earlierSpec] !== undefined && talentSpecsOf(snapshot).indexOf(earlierSpec) === -1) {
-    plans[specKey] = Object.assign({}, plans[earlierSpec]);
+  const earlierPlan = plans[specWithoutTalents(snapshot.className)];
+  const hasOwnPlan = talentSpecsOf(snapshot).some(function hasPlan(specKey) {
+    return plans[specKey] !== undefined;
+  });
+  if (earlierPlan !== undefined && !hasOwnPlan) {
+    plans[activeSpec(character, snapshot)] = Object.assign({}, earlierPlan);
   }
 }
 
