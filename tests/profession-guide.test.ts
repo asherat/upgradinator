@@ -2925,7 +2925,7 @@ test("a part made in the step above counts the items its crafts make, not the nu
   const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const row = stageRows(savedPlan(guide), null, character)[0].steps[0];
   assert.deepEqual(row.prep.map(function prepOf(prep) { return prep.itemId; }), [BOLT]);
-  assert.deepEqual(boltRows(row), [["8 / 8 ×", "Made in the step above"]]);
+  assert.deepEqual(boltRows(row), [["7 / 7 ×", "Made in the step above"]]);
 });
 
 test("a step's skill bar shows how much of it is each colour, with a sharp change between them", function colorsSkillBar() {
@@ -2987,6 +2987,34 @@ test("components that are sure points when made first are counted that way, thou
   assert.deepEqual(row.prep.map(function prepOf(prep) { return [prep.range, prep.crafts, prep.itemId]; }), [["1 → 16", "15×", BOLT]]);
   assert.deepEqual([row.from, row.craftsText, row.craftsHint], [16, "14×", "Every craft gives a point"]);
   assert.deepEqual(stages[0].materials.map(function rowOf(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "30×"]]);
+});
+
+function shirtsOfBoltsAndWool(levels: ProfessionData["levels"]): ProfessionData {
+  return { recipes: [
+    { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1], [WOOL, 1]] },
+    { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 2]] },
+    { id: 6, profession: "Tailoring", itemId: WOOL, quantity: 1, reagents: [[DUST, 1]] }
+  ], levels: levels, prices: { [LINEN]: auction(10), [WOOL]: auction(10) } };
+}
+
+test("a step whose parts may give points counts its crafts from where making the parts first leaves you on average", function countsUnsurePartsFirst() {
+  setUp(shirtsOfBoltsAndWool({ 1: [1, 1, 21, 41], 5: [1, 1, 11, 21] }));
+  const guide = buildGuide("Tailoring", 1, 21, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[1, 1, 21, 15]]);
+  assert.equal(guide.total, 15 * 30);
+});
+
+test("a step's parts are counted first too when its other materials come from your bags", function countsPartsFirstWithHeldMaterials() {
+  setUp(shirtsOfBoltsAndWool({ 1: [1, 30, 45, 60], 5: [1, 20, 30, 40] }));
+  const guide = buildGuide("Tailoring", 1, 30, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [], held: new Map([[WOOL, 100]]) }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[1, 1, 30, 14]]);
+  assert.deepEqual(guide.steps[0].extraCrafts, [[BOLT, 1]]);
+});
+
+test("a step counts no points from a part that the parts made before it leave grey", function countsPartsInPageOrder() {
+  setUp(Object.assign(shirtsOfBoltsAndWool({ 1: [1, 30, 45, 60], 5: [1, 30, 45, 60], 6: [1, 1, 5, 14] }), { prices: { [LINEN]: auction(10), [BOLT]: auction(19), [WOOL]: auction(10), [DUST]: auction(8) } }));
+  const guide = buildGuide("Tailoring", 10, 25, { knownRecipeIds: [1, 5, 6], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[1, 10, 25, 8]]);
 });
 
 test("a step counted with its parts first counts only the items it makes as made", function countsMadeItemsOfPartsFirst() {

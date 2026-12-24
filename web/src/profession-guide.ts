@@ -421,15 +421,8 @@ function withLoneCraftSplitOff(planning: GuidePlanning, finished: GuideStep, lon
   return [pairs, finishStep(single, leftover, lone.bundle.cost * leftover)];
 }
 
-function countedParts(bundle: Bundle): Part[] | null {
-  if (bundle.fromStock.length > 0) {
-    return null;
-  }
-  return bundle.parts;
-}
-
 function hasSameParts(parts: Part[] | null, bundle: Bundle): boolean {
-  if (parts === null || bundle.fromStock.length > 0 || parts.length !== bundle.parts.length) {
+  if (parts === null || parts.length !== bundle.parts.length) {
     return false;
   }
   return parts.every(function samePart(part, index) {
@@ -453,12 +446,7 @@ interface PartsFirst {
   leftover: number;
 }
 
-function partsFirstCount(planning: GuidePlanning, finished: GuideStep): PartsFirst | null {
-  const parts = planning.stepParts;
-  const info = planning.basis.pricing.infos.get(finished.recipeId);
-  if (parts === null || parts.length === 0 || info === undefined) {
-    return null;
-  }
+function surePartsFirst(finished: GuideStep, parts: Part[], info: RecipeInfo): PartsFirst | null {
   const partsPerCraft = wholePartCrafts(parts);
   if (partsPerCraft === null) {
     return null;
@@ -475,6 +463,58 @@ function partsFirstCount(planning: GuidePlanning, finished: GuideStep): PartsFir
     }
   }
   return { crafts: crafts, leftover: points - crafts * (partsPerCraft + 1) };
+}
+
+function skillAfter(info: RecipeInfo, from: number, crafts: number): number {
+  let skill = from;
+  let left = crafts;
+  while (left > WHOLE_TOLERANCE) {
+    const reached = Math.floor(skill + WHOLE_TOLERANCE);
+    const chance = chanceOf(info, reached);
+    if (chance <= 0) {
+      return skill;
+    }
+    const usedOnPoint = Math.min(left, (reached + 1 - skill) / chance);
+    skill += usedOnPoint * chance;
+    left -= usedOnPoint;
+  }
+  return skill;
+}
+
+function reachesWithPartsFirst(finished: GuideStep, parts: Part[], info: RecipeInfo, crafts: number): boolean {
+  let skill = finished.from;
+  for (const part of parts) {
+    skill = skillAfter(part.info, skill, wholeCrafts(part.perCraft * crafts));
+  }
+  return skillAfter(info, skill, crafts) >= finished.to - WHOLE_TOLERANCE;
+}
+
+function averagePartsFirst(finished: GuideStep, parts: Part[], info: RecipeInfo, most: number): PartsFirst | null {
+  for (let crafts = 1; crafts < most; crafts += 1) {
+    if (reachesWithPartsFirst(finished, parts, info, crafts)) {
+      return { crafts: crafts, leftover: 0 };
+    }
+  }
+  return null;
+}
+
+function inCraftingOrder(candidate: Candidate, parts: Part[]): Part[] {
+  return candidate.inputs.flatMap(function partsOf(input) {
+    return input.parts.concat(input.ownCraft?.parts || []).reverse();
+  }).filter(function isCrafted(part) {
+    return parts.includes(part);
+  });
+}
+
+function partsFirstCount(planning: GuidePlanning, finished: GuideStep): PartsFirst | null {
+  const parts = planning.stepParts;
+  const candidate = planning.basis.candidates.find(function isOfStep(option) {
+    return option.info.recipe.id === finished.recipeId;
+  });
+  if (parts === null || parts.length === 0 || candidate === undefined) {
+    return null;
+  }
+  return surePartsFirst(finished, parts, candidate.info) || averagePartsFirst(finished, inCraftingOrder(candidate, parts), candidate.info, wholeCrafts(planning.expectedCrafts));
 }
 
 function cheapestLonePart(planning: GuidePlanning, skill: number, points: number): LoneCraft | null {
@@ -550,7 +590,7 @@ function stepFor(planning: GuidePlanning, candidate: Candidate, bundle: Bundle, 
     planning.step = step;
     planning.expectedCrafts = 0;
     planning.expectedCost = 0;
-    planning.stepParts = countedParts(bundle);
+    planning.stepParts = bundle.parts;
   }
   return step;
 }
