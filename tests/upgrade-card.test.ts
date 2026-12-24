@@ -53,6 +53,7 @@ test("an elite quest asks you to bring a group, with its level when known", func
 
 test("sources without a link are described in words", function describesSources() {
   assert.equal(describeSource({ type: "more-drops", count: 3 }), "…and 3 more creatures");
+  assert.equal(describeSource({ type: "more-drops", count: 1 }), "…and 1 more creature");
   assert.equal(describeSource({ type: "world-drop", count: 144 }), "World drop (144 creatures can drop it)");
   assert.equal(describeSource({ type: "object", name: "Solid Chest", zone: "Stranglethorn Vale" }), "Found in Solid Chest (Stranglethorn Vale)");
   assert.equal(describeSource({ type: "object", name: "Solid Chest" }), "Found in Solid Chest");
@@ -95,7 +96,7 @@ test("a ring is compared with the ring in its own slot only", function comparesO
   snapshot.equipment.FINGER_2 = sampleItem({ id: 4, name: "Sturdy Band", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { STAMINA: 4 } });
   const ring = sampleItem({ id: 5, name: "New Band", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 6 } });
   const firstRing = comparisonTooltip(slotOf("FINGER_1"), snapshot, character, candidateOf(ring));
-  assert.equal(firstRing.subtitle, "Ring · Miscellaneous");
+  assert.equal(firstRing.subtitle, "Ring");
   assert.deepEqual(lineTexts(firstRing.lines), [["tooltip-worse", "+6 Agility (-4)"]]);
   assert.deepEqual(lineTexts(comparisonTooltip(slotOf("FINGER_2"), snapshot, character, candidateOf(ring)).lines), [["tooltip-better", "+6 Agility (+6)"], ["tooltip-worse", "−4 Stamina (lost)"]]);
 });

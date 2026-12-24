@@ -15,7 +15,7 @@ import { placeForSource } from "./map-popover.ts";
 import { factionLetterOf, formatMoney, isListed, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { CREATURE_RANK, QUESTIE } from "../questie.ts";
 import { selectedPlayer, snapshotOf, state } from "../state.ts";
-import { statLabel } from "./tooltip.ts";
+import { itemTypeText, statLabel, withItemType } from "./tooltip.ts";
 import type { Tooltip, TooltipLine } from "./tooltip.ts";
 
 
@@ -81,6 +81,9 @@ export function creatureRankText(rank: unknown): string {
 }
 
 export function describeSource(source: ItemSource): string {
+  if (source.type === "more-drops" && source.count === 1) {
+    return "…and 1 more creature";
+  }
   if (source.type === "more-drops") {
     return "…and " + source.count + " more creatures";
   }
@@ -216,13 +219,6 @@ function effectLines(item: Item, mainHand: Swing): TooltipLine[] {
   });
 }
 
-function slotSubtitle(slotLabel: string, item: Item): string {
-  if (item.itemSubclass) {
-    return slotLabel + " · " + item.itemSubclass;
-  }
-  return slotLabel;
-}
-
 export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Tooltip {
   const lines: TooltipLine[] = [];
   if (item.weapon) {
@@ -235,12 +231,12 @@ export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Too
   for (const enchantment of item.enchantments || []) {
     lines.push({ className: "tooltip-enchant", text: enchantment });
   }
-  return { title: item.name, titleClass: qualityClass(item.quality), subtitle: slotSubtitle(slotLabel, item), lines: lines };
+  return { title: item.name, titleClass: qualityClass(item.quality), subtitle: withItemType(slotLabel, item), lines: lines };
 }
 
 export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, candidate: Candidate): Tooltip {
   const upgradeItem = candidate.item;
-  let subtitle = slotSubtitle(slotDefinition.label, upgradeItem);
+  let subtitle = withItemType(slotDefinition.label, upgradeItem);
   if (itemUsableLevel(upgradeItem, snapshot, state) > snapshot.level) {
     subtitle += " · " + levelText(upgradeItem, snapshot, "level ");
   }
@@ -282,10 +278,11 @@ function availableText(candidate: Candidate, snapshot: Snapshot): string {
 }
 
 export function optionSubtitle(candidate: Candidate, snapshot: Snapshot): string {
-  if (candidate.item.itemSubclass === "Miscellaneous") {
+  const itemType = itemTypeText(candidate.item);
+  if (itemType === "") {
     return availableText(candidate, snapshot);
   }
-  return candidate.item.itemSubclass + " · " + availableText(candidate, snapshot);
+  return itemType + " · " + availableText(candidate, snapshot);
 }
 
 export type OptionKind = "best" | "quicker" | "onTheWay" | "offPath";

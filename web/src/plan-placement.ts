@@ -86,10 +86,7 @@ function vendorOrCraftPlacement(source: ItemSource, snapshot: Snapshot, characte
   if (source.type === "craft") {
     return { key: "craft", title: "Craft", order: CRAFT_ORDER, sortName: "Craft", kind: "craft", source: source };
   }
-  if (!source.zone) {
-    return { key: "vendors", title: "Vendors", order: ELSEWHERE_ORDER, sortName: "~Vendors", kind: "vendor", source: source };
-  }
-  return zonePlacement(source.zone, source, snapshot, character);
+  return zonePlacement(source.zone as string, source, snapshot, character);
 }
 
 function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string): RouteLeg | null {
