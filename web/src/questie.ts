@@ -11,6 +11,7 @@ type Zones = Record<string, string>;
 interface QuestieReader {
   entries: Map<string, string>;
   cache: Map<string, CborValue | null>;
+  npcPlaces: Map<number, Place>;
   npcZones: Record<string, number>;
   npcNames: Record<string, string>;
   bossDrops: BossDrops[];
@@ -522,9 +523,15 @@ function placeAt(kind: string, name: string, title: string, spawn: { zone: strin
 }
 
 function npcLocation(reader: QuestieReader, zones: Zones, npcId: number): Place {
+  const known = reader.npcPlaces.get(npcId);
+  if (known !== undefined) {
+    return known;
+  }
   const row = entityScalars(reader, "Npc", npcId);
   const spawn = centralSpawn(decodedTocValue(reader, "Npc-" + npcId + "-" + NPC_FIELDS.spawns), row[NPC_FIELDS.zone], zones);
-  return placeAt("npc", npcName(reader, row, npcId), asText(row[NPC_FIELDS.title], ""), spawn, npcZoneName(reader, zones, row, npcId));
+  const place = placeAt("npc", npcName(reader, row, npcId), asText(row[NPC_FIELDS.title], ""), spawn, npcZoneName(reader, zones, row, npcId));
+  reader.npcPlaces.set(npcId, place);
+  return place;
 }
 
 function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): Place {
@@ -790,7 +797,7 @@ export function trainersById(details: QuestieDetails, npcIds: number[]): Trainer
     if (row === null) {
       continue;
     }
-    trainers.push(Object.assign(npcLocation(details.reader, details.zones, npcId), { npcId: npcId, friendlyTo: asText(row[NPC_FIELDS.friendlyTo], "") }));
+    trainers.push(Object.assign({}, npcLocation(details.reader, details.zones, npcId), { npcId: npcId, friendlyTo: asText(row[NPC_FIELDS.friendlyTo], "") }));
   }
   return trainers;
 }
@@ -864,7 +871,7 @@ function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, ques
   if (index.entries.size === 0) {
     throw new Error("QuestieDB holds no records the planner can read.");
   }
-  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, npcNames: npcNames || {}, bossDrops: bossDrops || [] };
+  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcPlaces: new Map(), npcZones: npcZones || {}, npcNames: npcNames || {}, bossDrops: bossDrops || [] };
   const items: Record<string, QuestieItemDetail> = {};
   for (const itemId of itemIds) {
     const itemDetail = itemDetails(reader, zones, itemId);

@@ -314,6 +314,22 @@ const DUNGEON_FILE = [
 ].join("\r\n");
 const DUNGEON_ZONES = { 3: "Badlands", 8: "Swamp of Sorrows", 17: "The Barrens", 130: "Silverpine Forest", 209: "Shadowfang Keep", 357: "Feralas", 440: "Tanaris", 490: "Un'Goro Crater", 616: "Mount Hyjal", 718: "Wailing Caverns", 1176: "Zul'Farrak", 1417: "Sunken Temple", 1477: "The Temple of Atal'Hakkar", 1517: "Uldaman", 2557: "Dire Maul", 16597: "Hyjal Summit", 16985: "The Shaper's Terrace" };
 
+test("a creature's place is worked out once, and reading it as a trainer leaves it as it was", function sharesPlaces() {
+  const toc = buildToc([
+    tocLine("Quest-1-S", encodeBase64({ 1: "First Step", 5: 40, 17: 17 })),
+    tocLine("Quest-1-2", encodeBase64([[10]])),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Second Step", 5: 41, 17: 17 })),
+    tocLine("Quest-2-2", encodeBase64([[10]])),
+    tocLine("Npc-10-S", encodeBase64({ 1: "Drakk Stonehand", 9: 17, 13: "H", 14: "Artisan Leatherworker" })),
+    tocLine("Npc-10-7", encodeBase64({ 17: [[13, 43]] }))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, []);
+  assert.equal(questie.trainersById(details, [10])[0].npcId, 10);
+  const first = questie.questStarterFor(details, 1, "H");
+  assert.equal(first, questie.questStarterFor(details, 2, "H"));
+  assert.deepEqual(first, { kind: "npc", name: "Drakk Stonehand", title: "Artisan Leatherworker", zone: "The Barrens", x: 13, y: 43 });
+});
+
 test("a quest's giver is the first one of your side or of no side, and the first of all when your side has none", function findsOwnSideGiver() {
   const toc = buildToc([
     tocLine("Quest-1-S", encodeBase64({ 1: "Library Friend", 5: 40, 17: 17 })),
