@@ -996,6 +996,16 @@ test("a list you bought in full never opens again when an earlier step crafts wh
   assert.deepEqual(stageRows(saved, 80, character)[0].materials, [], "also once the first step has used them up");
 });
 
+test("prices never switch a saved craft, or a saved buy before the step that crafts", function keepsOtherSavedWays() {
+  const { character, saved } = twoBoltSteps();
+  state.inventory = null;
+  saved.stepRoutes = { 0: { [BOLT]: "craft" }, 1: { [BOLT]: "craft" } };
+  assert.deepEqual(stageRows(saved, 75, character)[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[LINEN, "40×"]], "though bolts are cheaper to buy");
+  state.tsm = auctionHouse({ [LINEN]: auction(1000), [BOLT]: auction(9000) });
+  saved.stepRoutes = { 0: { [BOLT]: "ah" }, 1: { [BOLT]: "craft" } };
+  assert.deepEqual(stageRows(saved, 75, character)[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[BOLT, "10×"], [LINEN, "20×"]], "though bolts are cheaper to craft");
+});
+
 function boltWays(saved: SavedGuide, character: Character): string[] {
   const ways: string[] = [];
   for (const plan of planSteps(saved, crafterContext(character, "Tailoring", 75, []), planSupply(saved.guide)).steps[0].plans) {
