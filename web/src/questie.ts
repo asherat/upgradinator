@@ -51,6 +51,14 @@ interface QuestPrerequisites {
   eitherOr: number[];
 }
 
+interface QuestieDungeon {
+  areaIds: number[];
+  name: string;
+  zoneId: number;
+  x: number;
+  y: number;
+}
+
 interface NpcInfo {
   id: number;
   name: string;
@@ -87,6 +95,7 @@ const ITEM_NAME_FIELD = 1;
 const ITEM_OBJECTIVES = 3;
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 const WORLD_DROP_THRESHOLD = 12;
+const DUNGEON_ROW_PATTERN = /^\s*\[(\d+)\] = \{"((?:[^"\\]|\\.)+)",(?:\{([^}]*)\}|nil),\d+,\{\{(\d+),\s*([\d.]+),\s*([\d.]+)\}/gm;
 const utf8Decoder = new TextDecoder("utf-8");
 
 function readArgument(cursor: CborCursor, additional: number): number {
@@ -770,25 +779,40 @@ function questStarterFor(details: QuestieDetails, questId: number): Place | null
   return starter;
 }
 
+function questieDungeons(text: string): QuestieDungeon[] {
+  const dungeons: QuestieDungeon[] = [];
+  for (const row of text.matchAll(DUNGEON_ROW_PATTERN)) {
+    const areaIds = [row[1]].concat((row[3] || "").match(/\d+/g) || []);
+    dungeons.push({ areaIds: areaIds.map(Number), name: row[2].replace(/\\(.)/g, "$1"), zoneId: Number(row[4]), x: Number(row[5]), y: Number(row[6]) });
+  }
+  return dungeons;
+}
+
 function parseDungeonEntrances(text: string, zones: Zones): Record<string, { zone: string; x: number; y: number }> {
   const entrances: Record<string, { zone: string; x: number; y: number }> = {};
-  const names: Record<string, string> = {};
-  const entryPattern = /\[(\d+)\] = \{"((?:[^"\\]|\\.)+)",(?:\{[^}]*\}|nil),(\d+),\{\{(\d+),\s*([\d.]+),\s*([\d.]+)\}/g;
-  let match = entryPattern.exec(text);
-  while (match !== null) {
-    names[match[1]] = match[2].replace(/\\(.)/g, "$1");
-    entrances[names[match[1]]] = { zone: zoneName(zones, Number(match[4])), x: Number(match[5]), y: Number(match[6]) };
-    match = entryPattern.exec(text);
-  }
-  const overridePattern = /dungeons\[(\d+)\]\[4\] = \{\{(\d+),\s*([\d.]+),\s*([\d.]+)\}/g;
-  match = overridePattern.exec(text);
-  while (match !== null) {
-    if (names[match[1]]) {
-      entrances[names[match[1]]] = { zone: zoneName(zones, Number(match[2])), x: Number(match[3]), y: Number(match[4]) };
+  for (const dungeon of questieDungeons(text)) {
+    const entrance = { zone: zoneName(zones, dungeon.zoneId), x: dungeon.x, y: dungeon.y };
+    entrances[dungeon.name] = entrances[dungeon.name] || entrance;
+    for (const areaId of dungeon.areaIds) {
+      if (zones[areaId] !== undefined) {
+        entrances[zones[areaId]] = entrance;
+      }
     }
-    match = overridePattern.exec(text);
   }
   return entrances;
+}
+
+function withDungeonAreas(zones: Zones, text: string): Zones {
+  const known = new Set(Object.values(zones));
+  const areas: Zones = {};
+  for (const dungeon of questieDungeons(text)) {
+    if (known.has(dungeon.name)) {
+      for (const areaId of dungeon.areaIds) {
+        areas[areaId] = dungeon.name;
+      }
+    }
+  }
+  return Object.assign(areas, zones);
 }
 
 function questChain(details: QuestieDetails, questId: number): ChainStep[] {
@@ -915,5 +939,6 @@ export const QUESTIE = {
   questStarterFor: questStarterFor,
   trainersById: trainersById,
   parseDungeonEntrances: parseDungeonEntrances,
+  withDungeonAreas: withDungeonAreas,
   decodeCbor: decodeCbor
 };

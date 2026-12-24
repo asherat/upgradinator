@@ -253,17 +253,54 @@ test("orders a quest chain from its first step and finds each quest giver", func
   assert.equal(chain[1].starter?.y, 21);
 });
 
-test("reads dungeon entrances including later overrides", function readsDungeonEntrancesIncludingLater() {
-  const dungeonFile = [
-    "local dungeons = {",
-    '    [1176] = {"Zul\'Farrak",{978},440,{{440, 38.7, 20.1}}}, -- quests are 978',
-    '    [718] = {"Wailing Caverns",nil,17,{{17, 46, 36.5}}},',
-    "}",
-    "    dungeons[1176][4] = {{440, 39.2, 21.3}} -- Zul'Farrak"
-  ].join("\r\n");
-  const entrances = questie.parseDungeonEntrances(dungeonFile, zones);
-  assert.deepEqual(JSON.parse(JSON.stringify(entrances["Zul'Farrak"])), { zone: "Tanaris", x: 39.2, y: 21.3 });
-  assert.deepEqual(JSON.parse(JSON.stringify(entrances["Wailing Caverns"])), { zone: "The Barrens", x: 46, y: 36.5 });
+const DUNGEON_FILE = [
+  "local dungeons = {",
+  '    [209] = {"Shadowfang Keep",{10014,10015},130,{{130, 44.8, 67.8}}}, -- removed 236, not used by anything',
+  '    [718] = {"Wailing Caverns",nil,17,{{17, 46, 36.5}}},',
+  '    [1176] = {"Zul\'Farrak",{978},440,{{440, 38.7, 20.1}}}, -- quests are 978',
+  '    [1337] = {"Uldaman",{1517,10033},3,{{3, 44.6, 12.1},{3, 65.2, 43.5}}}, -- quests are 1517',
+  '    [1477] = {"The Temple of Atal\'Hakkar",{1417},8,{{8, 69.9, 53.5}}}, -- quests are 1417',
+  '    [2557] = {"Dire Maul",nil,357,{{357, 59.2, 45.1}}}, -- removed 2577, not used by anything',
+  '    [2597] = {"Alterac Valley",nil,36,{(isHorde and {36, 39.5, 80.2}) or {36, 63.6, 58.8}}},',
+  '    [3606] = {"Hyjal Summit",nil,440,{{440, 65.7, 49.8}}},',
+  '    -- [7307] = {"Upper Blackrock Spire",nil,51,{{51, 34.8, 85.3}, {46, 29.4, 38.3}}}, -- only added in WoD',
+  '    [10022] = {"Dire Maul",nil,357,{{357, 62.5,24.9}}}, -- North',
+  '    [10026] = {"Dire Maul",nil,357,{{357, 64.8,30.2}}}, -- East',
+  '    [16597] = {"Hyjal Summit",nil,616,{{616, 89.6, 32.7}}},',
+  '    [16667] = {"The Shaper\'s Terrace",nil,490,{{490, 48, 6.03}}},',
+  "}",
+  "",
+  "if Expansions.Current >= Expansions.Cata then",
+  "    dungeons[718][4] = {{17, 38.9, 69.1}} -- Wailing Caverns",
+  "    dungeons[1176][4] = {{440, 39.2, 21.3}} -- Zul'Farrak",
+  "    dungeons[2557][4] = {{357, 62.1, 30.2}} -- Dire Maul",
+  "end"
+].join("\r\n");
+const DUNGEON_ZONES = { 3: "Badlands", 8: "Swamp of Sorrows", 17: "The Barrens", 130: "Silverpine Forest", 209: "Shadowfang Keep", 357: "Feralas", 440: "Tanaris", 490: "Un'Goro Crater", 616: "Mount Hyjal", 718: "Wailing Caverns", 1176: "Zul'Farrak", 1417: "Sunken Temple", 1477: "The Temple of Atal'Hakkar", 1517: "Uldaman", 2557: "Dire Maul", 16597: "Hyjal Summit", 16985: "The Shaper's Terrace" };
+
+test("a dungeon's entrance is the one in Questie's own table, never one of the later expansions' that Forever doesn't run", function readsForeverEntrances() {
+  const entrances = questie.parseDungeonEntrances(DUNGEON_FILE, DUNGEON_ZONES);
+  assert.deepEqual(entrances["Zul'Farrak"], { zone: "Tanaris", x: 38.7, y: 20.1 });
+  assert.deepEqual(entrances["Wailing Caverns"], { zone: "The Barrens", x: 46, y: 36.5 });
+  assert.equal(entrances["Upper Blackrock Spire"], undefined);
+});
+
+test("a dungeon Questie lists more than once takes the entrance of the area our zone list knows, and each name we have for it finds it", function readsRepeatedEntrances() {
+  const entrances = questie.parseDungeonEntrances(DUNGEON_FILE, DUNGEON_ZONES);
+  assert.deepEqual(entrances["Dire Maul"], { zone: "Feralas", x: 59.2, y: 45.1 });
+  assert.deepEqual(entrances["Hyjal Summit"], { zone: "Mount Hyjal", x: 89.6, y: 32.7 });
+  assert.deepEqual(entrances["The Temple of Atal'Hakkar"], { zone: "Swamp of Sorrows", x: 69.9, y: 53.5 });
+  assert.deepEqual(entrances["Sunken Temple"], entrances["The Temple of Atal'Hakkar"]);
+});
+
+test("an area our zone list lacks takes the name of the dungeon Questie counts it to, when we list that dungeon", function namesDungeonAreas() {
+  const named = questie.withDungeonAreas(DUNGEON_ZONES, DUNGEON_FILE);
+  assert.equal(named[978], "Zul'Farrak");
+  assert.equal(named[1337], "Uldaman");
+  assert.equal(named[16667], "The Shaper's Terrace");
+  assert.equal(named[1417], "Sunken Temple");
+  assert.equal(questie.withDungeonAreas({ 17: "The Barrens" }, DUNGEON_FILE)[1337], undefined);
+  assert.deepEqual(questie.withDungeonAreas(DUNGEON_ZONES, ""), DUNGEON_ZONES);
 });
 
 test("offers every quest whose prerequisites are done, not just the first open one", function offersEveryQuestWhosePrerequisites() {

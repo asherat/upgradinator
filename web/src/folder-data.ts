@@ -79,13 +79,11 @@ async function readQuestieFile(places: FolderPlaces): Promise<void> {
     state.questie = null;
     return;
   }
-  const details = QUESTIE.buildDetails(questieText, pageScope.questieItemIds(), window.FOREVER_ZONES, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS) as QuestieDetails;
+  const dungeonText = (await WOW_FOLDER.readAddonFile(addons, QUESTIE.addonName, QUESTIE.dungeonFile))?.text || "";
+  const zones = QUESTIE.withDungeonAreas(window.FOREVER_ZONES, dungeonText);
+  const details = QUESTIE.buildDetails(questieText, pageScope.questieItemIds(), zones, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS) as QuestieDetails;
   details.modifiedAt = questieFile.lastModified;
-  details.dungeonEntrances = {};
-  const dungeonFile = await WOW_FOLDER.readAddonFile(addons, QUESTIE.addonName, QUESTIE.dungeonFile);
-  if (dungeonFile !== null) {
-    details.dungeonEntrances = QUESTIE.parseDungeonEntrances(dungeonFile.text, window.FOREVER_ZONES);
-  }
+  details.dungeonEntrances = QUESTIE.parseDungeonEntrances(dungeonText, window.FOREVER_ZONES);
   state.questie = details;
 }
 

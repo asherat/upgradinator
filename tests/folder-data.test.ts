@@ -9,12 +9,15 @@ import { disconnectFolder, refreshFolderData } from "../web/src/ui/folder-action
 import { setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { questieDetails, sampleItem, tsmPrices } from "./helpers/fixtures.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { togglePick } from "../web/src/ui/gear-plan.ts";
 import { selectCharacter, useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
 const MODIFIED_AT = 1700000000000;
+
+window.FOREVER_ZONES = { 3: "Badlands", 1517: "Uldaman" };
 
 interface FakeFile {
   kind: "file";
@@ -147,6 +150,33 @@ test("a QuestieDB with no records the planner can read counts as unreadable, not
   await readWowFolder(false);
   assert.equal(state.folderErrors.questie, undefined);
   assert.equal(sourceStatus("questie"), "found");
+});
+
+test("Questie's dungeon file places the entrances and names the area inside a dungeon that our zone list lacks", async function readsDungeonFile() {
+  const { state } = resetPlanner();
+  const toc = buildToc([
+    tocLine("Item-200-2", encodeBase64([7228])),
+    tocLine("Npc-7228-S", encodeBase64({ 1: "Ironaya", 9: 1337 }))
+  ]);
+  useFolderScope({
+    currentPriceScope: function noScope() {
+      return { ruleset: "", faction: "" };
+    },
+    questieItemIds: function oneItem() {
+      return [200];
+    },
+    questieQuestIds: function noQuests() {
+      return [];
+    }
+  });
+  const dungeons = folder("Zones", { "dungeons.lua": file('local dungeons = {\r\n    [1337] = {"Uldaman",{1517,10033},3,{{3, 44.6, 12.1}}}, -- quests are 1517\r\n}') });
+  const root = folder("_forever_", { Interface: folder("Interface", { AddOns: folder("AddOns", { QuestieDB: folder("QuestieDB", { "QuestieDB_Forever.toc": file(toc), support: folder("support", { Forever: folder("Forever", { Zones: dungeons }) }) }) }) }) });
+  WOW_FOLDER.loadHandle = async function fakeHandle() {
+    return root as unknown as FileSystemDirectoryHandle;
+  };
+  await readWowFolder(false);
+  assert.equal(state.questie?.items[200].sources[0].zone, "Uldaman");
+  assert.deepEqual(state.questie?.dungeonEntrances, { Uldaman: { zone: "Badlands", x: 44.6, y: 12.1 } });
 });
 
 test("a folder that is there but can't be opened is a read error, not a missing addon", async function unopenableFolderIsReadError() {
