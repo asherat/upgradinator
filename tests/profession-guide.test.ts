@@ -53,6 +53,7 @@ interface ProfessionData {
   prices: TsmPrices["prices"];
   trainingCosts?: TrainingCosts;
   inventory?: Inventory;
+  patternReputations?: Record<string, [number, number]>;
 }
 
 interface TreeSummary {
@@ -95,6 +96,7 @@ function setUp(options: ProfessionData): Character {
   };
   window.FOREVER_RECIPES = options.recipes;
   window.FOREVER_TRAINING_COSTS = options.trainingCosts;
+  window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, patterns: options.patternReputations };
   window.FOREVER_STACK_SIZES = { [LINEN]: 20, [WOOL]: 20, [PATTERN]: 1, [BOLT]: 10, [COPPER_ROD]: 1, [SILVER_ROD]: 1, [DUST]: 20 };
   window.FOREVER_RECIPE_LEVELS = options.levels;
   window.FOREVER_RECIPE_NAMES = {};
@@ -393,6 +395,49 @@ test("a pattern only a trade-camp vendor sells costs Merchant's Favor, so a plan
   assert.equal(learnCost(recipe, currentSupply()), null);
   state.questie = questieDetails({ items: { [PATTERN]: questieItem([{ type: "vendor", npcId: 3005, friendlyTo: "AH" }]) } });
   assert.equal(learnCost(recipe, currentSupply()), 1625);
+});
+
+const TIMBERMAW_HOLD = 576;
+const FRIENDLY = 4;
+const HONORED = 5;
+
+function setUpTimbermawPattern(prices: TsmPrices["prices"]): Character {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN }
+    ],
+    levels: { 1: [1, 200, 250, 300], 5: [1, 1, 1, 2] },
+    prices: Object.assign({ [LINEN]: auction(10), [BOLT]: auction(100) }, prices),
+    patternReputations: { [PATTERN]: [TIMBERMAW_HOLD, HONORED] }
+  });
+  window.FOREVER_CRAFTING_ITEMS[PATTERN].vendorPrice = 50;
+  state.questie = questieDetails({ items: { [PATTERN]: questieItem([{ type: "vendor", npcId: 5, friendlyTo: "AH" }]) } });
+  return character;
+}
+
+function lessonsTo11(): [number, number][] {
+  const guide = buildGuide("Tailoring", 1, 11, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [] }, planSupply({}));
+  return guide.lessons.map(function lessonOf(lesson) { return [lesson.cost, lessonCostToday(lesson, null, planSupply({}))]; });
+}
+
+test("a plan buys a reputation vendor's pattern only within one standing of what it needs, else only where the auction house lists it", function buysPatternsWithinReach() {
+  const neutral = setUpTimbermawPattern({});
+  assert.deepEqual(lessonsTo11(), []);
+  state.snapshots[neutral.slug].reputations = { [TIMBERMAW_HOLD]: FRIENDLY };
+  assert.deepEqual(lessonsTo11(), [[50, 50]]);
+  setUpTimbermawPattern({ [PATTERN]: { minBuyout: 200, numAuctions: 1, marketValue: 200 } });
+  assert.deepEqual(lessonsTo11(), [[200, 200]]);
+});
+
+test("a saved plan that teaches a reputation vendor's pattern out of reach keeps crafting with it, at the vendor's price", function keepsTaughtPatternOutOfReach() {
+  const character = setUpTimbermawPattern({});
+  const lesson = { recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: PATTERN, cost: 40 };
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 11, crafts: 10, reagents: [[BOLT, 1]] });
+  const saved = savedPlan(guideOf({ from: 1, to: 11, steps: [step], lessons: [lesson] }));
+  const bolts = planSteps(saved, crafterContext(character, "Tailoring", 1, []), planSupply({})).steps[0].plans[0].root;
+  assert.deepEqual([bolts.buyQuantity, bolts.craftCount], [0, 10]);
+  assert.equal(lessonCostToday(lesson, null, planSupply({})), 50);
 });
 
 test("a recipe only a quest teaches, or one Forever doesn't have, can't be learned; one Wowhead says nothing about counts as a trainer's", function tellsHowRecipesAreLearned() {
@@ -2691,6 +2736,18 @@ test("Compare professions counts no Bartering and no disenchanting, so its numbe
   assert.equal(planSupply({}).barteringRank, 2);
   assert.equal(planSupply({}).hasEnchanter, true);
   assert.deepEqual(tailoringCells(), plain);
+});
+
+test("Compare professions counts everyone as Neutral, whatever your own standings", function comparesAsNeutral() {
+  const character = setUpTimbermawPattern({});
+  function tailoringTo150(): number | undefined {
+    compareProfessions();
+    return comparisonRows(character).find(function isTailoring(row) { return row.name === "Tailoring"; })?.cells[0].copper;
+  }
+  assert.equal(tailoringTo150(), 149 * 100);
+  state.snapshots[character.slug].reputations = { [TIMBERMAW_HOLD]: HONORED };
+  assert.deepEqual(lessonsTo11(), [[50, 50]]);
+  assert.equal(tailoringTo150(), 149 * 100);
 });
 
 const SHIRTS_FROM_OWN_BOLTS: ProfessionData = {

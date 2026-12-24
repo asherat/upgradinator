@@ -2,6 +2,7 @@ import "./legacy.ts";
 import { buyOneListedOffer, listedAuctionOffer } from "./crafting-plan.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
 import { isTaughtByTrainer, trainerFee } from "./profession-recipes.ts";
+import { patternReputation } from "./reputations.ts";
 import type { ReputationRequirement } from "./types.ts";
 
 export interface FavorItem {
@@ -27,11 +28,11 @@ export function trainerLearning(recipe: Recipe): CraftLearning | null {
 }
 
 function vendorLearning(patternId: number, price: number): CraftLearning {
-  const standing = (window.FOREVER_VENDOR_REPUTATIONS?.patterns || {})[patternId];
-  if (standing === undefined) {
+  const reputation = patternReputation(patternId);
+  if (reputation === null) {
     return { way: "vendor", price: price };
   }
-  return { way: "vendor", price: price, reputation: { factionId: standing[0], tier: standing[1] } };
+  return { way: "vendor", price: price, reputation: reputation };
 }
 
 export function goldLearning(patternId: number, supply: Supply): CraftLearning | null {

@@ -2,7 +2,8 @@ import { toRaw } from "vue";
 import "../legacy.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
-import { ownFactionLetter } from "./price-scope.ts";
+import { patternReputation, reputationNeedText, unmetReputation } from "../reputations.ts";
+import { crafterReputations, ownFactionLetter } from "./price-scope.ts";
 import type { Holding, Recipe } from "../crafting-plan.ts";
 import type { MailedPattern } from "../profession-tallies.ts";
 import { placeLabel } from "./inventory-text.ts";
@@ -135,13 +136,26 @@ export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSo
   return teachingItemSource(pattern, label);
 }
 
+function isVendor(source: ItemSource): boolean {
+  return source.type === "vendor";
+}
+
+function vendorNeedText(itemId: number, sources: ItemSource[]): string {
+  const standings = { reputations: crafterReputations() };
+  const unmet = unmetReputation(patternReputation(itemId), standings);
+  if (unmet === null || !sources.some(isVendor)) {
+    return "";
+  }
+  return reputationNeedText(unmet.factionId, unmet.tier, standings);
+}
+
 function teachingItemSource(itemId: number, label: string): RecipeSourceView {
   const sources = teachingSources(itemId).filter(hasKnownPlace);
   if (sources.length === 0) {
     return { text: labelled(label, "source unknown, check the auction house"), lines: [] };
   }
   return {
-    text: "",
+    text: vendorNeedText(itemId, sources),
     lines: sources.slice(0, RECIPE_SOURCES_SHOWN).map(function lineFor(source, index) {
       return sourceLine(label, source, index);
     })

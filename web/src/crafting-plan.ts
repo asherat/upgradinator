@@ -78,6 +78,7 @@ export interface Supply {
   questie: QuestieDetails | null;
   factionLetter: string;
   barteringRank: number;
+  reputations: Record<string, number>;
   stock: InventoryCharacter[];
   disenchant: DisenchantTable | null;
   hasEnchanter: boolean;
@@ -85,7 +86,7 @@ export interface Supply {
 }
 
 export function supplyInputs(supply: Supply): unknown[] {
-  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.disenchant, supply.hasEnchanter, supply.usesCooldowns];
+  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.reputations, supply.disenchant, supply.hasEnchanter, supply.usesCooldowns];
   return inputs.concat(supply.stock);
 }
 

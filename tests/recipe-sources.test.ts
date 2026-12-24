@@ -110,6 +110,27 @@ test("a vendor of your own side sells a pattern but never drops it", function ow
   assert.match(lines[0], /sold by Torvan Ashgrip/);
 });
 
+test("a vendor's pattern that needs a standing you don't have yet says so", function vendorPatternStanding() {
+  const state = setUp();
+  window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, patterns: { [PATTERN]: [576, 5] } };
+  window.FOREVER_REPUTATIONS = { "Timbermaw Hold": { id: 576, side: null } };
+  try {
+    patternSoldBy(state, [vendor(1, "Quartermaster", "Tanaris", "AH")]);
+    assert.equal(recipeSource(PATTERN_RECIPE, false).text, "Requires Timbermaw Hold - Honored (you're Neutral)");
+    state.snapshots["test-hero"].reputations = { 576: 4 };
+    assert.equal(recipeSource(PATTERN_RECIPE, false).text, "Requires Timbermaw Hold - Honored (you're Friendly)");
+    assert.deepEqual(prefixes(recipeSource(PATTERN_RECIPE, false)), ["Sold by Quartermaster in Tanaris (45.0, 58.0)"]);
+    state.snapshots["test-hero"].reputations = { 576: 5 };
+    assert.equal(recipeSource(PATTERN_RECIPE, false).text, "");
+    state.snapshots["test-hero"].reputations = {};
+    patternSoldBy(state, [{ type: "world-drop", count: 40 }]);
+    assert.equal(recipeSource(PATTERN_RECIPE, false).text, "");
+  } finally {
+    window.FOREVER_VENDOR_REPUTATIONS = undefined;
+    window.FOREVER_REPUTATIONS = undefined;
+  }
+});
+
 test("only the first two places that teach a recipe are listed, numbered from 0", function twoPlacesAtMost() {
   const state = setUp();
   patternSoldBy(state, [vendor(1, "First Supplier", "The Barrens", ""), vendor(2, "Second Supplier", "Tanaris", ""), vendor(3, "Third Supplier", "Tanaris", "")]);

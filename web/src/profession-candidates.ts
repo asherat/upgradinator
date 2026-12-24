@@ -1,9 +1,10 @@
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
-import { MAX_RECIPE_DEPTH, buyOffer, cheapestRecipeFor, isOnAnUnusedCooldown } from "./crafting-plan.ts";
-import type { Recipe, Supply } from "./crafting-plan.ts";
+import { MAX_RECIPE_DEPTH, buyOffer, buyOneOffer, cheapestRecipeFor, isOnAnUnusedCooldown, listedAuctionOffer } from "./crafting-plan.ts";
+import type { Offer, Recipe, Supply } from "./crafting-plan.ts";
 import { learnCost, patternOf, professionRecipes, recipeLevels, skillUpChance } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
+import { isTierWithinReach, patternReputation } from "./reputations.ts";
 
 export interface RecipeInfo {
   recipe: Recipe;
@@ -54,15 +55,30 @@ export function chanceOf(info: RecipeInfo, skill: number): number {
   return skillUpChance(info.levels, skill, info.chanceBonus);
 }
 
+export function patternOfferWithinReach(patternId: number, supply: Supply): Offer | null {
+  const reputation = patternReputation(patternId);
+  if (reputation === null || isTierWithinReach(supply, reputation.factionId, reputation.tier)) {
+    return buyOneOffer(patternId, supply);
+  }
+  return listedAuctionOffer(patternId, supply);
+}
+
 function learnCostUnlessSkipped(recipe: Recipe, skipped: boolean, held: Map<number, number>, supply: Supply): number | null {
   if (skipped) {
     return null;
   }
   const pattern = patternOf(recipe);
-  if (pattern !== null && held.has(pattern)) {
+  if (pattern === null) {
+    return learnCost(recipe, supply);
+  }
+  if (held.has(pattern)) {
     return heldValueOf(pattern, supply);
   }
-  return learnCost(recipe, supply);
+  const offer = patternOfferWithinReach(pattern, supply);
+  if (offer === null) {
+    return null;
+  }
+  return offer.price;
 }
 
 export function recipeInfos(profession: string, knownRecipeIds: number[], chanceBonus: number, skippedRecipeIds: number[], held: Map<number, number>, supply: Supply): Map<number, RecipeInfo> {
@@ -80,7 +96,7 @@ function isLearnedBy(info: RecipeInfo | undefined, skill: number): boolean {
   return info === undefined || info.isKnown || (info.learnCost !== null && info.levels[0] <= skill);
 }
 
-export function canCraftAt(pricing: Pricing, recipe: Recipe, skill: number, supply: Supply): boolean {
+function canCraftAt(pricing: Pricing, recipe: Recipe, skill: number, supply: Supply): boolean {
   if (isOnAnUnusedCooldown(recipe, supply) || !pricing.canCraft(recipe)) {
     return false;
   }

@@ -137,5 +137,5 @@ export function firstCraftSource(sources: ItemSource[]): CraftSource | null {
 }
 
 export function materialSupply(snapshot: Snapshot, folder: FolderData): Supply {
-  return { tsm: folder.tsm, questie: folder.questie, factionLetter: factionLetterOf(snapshot.factionType), barteringRank: perkRank(snapshot, "Bartering"), stock: [], disenchant: null, hasEnchanter: false, usesCooldowns: false };
+  return { tsm: folder.tsm, questie: folder.questie, factionLetter: factionLetterOf(snapshot.factionType), barteringRank: perkRank(snapshot, "Bartering"), reputations: snapshot.reputations, stock: [], disenchant: null, hasEnchanter: false, usesCooldowns: false };
 }

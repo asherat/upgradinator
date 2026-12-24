@@ -5,6 +5,7 @@ import type { Character, PriceScope, Snapshot } from "../types.ts";
 import { crafting } from "./crafting-settings.ts";
 
 const ENCHANTING = "Enchanting";
+const ALL_NEUTRAL: Record<string, number> = {};
 
 export function scopeKey(ruleset: string, faction: string): string {
   return ruleset + "|" + faction;
@@ -111,9 +112,13 @@ function isEnchanter(found: CharacterInScope): boolean {
   return professionOf(found.snapshot, ENCHANTING) !== null;
 }
 
+export function crafterReputations(): Record<string, number> {
+  return snapshotOf(crafterInScope())?.reputations || ALL_NEUTRAL;
+}
+
 function supplyWith(stock: InventoryCharacter[], usesCooldowns: boolean): Supply {
   const hasEnchanter = snapshotsInScope().some(isEnchanter);
-  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: barteringRankOf(crafterInScope()), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter, usesCooldowns: usesCooldowns };
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: barteringRankOf(crafterInScope()), reputations: crafterReputations(), stock: stock, disenchant: state.disenchant, hasEnchanter: hasEnchanter, usesCooldowns: usesCooldowns };
 }
 
 export function currentSupply(): Supply {
@@ -125,5 +130,5 @@ export function planSupply(plan: { usesCooldowns?: boolean }): Supply {
 }
 
 export function anyPlayerSupply(): Supply {
-  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: 0, stock: [], disenchant: state.disenchant, hasEnchanter: false, usesCooldowns: false };
+  return { tsm: state.tsm, questie: state.questie, factionLetter: ownFactionLetter(), barteringRank: 0, reputations: ALL_NEUTRAL, stock: [], disenchant: state.disenchant, hasEnchanter: false, usesCooldowns: false };
 }

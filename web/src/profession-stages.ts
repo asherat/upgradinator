@@ -7,6 +7,7 @@ import { isToolItem } from "./profession-tools.ts";
 import type { MoneyBack } from "./money-back.ts";
 import { SKILL_RANKS, needsRankTraining, rankBookOf, rankCost, rankFee, ranksBelow, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { SkillRank } from "./profession-recipes.ts";
+import { patternOfferWithinReach } from "./profession-candidates.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 import { itemsCraftedForSkill, wholeStepPlans } from "./profession-step-materials.ts";
 import type { StepPlans, StepRoutes } from "./profession-step-materials.ts";
@@ -270,7 +271,7 @@ function lessonOfferToday(lesson: GuideLesson, supply: Supply): Offer | null {
   if (lesson.teachingItemId === null) {
     return null;
   }
-  return buyOneOffer(lesson.teachingItemId, supply);
+  return patternOfferWithinReach(lesson.teachingItemId, supply) || buyOneOffer(lesson.teachingItemId, supply);
 }
 
 function patternHolding(lesson: GuideLesson, pool: StockPool): Holding | null {

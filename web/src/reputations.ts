@@ -7,11 +7,21 @@ import type { CraftSource, FolderData, Item, ReputationRequirement, Snapshot } f
 const NEUTRAL_REPUTATION_TIER = 3;
 const REPUTATION_TIERS_WITHIN_REACH = 1;
 
-function reputationTier(snapshot: Snapshot, factionId: number): number {
-  if (snapshot.reputations && snapshot.reputations[factionId] !== undefined) {
-    return snapshot.reputations[factionId];
+type Standings = Pick<Snapshot, "reputations">;
+
+function reputationTier(standings: Standings, factionId: number): number {
+  if (standings.reputations && standings.reputations[factionId] !== undefined) {
+    return standings.reputations[factionId];
   }
   return NEUTRAL_REPUTATION_TIER;
+}
+
+export function patternReputation(patternId: number): ReputationRequirement | null {
+  const standing = (window.FOREVER_VENDOR_REPUTATIONS?.patterns || {})[patternId];
+  if (standing === undefined) {
+    return null;
+  }
+  return { factionId: standing[0], tier: standing[1] };
 }
 
 function vendorReputation(item: Item, snapshot: Snapshot, folder: FolderData): ReputationRequirement | null {
@@ -46,8 +56,8 @@ export function meetsReputation(item: Item, snapshot: Snapshot, folder: FolderDa
   return reputationTier(snapshot, requirement.factionId) >= requirement.tier;
 }
 
-export function isTierWithinReach(snapshot: Snapshot, factionId: number, tier: number): boolean {
-  return reputationTier(snapshot, factionId) >= tier - REPUTATION_TIERS_WITHIN_REACH;
+export function isTierWithinReach(standings: Standings, factionId: number, tier: number): boolean {
+  return reputationTier(standings, factionId) >= tier - REPUTATION_TIERS_WITHIN_REACH;
 }
 
 export function isReputationWithinReach(item: Item, snapshot: Snapshot, folder: FolderData): boolean {
@@ -80,8 +90,8 @@ function factionName(factionId: number): string | null {
   return null;
 }
 
-export function reputationNeedText(factionId: number, tier: number, snapshot: Snapshot): string {
-  const current = REPUTATION_TIER_NAMES[reputationTier(snapshot, factionId)];
+export function reputationNeedText(factionId: number, tier: number, standings: Standings): string {
+  const current = REPUTATION_TIER_NAMES[reputationTier(standings, factionId)];
   const name = factionName(factionId);
   if (name === null) {
     return "Requires " + REPUTATION_TIER_NAMES[tier] + " reputation (you're " + current + ")";
@@ -89,10 +99,13 @@ export function reputationNeedText(factionId: number, tier: number, snapshot: Sn
   return "Requires " + name + " - " + REPUTATION_TIER_NAMES[tier] + " (you're " + current + ")";
 }
 
-export function unmetLearningReputation(source: CraftSource, snapshot: Snapshot): ReputationRequirement | null {
-  const learning = source.learning;
-  if (learning === undefined || learning.reputation === undefined || reputationTier(snapshot, learning.reputation.factionId) >= learning.reputation.tier) {
+export function unmetReputation(requirement: ReputationRequirement | null, standings: Standings): ReputationRequirement | null {
+  if (requirement === null || reputationTier(standings, requirement.factionId) >= requirement.tier) {
     return null;
   }
-  return learning.reputation;
+  return requirement;
+}
+
+export function unmetLearningReputation(source: CraftSource, snapshot: Snapshot): ReputationRequirement | null {
+  return unmetReputation(source.learning?.reputation || null, snapshot);
 }

@@ -1,9 +1,8 @@
-import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, keepSpareParts, planEntries } from "./crafting-plan.ts";
+import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, isOnAnUnusedCooldown, keepSpareParts, planEntries } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
+import { recipeLevels } from "./profession-recipes.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
 import { isToolItem, missingTools, toolCategory, toolCategoryOfItem } from "./profession-tools.ts";
-import { canCraftAt, recipeInfos } from "./profession-candidates.ts";
-import type { Pricing } from "./profession-candidates.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 
 export const TICKED_PREP = "ticked";
@@ -47,15 +46,19 @@ function stepEntries(step: GuideStep): CraftingEntry[] {
   return entries;
 }
 
+function isTaughtForStep(recipe: Recipe, lessons: GuideLesson[], step: GuideStep): boolean {
+  const levels = recipeLevels(recipe.id);
+  return (levels === null || levels[0] <= step.from) && lessons.some(function teaches(lesson) {
+    return lesson.recipeId === recipe.id && lesson.learnAt < step.to;
+  });
+}
+
 export function stepCraftCheck(profession: string, knownRecipeIds: number[], lessons: GuideLesson[], canCraft: CraftCheck, skippedRecipeIds: number[], supply: Supply): StepCraftCheck {
-  const pricing: Pricing = { profession: profession, canCraft: canCraft, countsAuctionSales: false, infos: recipeInfos(profession, knownRecipeIds, 0, skippedRecipeIds, new Map(), supply), cache: new Map() };
   function isLearnedBy(recipe: Recipe, step: GuideStep): boolean {
-    return knownRecipeIds.includes(recipe.id) || lessons.some(function teaches(lesson) {
-      return lesson.recipeId === recipe.id && lesson.learnAt < step.to;
-    });
+    return !skippedRecipeIds.includes(recipe.id) && (knownRecipeIds.includes(recipe.id) || isTaughtForStep(recipe, lessons, step));
   }
   return function canCraftInStep(recipe: Recipe, step: GuideStep): boolean {
-    return (recipe.profession !== profession || isLearnedBy(recipe, step)) && canCraftAt(pricing, recipe, step.from, supply);
+    return !isOnAnUnusedCooldown(recipe, supply) && canCraft(recipe) && (recipe.profession !== profession || isLearnedBy(recipe, step));
   };
 }
 
