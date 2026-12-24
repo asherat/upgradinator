@@ -38,6 +38,6 @@ export function statLabel(statKey: string): string {
   if (label) {
     return label;
   }
-  const words = statKey.toLowerCase().split("_").join(" ");
+  const words = statKey.replace(/^BONUS_STAT_/, "").replace(/_DONE$/, "").toLowerCase().split("_").join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
