@@ -2705,6 +2705,7 @@ legend {
 
 .pane-box .choices {
   justify-self: start;
+  flex-wrap: wrap;
 }
 
 .pane-money,

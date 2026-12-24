@@ -122,6 +122,10 @@ test("the focus ring of a chosen option has another colour than the option, insi
   assert.equal(declared(".mode-button[aria-pressed=\"true\"]:focus-visible", "outline-color"), "var(--accent-fg)");
 });
 
+test("the spec chooser puts a third spec on a second line where its box is too narrow for three", function specsWrap() {
+  assert.equal(declared(".pane-box .choices", "flex-wrap"), "wrap");
+});
+
 test("a jump to a slot or one of its parts stops below a top bar of two rows", function jumpBelowTopBar() {
   const twoRows = 107;
   for (const selector of [".priority", ".priority-part"]) {
