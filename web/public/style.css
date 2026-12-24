@@ -947,7 +947,9 @@ legend {
   color: var(--accent);
 }
 
-.crafting-share {
+.checkbox-line.crafting-share {
+  flex-wrap: nowrap;
+  align-items: baseline;
   font-size: var(--text-md);
 }
 
@@ -2528,7 +2530,8 @@ legend {
 .class-name-warlock { color: var(--class-warlock); }
 .class-name-warrior { color: var(--class-warrior); }
 
-.owner-line .class-icon {
+.owner-line .class-icon,
+.page-heading .class-icon {
   margin-right: 6px;
 }
 

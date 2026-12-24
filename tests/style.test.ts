@@ -153,3 +153,8 @@ test("no selector has two rules of its own in one place", function oneRulePerSel
     seen.add(key);
   }
 });
+
+test("the crafting page's sharing tick box stays beside its long text", function sharingTickBox() {
+  assert.equal(declared(".checkbox-line", "flex-wrap"), "wrap");
+  assert.equal(declared(".checkbox-line.crafting-share", "flex-wrap"), "nowrap");
+});
