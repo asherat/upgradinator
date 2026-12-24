@@ -45,6 +45,7 @@ function combinedNode(first: PlanNode, second: PlanNode): PlanNode {
     vendorTotal: summedTotal(first.vendorTotal, second.vendorTotal),
     auctionTotal: summedTotal(first.auctionTotal, second.auctionTotal),
     craftTotal: summedTotal(first.craftTotal, second.craftTotal),
+    restCraftTotal: summedTotal(first.restCraftTotal, second.restCraftTotal),
     crafter: first.crafter || second.crafter,
     recommended: first.recommended,
     stockOwner: first.stockOwner || second.stockOwner
@@ -350,7 +351,7 @@ export function materialOptions(node: PlanNode, context: CrafterContext, profess
   }
   const chosen = chosenSource(node);
   return candidates.map(function optionOf(candidate): MaterialOption {
-    return { source: candidate.source, crafter: candidate.crafter, cost: restTotal(node, candidate.source, supply) as number, chosen: candidate.source === chosen, recommended: candidate.source === recommended };
+    return { source: candidate.source, crafter: candidate.crafter, cost: restTotal(node, candidate.source) as number, chosen: candidate.source === chosen, recommended: candidate.source === recommended };
   });
 }
 
