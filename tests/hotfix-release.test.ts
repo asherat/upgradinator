@@ -86,7 +86,7 @@ test("a hotfix lands on develop when a feature was merged there after the job ch
   git("seed", "merge-base", "--is-ancestor", "origin/main", "origin/develop");
 });
 
-test("a hotfix lands on main when a release was pushed there after the job checked out", function hotfixAfterARelease() {
+test("a hotfix stops when a release was pushed to main after the job checked out, since its version and checks were for the older main", function hotfixAfterARelease() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hotfix-release-"));
   TEMPORARY_FOLDERS.push(root);
   const environment = isolatedEnvironment(root);
@@ -109,13 +109,12 @@ test("a hotfix lands on main when a release was pushed there after the job check
   fs.writeFileSync(path.join(root, "runner", "data.js"), "refreshed\n");
   const release = spawnSync(bashCommand(), ["--noprofile", "--norc", "-eo", "pipefail", "-c", actionScript()], {
     cwd: path.join(root, "runner"),
-    env: { ...environment, VERSION: "1.1.1", MESSAGE: "refreshes the game data", PATHS: "data.js", EXTRA_TAGS: "addon-v0.9.1" },
+    env: { ...environment, VERSION: "1.0.1", MESSAGE: "refreshes the game data", PATHS: "data.js", EXTRA_TAGS: "addon-v0.9.1" },
     encoding: "utf8"
   });
-  assert.equal(release.status, 0, release.stderr);
+  assert.equal(release.status, 1);
+  assert.match(release.stdout, /main moved since this job checked it out/);
   git("seed", "fetch", "--quiet", "--tags", "origin");
-  git("seed", "merge-base", "--is-ancestor", released, "origin/main");
-  assert.equal(git("seed", "rev-parse", "v1.1.1^{commit}"), git("seed", "rev-parse", "origin/main"));
-  assert.equal(git("seed", "rev-parse", "addon-v0.9.1^{commit}"), git("seed", "rev-parse", "origin/main"));
-  git("seed", "merge-base", "--is-ancestor", "origin/main", "origin/develop");
+  assert.equal(git("seed", "rev-parse", "origin/main"), released);
+  assert.equal(git("seed", "tag"), "");
 });

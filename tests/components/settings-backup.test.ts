@@ -140,14 +140,14 @@ test("loading a file can be undone until Settings closes, and the earlier settin
 
 test("a file whose path, plans or profession plans are broken loses only those parts, and a repeated character counts once", async function dropsBrokenParts() {
   const line = statusLine();
-  const sound = { slug: "nella-brightwater", displayName: "Nella Brightwater", spec: "holy", route: { startLevel: 10, legs: [{ zone: "Westfall", toLevel: 15 }] }, plans: { holy: { head: [{ itemId: 5 }, { item: 6 }], neck: "ring" }, shadow: 3 }, professionGuides: { Tailoring: { guide: {} }, Cooking: 4 } };
+  const sound = { slug: "nella-brightwater", displayName: "Nella Brightwater", spec: "holy", route: { startLevel: 10, legs: [{ zone: "Westfall", toLevel: 15 }] }, plans: { holy: { head: [{ itemId: 5 }, { item: 6 }], neck: "ring", chest: { itemId: 7 }, feet: { item: 8 } }, shadow: 3 }, professionGuides: { Tailoring: { guide: {} }, Cooking: 4 } };
   const broken = { slug: "mira-stonebrook", displayName: "Mira Stonebrook", spec: 7, route: {}, plans: [], profitGuides: "none" };
   await importSettings(new File([JSON.stringify({ characters: [sound, broken, sound], selectedCharacterSlug: "mira-stonebrook", lookaheadLevels: 3 })], "upgradinator-settings.json"));
   expect(line.dataset.kind).toBe("success");
   expect(state.settings.characters.length).toBe(2);
   const [first, second] = state.settings.characters;
   expect(first.route).toEqual({ startLevel: 10, legs: [{ zone: "Westfall", toLevel: 15 }] });
-  expect(first.plans).toEqual({ holy: { head: [{ itemId: 5 }] } });
+  expect(first.plans).toEqual({ holy: { head: [{ itemId: 5 }], chest: [{ itemId: 7 }] } });
   expect(first.professionGuides).toEqual({});
   expect(second.spec).toBe(undefined);
   expect(second.route).toBe(undefined);

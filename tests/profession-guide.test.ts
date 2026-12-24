@@ -2933,6 +2933,25 @@ test("a costly step not started yet buys for the crafts you'd need 3 times in 4 
   assert.equal(planTotals(saved, 100, character).total, 19 * 10);
 });
 
+test("a pattern only the later batch's crafts need still counts in what's still to buy", function countsLaterBatchPattern() {
+  const character = setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
+      { id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN }
+    ],
+    levels: {},
+    prices: { [LINEN]: auction(10), [BOLT]: auction(100), [PATTERN]: auction(500) },
+    inventory: heroHolding({ [BOLT]: 17 }, 1000)
+  });
+  const saved = costlyLinenFrom100To115();
+  window.FOREVER_RECIPE_LEVELS = { 1: [1, 100, 120, 140], 5: [1, 10, 20, 30] };
+  saved.guide.steps[0].reagents = [[BOLT, 1]];
+  saved.guide.lessons = [{ recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: PATTERN, cost: 500 }];
+  const planned = planSteps(saved, heroAt(100), planSupply()).steps[0];
+  assert.deepEqual([planned.firstBatch, linenBought(planned.plans), linenBought(planned.laterPlans)], [17, 0, 2]);
+  assert.equal(costStillToBuy(stageRows(saved, 100, character)), 2 * 10 + 500);
+});
+
 test("a costly step your characters hold the materials for is planned whole: only buying comes in batches", function heldStockNeedsNoBatch() {
   setUp(Object.assign({}, LINEN_FROM_70_TO_80, { inventory: heroHolding({ [LINEN]: 25 }, 1000) }));
   const whole = planSteps(costlyLinenFrom100To115(), heroAt(100), planSupply()).steps[0];

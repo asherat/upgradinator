@@ -127,6 +127,7 @@ export interface PlanNode {
   vendorTotal: number | null;
   auctionTotal: number | null;
   craftTotal: number | null;
+  restCraftTotal: number | null;
   crafter: string | null;
   recommended: PlanMode;
   stockOwner: string | null;
@@ -607,6 +608,7 @@ function emptyNode(itemId: number, quantity: number, available: number, mode: Pl
     vendorTotal: null,
     auctionTotal: null,
     craftTotal: null,
+    restCraftTotal: null,
     crafter: null,
     recommended: known.recommended,
     stockOwner: null
@@ -788,6 +790,16 @@ function totalAtBatchCostOf(restTotal: number, rest: number, quantity: number, r
   return restTotal / Math.ceil(rest / recipe.quantity) * Math.ceil(quantity / recipe.quantity);
 }
 
+function craftTotalOfRest(node: PlanNode, heldTotal: number | null, cheapest: CheapestRecipe | null, supply: Supply): number | null {
+  if (node.ownUsed === 0 || cheapest === null) {
+    return node.craftTotal;
+  }
+  if (heldTotal !== null) {
+    return heldTotal;
+  }
+  return wholeBatchCost(cheapest, node.quantity - node.ownUsed, supply);
+}
+
 function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity: number, market: ItemMarket): PlanMode {
   const offer = usualOffer(market);
   if (heldTotal === null || known.recommended === "craft" || offer === null || heldTotal >= offer.price * quantity) {
@@ -811,6 +823,7 @@ function planNode(itemId: number, quantity: number, market: ItemMarket, depth: n
     node.craftTotal = totalAtBatchCostOf(heldTotal, rest, quantity, known.cheapest.recipe);
   }
   const remaining = takeOwnStock(node, planning.pool, owner);
+  node.restCraftTotal = craftTotalOfRest(node, heldTotal, known.cheapest, planning.supply);
   const howToGetRest = restMode(node, isChosen, planning.options);
   if (remaining === 0) {
     return node;
@@ -898,24 +911,26 @@ export function sourceTotal(node: PlanNode, source: MaterialSource): number | nu
   return node.craftTotal;
 }
 
+function roundedTotal(total: number | null): number | null {
+  if (total === null) {
+    return null;
+  }
+  return Math.round(total);
+}
+
 export function craftRecipeOf(node: PlanNode, supply: Supply): Recipe | null {
   return node.recipe || cheapestRecipeFor(node.itemId, supply);
 }
 
-export function restTotal(node: PlanNode, source: MaterialSource, supply: Supply): number | null {
+export function restTotal(node: PlanNode, source: MaterialSource): number | null {
+  if (source === "craft") {
+    return roundedTotal(node.restCraftTotal);
+  }
   const total = sourceTotal(node, source);
-  const rest = node.quantity - node.ownUsed;
   if (total === null) {
     return null;
   }
-  if (source !== "craft") {
-    return Math.round(total * rest / node.quantity);
-  }
-  const recipe = craftRecipeOf(node, supply);
-  if (recipe === null) {
-    return Math.round(total * rest / node.quantity);
-  }
-  return Math.round(total / Math.ceil(node.quantity / recipe.quantity) * Math.ceil(rest / recipe.quantity));
+  return Math.round(total * (node.quantity - node.ownUsed) / node.quantity);
 }
 
 export function isReadyMade(plan: Plan): boolean {

@@ -1,5 +1,5 @@
 name: Release a hotfix from main
-description: Commits the given files on hotfix/<version> from main, merges it into the newest main with the tag, then merges main into the newest develop, trying again up to three times when a branch moved meanwhile. When the develop merge conflicts, develop is left alone and the next release merges main into develop first.
+description: Commits the given files on hotfix/<version> from main, merges it into main with the tag, then merges main into the newest develop, trying again up to three times when develop moved meanwhile. Stops when main moved since the checkout, since the version and the checks were for the older main. When the develop merge conflicts, develop is left alone and the next release merges main into develop first.
 inputs:
   version:
     description: The new version, without the v
@@ -26,11 +26,19 @@ runs:
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        BASE=$(git rev-parse HEAD)
         git checkout -b "hotfix/$VERSION"
         git add $PATHS
         git commit -m "$MESSAGE"
         release_on_newest_branches() {
           git fetch origin main develop || return 1
+          if [ "$(git rev-parse origin/main)" != "$BASE" ]; then
+            if [ "$(git rev-parse origin/main)" = "$(git rev-parse main)" ]; then
+              return 0
+            fi
+            echo "::error title=Hotfix not released::main moved since this job checked it out, so v$VERSION and its checks no longer fit. Re-run the failed jobs."
+            exit 1
+          fi
           git checkout -B main origin/main || return 1
           if ! git merge --no-ff "hotfix/$VERSION" -m "merges hotfix/$VERSION into main"; then
             git merge --abort
@@ -51,7 +59,7 @@ runs:
           if release_on_newest_branches; then
             exit 0
           fi
-          echo "Attempt $attempt to release v$VERSION failed; main or develop may have moved."
+          echo "Attempt $attempt to release v$VERSION failed; develop may have moved."
           sleep 5
         done
         echo "::error title=Hotfix not released::v$VERSION could not be merged and pushed in three attempts."

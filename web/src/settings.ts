@@ -30,6 +30,16 @@ function isPlanPick(pick: unknown): boolean {
   return isObject(pick) && isLevel(pick.itemId);
 }
 
+function validatedPicks(picks: unknown): unknown[] | null {
+  if (Array.isArray(picks)) {
+    return picks.filter(isPlanPick);
+  }
+  if (isPlanPick(picks)) {
+    return [picks];
+  }
+  return null;
+}
+
 function validatedPlans(plans: unknown): Record<string, Record<string, unknown[]>> {
   const valid: Record<string, Record<string, unknown[]>> = {};
   if (!isObject(plans)) {
@@ -42,9 +52,9 @@ function validatedPlans(plans: unknown): Record<string, Record<string, unknown[]
     }
     valid[specKey] = {};
     for (const slotKey of Object.keys(slots)) {
-      const picks = slots[slotKey];
-      if (Array.isArray(picks)) {
-        valid[specKey][slotKey] = picks.filter(isPlanPick);
+      const picks = validatedPicks(slots[slotKey]);
+      if (picks !== null) {
+        valid[specKey][slotKey] = picks;
       }
     }
   }

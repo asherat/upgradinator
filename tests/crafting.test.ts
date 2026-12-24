@@ -352,7 +352,7 @@ test("materials you hold are crafted into the few your bags don't cover when tha
   const options = { crafterName: "Test Hero", crafters: noOtherCrafter, restChoices: {}, ignoredCharacters: [], stockValue: cheapHeldLeatherValue };
   const root = planEntries([{ itemId: POTION, quantity: 20 }], createStockPool("Test Hero", [], supply), {}, options, supply)[0].root;
   assert.deepEqual([root.ownUsed, root.craftCount, root.buyQuantity, root.cost], [15, 5, 0, 0]);
-  assert.equal(restTotal(root, "craft", supply), 250);
+  assert.equal(restTotal(root, "craft"), 250);
 });
 
 test("market costs follow new auction prices without clearing anything", function marketCostsFollow() {
