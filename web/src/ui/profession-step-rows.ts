@@ -12,6 +12,7 @@ import type { Cooldowns, CraftCount, CraftRun, CrafterContext, KeptFor, PlannedS
 import { placesText } from "./inventory-text.ts";
 import type { PrepTick, SavedGuide } from "../types.ts";
 import { pricedChoice } from "./material-choice.ts";
+import { gainOf } from "./money-amount.ts";
 import type { MaterialChoice } from "./material-choice.ts";
 import { recipeTrainerSource, visitableTrainerIds } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
@@ -480,6 +481,14 @@ function wayOf(moneyBack: StepMoneyBack): string {
   return "vendor";
 }
 
+function netText(net: number): string {
+  const gain = gainOf(net);
+  if (gain > 0) {
+    return "+" + coins(gain) + " back";
+  }
+  return "Net " + coins(net);
+}
+
 export interface StepMoneyBackView {
   total: number;
   label: string;
@@ -504,7 +513,7 @@ function moneyBackView(moneyBack: StepMoneyBack | null, cost: number): StepMoney
   const ways = [auctionText(moneyBack), disenchant, vendor].filter(isNotEmpty);
   const label = "Money back (" + wayOf(moneyBack) + ")";
   const detail = moneyBack.count + " × about " + coins(moneyBack.total / moneyBack.count) + ": " + ways.join(", ");
-  const hover = "Cost " + coins(cost) + " · " + label + " " + coins(moneyBack.total) + " · Net " + coins(cost - moneyBack.total) + "\n" + detail;
+  const hover = "Cost " + coins(cost) + " · " + label + " " + coins(moneyBack.total) + " · " + netText(cost - moneyBack.total) + "\n" + detail;
   return { total: moneyBack.total, label: label, net: cost - moneyBack.total, detail: detail, hover: hover };
 }
 
@@ -813,13 +822,6 @@ export function learnStepClasses(done: boolean): string {
   return "guide-step panel guide-learn-step";
 }
 
-function stepNetClasses(moneyBack: StepMoneyBackView | null): string {
-  if (moneyBack !== null && moneyBack.net < 0) {
-    return "guide-step-money-net gain-positive";
-  }
-  return "guide-step-money-net";
-}
-
 function knownCraftedItemId(itemId: number | null): number | null {
   if (itemId === null || !window.FOREVER_CRAFTING_ITEMS[itemId]) {
     return null;
@@ -838,18 +840,16 @@ interface GuideStepView {
   range: string;
   knownItemId: number | null;
   name: string;
-  netClasses: string;
   hasMaterialTree: boolean;
   reagents: string;
 }
 
-export function professionGuideStepView(step: GuideStep, from: number, done: boolean, moneyBack: StepMoneyBackView | null, materialTree: MaterialTreeRow[]): GuideStepView {
+export function professionGuideStepView(step: GuideStep, from: number, done: boolean, materialTree: MaterialTreeRow[]): GuideStepView {
   return {
     rowClasses: guideStepClasses(done),
     range: from + " → " + step.to,
     knownItemId: knownCraftedItemId(step.itemId),
     name: stepName(step.recipeId, step.itemId),
-    netClasses: stepNetClasses(moneyBack),
     hasMaterialTree: materialTree.length > 0,
     reagents: stepReagentsText(step)
   };

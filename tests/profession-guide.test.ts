@@ -511,6 +511,8 @@ test("counts the money back for what you make: a craft that costs a little more 
     assert.deepEqual(stages.map(function totals(stage) { return [stage.cost, stage.moneyBack, stage.runningTotal]; }), [[210, 150, 60], [210, 150, 120]]);
     assert.deepEqual(stages[0].steps[0].moneyBack, { total: 150, label: "Money back (vendor)", net: 60, detail: "5 × about 30c: vendor 30c", hover: "Cost 2s 10c · Money back (vendor) 1s 50c · Net 60c\n5 × about 30c: vendor 30c" });
     assert.equal(guideSummary(saved, stages).moneyBack, 300);
+    window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [90, 1, 10, ""] };
+    assert.equal(stageRows(saved, null, character)[0].steps[0].moneyBack?.hover, "Cost 2s 10c · Money back (vendor) 4s 50c · +2s 40c back\n5 × about 90c: vendor 90c");
   } finally {
     window.FOREVER_CRAFT_PRODUCTS = undefined;
   }
@@ -2383,10 +2385,10 @@ test("compares every primary crafting profession for any character, with the one
 });
 
 test("Compare professions lists a profession that earns gold before the ones that cost gold, and one without a price last", function sortsBySignedCost() {
-  function row(name: string, copper: number, hasCost: boolean, earns: boolean): ComparisonRow {
-    return { key: name, name: name, cells: [{ key: 300, copper: copper, hasCost: hasCost, earns: earns }], choosable: false };
+  function row(name: string, copper: number, hasCost: boolean): ComparisonRow {
+    return { key: name, name: name, cells: [{ key: 300, copper: copper, hasCost: hasCost }], choosable: false };
   }
-  const rows = [row("Costs little", 500, true, false), row("No price", 0, false, false), row("Earns a lot", 9000, true, true), row("Earns little", 100, true, true)];
+  const rows = [row("Costs little", 500, true), row("No price", 0, false), row("Earns a lot", -9000, true), row("Earns little", -100, true)];
   assert.deepEqual(rows.sort(compareRowsByCost).map(function nameOf(entry) { return entry.name; }), ["Earns a lot", "Earns little", "Costs little", "No price"]);
 });
 

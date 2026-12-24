@@ -81,3 +81,10 @@ test("puts what's still to buy first and big, then the net for the whole plan", 
   expect(amounts(view)).toEqual(["0", "3000"]);
   expect(amounts(sidebar([]))).toEqual(["0", "5000"]);
 });
+
+test("a plan that earns gold says what comes back under what's still to buy", function planEarns() {
+  const view = sidebar([], 7000);
+  expect(view.find(".gain-positive").text()).toBe("+ back");
+  expect(view.find(".gain-positive money-amount-stub").attributes("copper")).toBe("2000");
+  expect(view.text()).not.toContain("net for the plan");
+});
