@@ -404,6 +404,7 @@ export interface GuideZone {
   minLevel: number;
   maxLevel: number;
   faction: string;
+  races?: number[];
   note: string;
   dungeons?: { name: string }[];
   isDungeon?: boolean;
