@@ -571,7 +571,7 @@ export function rankedCandidatesForSlot(slotDefinition: SlotDefinition, snapshot
 
 interface PlaceSlotGroup {
   size: number;
-  itemIds: Set<number>;
+  pairKeys: Set<string>;
 }
 
 type PlaceUpgrades = Map<string, Map<string, PlaceSlotGroup>>;
@@ -628,15 +628,15 @@ function slotGroupKey(slotDefinition: SlotDefinition): string {
   return [slotDefinition.key, slotDefinition.pairedWith].sort().join("+");
 }
 
-function addPlaceUpgrade(found: PlaceUpgrades, placeName: string, slotDefinition: SlotDefinition, itemId: number): void {
+function addPlaceUpgrade(found: PlaceUpgrades, placeName: string, slotDefinition: SlotDefinition, item: Item): void {
   const groups = found.get(placeName) || new Map<string, PlaceSlotGroup>();
   const key = slotGroupKey(slotDefinition);
   let size = 1;
   if (slotDefinition.pairedWith) {
     size = 2;
   }
-  const group = groups.get(key) || { size: size, itemIds: new Set<number>() };
-  group.itemIds.add(itemId);
+  const group = groups.get(key) || { size: size, pairKeys: new Set<string>() };
+  group.pairKeys.add(pairKeyOf(item));
   groups.set(key, group);
   found.set(placeName, groups);
 }
@@ -661,7 +661,7 @@ function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[])
     for (const nextLeg of slot.nextLegs) {
       const candidate = placedCandidate(nextLeg.search, item, upgrade);
       if (typeof candidate !== "string" && candidate.routeLeg === nextLeg.leg) {
-        addPlaceUpgrade(found, String(nextLeg.leg.zone), slot.search.slotDefinition, item.id);
+        addPlaceUpgrade(found, String(nextLeg.leg.zone), slot.search.slotDefinition, item);
       }
     }
   }
@@ -670,7 +670,7 @@ function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[])
 function slotCount(groups: Map<string, PlaceSlotGroup>): number {
   let count = 0;
   for (const group of groups.values()) {
-    count += Math.min(group.size, group.itemIds.size);
+    count += Math.min(group.size, group.pairKeys.size);
   }
   return count;
 }
