@@ -5,7 +5,7 @@ import { heldValueOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillRankAt, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
-import { isToolItem } from "./profession-tools.ts";
+import { isToolItem, toolsFirst } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
 import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStep, wholeStepPlans } from "./profession-step-materials.ts";
@@ -157,26 +157,19 @@ function tickedComponents(saved: SavedGuide, stepIndex: number, madeAfter: numbe
   return components;
 }
 
-function isForATool(plan: Plan): boolean {
-  return isToolItem(plan.entry.itemId);
-}
-
-function isForTheStep(plan: Plan): boolean {
-  return !isForATool(plan);
-}
-
-function toolsFirst(plans: Plan[]): Plan[] {
-  return plans.filter(isForATool).concat(plans.filter(isForTheStep));
+function plannedItemId(plan: Plan): number {
+  return plan.entry.itemId;
 }
 
 function craftedComponents(plans: Plan[], profession: string): CraftedComponent[] {
   const components = new Map<number, CraftedComponent>();
-  for (const plan of toolsFirst(plans)) {
+  for (const plan of toolsFirst(plans, plannedItemId)) {
+    const isForATool = isToolItem(plan.entry.itemId);
     for (const node of collectNodes(plan.root, []).reverse()) {
       if (node.recipe !== null && node.craftCount > 0) {
         const component = components.get(node.itemId) || { itemId: node.itemId, recipe: node.recipe, count: 0, givesSkill: false, ticked: false, madeBeforeSave: false };
         component.count += node.craftCount;
-        component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool(plan));
+        component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool);
         components.set(node.itemId, component);
       }
     }

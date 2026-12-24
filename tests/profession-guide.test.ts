@@ -2703,20 +2703,31 @@ test("plans the rod with the step's materials and names the enchant", function p
   assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[DUST, "10×"]]);
 });
 
+const ROD_OF_ITS_OWN_MOTES: ProfessionData = {
+  recipes: [
+    { id: 10, profession: "Enchanting", itemId: COPPER_ROD, quantity: 1, reagents: [[MOTE, 1]] },
+    { id: 11, profession: "Enchanting", itemId: MOTE, quantity: 1, reagents: [[DUST, 1]], tools: [373] },
+    { id: 12, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[MOTE, 1]], tools: [373] }
+  ],
+  levels: { 10: [1, 1, 1, 1], 11: [1, 1, 1, 1], 12: [1, 10, 15, 20] },
+  prices: { [DUST]: auction(10), [MOTE]: auction(25) }
+};
+
 test("a rod's part that takes the rod itself to make is bought for the rod, and crafted for the enchants after it", function buysPartThatNeedsItsRod() {
-  const character = setUp({
-    recipes: [
-      { id: 10, profession: "Enchanting", itemId: COPPER_ROD, quantity: 1, reagents: [[MOTE, 1]] },
-      { id: 11, profession: "Enchanting", itemId: MOTE, quantity: 1, reagents: [[DUST, 1]], tools: [373] },
-      { id: 12, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[MOTE, 1]], tools: [373] }
-    ],
-    levels: { 10: [1, 1, 1, 1], 11: [1, 1, 1, 1], 12: [1, 10, 15, 20] },
-    prices: { [DUST]: auction(10), [MOTE]: auction(25) }
-  });
+  const character = setUp(ROD_OF_ITS_OWN_MOTES);
   const guide = buildGuide("Enchanting", 1, 10, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
   const stage = stageRows(savedPlan(guide), null, character)[0];
   assert.deepEqual(firstCraftsOf(stage.steps[0]), [["First craft", "1×", COPPER_ROD], ["First craft", "9×", MOTE]]);
   assert.deepEqual(buysOf(stage), [[DUST, "9×", 90], [MOTE, "1×", 25]]);
+});
+
+test("a part bought for the rod goes into the rod after a /reload, not into the enchants that come after it", function usesBoughtPartForItsRod() {
+  const character = setUp(ROD_OF_ITS_OWN_MOTES);
+  const guide = buildGuide("Enchanting", 1, 10, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  state.inventory = heroHolding({ [DUST]: 9, [MOTE]: 1 }, 1000);
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(firstCraftsOf(stage.steps[0]), [["First craft", "1×", COPPER_ROD], ["First craft", "9×", MOTE]]);
+  assert.deepEqual(stage.toBuy, []);
 });
 
 test("compares every primary crafting profession for any character, with the ones it can plan clickable", function comparesProfessions() {

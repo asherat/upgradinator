@@ -25,6 +25,16 @@ export function isToolItem(itemId: number): boolean {
   return toolCategoryOfItem(itemId) !== undefined;
 }
 
+export function toolsFirst<Row>(rows: Row[], itemIdOf: (row: Row) => number): Row[] {
+  function isATool(row: Row): boolean {
+    return isToolItem(itemIdOf(row));
+  }
+  function isNotATool(row: Row): boolean {
+    return !isATool(row);
+  }
+  return rows.filter(isATool).concat(rows.filter(isNotATool));
+}
+
 function toolCovers(have: number, need: number): boolean {
   const owned = toolCategory(have);
   const wanted = toolCategory(need);

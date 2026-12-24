@@ -2,7 +2,7 @@ import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecip
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import { recipeLevels } from "./profession-recipes.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
-import { isToolItem, missingTools, toolCategory, toolCategoryOfItem } from "./profession-tools.ts";
+import { isToolItem, missingTools, toolCategory, toolCategoryOfItem, toolsFirst } from "./profession-tools.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
 
 export const TICKED_PREP = "ticked";
@@ -227,9 +227,17 @@ function partsBoughtForTool(itemId: number, supply: Supply): Record<string, Plan
   return modes;
 }
 
+function entryItemId(entry: CraftingEntry): number {
+  return entry.itemId;
+}
+
 function planStepEntries(step: GuideStep, pool: StockPool, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
-  return stepEntries(step).flatMap(function planned(entry) {
+  const entries = stepEntries(step);
+  const plans = toolsFirst(entries, entryItemId).flatMap(function planned(entry) {
     return planEntries([entry], pool, Object.assign({}, overrides, partsBoughtForTool(entry.itemId, supply)), options, supply);
+  });
+  return plans.sort(function inStepOrder(one, other) {
+    return entries.indexOf(one.entry) - entries.indexOf(other.entry);
   });
 }
 
