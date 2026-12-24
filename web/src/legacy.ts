@@ -31,6 +31,7 @@ declare global {
     FOREVER_MAPS: { zones: Record<string, MapZone>; continents: Record<string, { uiMapId: number }> };
     FOREVER_ZONES: Record<string, string>;
     FOREVER_NPC_ZONES?: Record<string, number>;
+    FOREVER_NPC_NAMES?: Record<string, string>;
     FOREVER_BOSS_DROPS?: BossDrops[];
     showDirectoryPicker?: (options: { id: string; mode: string }) => Promise<FileSystemDirectoryHandle>;
   }

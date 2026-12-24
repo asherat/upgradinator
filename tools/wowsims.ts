@@ -21,6 +21,7 @@ export interface SimulatorItem {
 
 interface SimulatorNpc {
   id: number;
+  name?: string;
   zoneId: number;
 }
 

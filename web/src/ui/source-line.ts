@@ -34,6 +34,15 @@ function placeName(source: ItemSource): string | undefined {
   return source.dungeon || source.zone;
 }
 
+function linkedDrop(source: ItemSource): LinkedSource {
+  const url = WOWHEAD_URL + "npc=" + source.npcId;
+  const details = [creatureLevelText(source), creatureRankText(source.rank)];
+  if (!source.npc) {
+    return { prefix: "Drops in ", url: url, name: placeName(source) || "an unknown place", suffix: joinDetails(details) };
+  }
+  return { prefix: "Drops from ", url: url, name: source.npc, suffix: joinDetails(details.concat(placeName(source) || "")) };
+}
+
 function linkedSourceOf(source: ItemSource): LinkedSource | null {
   if (source.type === "quest") {
     return { prefix: questPrefix(source), url: WOWHEAD_URL + "quest=" + source.questId, name: String(source.quest), suffix: joinDetails([questLevelText(source), placeName(source)]) };
@@ -42,7 +51,7 @@ function linkedSourceOf(source: ItemSource): LinkedSource | null {
     return { prefix: "Vendor: ", url: WOWHEAD_URL + "npc=" + source.npcId, name: String(source.npc), suffix: vendorTitleText(source) + joinDetails([source.zone]) };
   }
   if (source.type === "drop") {
-    return { prefix: "Drops from ", url: WOWHEAD_URL + "npc=" + source.npcId, name: String(source.npc), suffix: joinDetails([creatureLevelText(source), creatureRankText(source.rank), placeName(source)]) };
+    return linkedDrop(source);
   }
   return null;
 }

@@ -120,6 +120,8 @@ test("a quest, vendor or drop source links its name to Wowhead with its details 
   assert.equal(drop.plainText, "");
   assert.equal(sourceLineView({ type: "drop", npcId: 3975, npc: "Herod", rank: 3, zone: "Scarlet Monastery", dungeon: "Scarlet Armory" }).linked?.suffix, " (boss, Scarlet Armory)", "a drop in a split instance names its part");
   assert.equal(sourceLineView({ type: "quest", questId: 1053, quest: "In the Name of the Light", level: 40, zone: "Scarlet Monastery", dungeon: "Scarlet Cathedral" }).linked?.suffix, " (level 40, Scarlet Cathedral)");
+  assert.deepEqual(sourceLineView({ type: "drop", npcId: 260152, npc: "", rank: 1, zone: "The Barrow Deeps" }).linked, { prefix: "Drops in ", url: WOWHEAD + "npc=260152", name: "The Barrow Deeps", suffix: " (elite)" }, "a creature without a name shows only where it is");
+  assert.equal(sourceLineView({ type: "drop", npcId: 1, npc: "" }).linked?.name, "an unknown place");
   const craft = sourceLineView({ type: "craft", profession: "Tailoring" });
   assert.equal(craft.linked, null);
   assert.equal(craft.icon, "craft");

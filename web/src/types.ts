@@ -73,6 +73,7 @@ export type SourceType = "quest" | "craft" | "drop" | "more-drops" | "world-drop
 
 export interface ItemSource {
   type: SourceType;
+  npc?: string;
   zone?: string;
   questId?: number;
   quest?: string;
