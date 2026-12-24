@@ -39,7 +39,7 @@ vi.mock("../../web/src/ui/profession-page.ts", function professionPageMock() {
     toggleIgnoredCharacter: function ignored(saved: unknown, name: string) { calls.log.push(["toggleIgnoredCharacter", saved, name]); },
     togglePreps: function preps(saved: unknown, ticks: unknown) { calls.log.push(["togglePreps", saved, ticks]); },
     toggleSteps: function steps(saved: unknown, indexes: number[]) { calls.log.push(["toggleSteps", saved, indexes]); },
-    toggleTask: function task(saved: unknown, key: string) { calls.log.push(["toggleTask", saved, key]); },
+    toggleTask: function task(saved: unknown, key: string, done: boolean) { calls.log.push(["toggleTask", saved, key, done]); },
     undoNewPlan: function undo() { calls.log.push(["undoNewPlan"]); },
     unskipRecipe: function unskip(saved: unknown, recipeId: number) { calls.log.push(["unskipRecipe", saved, recipeId]); }
   };
@@ -390,8 +390,8 @@ test("ticking a material marks it bought or not bought in the saved plan", funct
 });
 
 test("ticking a checklist line ticks that task of the saved plan", function taskToggled() {
-  pageWithPlan().findComponent({ name: "ProfessionGuideStage" }).vm.$emit("toggleTask", "learn:3840");
-  expect(calls.log).toEqual([["toggleTask", SAVED, "learn:3840"]]);
+  pageWithPlan().findComponent({ name: "ProfessionGuideStage" }).vm.$emit("toggleTask", "learn:3840", true);
+  expect(calls.log).toEqual([["toggleTask", SAVED, "learn:3840", true]]);
 });
 
 test("ticking a whole shopping list ticks the buys of the stage it belongs to", function stageToggled() {

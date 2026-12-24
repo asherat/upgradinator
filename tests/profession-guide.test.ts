@@ -26,7 +26,7 @@ import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, ignoredCharact
 import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
-import type { ChecklistGroup, ChecklistItem, StageAlts } from "../web/src/ui/profession-checklist.ts";
+import type { ChecklistGroup, ChecklistItem, ChecklistLine, StageAlts } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows, toggleStageBought } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
@@ -1205,7 +1205,7 @@ test("making the suggested plan can be undone until another plan is made", funct
   assert.deepEqual(tailoringGuide(character, "easy").doneSteps, [0]);
   assert.equal(canUndoNewPlan(character), false);
   remakeFromSkill(old, 70);
-  toggleTask(tailoringGuide(character, "easy"), "trainer");
+  toggleTask(tailoringGuide(character, "easy"), "trainer", false);
   assert.equal(canUndoNewPlan(character), false);
   remakeFromSkill(old, 70);
   makeGuide("easy");
@@ -1243,7 +1243,7 @@ test("Make new plans can be undone on both tabs, and so can Remove this plan", f
   assert.equal(tailoringGuide(character, "easy"), easy);
   assert.equal(removedPlanNotice(character), "");
   discardGuide("Tailoring", "easy");
-  toggleTask(tailoringGuide(character, "profit"), "trainer");
+  toggleTask(tailoringGuide(character, "profit"), "trainer", false);
   assert.equal(removedPlanNotice(character), "", "until the plans next change");
 });
 
@@ -1295,7 +1295,7 @@ test("trainer fees not paid yet count in what's still to buy: a rank not trained
   const stages = stageRows(saved, null, character);
   assert.deepEqual(stages.map(function stillToBuyOf(stage) { return stage.stillToBuy - shopCost(stage); }), [25, 500]);
   assert.deepEqual(stages.map(function costOf(stage) { return stage.cost; }), [5 * 10 + 25, 5 * 10 + 500]);
-  toggleTask(saved, stages[0].steps[0].learn[0].tickKey);
+  toggleTask(saved, stages[0].steps[0].learn[0].tickKey, false);
   assert.equal(stageRows(saved, null, character)[0].stillToBuy - shopCost(stageRows(saved, null, character)[0]), 0);
   const trained = stageRows(saved, 76, character)[1];
   assert.equal(trained.stillToBuy, shopCost(trained));
@@ -1571,11 +1571,11 @@ test("an alt's mail and the crafter's collecting are one line each, done once ev
   assert.equal(ticked[0].stillToBuy, 0);
   saved.doneTasks = [];
   const mailKey = stageRows(saved, null, character)[0].groups[0].lines[0].key;
-  toggleTask(saved, mailKey);
+  toggleTask(saved, mailKey, false);
   assert.deepEqual(saved.doneTasks.slice().sort(), [taskKey("Apprentice", ["mail", "Alt", "Test Hero"]), taskKey("Journeyman", ["mail", "Alt", "Test Hero"])].sort());
   assert.deepEqual(lineDoneStates(stageRows(saved, null, character)[0]), [[true], [false]]);
-  toggleTask(saved, mailKey);
-  assert.deepEqual(saved.doneTasks, []);
+  toggleTask(saved, mailKey, true);
+  assert.deepEqual([saved.doneTasks, saved.doneTasksAt], [[], {}]);
 });
 
 test("an alt's tally summed over ranks adds its mail, crafts and collecting item by item without changing the ranks' own", function sumsAltTally() {
@@ -2071,12 +2071,12 @@ test("every line of a stage's checklist can be ticked, and the stage counts what
   const saved = savedPlan(guide);
   let stage = stageRows(saved, null, character)[0];
   assert.equal(stage.progress, "0 of 6 done");
-  toggleTask(saved, stage.groups[0].lines[2].key);
-  toggleTask(saved, stage.groups[1].lines[0].key);
+  toggleTask(saved, stage.groups[0].lines[2].key, false);
+  toggleTask(saved, stage.groups[1].lines[0].key, false);
   stage = stageRows(saved, null, character)[0];
   assert.deepEqual(stage.groups.map(function doneOf(group) { return group.lines.map(function lineDone(line) { return line.done; }); }), [[false, false, true], [true]]);
   assert.equal(stage.progress, "2 of 6 done");
-  toggleTask(saved, stage.groups[1].lines[0].key);
+  toggleTask(saved, stage.groups[1].lines[0].key, true);
   assert.equal(stageRows(saved, null, character)[0].progress, "1 of 6 done");
 });
 
@@ -2089,7 +2089,7 @@ test("a stage counts as finished only once every line and step in it is done", f
   assert.equal(stage.finished, false);
   for (const group of stage.groups) {
     for (const line of group.lines) {
-      toggleTask(saved, line.key);
+      toggleTask(saved, line.key, line.done);
     }
   }
   saved.boughtMaterials = stage.groups.flatMap(function boughtKeys(group) { return group.lines.map(function keyOf(line) { return line.key; }); });
@@ -2097,7 +2097,7 @@ test("a stage counts as finished only once every line and step in it is done", f
   assert.equal(stage.finished, false);
   for (const row of stage.steps) {
     for (const learn of row.learn) {
-      toggleTask(saved, learn.tickKey);
+      toggleTask(saved, learn.tickKey, learn.done);
     }
     toggleSteps(saved, row.indexes);
   }
@@ -2185,6 +2185,45 @@ test("an alt crafts with its own stock, another alt mails it the rest, the rest 
     [2, "Alt Smith", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Other", "", [["1×", LINEN]]], ["Buy", "on the auction house", [["1×", LINEN]]], ["Craft", "", [["1×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["3×", BOLT, "2 in bank, 1 crafted"]]]], []],
     [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["3×", BOLT]]], ["Take", "", [["1×", BOLT, "in bank"]]]], []]
   ]);
+});
+
+test("a mail, craft, collect or take tick ends at a newer save of its character or of the crafter, and counts again from the next click", function taskTicksEndAtNewerSave() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(1000), [BOLT]: auction(10000) } }));
+  addMiner("Horde");
+  function writeSaves(heroAt: number, smithAt: number, otherAt: number): void {
+    state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [BOLT]: 1 }, writtenAt: heroAt }), inventoryCharacter("Alt Smith", { bank: { [BOLT]: 1 }, writtenAt: smithAt }), inventoryCharacter("Other", { bags: { [LINEN]: 1 }, writtenAt: otherAt })]);
+  }
+  writeSaves(1000, 1000, 1000);
+  const saved = savedPlan(buildGuide("Tailoring", 1, 5, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply()));
+  function taskLines(skill: number): ChecklistLine[] {
+    return stageRows(saved, skill, character)[0].groups.flatMap(function linesOf(group) { return group.lines; }).filter(function isTask(line) { return line.tick === "task"; });
+  }
+  function tickedLabels(skill: number): string[] {
+    return taskLines(skill).filter(function isDone(line) { return line.done; }).map(function labelOf(line) { return line.label; });
+  }
+  function clickAll(skill: number): void {
+    for (const line of taskLines(skill)) {
+      toggleTask(saved, line.key, line.done);
+    }
+  }
+  const everyTask = ["Mail to Alt Smith", "Collect the mail from Other", "Craft", "Mail to Test Hero (your crafter)", "Collect the mail from Alt Smith", "Take"];
+  clickAll(1);
+  assert.deepEqual(tickedLabels(1), everyTask);
+  toggleTask(saved, stageRows(saved, 1, character)[0].steps[0].learn[0].tickKey, false);
+  const tickedAt = saved.doneTasksAt || {};
+  for (const key of Object.keys(tickedAt)) {
+    tickedAt[key] = 2000;
+  }
+  assert.deepEqual(tickedLabels(1), everyTask, "newer than every save");
+  writeSaves(1000, 3000, 1000);
+  assert.deepEqual(tickedLabels(1), ["Mail to Alt Smith", "Collect the mail from Alt Smith", "Take"], "only the alt whose save is newer has its lines to do again");
+  writeSaves(3000, 1000, 1000);
+  assert.deepEqual(tickedLabels(2), [], "ticked after the alt's last save, but the crafter's newer save asks for more");
+  assert.equal(stageRows(saved, 2, character)[0].steps[0].learn[0].done, true, "a recipe learned stays learned");
+  clickAll(2);
+  assert.deepEqual(tickedLabels(2), everyTask);
+  delete saved.doneTasksAt;
+  assert.deepEqual(tickedLabels(2), everyTask, "a tick saved without a time always counts");
 });
 
 test("an alt that crafts a cheap part mails the ones it already made instead of being told to buy and craft them again", function craftingAltKeepsItsStock() {
@@ -3585,7 +3624,7 @@ test("postage is 30 copper a stack, a mail holds 12 stacks, and unpaid postage c
   assert.deepEqual([mail.label, mail.cost, mail.postage], ["Mail to Test Hero (your crafter)", 30, 30]);
   assert.equal(stage.stillToBuy, 8 * 10 + 30);
   assert.equal(groupSummary(stage.groups[0]).cost, 8 * 10 + 30);
-  toggleTask(saved, mail.key);
+  toggleTask(saved, mail.key, false);
   assert.equal(stageRows(saved, null, character)[0].stillToBuy, 8 * 10);
   assert.deepEqual(mailPostage(new Map([[String(LINEN), { count: 250, parts: {} }]])), { stacks: 13, mails: 2, cost: 390 });
 });

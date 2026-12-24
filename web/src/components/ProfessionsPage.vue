@@ -117,10 +117,10 @@ function materialToggled(key: string, bought: boolean): void {
   }
 }
 
-function taskToggled(key: string): void {
+function taskToggled(key: string, done: boolean): void {
   const saved = savedPlan();
   if (saved !== null) {
-    toggleTask(saved, key);
+    toggleTask(saved, key, done);
   }
 }
 

@@ -19,7 +19,7 @@ import { dropPricesOfAnotherScope } from "./folder-actions.ts";
 import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
-import { toggledTaskKeys } from "./profession-checklist.ts";
+import { taskKeysOf } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
 import { canPricePlans } from "./missing-data.ts";
@@ -536,48 +536,42 @@ function toggled<Value>(list: Value[], value: Value): Value[] {
   });
 }
 
+interface TimedTicks<Key> {
+  ticked: Key[];
+  at: Record<string, number>;
+}
+
+function changedTicks<Key extends string | number>(ticked: Key[], at: Record<string, number> | undefined, keys: Key[], done: boolean): TimedTicks<Key> {
+  const times = Object.assign({}, at);
+  const others = ticked.filter(function isOther(key) {
+    return keys.indexOf(key) === -1;
+  });
+  for (const key of keys) {
+    delete times[String(key)];
+  }
+  if (!done) {
+    return { ticked: others, at: times };
+  }
+  for (const key of keys) {
+    times[String(key)] = Date.now();
+  }
+  return { ticked: others.concat(keys), at: times };
+}
+
 export function toggleSteps(saved: SavedGuide, indexes: number[]): void {
-  function isTicked(index: number): boolean {
+  const allTicked = indexes.every(function isTicked(index) {
     return saved.doneSteps.indexOf(index) !== -1;
-  }
-  function isNotOneOfThem(index: number): boolean {
-    return indexes.indexOf(index) === -1;
-  }
-  const others = saved.doneSteps.filter(isNotOneOfThem);
-  const tickedAt = Object.assign({}, saved.doneStepsAt || {});
-  if (indexes.every(isTicked)) {
-    saved.doneSteps = others;
-    for (const index of indexes) {
-      delete tickedAt[String(index)];
-    }
-  } else {
-    saved.doneSteps = others.concat(indexes);
-    for (const index of indexes) {
-      tickedAt[String(index)] = Date.now();
-    }
-  }
-  saved.doneStepsAt = tickedAt;
+  });
+  const steps = changedTicks(saved.doneSteps, saved.doneStepsAt, indexes, !allTicked);
+  saved.doneSteps = steps.ticked;
+  saved.doneStepsAt = steps.at;
   savePlanChange();
 }
 
 export function setBoughtTicks(saved: SavedGuide, keys: string[], bought: boolean): void {
-  const tickedAt = Object.assign({}, saved.boughtAt || {});
-  const others = saved.boughtMaterials.filter(function isOtherKey(key) {
-    return keys.indexOf(key) === -1;
-  });
-  for (const key of keys) {
-    if (bought) {
-      tickedAt[key] = Date.now();
-    } else {
-      delete tickedAt[key];
-    }
-  }
-  if (bought) {
-    saved.boughtMaterials = others.concat(keys);
-  } else {
-    saved.boughtMaterials = others;
-  }
-  saved.boughtAt = tickedAt;
+  const buys = changedTicks(saved.boughtMaterials, saved.boughtAt, keys, bought);
+  saved.boughtMaterials = buys.ticked;
+  saved.boughtAt = buys.at;
   savePlanChange();
 }
 
@@ -706,7 +700,7 @@ function savedCharacter(name: string): InventoryCharacter | null {
   return state.inventory.characters[name] || null;
 }
 
-function saveWrittenAt(name: string): number {
+export function saveWrittenAt(name: string): number {
   const own = savedCharacter(name);
   if (own === null) {
     return 0;
@@ -734,8 +728,10 @@ export function characterLook(name: string): CharacterLook {
   return { icon: classIconUrl(classKey), nameClass: nameClassOf(classKey) };
 }
 
-export function toggleTask(saved: SavedGuide, key: string): void {
-  saved.doneTasks = toggledTaskKeys(saved.doneTasks || [], key);
+export function toggleTask(saved: SavedGuide, key: string, done: boolean): void {
+  const tasks = changedTicks(saved.doneTasks || [], saved.doneTasksAt, taskKeysOf(key), !done);
+  saved.doneTasks = tasks.ticked;
+  saved.doneTasksAt = tasks.at;
   savePlanChange();
 }
 
