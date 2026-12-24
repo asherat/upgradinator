@@ -452,11 +452,10 @@ export function offPathText(item: Item, snapshot: Snapshot, character: Character
 
 export function sourcePlace(source: ItemSource): PlaceOnMap | null {
   if (source.type === "quest") {
-    const details = state.questie as Parameters<typeof QUESTIE.questStarterFor>[0] | null;
-    if (details === null || !details.reader || source.questId === undefined) {
+    if (state.questie === null || !state.questie.reader || source.questId === undefined) {
       return null;
     }
-    const starter = QUESTIE.questStarterFor(details, source.questId);
+    const starter = QUESTIE.questStarterFor(state.questie, source.questId);
     if (starter === null || !starter.zone) {
       return null;
     }
