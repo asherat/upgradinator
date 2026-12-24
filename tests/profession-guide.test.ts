@@ -2289,6 +2289,24 @@ test("skipping the pattern of a rod leaves out the enchants that need it, and th
   assert.ok(skipped.total > guide.total);
 });
 
+test("a trainer recipe whose fee isn't earned back before the plan ends is left out, with no skip cost shown", function leavesOutPaidRecipe() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(100), [WOOL]: auction(50) },
+    trainingCosts: { recipes: { 2: 1000 }, ranks: {} }
+  });
+  const options = { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] };
+  assert.equal(buildGuide("Tailoring", 1, 5, options, currentSupply()).total, 1000 + 4 * 50);
+  const guide = buildGuideCheckingPatterns("Tailoring", 1, 5, options, currentSupply());
+  assert.equal(guide.total, 4 * 100);
+  assert.deepEqual(guide.leftOutRecipeIds, [2]);
+  assert.deepEqual(guide.skipCosts, []);
+});
+
 function comparedWithFreshPlans(from: number, to: number, leftOut: number): { reused: number; variants: number } {
   const options = { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] };
   const withoutIt = Object.assign({ leftOutRecipeIds: [leftOut] }, options);

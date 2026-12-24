@@ -144,7 +144,7 @@ export function lessonRecipeId(lesson: GuideLesson): number {
   return lesson.recipeId;
 }
 
-function hasCost(lesson: GuideLesson): boolean {
+export function hasCost(lesson: GuideLesson): boolean {
   return lesson.cost > 0;
 }
 

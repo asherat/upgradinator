@@ -1,5 +1,5 @@
 import type { Supply } from "./crafting-plan.ts";
-import { chosenGuide, guideVariants, isPattern, lessonRecipeId, lowestNetGuide, netCost, spendOf } from "./profession-guide.ts";
+import { chosenGuide, guideVariants, hasCost, isPattern, lessonRecipeId, lowestNetGuide, netCost, spendOf } from "./profession-guide.ts";
 import type { Guide, GuideOptions, GuideSkipCost, PlannedGuide } from "./profession-guide.ts";
 
 const MORE_PATTERN_ROUNDS = 3;
@@ -66,6 +66,13 @@ function tryWithoutEachPattern(trial: PatternTrial, guide: Guide): void {
   }
 }
 
+function tryWithoutEachPaidLesson(trial: PatternTrial, guide: Guide): void {
+  const leftOut = guide.leftOutRecipeIds || [];
+  for (const recipeId of guide.lessons.filter(hasCost).map(lessonRecipeId)) {
+    variantsLeavingOut(trial, leftOut.concat([recipeId]));
+  }
+}
+
 function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
   const leftOut = guide.leftOutRecipeIds || [];
   return patternIds(guide).map(function skipCostOf(recipeId) {
@@ -91,6 +98,7 @@ export function buildGuideCheckingPatterns(profession: string, from: number, to:
     tryWithoutEachPattern(trial, chosenGuide(guides));
     tryWithoutEachPattern(trial, lowestNetGuide(guides));
   }
+  tryWithoutEachPaidLesson(trial, chosenGuide(triedGuides(trial)));
   const best = chosenGuide(triedGuides(trial));
   best.skipCosts = skipCostsOf(trial, best);
   return best;
