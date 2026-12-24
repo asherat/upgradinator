@@ -64,37 +64,49 @@ function saveKey(saves: AccountSaveTime[]): string {
   }).sort().join("|");
 }
 
+function isAsRead(file: File | null, data: { modifiedAt?: number } | null): boolean {
+  return file !== null && data !== null && data.modifiedAt === file.lastModified;
+}
+
+async function addonFileText(addons: FileSystemDirectoryHandle | null, addonName: string, fileName: string): Promise<string> {
+  const file = await WOW_FOLDER.readAddonFile(addons, addonName, fileName);
+  if (file === null) {
+    return "";
+  }
+  return file.text;
+}
+
 async function readQuestieFile(places: FolderPlaces): Promise<void> {
   const addons = await places.addons;
-  const questieFile = await WOW_FOLDER.openAddonFile(addons, QUESTIE.addonName, QUESTIE.fileName);
+  const file = await WOW_FOLDER.openAddonFile(addons, QUESTIE.addonName, QUESTIE.fileName);
+  if (isAsRead(file, state.questie)) {
+    return;
+  }
+  const questieFile = await WOW_FOLDER.contentsOf(file);
   if (questieFile === null) {
     state.questie = null;
     return;
   }
-  if (state.questie !== null && state.questie.modifiedAt === questieFile.lastModified) {
-    return;
-  }
-  const questieText = await WOW_FOLDER.textOf(questieFile);
-  if (questieText === null) {
-    state.questie = null;
-    return;
-  }
-  const dungeonText = (await WOW_FOLDER.readAddonFile(addons, QUESTIE.addonName, QUESTIE.dungeonFile))?.text || "";
+  const dungeonText = await addonFileText(addons, QUESTIE.addonName, QUESTIE.dungeonFile);
   const zones = QUESTIE.withDungeonAreas(window.FOREVER_ZONES, dungeonText);
-  const details = QUESTIE.buildDetails(questieText, pageScope.questieItemIds(), zones, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS, window.FOREVER_NPC_NAMES) as QuestieDetails;
-  details.modifiedAt = questieFile.lastModified;
+  const details = QUESTIE.buildDetails(questieFile.text, pageScope.questieItemIds(), zones, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS, window.FOREVER_NPC_NAMES) as QuestieDetails;
+  details.modifiedAt = questieFile.modifiedAt;
   details.dungeonEntrances = QUESTIE.parseDungeonEntrances(dungeonText, window.FOREVER_ZONES);
   state.questie = details;
 }
 
 async function readTsmFromFolder(places: FolderPlaces): Promise<void> {
-  const tsmFile = await WOW_FOLDER.readAddonFile(await places.addons, TSM.addonName, TSM.fileName);
+  const file = await WOW_FOLDER.openAddonFile(await places.addons, TSM.addonName, TSM.fileName);
+  if (isAsRead(file, state.tsm) && !hasPricesOfAnotherScope()) {
+    return;
+  }
+  const tsmFile = await WOW_FOLDER.contentsOf(file);
   if (tsmFile === null) {
     state.tsm = null;
     return;
   }
   const scope = pageScope.currentPriceScope();
-  state.tsm = TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction);
+  state.tsm = Object.assign(TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction), { modifiedAt: tsmFile.modifiedAt });
 }
 
 export function hasPricesOfAnotherScope(): boolean {
@@ -107,19 +119,17 @@ export function hasPricesOfAnotherScope(): boolean {
 
 async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
   const addons = await places.addons;
-  const [disenchantFile, excludedFile] = await Promise.all([
-    WOW_FOLDER.readAddonFile(addons, TSM.mainAddonName, TSM.disenchantFile),
-    WOW_FOLDER.readAddonFile(addons, TSM.mainAddonName, TSM.nonDisenchantableFile)
-  ]);
+  const file = await WOW_FOLDER.openAddonFile(addons, TSM.mainAddonName, TSM.disenchantFile);
+  if (isAsRead(file, state.disenchant)) {
+    return;
+  }
+  const disenchantFile = await WOW_FOLDER.contentsOf(file);
   if (disenchantFile === null) {
     state.disenchant = null;
     return;
   }
-  let excludedText = "";
-  if (excludedFile !== null) {
-    excludedText = excludedFile.text;
-  }
-  state.disenchant = TSM.readDisenchanting(disenchantFile.text, excludedText);
+  const excludedText = await addonFileText(addons, TSM.mainAddonName, TSM.nonDisenchantableFile);
+  state.disenchant = Object.assign(TSM.readDisenchanting(disenchantFile.text, excludedText), { modifiedAt: disenchantFile.modifiedAt });
 }
 
 function noteAddonVersion(): void {

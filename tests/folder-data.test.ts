@@ -21,6 +21,7 @@ window.FOREVER_ZONES = { 3: "Badlands", 1517: "Uldaman" };
 
 interface FakeFile {
   kind: "file";
+  modifiedAt: number;
   text(): Promise<string>;
 }
 
@@ -42,6 +43,7 @@ function notFound(): Error {
 function file(contents: string): FakeFile {
   return {
     kind: "file",
+    modifiedAt: MODIFIED_AT,
     text: async function text() {
       return contents;
     }
@@ -69,7 +71,7 @@ function folder(name: string, children: Record<string, FakeFile | FakeFolder>): 
       }
       return {
         getFile: async function getFile() {
-          return { lastModified: MODIFIED_AT, text: child.text };
+          return { lastModified: child.modifiedAt, text: child.text };
         }
       };
     },
@@ -129,7 +131,7 @@ test("each source is read by itself: one that fails leaves the others, and an un
   assert.equal(state.folderErrors.addon, "accounts unreadable");
   assert.equal(state.inventory, null);
   assert.equal(state.tsm?.scope, null);
-  assert.deepEqual(state.disenchant, { materials: [], excluded: [38] });
+  assert.deepEqual(state.disenchant, { materials: [], excluded: [38], modifiedAt: MODIFIED_AT });
   assert.deepEqual(state.folderCheck, { isGameFolder: true, addons: ["QuestieDB"] });
 });
 
@@ -588,6 +590,35 @@ test("a Questie or TSM file that is there but can't be read says it couldn't be 
   assert.deepEqual(Object.keys(state.folderErrors).sort(), ["disenchant", "questie", "tsm"]);
   assert.deepEqual(statusesOf(["questie", "tsm"]), { questie: "unreadable", tsm: "unreadable" });
   assert.deepEqual(missingDataNotices().map(function titleOf(notice) { return notice.title; }), ["QuestieDB couldn't be read", "Auction house prices couldn't be read."]);
+});
+
+test("a Refresh reads the prices and the disenchant table again only when their file is newer or another auction house counts", async function skipsUnchangedPrices() {
+  const { state } = resetPlanner();
+  state.disenchant = null;
+  scopeOf("Normal", "Horde");
+  const appData = file("no prices here");
+  const disenchant = file("");
+  useFolder(gameWithSaves({}, {
+    TradeSkillMaster_AppHelper: folder("TradeSkillMaster_AppHelper", { "AppData.lua": appData }),
+    TradeSkillMaster: folder("TradeSkillMaster", { LibTSMData: folder("LibTSMData", { Destroy: folder("Destroy", { "Disenchant.lua": disenchant }) }) })
+  }));
+  await readWowFolder(false);
+  const prices = state.tsm;
+  const table = state.disenchant;
+  assert.ok(prices !== null && table !== null);
+  await readWowFolder(false);
+  assert.equal(state.tsm, prices);
+  assert.equal(state.disenchant, table);
+  scopeOf("PvP", "Horde");
+  await readWowFolder(false);
+  assert.deepEqual(state.tsm?.readFor, { ruleset: "PvP", faction: "Horde" });
+  const pvpPrices = state.tsm;
+  appData.modifiedAt = MODIFIED_AT + 1000;
+  disenchant.modifiedAt = MODIFIED_AT + 1000;
+  await readWowFolder(false);
+  assert.notEqual(state.tsm, pvpPrices);
+  assert.notEqual(state.disenchant, table);
+  forgetFolderData();
 });
 
 test("a save that is there but can't be read is still a save that couldn't be read, never the addon's read error", async function refusedSave() {

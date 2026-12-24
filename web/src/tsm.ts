@@ -16,6 +16,7 @@ export interface TsmPrices {
   saleRates?: Record<string, number>;
   soldPerDay?: Record<string, number>;
   salePrices?: Record<string, number>;
+  modifiedAt?: number;
 }
 
 interface DisenchantSource {
@@ -34,6 +35,7 @@ interface DisenchantMaterial {
 export interface DisenchantTable {
   materials: DisenchantMaterial[];
   excluded: number[];
+  modifiedAt?: number;
 }
 
 const LINE_PATTERN = /LoadData\("([A-Z_]+)","([^"]+)",\[\[return (.*)\]\]\)/;

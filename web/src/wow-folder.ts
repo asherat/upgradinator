@@ -311,7 +311,7 @@ export const WOW_FOLDER = {
   ensureReadPermission: ensureReadPermission,
   addonsDirectory: addonsDirectory,
   openAddonFile: openAddonFile,
-  textOf: textOf,
+  contentsOf: contentsOf,
   readAddonFile: readAddonFile,
   readSavedVariablesFiles: readSavedVariablesFiles,
   saveTimes: saveTimes,
