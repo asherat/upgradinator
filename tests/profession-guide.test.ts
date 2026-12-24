@@ -518,6 +518,26 @@ test("counts the money back for what you make: a craft that costs a little more 
   }
 });
 
+test("the money back counts every item a craft makes, over all the steps shown as one", function countsEveryItemMade() {
+  const character = setUp({
+    recipes: [{ id: 1, profession: "Tailoring", itemId: 100, quantity: 2, reagents: [[LINEN, 1]] }],
+    levels: { 1: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(40) }
+  });
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [30, 1, 10, ""] };
+  function moneyBackOfSteps(steps: GuideStep[]): (number | undefined)[] {
+    return stageRows(savedPlan(guideOf({ from: 10, to: 18, steps: steps })), null, character)[0].steps.map(function totalOf(row) { return row.moneyBack?.total; });
+  }
+  const first = guideStep({ recipeId: 1, itemId: 100, from: 10, to: 15, crafts: 5, makes: 2, cost: 200, reagents: [[LINEN, 1]] });
+  const second = Object.assign({}, first, { from: 15, to: 18, crafts: 3, cost: 120 });
+  try {
+    assert.deepEqual(moneyBackOfSteps([first]), [10 * 30]);
+    assert.deepEqual(moneyBackOfSteps([first, second]), [16 * 30]);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
 test("easy leveling spends more when a vendor pays it back", function spendsMoreForMoneyBack() {
   setUpCheapAndPaidBackCrafts(51);
   window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [30, 1, 10, ""] };
@@ -1124,6 +1144,8 @@ test("a rank your character has already trained costs nothing and gets no traini
   assert.equal(planTotals(saved, 210, character).total, 20 * 10);
   state.snapshots[character.slug].professions[0].maxSkillPoints = 225;
   assert.deepEqual(stagesOf(), [["Expert 210 → 225", "", 150, 0], ["Artisan 225 → 230", "First train Artisan (from skill 200, level 35)", 5050, 1]]);
+  const untrained = stageRows(saved, 225, character)[1];
+  assert.deepEqual([untrained.requirements[0].met, untrained.stillToBuy], [false, 5050], "at 225 of 225 the rank is still to train");
 });
 
 test("a partly done step counts what you hold against the crafts still to do", function countsHeldForPartlyDoneStep() {
