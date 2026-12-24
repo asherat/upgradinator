@@ -99,7 +99,7 @@ function craftedPrice(pricing: Pricing, recipe: Recipe, skill: number, path: num
   return total / recipe.quantity;
 }
 
-export function priceAt(pricing: Pricing, itemId: number, skill: number, path: number[], supply: Supply): Priced | null {
+function priceAt(pricing: Pricing, itemId: number, skill: number, path: number[], supply: Supply): Priced | null {
   const key = itemId + ":" + skill + ":" + path.join(",");
   if (pricing.cache.has(key)) {
     return pricing.cache.get(key) || null;

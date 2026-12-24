@@ -5,7 +5,7 @@ import { auction, inventoryCharacter, inventoryOf, questieDetails, questieItem, 
 import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
 import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { buildGuide, levelingCosts, netCost, sumMaterials } from "../web/src/profession-guide.ts";
+import { buildGuide, levelingCosts, netCost } from "../web/src/profession-guide.ts";
 import { buildGuideCheckingPatterns } from "../web/src/profession-patterns.ts";
 import { SKILL_RANKS, learnCost, patternOf, recipeColor, skillRankAt, skillUpChance, workingOvertimeBonus } from "../web/src/profession-recipes.ts";
 import type { RecipeLevels, TrainingCosts } from "../web/src/profession-recipes.ts";
@@ -33,6 +33,7 @@ import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
 import { currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
 import { state } from "../web/src/state.ts";
+import { validatedSettings } from "../web/src/settings.ts";
 import type { TsmPrices } from "../web/src/tsm.ts";
 import type { Character, PlanPath, SavedGuide } from "../web/src/types.ts";
 
@@ -77,7 +78,7 @@ function guideStep(fields: Partial<GuideStep>): GuideStep {
 }
 
 function guideOf(fields: Partial<Guide>): Guide {
-  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], materials: [], total: 0, stuckAt: null };
+  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], total: 0, stuckAt: null };
   return Object.assign(guide, fields);
 }
 
@@ -167,7 +168,6 @@ test("levels with the cheapest recipe per skill point and counts the expected cr
   assert.equal(guide.steps[0].crafts, 20);
   assert.equal(guide.steps[1].crafts, 3);
   assert.equal(guide.total, guide.steps[0].cost + guide.steps[1].cost);
-  assert.equal(guide.materials[0].itemId, LINEN);
 });
 
 test("doesn't start a fading recipe that is cheaper for a point or two over a sure one", function keepsSureRecipe() {
@@ -363,29 +363,21 @@ test("stops where no recipe gives skill", function stopsWithoutSkill() {
   assert.equal(guide.stuckAt, 20);
 });
 
-test("adds up materials across steps and lists the dearest first", function addsUpMaterials() {
-  function unitCost(itemId: number): number {
-    const costs: Record<number, number> = { [LINEN]: 10, [WOOL]: 30 };
-    return costs[itemId];
-  }
-  function isCrafted(itemId: number): boolean {
-    return itemId === WOOL;
-  }
-  const steps = [
-    guideStep({ reagents: [[LINEN, 2]], crafts: 5 }),
-    guideStep({ reagents: [[LINEN, 1], [WOOL, 1]], crafts: 3 })
-  ];
-  assert.deepEqual(sumMaterials(steps, { unitCost: unitCost, isCrafted: isCrafted }), [
-    { itemId: LINEN, quantity: 13, cost: 130, craft: false },
-    { itemId: WOOL, quantity: 3, cost: 90, craft: true }
-  ]);
-});
-
 const LINEN_FROM_70_TO_80: ProfessionData = {
   recipes: [{ id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] }],
   levels: { 1: [1, 100, 120, 140] },
   prices: { [LINEN]: auction(10) }
 };
+
+test("a settings file's profession plans load, also those saved with the material list and end colours older versions kept", function loadsOldPlans() {
+  const character = setUp(LINEN_FROM_70_TO_80);
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const older = Object.assign({}, guide, { materials: [{ itemId: LINEN, quantity: 10, cost: 100, craft: false }], steps: guide.steps.map(function withEndColor(step) { return Object.assign({}, step, { colorTo: "orange" }); }) });
+  const file = { characters: [{ slug: "test-hero", displayName: "Test Hero", professionGuides: { Tailoring: savedPlan(guide) }, profitGuides: { Tailoring: savedPlan(older) } }] };
+  const loaded = validatedSettings(JSON.parse(JSON.stringify(file)))?.characters[0];
+  assert.ok(loaded?.professionGuides?.Tailoring && loaded.profitGuides?.Tailoring);
+  assert.deepEqual(planTotals(loaded.profitGuides.Tailoring, 70, character), planTotals(loaded.professionGuides.Tailoring, 70, character));
+});
 
 const BANDAGES: ProfessionData = {
   recipes: [
@@ -2507,7 +2499,7 @@ test("a tick counts against when the crafter's own save was written, not another
 });
 
 const BOLTS_THEN_SHIRTS: Guide = {
-  profession: "Tailoring", from: 1, to: 15, lessons: [], materials: [], total: 280, stuckAt: null,
+  profession: "Tailoring", from: 1, to: 15, lessons: [], total: 280, stuckAt: null,
   steps: [
     { recipeId: 5, itemId: BOLT, from: 1, to: 10, crafts: 9, unitCost: 20, cost: 180, color: "orange", reagents: [[LINEN, 2]], makes: 1 },
     { recipeId: 1, itemId: 100, from: 10, to: 15, crafts: 5, unitCost: 20, cost: 100, color: "orange", reagents: [[BOLT, 1]], makes: 1 }
@@ -2592,7 +2584,7 @@ test("ticking a step keeps when, so it counts as made until the inventory is rea
 test("a component made in the step above and the same item for the rest of a merged step show as one row", function joinsMadeAndOwnedRows() {
   const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(15) }, inventory: heroHolding({ [BOLT]: 3 }, 1000) }));
   const shirtsWithBolts: GuideStep = { recipeId: 1, itemId: 100, from: 1, to: 6, crafts: 5, unitCost: 40, cost: 200, color: "orange", reagents: [[BOLT, 1]], makes: 1, craftedForPoints: [BOLT] };
-  const guide: Guide = { profession: "Tailoring", from: 1, to: 11, lessons: [], materials: [], total: 300, stuckAt: null, steps: [shirtsWithBolts, Object.assign({}, shirtsWithBolts, { from: 6, to: 11, cost: 100, craftedForPoints: [] })] };
+  const guide: Guide = { profession: "Tailoring", from: 1, to: 11, lessons: [], total: 300, stuckAt: null, steps: [shirtsWithBolts, Object.assign({}, shirtsWithBolts, { from: 6, to: 11, cost: 100, craftedForPoints: [] })] };
   const row = stageRows(savedPlan(guide), null, character)[0].steps[0];
   assert.deepEqual(boltRows(row), [["8 / 10 ×", "5 made in the step above"]]);
 });

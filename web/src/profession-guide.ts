@@ -5,7 +5,7 @@ import type { Recipe, Supply } from "./crafting-plan.ts";
 import { patternOf, rankFeesFor, recipeColor, skillRankAt, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeColor } from "./profession-recipes.ts";
 import { toolCategory, missingTools, missingToolsCost } from "./profession-tools.ts";
-import { candidatesFor, chanceOf, priceAt, recipeInfos } from "./profession-candidates.ts";
+import { candidatesFor, chanceOf, recipeInfos } from "./profession-candidates.ts";
 import type { Candidate, Part, Pricing, RecipeInfo } from "./profession-candidates.ts";
 import { WHOLE_TOLERANCE, addMade, bestCandidate, bundleAt, cheapestLoneCraft, isNew, isOrangeFor, isPartOf, isWhole, leftoverPoints, newLessons, startProgress, useBundle } from "./profession-bundles.ts";
 import type { Bundle, HeldStock, PlanProgress, PlanStyle } from "./profession-bundles.ts";
@@ -29,7 +29,6 @@ export interface GuideStep {
   tools?: number[];
   toolCost?: number;
   makes?: number;
-  colorTo?: RecipeColor;
   craftedForPoints?: number[];
   keptToSell?: number[];
   keptHeld?: [number, number][];
@@ -57,20 +56,12 @@ export interface GuideLesson {
   cost: number;
 }
 
-export interface GuideMaterial {
-  itemId: number;
-  quantity: number;
-  cost: number;
-  craft: boolean;
-}
-
 export interface Guide {
   profession: string;
   from: number;
   to: number;
   steps: GuideStep[];
   lessons: GuideLesson[];
-  materials: GuideMaterial[];
   total: number;
   moneyBack?: number;
   heldUsed?: number;
@@ -100,39 +91,6 @@ const PLAN_STYLES: PlanStyle[] = STEP_BACK_SHARES.flatMap(stylesWithShare);
 
 function startsNewStep(step: GuideStep, recipeId: number, skill: number, craftedForPoints: number[]): boolean {
   return step.recipeId !== recipeId || skillRankAt(step.from) !== skillRankAt(skill) || (step.craftedForPoints || []).join() !== craftedForPoints.join();
-}
-
-export interface MaterialPricing {
-  unitCost: (itemId: number) => number;
-  isCrafted: (itemId: number) => boolean;
-}
-
-export function sumMaterials(steps: GuideStep[], pricing: MaterialPricing): GuideMaterial[] {
-  const materials = new Map<number, GuideMaterial>();
-  for (const step of steps) {
-    for (const reagent of step.reagents) {
-      const material = materials.get(reagent[0]) || { itemId: reagent[0], quantity: 0, cost: 0, craft: pricing.isCrafted(reagent[0]) };
-      material.quantity += reagent[1] * step.crafts;
-      material.cost += pricing.unitCost(reagent[0]) * reagent[1] * step.crafts;
-      materials.set(reagent[0], material);
-    }
-  }
-  return Array.from(materials.values()).sort(compareByCost);
-}
-
-function guidePricing(pricing: Pricing, from: number, supply: Supply): MaterialPricing {
-  function unitCost(itemId: number): number {
-    const price = priceAt(pricing, itemId, from, [], supply);
-    if (price === null) {
-      return 0;
-    }
-    return price.cost;
-  }
-  function isCrafted(itemId: number): boolean {
-    const price = priceAt(pricing, itemId, from, [], supply);
-    return price !== null && price.recipe !== null;
-  }
-  return { unitCost: unitCost, isCrafted: isCrafted };
 }
 
 function wholeCrafts(expectedCrafts: number): number {
@@ -176,10 +134,6 @@ function canGetTool(pricing: Pricing, categoryId: number, supply: Supply): boole
   }
   const maker = makerOf(pricing, itemId);
   return maker === null || maker.isKnown || maker.learnCost !== null;
-}
-
-function compareByCost(first: GuideMaterial, second: GuideMaterial): number {
-  return second.cost - first.cost;
 }
 
 export function lessonRecipeId(lesson: GuideLesson): number {
@@ -366,7 +320,7 @@ interface PlannedGuide {
 type LoneCraft = NonNullable<ReturnType<typeof cheapestLoneCraft>>;
 
 function emptyGuide(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide {
-  return { profession: profession, from: from, to: to, steps: [], lessons: [], materials: [], total: 0, stuckAt: null, usesCooldowns: supply.usesCooldowns, countsAuctionSales: Boolean(options.countsAuctionSales), workingOvertimeRank: Number(options.workingOvertimeRank) || 0, skippedRecipeIds: (options.skippedRecipeIds || []).slice(), leftOutRecipeIds: (options.leftOutRecipeIds || []).slice() };
+  return { profession: profession, from: from, to: to, steps: [], lessons: [], total: 0, stuckAt: null, usesCooldowns: supply.usesCooldowns, countsAuctionSales: Boolean(options.countsAuctionSales), workingOvertimeRank: Number(options.workingOvertimeRank) || 0, skippedRecipeIds: (options.skippedRecipeIds || []).slice(), leftOutRecipeIds: (options.leftOutRecipeIds || []).slice() };
 }
 
 function startPlanning(basis: PlanBasis, from: number, to: number, options: GuideOptions, inputs: PlanInputs, supply: Supply): GuidePlanning {
@@ -410,7 +364,7 @@ function withLoneCraftFolded(planning: GuidePlanning, folded: GuideStep, lone: L
 }
 
 function loneCraftStep(info: RecipeInfo, from: number, to: number): GuideStep {
-  return { recipeId: info.recipe.id, itemId: info.recipe.itemId, from: from, to: to, crafts: 0, unitCost: 0, cost: 0, color: recipeColor(info.levels, from), colorTo: recipeColor(info.levels, to - 1), reagents: info.recipe.reagents, makes: info.recipe.quantity, craftedForPoints: [] };
+  return { recipeId: info.recipe.id, itemId: info.recipe.itemId, from: from, to: to, crafts: 0, unitCost: 0, cost: 0, color: recipeColor(info.levels, from), reagents: info.recipe.reagents, makes: info.recipe.quantity, craftedForPoints: [] };
 }
 
 function withLoneCraftSplitOff(planning: GuidePlanning, finished: GuideStep, lone: LoneCraft, leftover: number): GuideStep[] {
@@ -593,7 +547,6 @@ function planSkillPoint(planning: GuidePlanning, candidate: Candidate, skill: nu
   planning.expectedCost += bundle.cost / bundle.points;
   planning.lastBundle = bundle;
   useBundle(candidate, bundle, skill, planning.progress);
-  step.colorTo = recipeColor(candidate.info.levels, skill);
   step.to = skill + 1;
 }
 
@@ -608,7 +561,6 @@ function finishGuide(planning: GuidePlanning, from: number, to: number, trainedT
     guide.total += lesson.cost;
   }
   guide.total += rankFeesFor(planning.basis.pricing.profession, from, to, trainedTo, planning.supply);
-  guide.materials = sumMaterials(guide.steps, guidePricing(planning.basis.pricing, from, planning.supply));
   return guide;
 }
 
