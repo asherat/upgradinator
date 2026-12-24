@@ -2364,6 +2364,18 @@ const SHIRTS_FROM_OWN_BOLTS: ProfessionData = {
   prices: { [LINEN]: auction(10) }
 };
 
+test("a point left over at a trainer rank's cap never goes to a recipe that can only be learned from there", function leftoverPointWaitsForLesson() {
+  setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, {
+    recipes: SHIRTS_FROM_OWN_BOLTS.recipes.concat([{ id: 3, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }]),
+    levels: { 1: [1, 100, 120, 140], 3: [75, 100, 120, 140], 5: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(10), [WOOL]: auction(1) }
+  }));
+  const guide = buildGuide("Tailoring", 70, 80, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepsOf(guide), [[1, 70, 75, 2], [3, 75, 80, 5]]);
+  assert.deepEqual(guide.steps[0].extraCrafts, [[BOLT, 1]]);
+  assert.deepEqual(guide.lessons.map(function learned(lesson) { return [lesson.recipeId, lesson.learnAt]; }), [[3, 75]]);
+});
+
 test("a recipe that rarely gives a point still counts while the parts it is made from give points", function countsPartsPointsForRareRecipe() {
   setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { levels: { 1: [1, 60, 80, 100], 5: [1, 150, 170, 190] } }));
   const guide = buildGuide("Tailoring", 97, 99, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());

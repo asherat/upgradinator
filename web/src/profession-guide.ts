@@ -560,7 +560,6 @@ function learnNewLessons(planning: GuidePlanning, candidate: Candidate, bundle: 
 
 function planSkillPoint(planning: GuidePlanning, candidate: Candidate, skill: number): void {
   const first = bundleAt(candidate, skill, planning.progress);
-  learnNewLessons(planning, candidate, first, skill);
   const recipe = candidate.info.recipe;
   const newTools = missingTools(recipe, planning.progress.obtained);
   const step = stepFor(planning, candidate, first, skill, newTools.length > 0);
