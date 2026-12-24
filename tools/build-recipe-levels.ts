@@ -51,6 +51,8 @@ const TRAINING_FILE = "training-costs.js";
 const MAXIMUM_MISMATCH_SHARE = 0.05;
 const LEARNED_WITH_PROFESSION = "1";
 const TRAINER_SOURCE = 6;
+const FIRST_AID_DOCTORS = [12920, 12939];
+const TRAINERS_WOWHEAD_LACKS: Record<string, number[]> = { 10841: FIRST_AID_DOCTORS, 18629: FIRST_AID_DOCTORS, 18630: FIRST_AID_DOCTORS };
 export const PROFESSIONS: Record<string, number> = {
   Alchemy: 171,
   Blacksmithing: 164,
@@ -134,8 +136,9 @@ export function hasTrainerSource(row: WowheadRecipe): boolean {
   return row.source.indexOf(TRAINER_SOURCE) !== -1;
 }
 
-function isLearnedElsewhere(row: WowheadRecipe | undefined): boolean {
-  return row === undefined || (row.source.length > 0 && !hasTrainerSource(row));
+function isLearnedElsewhere(spell: string, wowhead: WowheadRecipes): boolean {
+  const row = wowhead.recipes[spell];
+  return TRAINERS_WOWHEAD_LACKS[spell] === undefined && (row === undefined || !hasTrainerSource(row));
 }
 
 function trainerFees(abilities: WagoRow[], wowhead: WowheadRecipes): Record<string, number> {
@@ -156,7 +159,7 @@ function recipesNotFromTrainers(recipes: Recipe[], abilities: WagoRow[], wowhead
   }
   return recipes.filter(function isNotTrained(recipe) {
     const spell = spells.get(recipe.id);
-    return spell !== undefined && !recipe.teachingItemId && recipeCosts[recipe.id] === undefined && isLearnedElsewhere(wowhead.recipes[spell]);
+    return spell !== undefined && !recipe.teachingItemId && recipeCosts[recipe.id] === undefined && isLearnedElsewhere(spell, wowhead);
   }).map(function idOf(recipe) {
     return recipe.id;
   }).sort(function byNumber(first, second) {
@@ -191,7 +194,7 @@ function recipeTrainers(abilities: WagoRow[], wowhead: WowheadRecipes): RecipeTr
   const professionTrainers = trainersByProfession(wowhead.rankTrainers);
   const trainers: RecipeTrainers = { lists: {}, everyTrainer: [] };
   for (const ability of abilities) {
-    const npcIds = wowhead.recipeTrainers[ability.Spell];
+    const npcIds = wowhead.recipeTrainers[ability.Spell] || TRAINERS_WOWHEAD_LACKS[ability.Spell];
     if (npcIds === undefined) {
       continue;
     }

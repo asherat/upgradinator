@@ -50,7 +50,7 @@ window.GAME_RULES = {
       armorFromLevel: { Mail: 40 },
       oneHand: ["Axe", "Sword", "Dagger", "Fist Weapon"],
       twoHand: ["Axe", "Sword", "Polearm", "Staff"],
-      ranged: ["Bow", "Gun", "Crossbow", "Thrown"],
+      ranged: ["Bow", "Gun", "Crossbow"],
       dualWield: true
     },
     "Rogue": {
@@ -132,7 +132,7 @@ window.GAME_RULES = {
     "hunter-marksmanship": { icon: "ability_marksmanship", label: "Marksmanship", preset: "hunter-ranged", talentTree: "Marksmanship", bestArmorOnly: true },
     "hunter-survival": { icon: "ability_hunter_swiftstrike", label: "Survival", preset: "hunter-melee", talentTree: "Survival", bestArmorOnly: true },
     "rogue-combat": { icon: "ability_backstab", label: "Combat", preset: "rogue-combat", talentTree: "Combat", bestArmorOnly: true },
-    "rogue-assassination": { icon: "ability_rogue_eviscerate", label: "Assassination", preset: "rogue-assassination", talentTree: "Assassination", bestArmorOnly: true },
+    "rogue-assassination": { icon: "ability_rogue_eviscerate", label: "Assassination", preset: "rogue-assassination", talentTree: "Assassination", bestArmorOnly: true, daggersFromLevel: 40 },
     "rogue-subtlety": { icon: "ability_stealth", label: "Subtlety", preset: "rogue-subtlety", talentTree: "Subtlety", bestArmorOnly: true },
     "priest-shadow": { icon: "spell_shadow_shadowwordpain", label: "Shadow", preset: "priest-shadow", talentTree: "Shadow" },
     "priest-holy": { icon: "spell_holy_renew", label: "Holy", preset: "healer", talentTree: "Holy" },
@@ -151,7 +151,7 @@ window.GAME_RULES = {
   feralSpecs: { cat: "druid-feral-cat", bear: "druid-feral-bear" },
 
   playstyles: {
-    "questing": { label: "Questing", multipliers: { EXPERTISE_RATING: 0.5 }, hitCaps: { melee: 5, spells: 4 }, pvpRulesetLabel: "Questing (PvP realm)", pvpRulesetStaminaShare: 0.6 },
+    "questing": { label: "Questing", multipliers: { EXPERTISE_RATING: 0.5 }, hitCaps: { melee: 5, spells: 4 }, pvpRulesetLabel: "Questing (PvP realm)", pvpRulesetStaminaShare: 0.6, wandDamageWeight: 1, wandDamageLastLevel: 20 },
     "dungeons": { label: "Dungeons", multipliers: {}, hitCaps: { melee: 8, spells: 17 }, levelsInDungeons: true }
   },
 

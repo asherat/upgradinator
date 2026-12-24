@@ -1,7 +1,7 @@
 import "./legacy.ts";
-import { readWowFolder, useFolderScope } from "./folder-data.ts";
+import { useFolderScope } from "./folder-data.ts";
 import { enableMapPopovers } from "./ui/map-popover.ts";
-import { reportFolderError } from "./ui/folder-error.ts";
+import { readFolderQuietly } from "./ui/folder-actions.ts";
 import { dropFinishedZones } from "./route.ts";
 import { gearQuestieItemIds, gearQuestieQuestIds, itemsInGame } from "./sources.ts";
 import { restoreAddonCharacters } from "./addon.ts";
@@ -42,5 +42,5 @@ export function startGearPage(): void {
     return;
   }
   render();
-  readWowFolder(false).then(render, reportFolderError);
+  readFolderQuietly();
 }

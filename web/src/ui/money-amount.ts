@@ -53,6 +53,10 @@ function exactMoneyTitle(copper: number, short: boolean | undefined): string | u
   return undefined;
 }
 
+export function gainOf(net: number): number {
+  return Math.max(0, -Math.round(net));
+}
+
 export function moneyAmountView(copper: number, short: boolean | undefined): MoneyAmountView {
   const shownCopper = displayedCopper(copper, short);
   return {

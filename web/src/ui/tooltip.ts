@@ -1,4 +1,7 @@
 import "../legacy.ts";
+import type { Item } from "../types.ts";
+
+const UNTYPED = "Miscellaneous";
 
 export interface TooltipLine {
   className: string;
@@ -13,6 +16,21 @@ export interface Tooltip {
   titleClass: string;
   subtitle: string;
   lines: TooltipLine[];
+}
+
+export function itemTypeText(item: Item): string {
+  if (!item.itemSubclass || item.itemSubclass === UNTYPED) {
+    return "";
+  }
+  return item.itemSubclass;
+}
+
+export function withItemType(slotLabel: string, item: Item): string {
+  const itemType = itemTypeText(item);
+  if (itemType === "") {
+    return slotLabel;
+  }
+  return slotLabel + " · " + itemType;
 }
 
 export function statLabel(statKey: string): string {

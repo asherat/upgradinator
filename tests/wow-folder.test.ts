@@ -61,6 +61,17 @@ function folder(name: string, children: Record<string, FakeFile | FakeFolder>): 
   };
 }
 
+function movedFolder(name: string): FakeFolder {
+  async function gone(): Promise<never> {
+    throw notFound();
+  }
+  async function* noEntries(): AsyncGenerator<FakeFolder> {
+    yield* [];
+    throw notFound();
+  }
+  return { kind: "directory", name: name, getDirectoryHandle: gone, getFileHandle: gone, values: noEntries };
+}
+
 function gameFolder(name: string): FakeFolder {
   return folder(name, {
     Interface: folder("Interface", {
@@ -108,6 +119,17 @@ test("a saved-variables file that can't be read while WoW writes it comes back e
   const writing: FakeFile = { kind: "file", text: "half written", unreadable: true };
   const game = folder("_forever_", { WTF: folder("WTF", { Account: folder("Account", { "1#1": folder("1#1", { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": writing }) }) }) }) });
   assert.deepEqual(await readSavedVariablesFiles(asHandle(game), "Upgradinator.lua"), [{ account: "1#1", text: "", modifiedAt: 1700000000000 }]);
+});
+
+test("a _forever_ folder that was moved away since it was picked is no game folder any more, and one that can't be opened is an error", async function noticesMovedFolder() {
+  assert.equal(await WOW_FOLDER.isGameFolder(asHandle(movedFolder("_forever_"))), false);
+  assert.equal(await WOW_FOLDER.isGameFolder(asHandle(movedFolder("World of Warcraft"))), false);
+  const locked = movedFolder("_forever_");
+  locked.values = async function* refused(): AsyncGenerator<FakeFolder> {
+    yield* [];
+    throw new Error("the folder is locked");
+  };
+  await assert.rejects(WOW_FOLDER.isGameFolder(asHandle(locked)), /the folder is locked/);
 });
 
 test("a WoW folder is the game folder, the _forever_ folder or one holding Interface or WTF, but never another game version's folder", async function recognisesGameFolders() {

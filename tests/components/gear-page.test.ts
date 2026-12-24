@@ -161,12 +161,12 @@ test("the levels-ahead number shows the saved value, from 0 to 10, and typing an
   expect(calls.lookaheads).toEqual(["7"]);
 });
 
-test("the upgrades section holds the notices, the undo line, the list and the hidden items in that order", function prioritiesSection() {
+test("the upgrades section holds the notices, the list, the undo line that sticks to the window's bottom, and the hidden items in that order", function prioritiesSection() {
   shown.header = headerWithPortrait();
   const view = page();
   expect(view.find("#priorities h2").text()).toBe("What to get next");
   const children = Array.from(view.find("#priorities").element.children).slice(2);
-  expect(children.map(function nameOf(child) { return child.id || child.tagName.toLowerCase(); })).toEqual(["folder-permission-notice-stub", "missing-data-notices-stub", "undo-notice", "priority-list", "not-interested"]);
+  expect(children.map(function nameOf(child) { return child.id || child.tagName.toLowerCase(); })).toEqual(["folder-permission-notice-stub", "missing-data-notices-stub", "priority-list", "undo-notice", "not-interested"]);
   expect(view.find("#undo-notice undo-notice-stub").exists()).toBe(true);
   expect(view.find("ol#priority-list priority-list-stub").exists()).toBe(true);
   expect(view.find("#not-interested not-interested-stub").exists()).toBe(true);

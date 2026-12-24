@@ -18,7 +18,7 @@ function questIn(zone: string, questId: number, level: number): ItemSource {
 }
 
 function gear(id: number, slot: string, usableLevel: number, source: ItemSource): Item {
-  return sampleItem({ id: id, slot: slot, usableLevel: usableLevel, requiredLevel: usableLevel, stats: { AGILITY: 10 }, sources: [source] });
+  return sampleItem({ id: id, name: "Item " + id, slot: slot, usableLevel: usableLevel, requiredLevel: usableLevel, stats: { AGILITY: 10 }, sources: [source] });
 }
 
 test("each suggested zone counts the gear slots its quests and drops would upgrade while you level there", function countsSlotsPerZone() {
@@ -54,6 +54,20 @@ test("rings and trinkets count up to their two slots, not one per item", functio
   ];
   const { character, snapshot, state } = resetPlanner(rings);
   snapshot.level = 15;
+  assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2);
+});
+
+test("two trinkets you can wear only one of count once", function limitedPairCountsOnce() {
+  const trinkets = [gear(1, "TRINKET", 16, questIn("Westfall", 101, 16)), gear(2, "TRINKET", 17, questIn("Westfall", 102, 17))];
+  const { character, snapshot, state } = resetPlanner(trinkets);
+  snapshot.level = 15;
+  const saved = window.FOREVER_ITEM_LIMITS;
+  window.FOREVER_ITEM_LIMITS = { categories: { 1: 714, 2: 714 }, unique: [] };
+  try {
+    assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 1);
+  } finally {
+    window.FOREVER_ITEM_LIMITS = saved;
+  }
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2);
 });
 

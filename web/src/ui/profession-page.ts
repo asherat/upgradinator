@@ -14,8 +14,8 @@ import { materialRoutes, remainingNetCost, savesEnough } from "../profession-sta
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
 import type { CrafterContext } from "../profession-plan.ts";
-import { readWowFolder, sourceStatus } from "../folder-data.ts";
-import { forgetPricesOfAnotherScope } from "./folder-actions.ts";
+import { sourceStatus } from "../folder-data.ts";
+import { dropPricesOfAnotherScope } from "./folder-actions.ts";
 import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
@@ -25,7 +25,6 @@ import { planSupply } from "./price-scope.ts";
 import { planning, planningLabel } from "./planning.ts";
 import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
-import { reportFolderError } from "./folder-error.ts";
 
 export { nameOf };
 
@@ -172,9 +171,9 @@ export function boughtKey(rank: SkillRank, itemId: number): string {
 export function chooseCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
   saveSettings();
-  forgetPricesOfAnotherScope();
+  dropPricesOfAnotherScope();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
-  readWowFolder(false).then(keepMaterialRoutes, reportFolderError);
+  keepMaterialRoutes();
 }
 
 export function startGuidePage(): void {
@@ -243,7 +242,7 @@ function guideOptions(character: Character, request: GuideRequest, ignored: stri
   if (smallMailAlts.length > 0) {
     addPatternsOf(held, createStockPool(nameOf(character), ignored, supply), request.profession);
   }
-  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: held, trainedTo: trainedSkillCap(character, request.profession) };
+  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: held, trainedTo: trainedSkillCap(character, request.profession) };
 }
 
 type GuideBuilder = typeof buildGuide;
@@ -296,7 +295,7 @@ function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
   const path = pathOfGuide(request.countsAuctionSales);
   const previous = previousGuide(character, request.profession, path);
   const ignored = ignoredCharactersOf(previous);
-  const supply = planSupply();
+  const supply = planSupply(request);
   const guide = guideWithoutSmallMails(character, request, previous, supply, buildGuideCheckingPatterns);
   const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignored };
   saved.stepRoutes = routesOf(character, saved, supply);
@@ -318,12 +317,11 @@ export function keepMaterialRoutes(): void {
   if (character === null) {
     return;
   }
-  const supply = planSupply();
   let kept = false;
   for (const path of PLAN_PATHS) {
     for (const saved of Object.values(savedGuidesOf(character, path) || {})) {
       if (saved.stepRoutes === undefined) {
-        saved.stepRoutes = routesOf(character, saved, supply);
+        saved.stepRoutes = routesOf(character, saved, planSupply(saved.guide));
         kept = true;
       }
     }
@@ -419,7 +417,7 @@ function comparedNewPlan(saved: SavedGuide, character: Character, skill: number,
   return { from: from, text: "A new plan from " + from + " would cost about " + formatMoney(Math.round(saving / COPPER_PER_SILVER) * COPPER_PER_SILVER) + " less with today's prices, counting the money back." };
 }
 
-export function crafterInputs(): unknown[] {
+function crafterInputs(): unknown[] {
   const inputs: unknown[] = [];
   for (const other of state.settings.characters) {
     inputs.push(other.slug, other.displayName, snapshotOf(other));
@@ -432,7 +430,7 @@ export function newPlanHint(saved: SavedGuide | null, character: Character | nul
     return null;
   }
   const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
-  const supply = planSupply();
+  const supply = planSupply(saved.guide);
   const entries = entriesFor(newPlanHints, planInputs.concat(crafterInputs(), supplyInputs(supply)));
   if (!entries.has(0)) {
     entries.set(0, comparedNewPlan(saved, character, skill, supply));
@@ -779,7 +777,7 @@ export function professionFormView(): ProfessionFormView {
     maxTo: MAX_SKILL,
     hasNoPrices: hasNoPrices,
     makeLabel: makePlansLabel(savedGuide(character, guideForm.profession, path), savedGuide(character, guideForm.profession, otherPlanPath(path))),
-    makeDisabled: hasNoPrices || planning.busy || selectedPlayer() === null,
+    makeDisabled: hasNoPrices || planning.busy || selectedPlayer() === null || guideForm.from >= MAX_SKILL,
     perksLine: perksLine(character)
   };
 }

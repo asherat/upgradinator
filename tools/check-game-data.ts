@@ -95,6 +95,14 @@ function sourceCount(items: Item[], type: string): number {
   return count;
 }
 
+function hasStats(item: Item): boolean {
+  return Object.keys(item.stats).length > 0;
+}
+
+function hasArmor(item: Item): boolean {
+  return (item.armor || 0) > 0;
+}
+
 function otherCounts(now: GameData, before: GameData): Count[] {
   return Object.keys(before.others).map(function countOf(name) {
     return { name: name, before: before.others[name], now: now.others[name] || 0 };
@@ -107,6 +115,8 @@ function counts(now: GameData, before: GameData): Count[] {
     { name: "Recipes", before: before.recipes.length, now: now.recipes.length },
     { name: "Crafting items", before: Object.keys(before.craftingItems).length, now: Object.keys(now.craftingItems).length },
     { name: "Items with a source", before: itemsWithSource(before.items), now: itemsWithSource(now.items) },
+    { name: "Items with stats", before: before.items.filter(hasStats).length, now: now.items.filter(hasStats).length },
+    { name: "Items with armor", before: before.items.filter(hasArmor).length, now: now.items.filter(hasArmor).length },
     { name: "Quest rewards", before: sourceCount(before.items, "quest"), now: sourceCount(now.items, "quest") },
     { name: "Crafted items", before: sourceCount(before.items, "craft"), now: sourceCount(now.items, "craft") }
   ].concat(otherCounts(now, before));

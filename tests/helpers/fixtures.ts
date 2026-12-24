@@ -21,7 +21,7 @@ export function questieItem(sources: ItemSource[], fields?: Partial<QuestieItemD
 }
 
 export function questieDetails(fields: Partial<QuestieDetails>): QuestieDetails {
-  return Object.assign({ version: "test", items: {}, quests: {}, reader: { entries: new Map(), cache: new Map(), npcZones: {}, bossDrops: [] }, zones: {} }, fields);
+  return Object.assign({ version: "test", items: {}, quests: {}, reader: { entries: new Map(), cache: new Map(), npcPlaces: new Map(), npcZones: {}, npcNames: {}, bossDrops: [] }, zones: {} }, fields);
 }
 
 export function sampleItem(fields: Partial<Item>): Item {

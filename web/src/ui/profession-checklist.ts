@@ -1,6 +1,6 @@
 import { craftingItem } from "../crafting-plan.ts";
 import type { Holding } from "../crafting-plan.ts";
-import { mailPostage, summedTally } from "../profession-tallies.ts";
+import { craftsPartsFirst, mailPostage, summedTally } from "../profession-tallies.ts";
 import type { CharacterTally, CountedItem, CraftedItem, Postage } from "../profession-tallies.ts";
 import type { VendorTip } from "../profession-stages.ts";
 import type { SavedGuide } from "../types.ts";
@@ -11,7 +11,6 @@ import { planning, planningLabel } from "./planning.ts";
 export interface MaterialRow {
   key: string;
   itemId: number;
-  inputId: string;
   count: number;
   quantity: string;
   cost: number;
@@ -286,7 +285,7 @@ function altCollectLines(saved: SavedGuide, checklist: StageChecklist, parts: Al
   return lines;
 }
 
-function isBoughtByCharacter(buyer: string): (row: { buyer: string }) => boolean {
+export function isBoughtByCharacter(buyer: string): (row: { buyer: string }) => boolean {
   return function boughtBy(row: { buyer: string }): boolean {
     return row.buyer === buyer;
   };
@@ -406,7 +405,7 @@ function craftsItem(key: string): (part: AltPart) => boolean {
 
 function craftLines(saved: SavedGuide, parts: AltPart[], summed: CharacterTally): ChecklistLine[] {
   const lines: ChecklistLine[] = [];
-  for (const [key, item] of summed.crafts) {
+  for (const [key, item] of craftsPartsFirst(summed.crafts)) {
     lines.push(taskLine(saved, partKeys(parts, craftsItem(key), ["craft", summed.name, key]), "Craft", craftNote(item), [{ key: "craft|" + key, itemId: Number(key), quantity: item.crafts + "×", detail: "" }]));
   }
   return lines;
@@ -495,6 +494,9 @@ function hasCrafts(part: AltPart): boolean {
 }
 
 function groupOrder(parts: AltPart[], ownName: string): number {
+  if (parts[0].tally.name === ownName) {
+    return -1;
+  }
   if (parts.some(function mailsAnAlt(part) { return sendsToAnotherAlt(part, ownName); })) {
     return 0;
   }
@@ -560,13 +562,26 @@ function noParts(): AltPart[] {
   return [];
 }
 
+function addCrafterMails(parts: AltPart[][], rankName: string, own: CharacterTally, placed: Map<string, number>): void {
+  parts.forEach(function addMailsOfStage(stageParts, index) {
+    const sends = Array.from(own.sends).filter(function goesToAltHere(send) {
+      return placed.get(send[0]) === index;
+    });
+    if (sends.length > 0) {
+      stageParts.push({ rankName: rankName, tally: Object.assign({}, own, { sends: new Map(sends) }), materials: [], vendorTips: [] });
+    }
+  });
+}
+
 export function altPartsByStage(stages: StageAlts[], ownName: string): AltPart[][] {
   const placed = altStageIndexes(stages, ownName);
   const parts = stages.map(noParts);
   for (const stage of stages) {
     for (const tally of stage.tallies) {
       const index = placed.get(tally.name);
-      if (tally.name !== ownName && index !== undefined) {
+      if (tally.name === ownName) {
+        addCrafterMails(parts, stage.rankName, tally, placed);
+      } else if (index !== undefined) {
         parts[index].push({ rankName: stage.rankName, tally: tally, materials: stage.materials.filter(isBoughtByCharacter(tally.name)), vendorTips: stage.vendorTips.filter(isBoughtByCharacter(tally.name)) });
       }
     }

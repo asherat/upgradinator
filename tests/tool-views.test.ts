@@ -17,12 +17,12 @@ import type { SearchSuggestion } from "../web/src/ui/crafting-page.ts";
 import { craftingItemSearchView } from "../web/src/ui/crafting-item-search.ts";
 import { craftedItemTooltip } from "../web/src/ui/item-tooltip.ts";
 import { settingsDialogView, settingsFolderView } from "../web/src/ui/settings.ts";
-import { dataStatusView, missingDataNotices } from "../web/src/ui/missing-data.ts";
+import { dataStatusView, folderPermissionNotice, missingDataNotices } from "../web/src/ui/missing-data.ts";
 import { useFolderScope } from "../web/src/folder-data.ts";
 import { professionGuideChecklistGroupView, professionGuideChecklistLineView } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, ChecklistItem, ChecklistLine, LessonRow, SkipNote } from "../web/src/ui/profession-checklist.ts";
 import { guideStepClasses, learnStepClasses, materialChevronClasses, materialExpandLabel, professionGuideStepView } from "../web/src/ui/profession-step-rows.ts";
-import type { MaterialTreeRow, StepMoneyBackView } from "../web/src/ui/profession-step-rows.ts";
+import type { MaterialTreeRow } from "../web/src/ui/profession-step-rows.ts";
 import { guideForm, professionFormView } from "../web/src/ui/profession-page.ts";
 import { otherPlanView, planControlsView, planTotals, professionPlanView } from "../web/src/ui/profession-stage-rows.ts";
 import { MAKING_PLAN_LABEL, planning } from "../web/src/ui/planning.ts";
@@ -201,12 +201,29 @@ test("the settings tabs select the open tab, let only it take focus, and hide th
 
 test("the WoW folder settings tick each data source that was found", function sourceChecklist() {
   resetPlanner();
+  state.wowFolderConnected = true;
   state.questie = questieDetails({});
   const rows = settingsFolderView().sources;
   assert.deepEqual(rows.map(function classOf(row) { return [row.key, row.className]; }), [
     ["addon-status", ""], ["questie-status", "source-found"], ["tsm-status", ""]
   ]);
   assert.equal(rows[1].text, "QuestieDB test: sources for 0 items.");
+  state.wowFolderConnected = false;
+});
+
+test("a folder that isn't being read gets no source lines, so nothing says to install an addon that may be there, and only a known folder can be disconnected", function unreadFolderSettings() {
+  resetPlanner();
+  state.wowFolderConnected = false;
+  state.folderNeedsPermission = true;
+  assert.deepEqual(settingsFolderView(), { status: "Not connected.", sources: [], canDisconnect: true });
+  state.folderNeedsPermission = false;
+  assert.deepEqual(settingsFolderView(), { status: "Not connected.", sources: [], canDisconnect: false });
+  state.wowFolderConnected = true;
+  assert.equal(settingsFolderView().canDisconnect, true);
+  state.folderCheck = { isGameFolder: false, addons: [] };
+  assert.deepEqual(settingsFolderView(), { status: "That isn't the World of Warcraft folder. Pick the one that holds _forever_.", sources: [], canDisconnect: true }, "the game moved");
+  state.folderCheck = null;
+  state.wowFolderConnected = false;
 });
 
 test("the tool pages' data status asks for the folder, shows the price date as a chip, and leaves what's missing to the notices", function dataStatus() {
@@ -238,6 +255,15 @@ test("the tool pages' data status asks for the folder, shows the price date as a
   assert.equal(chip.isStale, false);
   assert.deepEqual(missingDataNotices(), []);
   state.wowFolderConnected = false;
+});
+
+test("while Chrome waits for permission to read the folder, nothing asks to connect it", function noConnectBesideAllow() {
+  resetPlanner([]);
+  state.folderNeedsPermission = true;
+  assert.equal(dataStatusView(0).text, "");
+  assert.match(folderPermissionNotice()?.title || "", /^Chrome asks again/);
+  state.folderNeedsPermission = false;
+  assert.match(dataStatusView(0).text, /^Connect your WoW folder/);
 });
 
 test("the price chip keeps its words and is marked stale once the prices are more than three days old", function stalePriceChip() {
@@ -349,14 +375,13 @@ interface ShownStep {
   step: GuideStep;
   from: number;
   done: boolean;
-  moneyBack: StepMoneyBackView | null;
   materialTree: MaterialTreeRow[];
 }
 
 function stepView(fields: Partial<ShownStep>) {
   window.FOREVER_RECIPE_NAMES = window.FOREVER_RECIPE_NAMES || {};
-  const shown: ShownStep = Object.assign({ step: guideStep({}), from: 0, done: false, moneyBack: null, materialTree: [] }, fields);
-  return professionGuideStepView(shown.step, shown.from, shown.done, shown.moneyBack, shown.materialTree);
+  const shown: ShownStep = Object.assign({ step: guideStep({}), from: 0, done: false, materialTree: [] }, fields);
+  return professionGuideStepView(shown.step, shown.from, shown.done, shown.materialTree);
 }
 
 test("a step, a part to make first and a recipe to learn are marked once ticked", function stepClasses() {
@@ -366,12 +391,6 @@ test("a step, a part to make first and a recipe to learn are marked once ticked"
   assert.equal(guideStepClasses(false), "guide-step panel");
   assert.equal(learnStepClasses(true), "guide-step panel guide-learn-step guide-step-done");
   assert.equal(learnStepClasses(false), "guide-step panel guide-learn-step");
-});
-
-test("a step's net shows in green only when the step earns money", function stepNet() {
-  assert.equal(stepView({ moneyBack: { total: 112000, label: "Money back (vendor)", net: -21306, detail: "", hover: "" } }).netClasses, "guide-step-money-net gain-positive");
-  assert.equal(stepView({ moneyBack: { total: 89516, label: "Money back (vendor)", net: 1859, detail: "", hover: "" } }).netClasses, "guide-step-money-net");
-  assert.equal(stepView({ moneyBack: null }).netClasses, "guide-step-money-net");
 });
 
 test("a step links its item only when the item data knows it, and lists the materials for all its crafts", function stepItemAndReagents() {
@@ -396,7 +415,7 @@ test("a material's expand button turns its chevron and says whether it shows or 
 });
 
 function guideOf(fields: Partial<Guide>): Guide {
-  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], materials: [], total: 0, stuckAt: null };
+  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], total: 0, stuckAt: null };
   return Object.assign(guide, fields);
 }
 
@@ -435,6 +454,20 @@ test("making a plan waits for auction house prices and for the plan being made",
     assert.equal(professionFormView().makeDisabled, true);
   } finally {
     planning.busy = false;
+  }
+});
+
+test("a profession already at 300 offers no plan until its first skill is lowered", function noPlanAtTheTop() {
+  resetPlanner();
+  state.tsm = tsmPrices({ scope: "Normal-Horde" });
+  const from = guideForm.from;
+  guideForm.from = 300;
+  try {
+    assert.equal(professionFormView().makeDisabled, true);
+    guideForm.from = 299;
+    assert.equal(professionFormView().makeDisabled, false);
+  } finally {
+    guideForm.from = from;
   }
 });
 

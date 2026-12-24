@@ -12,7 +12,7 @@ import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { followCharacterChange } from "./folder-actions.ts";
 import { auctionHouseName } from "./missing-data.ts";
-import { FOLDER_REFUSALS } from "./folder-picker.ts";
+import { FOLDER_REFUSALS, isWrongFolder } from "./folder-picker.ts";
 
 const SETTINGS_TABS = [
   { key: "characters", label: "Characters" },
@@ -26,14 +26,19 @@ export const settingsForm = reactive({
 
 export const removal = reactive({ slug: "", name: "" });
 
-const settingsLoad: { before: Settings | null } = reactive({ before: null });
+const settingsLoad: { before: Settings | null; isRefused: boolean } = reactive({ before: null, isRefused: false });
 
 export function canUndoSettingsLoad(): boolean {
   return settingsLoad.before !== null;
 }
 
+export function isSettingsFileRefused(): boolean {
+  return settingsLoad.isRefused;
+}
+
 function forgetSettingsLoad(): void {
   settingsLoad.before = null;
+  settingsLoad.isRefused = false;
 }
 
 const STALE_AFTER_MILLISECONDS = 30 * 24 * 60 * 60 * 1000;
@@ -171,7 +176,7 @@ export function removeCharacter(slug: string): void {
   if (!state.settings.removedCharacters) {
     state.settings.removedCharacters = {};
   }
-  state.settings.removedCharacters[slug] = Date.now();
+  state.settings.removedCharacters[slug] = Math.max(Date.now(), savedAtOf(slug));
   removal.slug = slug;
   removal.name = character.displayName;
   showCharacterChange();
@@ -263,10 +268,11 @@ function sourceStatusRow(source: DataSource, wording: SourceStatusWording): Sour
 interface SettingsFolderView {
   status: string;
   sources: SourceStatusRow[];
+  canDisconnect: boolean;
 }
 
 function folderStatusText(): string {
-  if (state.folderCheck !== null && !state.folderCheck.isGameFolder) {
+  if (isWrongFolder()) {
     return FOLDER_REFUSALS["wrong-folder"];
   }
   if (state.wowFolderConnected) {
@@ -275,14 +281,22 @@ function folderStatusText(): string {
   return "Not connected.";
 }
 
+function sourceStatusRows(): SourceStatusRow[] {
+  if (!state.wowFolderConnected || isWrongFolder()) {
+    return [];
+  }
+  return [
+    sourceStatusRow("addon", addonStatusText),
+    sourceStatusRow("questie", questieStatusText),
+    sourceStatusRow("tsm", tsmStatusText)
+  ];
+}
+
 export function settingsFolderView(): SettingsFolderView {
   return {
     status: folderStatusText(),
-    sources: [
-      sourceStatusRow("addon", addonStatusText),
-      sourceStatusRow("questie", questieStatusText),
-      sourceStatusRow("tsm", tsmStatusText)
-    ]
+    sources: sourceStatusRows(),
+    canDisconnect: state.wowFolderConnected || state.folderNeedsPermission
   };
 }
 
@@ -311,8 +325,8 @@ function showSettings(settings: Settings): void {
 
 function applyImportedText(text: string): void {
   const imported = importedSettings(text);
+  settingsLoad.isRefused = imported === null;
   if (imported === null) {
-    setStatus("That file is not a valid settings file. Nothing was changed.", "error");
     return;
   }
   const before = state.settings;
@@ -320,7 +334,7 @@ function applyImportedText(text: string): void {
     showSettings(imported);
   } catch {
     showSettings(before);
-    setStatus("That file is not a valid settings file. Nothing was changed.", "error");
+    settingsLoad.isRefused = true;
     return;
   }
   saveSettings();

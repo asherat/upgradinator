@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Upgradinator
 ## Notes: Plans your next gear upgrades, your leveling path and the cheapest way to level your professions, on the Upgradinator website. It only reads; nothing changes in game.
-## Version: 0.9.0
+## Version: 0.10.0
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## X-Website: https://asherat.github.io/upgradinator/
 ## X-Curse-Project-ID: 1848872

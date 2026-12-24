@@ -52,11 +52,14 @@ function tallyOf(tallies: Map<string, CharacterTally>, name: string): CharacterT
   return tally;
 }
 
-function addSend(tallies: Map<string, CharacterTally>, sender: string, recipient: string, itemId: number, count: number, part: string): void {
+function addSend(tallies: Map<string, CharacterTally>, sender: string, recipient: string, itemId: number, count: number, part: string, ownName: string): void {
   const tally = tallyOf(tallies, sender);
   const items = tally.sends.get(recipient) || new Map<string, CountedItem>();
   addCounted(items, String(itemId), count, part);
   tally.sends.set(recipient, items);
+  if (recipient !== ownName) {
+    addCounted(tallyOf(tallies, recipient).receives, sender + "|" + itemId, count, sender);
+  }
 }
 
 function tallyTaken(tallies: Map<string, CharacterTally>, node: PlanNode, ownName: string): void {
@@ -66,10 +69,7 @@ function tallyTaken(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
       continue;
     }
     if (holding.character !== consumer) {
-      addSend(tallies, holding.character, consumer, node.itemId, holding.count, holding.place);
-      if (consumer !== ownName) {
-        addCounted(tallyOf(tallies, consumer).receives, holding.character + "|" + node.itemId, holding.count, holding.character);
-      }
+      addSend(tallies, holding.character, consumer, node.itemId, holding.count, holding.place, ownName);
     } else if (consumer === ownName && holding.place === "bags") {
       addCounted(tallyOf(tallies, ownName).bags, String(node.itemId), holding.count, holding.place);
     } else if (consumer === ownName) {
@@ -108,15 +108,34 @@ function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
   }
   const consumer = node.stockOwner || ownName;
   if (consumer !== node.crafter) {
-    addSend(tallies, node.crafter, consumer, node.itemId, node.quantity - node.ownUsed, "crafted");
+    addSend(tallies, node.crafter, consumer, node.itemId, madeBy(node), "crafted", ownName);
   }
+}
+
+export function craftsPartsFirst(crafts: Map<string, CraftedItem>): [string, CraftedItem][] {
+  const seen = new Set<string>();
+  const ordered: [string, CraftedItem][] = [];
+  function add(item: CraftedItem, key: string): void {
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    for (const [partKey, part] of crafts) {
+      if (part.uses.has(key)) {
+        add(part, partKey);
+      }
+    }
+    ordered.push([key, item]);
+  }
+  crafts.forEach(add);
+  return ordered;
 }
 
 export function characterTallies(plans: Plan[], ownName: string, shopping: ShoppingLine[], patterns: MailedPattern[]): CharacterTally[] {
   const tallies = new Map<string, CharacterTally>();
   tallyOf(tallies, ownName);
   for (const pattern of patterns) {
-    addSend(tallies, pattern.holding.character, ownName, pattern.itemId, 1, pattern.holding.place);
+    addSend(tallies, pattern.holding.character, ownName, pattern.itemId, 1, pattern.holding.place, ownName);
   }
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
@@ -188,7 +207,6 @@ const SMALL_MAIL_SHARE = 0.1;
 interface AltMail {
   items: Map<string, CountedItem>;
   worth: number;
-  crafts: boolean;
 }
 
 function altMailOf(mails: Map<string, AltMail>, name: string): AltMail {
@@ -196,7 +214,7 @@ function altMailOf(mails: Map<string, AltMail>, name: string): AltMail {
   if (known !== undefined) {
     return known;
   }
-  const mail: AltMail = { items: new Map(), worth: 0, crafts: false };
+  const mail: AltMail = { items: new Map(), worth: 0 };
   mails.set(name, mail);
   return mail;
 }
@@ -211,9 +229,6 @@ function worthBought(itemId: number, count: number, supply: Supply): number {
 
 function addAltMails(mails: Map<string, AltMail>, node: PlanNode, ownName: string, supply: Supply): void {
   const consumer = node.stockOwner || ownName;
-  if (isCraftedByAlt(node, ownName) && node.crafter !== null) {
-    altMailOf(mails, node.crafter).crafts = true;
-  }
   for (const holding of node.taken) {
     if (holding.character === MADE_EARLIER || holding.character === consumer || holding.character === ownName) {
       continue;
@@ -224,7 +239,19 @@ function addAltMails(mails: Map<string, AltMail>, node: PlanNode, ownName: strin
   }
 }
 
-export function altsWithSmallMails(plans: Plan[], ownName: string, supply: Supply): string[] {
+export function craftingAlts(plans: Plan[], ownName: string): Set<string> {
+  const names = new Set<string>();
+  for (const plan of plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      if (isCraftedByAlt(node, ownName) && node.crafter !== null) {
+        names.add(node.crafter);
+      }
+    }
+  }
+  return names;
+}
+
+export function altsWithSmallMails(plans: Plan[], ownName: string, stepsCost: number, supply: Supply): string[] {
   const mails = new Map<string, AltMail>();
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
@@ -232,16 +259,10 @@ export function altsWithSmallMails(plans: Plan[], ownName: string, supply: Suppl
     }
   }
   const small: string[] = [];
-  if (mails.size === 0) {
-    return small;
-  }
-  let bought = 0;
-  for (const plan of plans) {
-    bought += plan.root.cost;
-  }
-  const enough = Math.min(SMALL_MAIL_LIMIT, bought * SMALL_MAIL_SHARE);
+  const crafting = craftingAlts(plans, ownName);
+  const enough = Math.min(SMALL_MAIL_LIMIT, stepsCost * SMALL_MAIL_SHARE);
   for (const [name, mail] of mails) {
-    if (!mail.crafts && mail.worth - mailPostage(mail.items).cost < enough) {
+    if (!crafting.has(name) && mail.worth - mailPostage(mail.items).cost < enough) {
       small.push(name);
     }
   }

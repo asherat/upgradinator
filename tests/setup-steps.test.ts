@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { checkSetupAgain, connectSetupFolder, recheckSetupOnReturn, setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
-import { connectFolder, disconnectFolder } from "../web/src/ui/folder-actions.ts";
+import { connectFolder, disconnectFolder, refreshFolderData } from "../web/src/ui/folder-actions.ts";
 import { useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { reportPageError } from "../web/src/ui/page-errors.ts";
@@ -224,6 +224,26 @@ test("a tool page's Connect asks Chrome again for the folder it knows, instead o
   await disconnectFolder();
   assert.equal(state.folderNeedsPermission, false);
   Reflect.deleteProperty(globalThis, "document");
+});
+
+test("after the game moved, setup asks for the folder again, and a tool page's Refresh never says prices were updated", async function movedGameFolder() {
+  const state = setUp();
+  const moved = fakeFolder("_forever_", []);
+  moved.values = async function* gone() {
+    yield* [];
+    throw Object.assign(new Error("not found"), { name: "NotFoundError" });
+  };
+  WOW_FOLDER.loadHandle = async function storedFolder() {
+    return moved as unknown as FileSystemDirectoryHandle;
+  };
+  const statusLine = { textContent: "", dataset: {} as Record<string, string> };
+  globalThis.document = { getElementById: function findStatusLine() { return statusLine; } } as unknown as Document;
+  await refreshFolderData();
+  Reflect.deleteProperty(globalThis, "document");
+  assert.equal(state.wowFolderConnected, true);
+  assert.equal(statusLine.textContent, "That isn't the World of Warcraft folder. Pick the one that holds _forever_.");
+  assert.equal(statusLine.dataset.kind, "error");
+  assert.deepEqual(stepSummary()[0], ["setup-step setup-step-now", "false", "That isn't the World of Warcraft folder. Pick the one that holds _forever_.", "connect"]);
 });
 
 test("a refused folder is said once: in the status bar on a page without setup, by the setup step on the gear page", async function refusalSaidOnce() {

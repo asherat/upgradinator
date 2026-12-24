@@ -39,7 +39,7 @@ window.ZONE_GUIDE = {
   zones: [
     { name: "Mount Hyjal", tier: "S", minLevel: 55, maxLevel: 60, faction: "both", note: "Best max-level zone: dense quests, elite quests with blue rewards." },
     { name: "The Barrens", tier: "S", minLevel: 10, maxLevel: 25, faction: "horde", note: "Huge Horde questing zone with three hubs and three dungeons.", dungeons: [{ name: "Wailing Caverns" }, { name: "Razorfen Kraul" }, { name: "Razorfen Downs" }] },
-    { name: "Stranglethorn Vale", tier: "S", minLevel: 30, maxLevel: 45, faction: "both", note: "Most quests of any zone; Booty Bay; the Drowned City dungeon.", dungeons: [{ name: "The Drowned City" }] },
+    { name: "Stranglethorn Vale", tier: "S", minLevel: 30, maxLevel: 45, faction: "both", note: "Most quests of any zone; Booty Bay.", dungeons: [{ name: "The Drowned City" }] },
     { name: "Duskwood", tier: "S", minLevel: 18, maxLevel: 30, faction: "alliance", note: "Quest-dense and iconic; Darkshire is far from the west side." },
     { name: "Redridge Mountains", tier: "S", minLevel: 15, maxLevel: 25, faction: "alliance", note: "One of the most quest-dense zones, small and compact." },
     { name: "Riverglades", tier: "S", minLevel: 35, maxLevel: 45, faction: "both", note: "New zone with story-driven chains; arrive at 38-39.", dungeons: [{ name: "Krol'dok Stronghold" }] },
@@ -70,6 +70,7 @@ window.ZONE_GUIDE = {
     { name: "Silverpine Forest", tier: "B", minLevel: 10, maxLevel: 20, faction: "horde", note: "Nice, but the Barrens covers the same levels better.", dungeons: [{ name: "Shadowfang Keep" }] },
     { name: "Dustwallow Marsh", tier: "B", minLevel: 35, maxLevel: 45, faction: "both", note: "Spread-out quests, but Alcaz Prison is fast with good loot.", dungeons: [{ name: "Alcaz Prison" }] },
     { name: "Desolace", tier: "B", minLevel: 30, maxLevel: 40, faction: "both", note: "Better in Forever, still scattered quests and long runs.", dungeons: [{ name: "Maraudon" }] },
+    { name: "Shen'dralas", tier: "B", minLevel: 35, maxLevel: 45, faction: "both", note: "New in Forever; you enter it from southern Desolace." },
     { name: "Winterspring", tier: "B", minLevel: 55, maxLevel: 60, faction: "both", note: "Good hub at Everlook, but faster zones exist at this level." },
     { name: "Burning Steppes", tier: "B", minLevel: 50, maxLevel: 58, faction: "both", note: "Few but fast quests; many Blackrock dungeon quests.", dungeons: [{ name: "Blackrock Spire" }] },
     { name: "Badlands", tier: "C", minLevel: 35, maxLevel: 45, faction: "both", note: "Tedious quests with bad drop rates and crowded mobs.", dungeons: [{ name: "Uldaman" }] },

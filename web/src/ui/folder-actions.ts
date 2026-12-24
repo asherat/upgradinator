@@ -3,7 +3,7 @@ import "../legacy.ts";
 import { folderReadsDone, forgetFolderData, hasChangedAddonSave, hasPricesOfAnotherScope, isFolderBeingRead, leaveOutRemovedCharacters, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
-import { FOLDER_REFUSALS, pickWowFolder } from "./folder-picker.ts";
+import { FOLDER_REFUSALS, isWrongFolder, pickWowFolder } from "./folder-picker.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { reportFolderError } from "./folder-error.ts";
 
@@ -11,15 +11,18 @@ export const isReading = ref(false);
 
 interface FolderPage {
   afterRefresh: () => void;
+  afterQuietRead: () => void;
   showsSetup: () => boolean;
 }
 
 function showPricesUpdated(): void {
   redrawPage();
-  if (state.wowFolderConnected) {
-    setStatus("Prices and bags updated.", "success");
-  } else {
+  if (!state.wowFolderConnected) {
     setStatus("", "info");
+  } else if (isWrongFolder()) {
+    setStatus(FOLDER_REFUSALS["wrong-folder"], "error");
+  } else {
+    setStatus("Prices and bags updated.", "success");
   }
 }
 
@@ -27,10 +30,11 @@ function hasNoSetup(): boolean {
   return false;
 }
 
-const folderPage: FolderPage = { afterRefresh: showPricesUpdated, showsSetup: hasNoSetup };
+const folderPage: FolderPage = { afterRefresh: showPricesUpdated, afterQuietRead: redrawPage, showsSetup: hasNoSetup };
 
 export function useFolderPage(page: FolderPage): void {
   folderPage.afterRefresh = page.afterRefresh;
+  folderPage.afterQuietRead = page.afterQuietRead;
   folderPage.showsSetup = page.showsSetup;
 }
 
@@ -45,19 +49,12 @@ async function readFolderReportingErrors(): Promise<boolean> {
 }
 
 export function readFolderQuietly(): Promise<void> {
-  return readWowFolder(false).then(redrawPage, reportFolderError);
-}
-
-export function forgetPricesOfAnotherScope(): boolean {
-  if (!hasPricesOfAnotherScope()) {
-    return false;
-  }
-  state.tsm = null;
-  return true;
+  return readWowFolder(false).then(folderPage.afterQuietRead, reportFolderError);
 }
 
 export function dropPricesOfAnotherScope(): void {
-  if (forgetPricesOfAnotherScope()) {
+  if (hasPricesOfAnotherScope()) {
+    state.tsm = null;
     readFolderQuietly();
   }
 }

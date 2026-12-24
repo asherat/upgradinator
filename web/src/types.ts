@@ -73,6 +73,7 @@ export type SourceType = "quest" | "craft" | "drop" | "more-drops" | "world-drop
 
 export interface ItemSource {
   type: SourceType;
+  npc?: string;
   zone?: string;
   questId?: number;
   quest?: string;
@@ -109,6 +110,7 @@ export interface Item {
   randomSuffixes?: RandomSuffix[];
   suffix?: RandomSuffix;
   vendorPrice?: number;
+  skill?: string;
   icon?: number;
   iconName?: string;
   iconUrl?: string | null;
@@ -242,6 +244,7 @@ interface SpecDefinition {
   preset: string;
   talentTree?: string;
   bestArmorOnly?: boolean;
+  daggersFromLevel?: number;
 }
 
 interface Playstyle {
@@ -249,6 +252,8 @@ interface Playstyle {
   multipliers: Weights;
   pvpRulesetLabel?: string;
   pvpRulesetStaminaShare?: number;
+  wandDamageWeight?: number;
+  wandDamageLastLevel?: number;
   hitCaps: { melee: number; spells: number };
   levelsInDungeons?: boolean;
 }
@@ -435,7 +440,7 @@ export interface PairedUpgradeOptions {
 }
 
 export interface BlockList {
-  names: Set<string>;
+  pairKeys: Set<string>;
   questIds: Set<number>;
 }
 

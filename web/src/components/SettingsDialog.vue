@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick } from "vue";
-import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, settingsDialogView, settingsForm, settingsTabAfterKey, settingsTabId, showSettingsTab, undoSettingsLoad } from "../ui/settings.ts";
+import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, isSettingsFileRefused, settingsDialogView, settingsForm, settingsTabAfterKey, settingsTabId, showSettingsTab, undoSettingsLoad } from "../ui/settings.ts";
 import SettingsCharacters from "./SettingsCharacters.vue";
 import SettingsFolder from "./SettingsFolder.vue";
 
@@ -66,6 +66,7 @@ function fileChosen(event: Event): void {
             <button id="export-button" type="button" @click="exportSettings">Save settings file</button>
             <label class="file-button">Load settings file<input id="import-input" type="file" accept="application/json" @change="fileChosen"></label>
           </div>
+          <p v-if="isSettingsFileRefused()" id="settings-load-refused" class="character-removed settings-load-refused" role="alert">That file is not a valid settings file. Nothing was changed.</p>
           <p v-if="canUndoSettingsLoad()" id="settings-load-undo" class="character-removed">Settings loaded. <button type="button" class="link" @click="undoSettingsLoad">Undo</button></p>
         </section>
       </div>

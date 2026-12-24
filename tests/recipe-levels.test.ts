@@ -79,6 +79,15 @@ test("a recipe without a pattern or fee that Wowhead says comes from elsewhere i
   assert.deepEqual(data.notFromTrainers, [102, 103, 104]);
 });
 
+test("a recipe Wowhead gives no source for is one no trainer teaches, unless a trainer is known", function aRecipeWithoutSource() {
+  const noSource = { colors: [0, 200, 210, 220], learnedAt: 200, trainingCost: 0, source: [] };
+  const recipes = Object.assign({}, WOWHEAD.recipes, { 1004: noSource, 10841: noSource });
+  const files = Object.assign({}, FILES, { abilities: FILES.abilities.concat([ability(106, 10841, 240, 300)]) });
+  const data = recipeData(RECIPES.concat([recipe(106, 5006)]), CRAFTING_ITEMS, files, Object.assign({}, WOWHEAD, { recipes: recipes }));
+  assert.deepEqual(data.notFromTrainers, [102, 103, 104]);
+  assert.deepEqual(data.recipeTrainers["106"], [12920, 12939]);
+});
+
 test("a recipe whose product isn't a known item is named after its spell", function aRecipeNamedAfterItsSpell() {
   assert.deepEqual(recipeData(RECIPES, CRAFTING_ITEMS, FILES, WOWHEAD).names, { 104: "Goblin Mining Charge" });
 });

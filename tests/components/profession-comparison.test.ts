@@ -13,9 +13,9 @@ const TAILORING: ComparisonRow = {
   name: "Tailoring",
   choosable: true,
   cells: [
-    { key: 150, copper: 4200, hasCost: true, earns: true },
-    { key: 225, copper: 150000, hasCost: true, earns: false },
-    { key: 300, copper: 0, hasCost: false, earns: false }
+    { key: 150, copper: -4200, hasCost: true },
+    { key: 225, copper: 150000, hasCost: true },
+    { key: 300, copper: 0, hasCost: false }
   ]
 };
 
@@ -24,9 +24,9 @@ const ENGINEERING: ComparisonRow = {
   name: "Engineering",
   choosable: false,
   cells: [
-    { key: 150, copper: 90000, hasCost: true, earns: false },
-    { key: 225, copper: 310000, hasCost: true, earns: false },
-    { key: 300, copper: 870000, hasCost: true, earns: false }
+    { key: 150, copper: 90000, hasCost: true },
+    { key: 225, copper: 310000, hasCost: true },
+    { key: 300, copper: 870000, hasCost: true }
   ]
 };
 
@@ -57,12 +57,12 @@ test("the line above the table names the auction house and what the costs leave 
 test("a range that costs gold shows the amount alone", function costCell() {
   const cell = comparison([TAILORING]).findAll("tbody td")[1];
   expect(cell.find("money-amount-stub").attributes("copper")).toBe("150000");
-  expect(cell.find(".verdict-good").exists()).toBe(false);
+  expect(cell.find(".gain-positive").exists()).toBe(false);
   expect(cell.text()).toBe("");
 });
 
 test("a range that earns gold shows the amount in green as money back", function earnsCell() {
-  const earned = comparison([TAILORING]).findAll("tbody td")[0].find(".verdict-good");
+  const earned = comparison([TAILORING]).findAll("tbody td")[0].find(".gain-positive");
   expect(earned.text()).toBe("+ back");
   expect(earned.find("money-amount-stub").attributes("copper")).toBe("4200");
 });

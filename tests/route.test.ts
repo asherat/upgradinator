@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { runPublicScript } from "./helpers/globals.ts";
 import { resetPlanner } from "./helpers/realm.ts";
 import { abbeyParts } from "./helpers/fixtures.ts";
 import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
@@ -34,6 +35,15 @@ function zoneNames(zones: { name: string }[]): string[] {
 function guideZoneNamed(name: string): GuideZone {
   return { name: name, tier: "A", minLevel: 1, maxLevel: 60, faction: "", note: "" };
 }
+
+test("every zone in the zone guide is named as the game names it", function guideUsesGameNames() {
+  runPublicScript("data/zones.js");
+  const gameNames = new Set(Object.values(window.FOREVER_ZONES));
+  const unknown = zoneNames(REAL_GUIDE.zones).filter(function isUnknown(name) {
+    return !gameNames.has(name);
+  });
+  assert.deepEqual(unknown, []);
+});
 
 test("suggests zones for the level and faction, best tier first", function suggestsZones() {
   freshRoute();
@@ -78,7 +88,7 @@ test("a zone that starts too late asks how to close the gap", function asksAbout
   assert.deepEqual(gap, { zone: "Burning Steppes", fromLevel: 45, startLevel: 50 });
   assert.equal(routeLegs(character, snapshot).length, 1);
   assert.equal(isGapAtPathEnd(gap, character, snapshot), true);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   assert.equal(isGapAtPathEnd(gap, character, snapshot), false);
 });
 
@@ -150,6 +160,25 @@ test("with dungeons as the way to level, the path suggests the dungeons open for
   assert.ok(!zoneNames(nextZoneSuggestions(59, "HORDE", null, true).ready).includes("Molten Core"), "content that opens at the top level isn't part of leveling");
 });
 
+test("with dungeons as the way to level, zones are suggested until your side's first dungeon opens, and only dungeons after", function suggestsZonesBeforeDungeons() {
+  freshRoute();
+  window.FOREVER_DUNGEONS = [
+    { name: "The Stockade", minLevel: 12, areas: ["The Stockade"], questIds: [], faction: "alliance" },
+    { name: "Ragefire Chasm", minLevel: 13, areas: ["Ragefire Chasm"], questIds: [] },
+    { name: "Razorfen Kraul", minLevel: 24, areas: ["Razorfen Kraul"], questIds: [] }
+  ];
+  const early = nextZoneSuggestions(12, "HORDE", null, true);
+  assert.equal(early.areDungeons, false);
+  assert.deepEqual(early, nextZoneSuggestions(12, "HORDE", null, false));
+  assert.equal(early.ready.length > 0, true);
+  const opened = nextZoneSuggestions(13, "HORDE", null, true);
+  assert.equal(opened.areDungeons, true);
+  assert.deepEqual(zoneNames(opened.ready), ["Ragefire Chasm"]);
+  const between = nextZoneSuggestions(23, "HORDE", null, true);
+  assert.equal(between.areDungeons, true);
+  assert.deepEqual([zoneNames(between.ready), zoneNames(between.later)], [[], ["Razorfen Kraul"]]);
+});
+
 test("a chosen dungeon becomes a dungeon leg up to its end level, and its drops and quests count on that leg", function choosesDungeon() {
   const { character, snapshot } = freshRoute();
   window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;
@@ -189,7 +218,7 @@ function fullPath(character: Character, snapshot: Snapshot): void {
 test("removing a zone in the middle leaves its levels empty", function leavesLevelsEmpty() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   const legs = routeLegs(character, snapshot);
   assert.equal(legs[0].zone, null);
   assert.equal(legs[0].fromLevel, 42);
@@ -199,11 +228,27 @@ test("removing a zone in the middle leaves its levels empty", function leavesLev
   assert.equal(legs[1].fromLevel, 45);
 });
 
+test("removing the zone you are in leaves only the levels still ahead of you empty, and a zone whose levels you have goes without a question", function leavesReachedLevels() {
+  const { character, snapshot } = freshRoute();
+  function legsAfterRemovingAt(level: number): unknown[][] {
+    character.route = { startLevel: 10, legs: [{ zone: "Westfall", toLevel: 20 }, { zone: "Duskwood", toLevel: 30 }] };
+    snapshot.level = level;
+    removeLeg(character, snapshot, 0);
+    return routeLegs(character, snapshot).map(function rangeOf(leg) { return [leg.zone, leg.fromLevel, leg.toLevel]; });
+  }
+  assert.deepEqual(legsAfterRemovingAt(10), [[null, 10, 20], ["Duskwood", 20, 30]]);
+  assert.deepEqual(legsAfterRemovingAt(15), [[null, 15, 20], ["Duskwood", 20, 30]]);
+  assert.deepEqual(legsAfterRemovingAt(21), [["Duskwood", 20, 30]]);
+  character.route = { startLevel: 10, legs: [{ zone: "Westfall", toLevel: 20 }] };
+  removeLeg(character, snapshot, 0);
+  assert.deepEqual(character.route, { startLevel: null, legs: [] });
+});
+
 test("two removed zones each keep their own empty levels", function keepsOwnEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
-  removeLeg(character, 2);
+  removeLeg(character, snapshot, 0);
+  removeLeg(character, snapshot, 2);
   const legs = routeLegs(character, snapshot);
   assert.deepEqual(Array.from(legs, function zoneOf(leg) { return leg.zone; }), [null, "Tanaris", null, "Mount Hyjal"]);
   assert.equal(legs[2].fromLevel, 50);
@@ -213,8 +258,8 @@ test("two removed zones each keep their own empty levels", function keepsOwnEmpt
 test("removing zones next to each other merges their empty levels", function mergesEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
-  removeLeg(character, 1);
+  removeLeg(character, snapshot, 0);
+  removeLeg(character, snapshot, 1);
   const legs = routeLegs(character, snapshot);
   assert.equal(legs[0].zone, null);
   assert.equal(legs[0].toLevel, 50);
@@ -225,7 +270,7 @@ test("removing zones next to each other merges their empty levels", function mer
 test("filling empty levels puts the new zone in their place", function fillsEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   fillEmptyLevels(character, 0, "The Hinterlands");
   const legs = routeLegs(character, snapshot);
   assert.deepEqual([legs[0].zone, legs[0].toLevel, legs[1].zone, legs[1].fromLevel], ["The Hinterlands", 45, "Tanaris", 45]);
@@ -234,7 +279,7 @@ test("filling empty levels puts the new zone in their place", function fillsEmpt
 test("starting the next zone earlier closes the empty levels", function startsNextZoneEarlier() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 0);
+  removeLeg(character, snapshot, 0);
   startNextZoneEarlier(character, 0);
   const legs = routeLegs(character, snapshot);
   assert.equal(legs[0].zone, "Tanaris");
@@ -244,8 +289,8 @@ test("starting the next zone earlier closes the empty levels", function startsNe
 test("removing the last zone leaves no empty levels behind", function leavesNoTrailingEmptyLevels() {
   const { character, snapshot } = freshRoute();
   fullPath(character, snapshot);
-  removeLeg(character, 2);
-  removeLeg(character, 3);
+  removeLeg(character, snapshot, 2);
+  removeLeg(character, snapshot, 3);
   const legs = routeLegs(character, snapshot);
   assert.deepEqual(Array.from(legs, function zoneOf(leg) { return leg.zone; }), ["Riverglades", "Tanaris"]);
 });

@@ -120,6 +120,8 @@ test("a quest, vendor or drop source links its name to Wowhead with its details 
   assert.equal(drop.plainText, "");
   assert.equal(sourceLineView({ type: "drop", npcId: 3975, npc: "Herod", rank: 3, zone: "Scarlet Monastery", dungeon: "Scarlet Armory" }).linked?.suffix, " (boss, Scarlet Armory)", "a drop in a split instance names its part");
   assert.equal(sourceLineView({ type: "quest", questId: 1053, quest: "In the Name of the Light", level: 40, zone: "Scarlet Monastery", dungeon: "Scarlet Cathedral" }).linked?.suffix, " (level 40, Scarlet Cathedral)");
+  assert.deepEqual(sourceLineView({ type: "drop", npcId: 260152, npc: "", rank: 1, zone: "The Barrow Deeps" }).linked, { prefix: "Drops in ", url: WOWHEAD + "npc=260152", name: "The Barrow Deeps", suffix: " (elite)" }, "a creature without a name shows only where it is");
+  assert.equal(sourceLineView({ type: "drop", npcId: 1, npc: "" }).linked?.name, "an unknown place");
   const craft = sourceLineView({ type: "craft", profession: "Tailoring" });
   assert.equal(craft.linked, null);
   assert.equal(craft.icon, "craft");
@@ -370,7 +372,7 @@ test("the panel suggests zones only while it asks where next, not with a gap to 
   const closingGap = routePanelView();
   assert.ok(closingGap !== null);
   assert.deepEqual(closingGap.pendingGap, gap);
-  assert.deepEqual(closingGap.suggestions, { ready: [], later: [] });
+  assert.deepEqual(closingGap.suggestions, { ready: [], later: [], areDungeons: false });
   character.route.legs[0].toLevel = 47;
   const movedEnd = routePanelView();
   assert.ok(movedEnd !== null);
@@ -379,7 +381,7 @@ test("the panel suggests zones only while it asks where next, not with a gap to 
   routeEditor.pendingGap = null;
   const done = panelWithRoute(42, [savedLeg("Sunfield", 55), savedLeg("Highpeak", 60)]);
   assert.equal(done.pendingGap, null);
-  assert.deepEqual(done.suggestions, { ready: [], later: [] });
+  assert.deepEqual(done.suggestions, { ready: [], later: [], areDungeons: false });
 });
 
 test("ready zones are labelled with their level range and later zones with the level they start at", function labelsZoneChoices() {
@@ -428,15 +430,16 @@ test("starting the next zone earlier warns only when it starts above the empty l
   assert.equal(emptyLevelsView(leg(null, 49, 50), "Frostcliff", "HORDE", false).startEarlyText, "Start Frostcliff at 49");
 });
 
-test("a level gap offers to stay in the last zone, fill it in one of three zones, or start early", function closesGaps() {
+test("a level gap offers to stay in the last zone, fill it in one of three other zones, or start early", function closesGaps() {
   useTestGuide();
   const gap: PendingGap = { zone: "Frostcliff", fromLevel: 46, startLevel: 50 };
   const view = gapResolverView(gap, [leg("Sunfield", 42, 46)], "HORDE", false);
   assert.equal(view.question, "Frostcliff starts at level 50, but your path reaches 46. How do you want to close the gap?");
   assert.equal(view.stayText, "Stay in Sunfield until 50");
   assert.equal(gapResolverView(gap, [], "HORDE", false).stayText, "");
-  assert.deepEqual(zoneNames(view.fillers), ["Sunfield", "Emberpeak", "Greywood"]);
-  assert.deepEqual(view.fillers[0], { zone: SUNFIELD, classes: "route-gap-option tier-orange", text: " Fill 46–50 in Sunfield" });
+  assert.deepEqual(zoneNames(view.fillers), ["Emberpeak", "Greywood", "Mirelands"]);
+  assert.deepEqual(view.fillers[0], { zone: EMBERPEAK, classes: "route-gap-option tier-green", text: " Fill 46–50 in Emberpeak" });
+  assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", false).fillers), ["Sunfield", "Emberpeak", "Greywood"]);
   assert.equal(view.earlyText, "Start Frostcliff early at 46 (quests will be harder)");
 });
 
@@ -513,10 +516,22 @@ test("with dungeons as the way to level, the path asks which dungeon and offers 
   const choices = zoneChoicesView(view, false);
   assert.deepEqual(zoneNames(choices.ready), ["Shadowfang Keep", "Wailing Caverns"]);
   assert.deepEqual(zoneNames(choices.later), ["Blackfathom Deeps"]);
-  assert.equal(choices.separatorText, "Needs something else first");
   assert.equal(choices.toggleText, "Show all dungeons (1 more)");
   character.route = { startLevel: 20, legs: [{ zone: "Shadowfang Keep", toLevel: 23 }] };
   assert.equal(routePanelView()?.question, "From level 23, which dungeon next?");
+});
+
+test("with dungeons as the way to level, a character below the first dungeon is asked for a zone", function asksForZoneBeforeDungeons() {
+  const { character, snapshot } = useTestGuide();
+  character.playstyle = "dungeons";
+  window.FOREVER_DUNGEONS = [{ name: "Wailing Caverns", minLevel: 44, areas: ["Wailing Caverns"], questIds: [] }];
+  const view = routePanelView();
+  assert.equal(view?.question, "Where are you leveling now?");
+  const choices = zoneChoicesView(view, false);
+  assert.deepEqual(zoneNames(choices.ready), ["Sunfield", "Ashvale", "Emberpeak"]);
+  assert.equal(choices.toggleText, "Show all zones (2 more)");
+  snapshot.level = 44;
+  assert.equal(routePanelView()?.question, "Which dungeon now?");
 });
 
 test("a dungeon leg shows its side's tier, warns past its range or before it opens, and lists no quests without Questie", function showsDungeonLeg() {

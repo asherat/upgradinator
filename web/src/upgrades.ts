@@ -2,18 +2,20 @@ import "./legacy.ts";
 import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteActive, legsForSource, LEVELS_PAST_LEG_END, MAX_CHARACTER_LEVEL, pathSuggestions, routeEndLevel } from "./route.ts";
 import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isClosedOffHand, isTwoHanded, isWeaponPairPart, isWeaponSlot, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, slotsForItem, suitsSpec, wearsTwoHander, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
+import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourcesForCharacter, unmetNeed } from "./sources.ts";
-import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
+import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourceCost, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, SourceType, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
 
 const QUICKER_PASSES: QuickerPass[] = ["easy-now", "easy-soon", "own-profession", "usable-now"];
+const ANYWHERE_TYPES: SourceType[] = ["vendor", "craft", "owned"];
 const RARE_CREATURE_RANKS = [CREATURE_RANK.rareElite, CREATURE_RANK.rare];
 
 export type ReachProblem = { kind: "reputation" } | { kind: "skipped"; dungeons: string[] } | UnmetNeed | { kind: "no-source" } | { kind: "off-path" } | { kind: "not-dungeon" };
 
-export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "hidden" | "unusable" | "unsuited-armor" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
+export type Rejection = "other-slot" | "off-hand-behind-two-hander" | "worn" | "limit-worn" | "hidden" | "unusable" | "unsuited" | "reputation" | "small-gain" | "no-source" | "gold-limit" | "off-path" | "beyond-look-ahead";
 
 export interface SlotRanking {
   optionsBySlot: Record<string, UpgradeOptions>;
@@ -73,8 +75,8 @@ function pathContext(snapshot: Snapshot, character: Character, folder: FolderDat
   return pathContextWithLegs(snapshot, character, folder, isRouteActive(character), activeRouteLegs(character, snapshot));
 }
 
-function isAnywhereSource(source: ItemSource): boolean {
-  return source.type === "vendor" || source.type === "craft" || source.type === "owned";
+function isAnywhereSource(source: ItemSource, context: PathContext): boolean {
+  return ANYWHERE_TYPES.indexOf(source.type) !== -1 && isWithinGoldLimit(sourceCost(source, context.snapshot, context.folder), context.character);
 }
 
 function availabilityOnPath(item: Item, context: PathContext): Availability | null {
@@ -82,7 +84,10 @@ function availabilityOnPath(item: Item, context: PathContext): Availability | nu
   const usableLevel = itemUsableLevel(item, context.snapshot, context.folder);
   const onPath = bestSourceOnPath(sources.filter(isQuestOrDrop), usableLevel, context.pathLegs, context.countsLeg);
   const carried = questLogQuests(sources, context.snapshot).length > 0;
-  if (carried || sources.length === 0 || isBuyableOnAuctionHouse(item, context.character, context.folder) || sources.some(isAnywhereSource)) {
+  const countsAnywhere = sources.some(function countsOffPath(source) {
+    return isAnywhereSource(source, context);
+  });
+  if (carried || countsAnywhere || !sources.some(isQuestOrDrop) || isBuyableOnAuctionHouse(item, context.character, context.folder)) {
     return withQuestLog({ level: usableLevel, leg: legOf(onPath) }, carried && onPath === null);
   }
   const classQuestLevel = ownClassQuestLevel(sources, usableLevel, context);
@@ -339,6 +344,9 @@ function wearRejection(search: SlotSearch, item: Item): Rejection | null {
   if (search.equippedIds.has(item.id)) {
     return "worn";
   }
+  if (isLimitWorn(item, search.slotDefinition, search.snapshot)) {
+    return "limit-worn";
+  }
   if (search.hiddenIds.has(item.id)) {
     return "hidden";
   }
@@ -346,10 +354,13 @@ function wearRejection(search: SlotSearch, item: Item): Rejection | null {
     return "unusable";
   }
   if (!suitsSpec(item, search.specKey, search.snapshot, search.folder)) {
-    return "unsuited-armor";
+    return "unsuited";
   }
   if (!isReputationWithinReach(item, search.snapshot, search.folder)) {
     return "reputation";
+  }
+  if (itemUsableLevel(item, search.snapshot, search.folder) > search.maximumLevel) {
+    return "beyond-look-ahead";
   }
   return null;
 }
@@ -465,14 +476,32 @@ function weaponSlotDefinition(slotKey: string): SlotDefinition {
   return slotDefinitionByKey(slotKey) as SlotDefinition;
 }
 
+function fitsOneHandOnly(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+  return isWornOnce(item) || isOnlyCopy(item, snapshot, character, folder);
+}
+
+function bestOffHandGainBeside(mainHand: Candidate | undefined, offHands: Candidate[], context: PathContext): number {
+  if (mainHand === undefined || !fitsOneHandOnly(mainHand.item, context.snapshot, context.character, context.folder)) {
+    return bestGainAmong(offHands);
+  }
+  return bestGainAmong(offHands.filter(function isOtherItem(offHand) {
+    return pairKeyOf(offHand.item) !== pairKeyOf(mainHand.item);
+  }));
+}
+
 function weaponCandidates(context: PathContext, lookaheadLevels: number, scale: SpecScale): WeaponCandidates {
   const mainHand = weaponSlotDefinition("MAIN_HAND");
   const offHand = weaponSlotDefinition("OFF_HAND");
   if (!wearsTwoHander(context.snapshot)) {
     return { partners: NO_WEAPON_PARTNERS, main: rankedIn(slotSearchIn(context, mainHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)), off: rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)) };
   }
-  const bestOffHand = bestGainAmong(rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)));
-  const main = rankedIn(slotSearchIn(context, mainHand, lookaheadLevels, { mainHand: bestOffHand, offHand: null }, scale));
+  const offHands = rankedIn(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale));
+  const anyOffHand = bestGainAmong(offHands);
+  let main = rankedIn(slotSearchIn(context, mainHand, lookaheadLevels, { mainHand: anyOffHand, offHand: null }, scale));
+  const bestOffHand = bestOffHandGainBeside(main.find(isOneHanded), offHands, context);
+  if (bestOffHand !== anyOffHand) {
+    main = rankedIn(slotSearchIn(context, mainHand, lookaheadLevels, { mainHand: bestOffHand, offHand: null }, scale));
+  }
   const oneHanders = main.filter(isOneHanded);
   if (oneHanders.length === 0) {
     return { partners: { mainHand: bestOffHand, offHand: null }, main: main, off: [] };
@@ -535,7 +564,7 @@ export function rankedCandidatesForSlot(slotDefinition: SlotDefinition, snapshot
 
 interface PlaceSlotGroup {
   size: number;
-  itemIds: Set<number>;
+  pairKeys: Set<string>;
 }
 
 type PlaceUpgrades = Map<string, Map<string, PlaceSlotGroup>>;
@@ -592,23 +621,20 @@ function slotGroupKey(slotDefinition: SlotDefinition): string {
   return [slotDefinition.key, slotDefinition.pairedWith].sort().join("+");
 }
 
-function addPlaceUpgrade(found: PlaceUpgrades, placeName: string, slotDefinition: SlotDefinition, itemId: number): void {
+function addPlaceUpgrade(found: PlaceUpgrades, placeName: string, slotDefinition: SlotDefinition, item: Item): void {
   const groups = found.get(placeName) || new Map<string, PlaceSlotGroup>();
   const key = slotGroupKey(slotDefinition);
   let size = 1;
   if (slotDefinition.pairedWith) {
     size = 2;
   }
-  const group = groups.get(key) || { size: size, itemIds: new Set<number>() };
-  group.itemIds.add(itemId);
+  const group = groups.get(key) || { size: size, pairKeys: new Set<string>() };
+  group.pairKeys.add(pairKeyOf(item));
   groups.set(key, group);
   found.set(placeName, groups);
 }
 
 function canComeFromNextLeg(item: Item, search: SlotSearch): boolean {
-  if (itemUsableLevel(item, search.snapshot, search.folder) > search.maximumLevel) {
-    return false;
-  }
   const sources = obtainableSources(item, search.snapshot, search.character, search.folder);
   return !sources.some(isOwnedSource) && sources.some(isQuestOrDrop) && questLogQuests(sources, search.snapshot).length === 0;
 }
@@ -628,7 +654,7 @@ function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[])
     for (const nextLeg of slot.nextLegs) {
       const candidate = placedCandidate(nextLeg.search, item, upgrade);
       if (typeof candidate !== "string" && candidate.routeLeg === nextLeg.leg) {
-        addPlaceUpgrade(found, String(nextLeg.leg.zone), slot.search.slotDefinition, item.id);
+        addPlaceUpgrade(found, String(nextLeg.leg.zone), slot.search.slotDefinition, item);
       }
     }
   }
@@ -637,7 +663,7 @@ function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[])
 function slotCount(groups: Map<string, PlaceSlotGroup>): number {
   let count = 0;
   for (const group of groups.values()) {
-    count += Math.min(group.size, group.itemIds.size);
+    count += Math.min(group.size, group.pairKeys.size);
   }
   return count;
 }
@@ -748,7 +774,7 @@ function questOnlyIds(item: Item, snapshot: Snapshot, character: Character, fold
 }
 
 function isBlockedByPartner(item: Item, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): boolean {
-  if (blocked.names.has(item.name)) {
+  if (blocked.pairKeys.has(pairKeyOf(item))) {
     return true;
   }
   if (blocked.questIds.size === 0) {
@@ -787,19 +813,22 @@ function blockQuestsOf(pick: Candidate, snapshot: Snapshot, character: Character
 
 function blockPicks(options: UpgradeOptions, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): void {
   for (const pick of picksOf(options)) {
-    blocked.names.add(pick.item.name);
+    blocked.pairKeys.add(pairKeyOf(pick.item));
     blockQuestsOf(pick, snapshot, character, blocked, folder);
   }
 }
 
-export function blockQuestPicks(options: UpgradeOptions, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): void {
+function blockMainHandPicks(options: UpgradeOptions, snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): void {
   for (const pick of picksOf(options)) {
+    if (fitsOneHandOnly(pick.item, snapshot, character, folder)) {
+      blocked.pairKeys.add(pairKeyOf(pick.item));
+    }
     blockQuestsOf(pick, snapshot, character, blocked, folder);
   }
 }
 
 export function emptyBlockList(): BlockList {
-  return { names: new Set(), questIds: new Set() };
+  return { pairKeys: new Set(), questIds: new Set() };
 }
 
 export function upgradeOptions(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, blocked: BlockList, lookaheadLevels: number, folder: FolderData): UpgradeOptions | null {
@@ -902,8 +931,47 @@ function addOptions(ranking: RankingRun, options: UpgradeOptions | null): void {
   ranking.allOptions.push(options);
 }
 
-function rankSlot(ranking: RankingRun, slotDefinition: SlotDefinition): void {
-  addOptions(ranking, upgradeOptions(slotDefinition, ranking.snapshot, ranking.character, emptyBlockList(), ranking.lookaheadLevels, ranking.folder));
+function singleSlotOptions(ranking: RankingRun, slotDefinition: SlotDefinition, blocked: BlockList): UpgradeOptions | null {
+  return upgradeOptions(slotDefinition, ranking.snapshot, ranking.character, blocked, ranking.lookaheadLevels, ranking.folder);
+}
+
+function holdsBlockedPick(options: UpgradeOptions, blocked: BlockList): boolean {
+  return picksOf(options).some(function isBlocked(pick) {
+    return blocked.pairKeys.has(pairKeyOf(pick.item));
+  });
+}
+
+function blockWornOnce(options: UpgradeOptions, blocked: BlockList): void {
+  for (const pick of picksOf(options)) {
+    if (isWornOnce(pick.item)) {
+      blocked.pairKeys.add(pairKeyOf(pick.item));
+    }
+  }
+}
+
+function compareWornOnceFirst(first: UpgradeOptions, second: UpgradeOptions): number {
+  return Number(isWornOnce(second.best.item)) - Number(isWornOnce(first.best.item)) || compareUpgradeOptions(first, second);
+}
+
+function rankSingleSlots(ranking: RankingRun, slotDefinitions: SlotDefinition[]): void {
+  const blocked = emptyBlockList();
+  const wornOnceFirst: UpgradeOptions[] = [];
+  for (const slotDefinition of slotDefinitions) {
+    const options = singleSlotOptions(ranking, slotDefinition, blocked);
+    if (options !== null) {
+      wornOnceFirst.push(options);
+    }
+  }
+  for (const options of wornOnceFirst.sort(compareWornOnceFirst)) {
+    let kept: UpgradeOptions | null = options;
+    if (holdsBlockedPick(options, blocked)) {
+      kept = singleSlotOptions(ranking, options.slotDefinition, blocked);
+    }
+    if (kept !== null) {
+      blockWornOnce(kept, blocked);
+    }
+    addOptions(ranking, kept);
+  }
 }
 
 function isOneHanded(candidate: Candidate): boolean {
@@ -911,12 +979,12 @@ function isOneHanded(candidate: Candidate): boolean {
 }
 
 function weaponOptions(ranking: RankingRun, slots: WeaponSlots, mainCandidates: Candidate[]): WeaponOptions {
-  const mainQuests = emptyBlockList();
-  const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, mainQuests, ranking.folder);
+  const blocked = emptyBlockList();
+  const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder);
   if (main !== null) {
-    blockQuestPicks(main, ranking.snapshot, ranking.character, mainQuests, ranking.folder);
+    blockMainHandPicks(main, ranking.snapshot, ranking.character, blocked, ranking.folder);
   }
-  return { main: main, off: optionsAmong(slots.offHand, slots.offCandidates, ranking.snapshot, ranking.character, mainQuests, ranking.folder) };
+  return { main: main, off: optionsAmong(slots.offHand, slots.offCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder) };
 }
 
 function bestGainOf(options: UpgradeOptions | null): number {
@@ -952,7 +1020,7 @@ function isTwoHandedCandidate(candidate: Candidate): boolean {
 function rankWeapons(ranking: RankingRun, mainHand: SlotDefinition): void {
   const offHand = slotDefinitionByKey("OFF_HAND");
   if (offHand === null) {
-    rankSlot(ranking, mainHand);
+    rankSingleSlots(ranking, [mainHand]);
     return;
   }
   ranking.handledPairs.add(offHand.key);
@@ -963,6 +1031,7 @@ function rankWeapons(ranking: RankingRun, mainHand: SlotDefinition): void {
 
 export function rankEverySlot(snapshot: Snapshot, character: Character, lookaheadLevels: number, folder: FolderData): SlotRanking {
   const ranking: RankingRun = { character: character, snapshot: snapshot, lookaheadLevels: lookaheadLevels, folder: folder, optionsBySlot: {}, allOptions: [], handledPairs: new Set<string>() };
+  const singleSlots: SlotDefinition[] = [];
   for (const slotDefinition of window.GAME_RULES.equipmentSlots) {
     if (slotDefinition.cosmetic || ranking.handledPairs.has(slotDefinition.key)) {
       continue;
@@ -972,9 +1041,10 @@ export function rankEverySlot(snapshot: Snapshot, character: Character, lookahea
     } else if (slotDefinition.key === "MAIN_HAND") {
       rankWeapons(ranking, slotDefinition);
     } else {
-      rankSlot(ranking, slotDefinition);
+      singleSlots.push(slotDefinition);
     }
   }
+  rankSingleSlots(ranking, singleSlots);
   ranking.allOptions.sort(compareUpgradeOptions);
   return { optionsBySlot: ranking.optionsBySlot, allOptions: ranking.allOptions };
 }
@@ -985,9 +1055,13 @@ function specPartners(context: PathContext): SpecPartners[] {
   });
 }
 
+function mayBeFreeOnPath(gain: number, baseline: number, context: PathContext): boolean {
+  return context.folder.questie === null && context.routeActive && isWorthwhileOnPath(gain, baseline);
+}
+
 function countsInSomeSlot(item: Item, gains: SlotGain[], context: PathContext): boolean {
   for (const slot of gains) {
-    if (countsAsUpgrade(slot.gain, slot.baseline, item, context)) {
+    if (countsAsUpgrade(slot.gain, slot.baseline, item, context) || mayBeFreeOnPath(slot.gain, slot.baseline, context)) {
       return true;
     }
   }

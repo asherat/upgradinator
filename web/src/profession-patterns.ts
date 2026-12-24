@@ -1,8 +1,9 @@
 import type { Supply } from "./crafting-plan.ts";
-import { chosenGuide, guideVariants, isPattern, lessonRecipeId, lowestNetGuide, netCost, spendOf } from "./profession-guide.ts";
-import type { Guide, GuideOptions, GuideSkipCost } from "./profession-guide.ts";
+import { chosenGuide, guideVariants, hasCost, isPattern, lessonRecipeId, lowestNetGuide, netCost, spendOf } from "./profession-guide.ts";
+import type { Guide, GuideLesson, GuideOptions, GuideSkipCost, PlannedGuide } from "./profession-guide.ts";
 
 const MORE_PATTERN_ROUNDS = 3;
+const HIGHEST_FEES_TRIED = 3;
 
 interface PatternTrial {
   profession: string;
@@ -11,6 +12,7 @@ interface PatternTrial {
   options: GuideOptions;
   supply: Supply;
   variantsByLeftOut: Map<string, Guide[]>;
+  planned: PlannedGuide[];
 }
 
 function byNumber(first: number, second: number): number {
@@ -21,7 +23,7 @@ function variantsLeavingOut(trial: PatternTrial, leftOut: number[]): Guide[] {
   const key = leftOut.slice().sort(byNumber).join(",");
   let variants = trial.variantsByLeftOut.get(key);
   if (variants === undefined) {
-    variants = guideVariants(trial.profession, trial.from, trial.to, Object.assign({}, trial.options, { leftOutRecipeIds: leftOut }), trial.supply);
+    variants = guideVariants(trial.profession, trial.from, trial.to, Object.assign({}, trial.options, { leftOutRecipeIds: leftOut }), trial.supply, trial.planned);
     trial.variantsByLeftOut.set(key, variants);
   }
   return variants;
@@ -65,6 +67,22 @@ function tryWithoutEachPattern(trial: PatternTrial, guide: Guide): void {
   }
 }
 
+function isTrainerFee(lesson: GuideLesson): boolean {
+  return hasCost(lesson) && !isPattern(lesson);
+}
+
+function byHighestCost(first: GuideLesson, second: GuideLesson): number {
+  return second.cost - first.cost;
+}
+
+function tryWithoutTheHighestTrainerFees(trial: PatternTrial, guide: Guide): void {
+  const leftOut = guide.leftOutRecipeIds || [];
+  const highest = guide.lessons.filter(isTrainerFee).sort(byHighestCost).slice(0, HIGHEST_FEES_TRIED);
+  for (const recipeId of highest.map(lessonRecipeId)) {
+    variantsLeavingOut(trial, leftOut.concat([recipeId]));
+  }
+}
+
 function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
   const leftOut = guide.leftOutRecipeIds || [];
   return patternIds(guide).map(function skipCostOf(recipeId) {
@@ -78,7 +96,7 @@ function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
 }
 
 export function buildGuideCheckingPatterns(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide {
-  const trial: PatternTrial = { profession: profession, from: from, to: to, options: options, supply: supply, variantsByLeftOut: new Map() };
+  const trial: PatternTrial = { profession: profession, from: from, to: to, options: options, supply: supply, variantsByLeftOut: new Map(), planned: [] };
   const first = chosenGuide(variantsLeavingOut(trial, []));
   tryWithoutEachPatternAlone(trial, variantsLeavingOut(trial, []));
   const worthLeavingOut = patternsWorthLeavingOut(trial, first);
@@ -90,6 +108,8 @@ export function buildGuideCheckingPatterns(profession: string, from: number, to:
     tryWithoutEachPattern(trial, chosenGuide(guides));
     tryWithoutEachPattern(trial, lowestNetGuide(guides));
   }
+  tryWithoutTheHighestTrainerFees(trial, chosenGuide(triedGuides(trial)));
+  tryWithoutEachPattern(trial, chosenGuide(triedGuides(trial)));
   const best = chosenGuide(triedGuides(trial));
   best.skipCosts = skipCostsOf(trial, best);
   return best;

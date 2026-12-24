@@ -81,6 +81,10 @@ function updateDevAddonTocs(game: number): void {
   }
 }
 
+export async function isAddonOutOfDate(): Promise<boolean> {
+  return interfaceOfVersion(await latestBuild()) !== tocInterface(readAddonFiles().toc);
+}
+
 async function main(): Promise<void> {
   const shouldUpdate = process.argv.includes("--update");
   const build = await latestBuild();

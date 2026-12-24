@@ -36,6 +36,7 @@ LEARN_SPELL_EFFECT = "36"
 SKILL_RANK_EFFECT = "118"
 CREATE_ITEM_EFFECT = "24"
 REAGENT_SLOTS = 8
+BIND_ON_PICKUP = "1"
 TEACHING_ITEM_PREFIXES = ["Pattern: ", "Plans: ", "Formula: ", "Recipe: ", "Schematic: ", "Design: ", "Manual: "]
 
 EQUIPPABLE_ITEM_CLASSES = {"Armor", "Weapon"}
@@ -70,7 +71,6 @@ DUNGEON_EXTRA_AREAS = {
     "Excavation Site: Wetlands": ["Excavation Site"],
 }
 EXCLUDED_NAME_PATTERN = re.compile(r"^\[TMP\]|\bTEST\b|^QA|\[PH\]|Monster -|^Deprecated", re.IGNORECASE)
-ICON_FILE_PATTERN = re.compile(r"/icons/\d+/(\d+)\.jpg$")
 FERAL_ATTACK_POWER_PATTERN = re.compile(r"\+(\d+) Attack Power in Cat, Bear, and Dire Bear forms only")
 BONUS_TYPE_STAT = "2"
 BONUS_TYPE_NAME_SUFFIX = "5"
@@ -116,6 +116,7 @@ SIMULATOR_STAT_NAMES = {
     "35": "NATURE_RESISTANCE", "36": "SHADOW_RESISTANCE",
 }
 SIMULATOR_QUALITIES = {1: "COMMON", 2: "UNCOMMON", 3: "RARE", 4: "EPIC", 5: "LEGENDARY"}
+SIMULATOR_BINDINGS = {1: "ON_ACQUIRE", 2: "ON_EQUIP", 3: "ON_USE", 4: "QUEST"}
 SIMULATOR_ARMOR_SLOTS = {
     1: "HEAD", 2: "NECK", 3: "SHOULDER", 4: "CLOAK", 5: "CHEST", 6: "WRIST", 7: "HAND",
     8: "WAIST", 9: "LEGS", 10: "FEET", 11: "FINGER", 12: "TRINKET",
@@ -328,16 +329,24 @@ def item_faction(item, item_sources, factions_by_reputation):
     return None
 
 
-def item_icons(items):
-    media = fetch_many("item-media", "/data/wow/media/item/{}", items.keys(), "item icons")
+def game_file_icons():
+    appearance_icons = {}
+    for row in wago_table("ItemAppearance"):
+        appearance_icons[row["ID"]] = int(row["DefaultIconFileDataID"])
     icons = {}
-    for item_id, payload in media.items():
-        for asset in payload.get("assets", []):
-            if asset.get("key") == "icon":
-                match = ICON_FILE_PATTERN.search(asset.get("value", ""))
-                if match is not None:
-                    icons[item_id] = int(match.group(1))
+    for row in wago_table("Item"):
+        icons[int(row["ID"])] = int(row["IconFileDataID"])
+    for row in wago_table("ItemModifiedAppearance"):
+        item_id = int(row["ItemID"])
+        if not icons.get(item_id):
+            icons[item_id] = appearance_icons.get(row["ItemAppearanceID"], 0)
     return icons
+
+
+def add_icons(items, icons):
+    for item in items:
+        if icons.get(item["id"]):
+            item["icon"] = icons[item["id"]]
 
 
 def compact_item(item):
@@ -801,6 +810,10 @@ def vendor_bundle_sizes():
     return sizes
 
 
+def bound_on_pickup_ids():
+    return set(int(row["ID"]) for row in wago_table("ItemSparse") if row["Bonding"] == BIND_ON_PICKUP)
+
+
 def price_per_item(bundle_price, bundle_size):
     price = bundle_price / bundle_size
     if price == int(price):
@@ -808,8 +821,23 @@ def price_per_item(bundle_price, bundle_size):
     return price
 
 
-def build_crafting_items(recipes, extra_item_ids, books):
+def hidden_crafting_items(hidden_gear, item_ids):
+    crafting_items = {}
+    for gear in hidden_gear:
+        if gear["id"] not in item_ids:
+            continue
+        record = {"name": gear["name"], "quality": gear["quality"], "vendorPrice": 0}
+        if gear["binding"] == "ON_ACQUIRE":
+            record["bindOnPickup"] = True
+        if "icon" in gear:
+            record["icon"] = gear["icon"]
+        crafting_items[gear["id"]] = record
+    return crafting_items
+
+
+def build_crafting_items(recipes, extra_item_ids, books, icons, hidden_gear):
     bundle_sizes = vendor_bundle_sizes()
+    bound_on_pickup = bound_on_pickup_ids()
     item_ids = set(extra_item_ids) | set(books)
     for recipe in recipes:
         if recipe["itemId"] is not None:
@@ -819,17 +847,16 @@ def build_crafting_items(recipes, extra_item_ids, books):
         for reagent_id, quantity in recipe["reagents"]:
             item_ids.add(reagent_id)
     items = fetch_many("item", "/data/wow/item/{}", item_ids, "crafting items")
-    icons = item_icons(items)
-    crafting_items = {}
+    crafting_items = hidden_crafting_items(hidden_gear, item_ids)
     for item_id, item in items.items():
         record = {
             "name": item["name"],
             "quality": item["quality"]["type"],
             "vendorPrice": price_per_item(item.get("purchase_price", 0), bundle_sizes.get(item_id, 1)),
         }
-        if item.get("preview_item", {}).get("binding", {}).get("type") == "ON_ACQUIRE":
+        if item_id in bound_on_pickup:
             record["bindOnPickup"] = True
-        if item_id in icons:
+        if icons.get(item_id):
             record["icon"] = icons[item_id]
         if item_id in books:
             record["teachesRank"] = books[item_id]
@@ -873,16 +900,27 @@ def add_recipe_cooldowns(recipes):
             recipe["cooldown"] = seconds
 
 
+def wago_rows(table_name, text):
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if not rows or text.startswith("<"):
+        raise RuntimeError(f"wago.tools gave no rows for {table_name}.")
+    return rows
+
+
 def wago_table(table_name):
     build = current_wago_build()
     if (build, table_name) in wago_tables:
         return wago_tables[(build, table_name)]
     cache_file = CACHE_DIR / "wago" / build / f"{table_name}.csv"
-    if not cache_file.exists():
-        write_atomically(cache_file, download_text(f"{WAGO_HOST}/db2/{table_name}/csv?build={build}", 60))
+    if cache_file.exists():
+        rows = wago_rows(table_name, cache_file.read_text())
+    else:
+        text = download_text(f"{WAGO_HOST}/db2/{table_name}/csv?build={build}", 60)
+        rows = wago_rows(table_name, text)
+        write_atomically(cache_file, text)
         time.sleep(WAGO_THROTTLE_SECONDS)
-    wago_tables[(build, table_name)] = list(csv.DictReader(io.StringIO(cache_file.read_text())))
-    return wago_tables[(build, table_name)]
+    wago_tables[(build, table_name)] = rows
+    return rows
 
 
 def map_region(assignment):
@@ -1117,11 +1155,10 @@ def compact_simulator_item(item, zone_names_by_id, reputation_names_by_id, suffi
         "itemSubclass": slot[2],
         "itemLevel": scaling.get("ilvl", 0),
         "requiredLevel": item.get("reqLvl", 0),
-        "binding": "",
+        "binding": SIMULATOR_BINDINGS.get(item.get("bindType"), ""),
         "armor": raw_stats.get(SIMULATOR_ARMOR, 0),
         "stats": simulator_stats(raw_stats),
         "effects": [],
-        "iconName": item.get("icon", ""),
         "fromSimulator": True,
     }
     for effect in item.get("itemEffects", []):
@@ -1216,7 +1253,16 @@ def area_quest_ids(areas, area_ids):
     for area_name in areas:
         for area_id in area_ids.get(area_name, []):
             quest_ids.extend(area_quests(area_id))
-    return sorted(set(quest_ids))
+    return quest_ids
+
+
+def hidden_quest_ids(hidden_gear, areas):
+    quest_ids = []
+    for item in hidden_gear:
+        for source in item.get("sources", []):
+            if source["zone"] in areas and not is_unreleased_quest(source["quest"]):
+                quest_ids.append(source["questId"])
+    return quest_ids
 
 
 def merged_areas_notice(area_names, area_ids):
@@ -1245,7 +1291,7 @@ def instance_dungeons(instance, tuning_level, part_levels):
     return [{"name": instance, "minLevel": min(part_levels.values(), default=tuning_level)}]
 
 
-def build_dungeons():
+def build_dungeons(hidden_gear):
     area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
     area_ids = {}
     for area in area_index.get("areas", []):
@@ -1261,14 +1307,14 @@ def build_dungeons():
         name = instance_name(row["Name_lang"])
         level = tuning_levels.get(row["ContentTuningID"], 0)
         if name not in instances:
-            instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row.get("Faction", ""))}
+            instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row["Faction"])}
         instances[name]["level"] = min(instances[name]["level"], level)
     dungeons = []
     dungeon_areas = []
     for name, instance in instances.items():
         areas = [name] + DUNGEON_EXTRA_AREAS.get(name, [])
         dungeon_areas.extend(areas)
-        quest_ids = area_quest_ids(areas, area_ids)
+        quest_ids = sorted(set(area_quest_ids(areas, area_ids) + hidden_quest_ids(hidden_gear, areas)))
         part_levels = group_finder_part_levels(group_finder_rows.get(name, []))
         for dungeon in instance_dungeons(name, instance["level"], part_levels):
             dungeon["areas"] = areas
@@ -1350,7 +1396,6 @@ def main():
     items = fetch_many("item", "/data/wow/item/{}", item_ids, "items")
 
     factions_by_reputation = reputation_factions(items)
-    icons = item_icons(items)
     random_suffixes = build_random_suffixes()
     compact_items = []
     for item in items.values():
@@ -1368,8 +1413,6 @@ def main():
         item_sources = sources.get(item["id"], [])
         if item_sources:
             record["sources"] = item_sources
-        if item["id"] in icons:
-            record["icon"] = icons[item["id"]]
         if item["id"] in random_suffixes:
             record["randomSuffixes"] = random_suffixes[item["id"]]
         faction = item_faction(item, item_sources, factions_by_reputation)
@@ -1380,7 +1423,10 @@ def main():
     for name, faction in reputation_names().items():
         reputation_names_by_id[int(faction["id"])] = {"name": name, "side": faction["side"]}
     known_item_ids = set(record["id"] for record in compact_items)
-    compact_items.extend(simulator_items(known_item_ids, reputation_names_by_id))
+    hidden_gear = simulator_items(known_item_ids, reputation_names_by_id)
+    compact_items.extend(hidden_gear)
+    icons = game_file_icons()
+    add_icons(compact_items, icons)
     compact_items.sort(key=record_id)
     zone_names_by_id = zone_names()
     name_quest_zones(compact_items, zones_of_subzones(zone_names_by_id))
@@ -1393,11 +1439,11 @@ def main():
     outputs = [
         ("items.js", "FOREVER_ITEMS", compact_items),
         ("zones.js", "FOREVER_ZONES", zone_names_by_id),
-        ("dungeons.js", "FOREVER_DUNGEONS", build_dungeons()),
+        ("dungeons.js", "FOREVER_DUNGEONS", build_dungeons(hidden_gear)),
         ("maps.js", "FOREVER_MAPS", build_maps()),
         ("reputations.js", "FOREVER_REPUTATIONS", reputation_names()),
         ("recipes.js", "FOREVER_RECIPES", recipes),
-        ("crafting-items.js", "FOREVER_CRAFTING_ITEMS", build_crafting_items(recipes, tool_item_ids(tools), rank_books())),
+        ("crafting-items.js", "FOREVER_CRAFTING_ITEMS", build_crafting_items(recipes, tool_item_ids(tools), rank_books(), icons, hidden_gear)),
         ("tools.js", "FOREVER_TOOLS", tools),
         ("quests.js", "FOREVER_ELITE_QUEST_IDS", elite_quest_ids(quests)),
     ]

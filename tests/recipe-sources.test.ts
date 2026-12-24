@@ -157,6 +157,14 @@ test("a vendor without a spawn point is shown on its zone's map without coordina
   assert.equal(line.classes, "recipe-source-line has-map");
 });
 
+test("a pattern dropped by a creature without a name says only where it drops", function namelessDropPattern() {
+  const state = setUp();
+  patternSoldBy(state, [{ type: "drop", npcId: 260152, npc: "", zone: "Tanaris", x: null, y: null }]);
+  const line = recipeSource(PATTERN_RECIPE, false).lines[0];
+  assert.equal(line.prefix + line.npcName + line.suffix + line.coordinates, "Drops in Tanaris");
+  assert.equal(line.npcUrl, "https://www.wowhead.com/forever/npc=260152");
+});
+
 test("a pattern that drops in a dungeon points at the dungeon's entrance on the zone outside", function dungeonDropPattern() {
   const state = setUp();
   patternSoldBy(state, [{ type: "drop", npcId: 2, npc: "Chief Ukorz", zone: "Zul'Farrak", x: 30, y: 40 }]);
@@ -222,7 +230,7 @@ test("a rank names the trainers Wowhead says teach it, whatever their title, onl
         npcName: "Drakk Stonehand",
         suffix: " in The Barrens",
         coordinates: " (13.0, 43.0)",
-        mapAttributes: { "data-map-zone": "The Barrens", "data-map-x": "13", "data-map-y": "43", "data-map-caption": "Drakk Stonehand" },
+        mapAttributes: { "data-map-zone": "The Barrens", "data-map-x": "13", "data-map-y": "43", "data-map-caption": "Drakk Stonehand, The Barrens (13.0, 43.0)" },
         classes: "recipe-source-line has-map",
         tabIndex: 0
       }
@@ -252,6 +260,19 @@ test("with none of the rank's trainers on your side or known to Questie, the ran
   assert.deepEqual(trainerSource("Tailoring", "Artisan"), { text: "A trainer who teaches Artisan Tailoring", lines: [] });
   state.questie = null;
   assert.deepEqual(trainerSource("Leatherworking", "Expert"), { text: "A trainer who teaches Expert Leatherworking", lines: [] });
+});
+
+test("a trainer inside a dungeon shows the dungeon and its entrance, as a vendor there does", function trainerInDungeon() {
+  const state = setUp();
+  state.questie = questieFromToc([
+    tocLine("Npc-9-S", encodeBase64({ 1: "Deep Tanner", 9: 978, 14: "Artisan Leatherworker" }))
+  ], []);
+  state.questie.zones = { 978: "Zul'Farrak" };
+  state.questie.dungeonEntrances = { "Zul'Farrak": { zone: "Tanaris", x: 39.2, y: 21.3 } };
+  window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, rankTrainers: { Leatherworking: { Artisan: [9] } } };
+  const view = trainerSource("Leatherworking", "Artisan");
+  assert.deepEqual(prefixes(view), ["Artisan Leatherworker: Deep Tanner in Zul'Farrak (39.2, 21.3)"]);
+  assert.equal(view.lines[0].mapAttributes["data-map-caption"], "Zul'Farrak entrance, Tanaris (39.2, 21.3)");
 });
 
 test("a trainer Questie places in no zone is named without one", function trainerWithoutZone() {

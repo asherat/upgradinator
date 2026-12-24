@@ -82,11 +82,11 @@ function zonePlacement(zoneName: string, source: ItemSource, snapshot: Snapshot,
   return { key: "place:" + zoneName, title: zoneName, order: ELSEWHERE_ORDER, sortName: zoneName, kind: source.type as PlanKind, source: source };
 }
 
-function vendorPlacement(vendor: ItemSource, snapshot: Snapshot, character: Character): Placement {
-  if (!vendor.zone) {
-    return { key: "vendors", title: "Vendors", order: ELSEWHERE_ORDER, sortName: "~Vendors", kind: "vendor", source: vendor };
+function vendorOrCraftPlacement(source: ItemSource, snapshot: Snapshot, character: Character): Placement {
+  if (source.type === "craft") {
+    return { key: "craft", title: "Craft", order: CRAFT_ORDER, sortName: "Craft", kind: "craft", source: source };
   }
-  return zonePlacement(vendor.zone, vendor, snapshot, character);
+  return zonePlacement(source.zone as string, source, snapshot, character);
 }
 
 function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string): RouteLeg | null {
@@ -128,24 +128,17 @@ function questOrDropPlacement(sources: ItemSource[], snapshot: Snapshot, charact
   return zonePlacement(source.zone, source, snapshot, character);
 }
 
-function isAuctionHouseMuchCheaper(item: Item, vendor: ItemSource, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
+function isAuctionHouseMuchCheaper(item: Item, otherWay: ItemSource, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
   if (!isBuyableOnAuctionHouse(item, character, folder)) {
     return false;
   }
-  const vendorPrice = sourceCost(vendor, snapshot, folder);
+  const otherPrice = sourceCost(otherWay, snapshot, folder);
   const auctionPrice = unitCost(folder.tsm, item.id);
-  return vendorPrice !== null && auctionPrice !== null && isAuctionPreferred(vendorPrice, auctionPrice);
+  return otherPrice !== null && auctionPrice !== null && isAuctionPreferred(otherPrice, auctionPrice);
 }
 
 function auctionPlacement(): Placement {
   return { key: "buy", title: "Buy on the auction house", order: BUY_ORDER, sortName: "Buy", kind: "auction", source: null };
-}
-
-function vendorOrAuctionPlacement(item: Item, vendor: ItemSource, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
-  if (isAuctionHouseMuchCheaper(item, vendor, snapshot, character, folder)) {
-    return auctionPlacement();
-  }
-  return vendorPlacement(vendor, snapshot, character);
 }
 
 export function placement(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
@@ -156,9 +149,9 @@ export function placement(item: Item, snapshot: Snapshot, character: Character, 
   }
   const ordered = questLogFirst(sources, snapshot);
   if (countsOnlyPathSources(character)) {
-    return pathPlacement(item, snapshot, character, folder) || questLogPlacement(sources, snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement();
+    return pathPlacement(item, snapshot, character, folder) || questLogPlacement(sources, snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement(ordered);
   }
-  return questOrDropPlacement(freeSources(ordered, snapshot, folder), snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement();
+  return questOrDropPlacement(freeSources(ordered, snapshot, folder), snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement(ordered);
 }
 
 function questLogFirst(sources: ItemSource[], snapshot: Snapshot): ItemSource[] {
@@ -187,13 +180,9 @@ function classQuestPlacement(sources: ItemSource[], snapshot: Snapshot, characte
 }
 
 function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
-  const vendor = firstOfType(sources, "vendor");
-  if (vendor !== null) {
-    return vendorOrAuctionPlacement(item, vendor, snapshot, character, folder);
-  }
-  const craft = firstCraftSource(sources);
-  if (craft !== null) {
-    return { key: "craft", title: "Craft", order: CRAFT_ORDER, sortName: "Craft", kind: "craft", source: craft };
+  const otherWay = firstOfType(sources, "vendor") || firstCraftSource(sources);
+  if (otherWay !== null && !isAuctionHouseMuchCheaper(item, otherWay, snapshot, character, folder)) {
+    return vendorOrCraftPlacement(otherWay, snapshot, character);
   }
   if (isBuyableOnAuctionHouse(item, character, folder)) {
     return auctionPlacement();
@@ -201,7 +190,11 @@ function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot
   return null;
 }
 
-function otherPlacement(): Placement {
-  return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: "unknown", source: null };
+function otherPlacement(sources: ItemSource[]): Placement {
+  const source = questsThenDrops(sources)[0];
+  if (source === undefined) {
+    return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: "unknown", source: null };
+  }
+  return { key: "other", title: "Other", order: OTHER_ORDER, sortName: "Other", kind: source.type as PlanKind, source: source };
 }
 

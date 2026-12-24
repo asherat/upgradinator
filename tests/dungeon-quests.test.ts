@@ -49,6 +49,20 @@ test("a dungeon on the path counts the quests to pick up outside before going, a
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 52, done, questDatabase()), { count: 2, places: ["The Barrens"] });
 });
 
+test("a quest with a giver per side is picked up at the character's own side's", function countsOwnSideGiver() {
+  const { snapshot } = resetPlanner();
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];
+  const lines = [
+    tocLine("Npc-10-S", encodeBase64({ 1: "Horde Giver", 9: 17, 13: "H" })),
+    tocLine("Npc-11-S", encodeBase64({ 1: "Alliance Giver", 9: 440, 13: "A" })),
+    tocLine("Quest-1-S", encodeBase64({ 1: "Library Errand", 4: 40, 5: 44, 17: 1176 })),
+    tocLine("Quest-1-2", encodeBase64([[10, 11]]))
+  ];
+  const database = QUESTIE.buildDetails(buildToc(lines), [], Object.assign({ 440: "Tanaris" }, ZONES), [1]);
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database), { count: 1, places: ["The Barrens"] });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, Object.assign({}, snapshot, { factionType: "ALLIANCE" }), database), { count: 1, places: ["Tanaris"] });
+});
+
 function carrying(questIds: number[]): { questId: number; complete: boolean }[] {
   return questIds.map(function entryOf(questId) {
     return { questId: questId, complete: false };

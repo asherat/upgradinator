@@ -8,6 +8,7 @@ import type { Tooltip } from "../ui/tooltip.ts";
 import ComparisonTooltip from "./ComparisonTooltip.vue";
 import CraftingItemLabel from "./CraftingItemLabel.vue";
 import MoneyAmount from "./MoneyAmount.vue";
+import NetAmount from "./NetAmount.vue";
 import ProfessionGuideMaterialTree from "./ProfessionGuideMaterialTree.vue";
 import ProfessionGuideSkillBar from "./ProfessionGuideSkillBar.vue";
 
@@ -15,7 +16,7 @@ const props = defineProps<{ step: GuideStep; from: number; craftsText: string; c
 const emit = defineEmits<{ toggle: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function stepView() {
-  return professionGuideStepView(props.step, props.from, props.done, props.moneyBack, props.materialTree);
+  return professionGuideStepView(props.step, props.from, props.done, props.materialTree);
 });
 
 const skip = computed(function skipView() {
@@ -45,7 +46,7 @@ function recipeSkipped(): void {
           <ComparisonTooltip :tooltip="recipe" extra-class="tooltip-recipe" />
         </span>
         <span class="guide-step-end">
-          <span v-if="moneyBack" class="guide-step-cost guide-step-net" :title="moneyBack.hover" tabindex="0"><span class="muted">{{ "net " }}</span><span :class="view.netClasses"><MoneyAmount :copper="moneyBack.net" /></span></span>
+          <span v-if="moneyBack" class="guide-step-cost guide-step-net" :title="moneyBack.hover" tabindex="0"><NetAmount :copper="moneyBack.net"><span class="muted">{{ "net " }}</span></NetAmount></span>
           <span v-else class="guide-step-cost"><MoneyAmount :copper="step.cost" /></span>
           <button type="button" class="link guide-step-skip" :disabled="skip.busy" @click="recipeSkipped">{{ skip.label }}</button>
         </span>

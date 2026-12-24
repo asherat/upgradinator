@@ -86,6 +86,38 @@ test("a creature Questie has no zone for takes the zone the simulator gives it, 
   assert.equal(questie.buildDetails(toc, [400], withZones, []).items[400].sources.find(function isGerstahn(source) { return source.npcId === 9018; })?.zone, "");
 });
 
+test("a creature with only a spawn point, like a vendor, stands in the zone it spawns in", function takesSpawnZone() {
+  const toc = buildToc([
+    tocLine("Item-400-2", encodeBase64([14233])),
+    tocLine("Item-400-14", encodeBase64([14234])),
+    tocLine("Npc-14233-S", encodeBase64({ 1: "Ripscale", 4: 39, 5: 39 })),
+    tocLine("Npc-14233-7", encodeBase64({ 440: [[42, 55]] })),
+    tocLine("Npc-14234-S", encodeBase64({ 1: "Wandering Trader" })),
+    tocLine("Npc-14234-7", encodeBase64({ 17: [[20, 30]] }))
+  ]);
+  const places = questie.buildDetails(toc, [400], zones, []).items[400].sources.map(function placeOf(source) {
+    return [source.type, source.zone, source.x, source.y];
+  });
+  assert.deepEqual(places, [["vendor", "The Barrens", 20, 30], ["drop", "Tanaris", 42, 55]]);
+});
+
+test("a creature Questie has no name for takes the simulator's, and one without any is left nameless, once per zone", function namesCreatures() {
+  const toc = buildToc([
+    tocLine("Item-400-2", encodeBase64([1, 2, 3, 4, 5])),
+    tocLine("Npc-1-S", encodeBase64({ 9: 17 })),
+    tocLine("Npc-2-S", encodeBase64({ 9: 17 })),
+    tocLine("Npc-3-S", encodeBase64({ 9: 17 })),
+    tocLine("Npc-4-S", encodeBase64({ 9: 440 })),
+    tocLine("Npc-5-S", encodeBase64({ 1: "Sandscale Raider", 4: 44, 5: 45, 9: 440 }))
+  ]);
+  const details = questie.buildDetails(toc, [400], zones, [], {}, [], { 1: "Elder Minderel" });
+  const drops = details.items[400].sources.map(function describe(source) {
+    return [source.type, source.npc, source.zone, source.count];
+  });
+  assert.deepEqual(drops, [["drop", "Elder Minderel", "The Barrens", undefined], ["drop", "", "The Barrens", undefined], ["drop", "", "Tanaris", undefined], ["more-drops", undefined, undefined, 2]]);
+  assert.equal(questie.buildDetails(toc, [400], zones, [], {}, [], { 5: "Another Name" }).items[400].sources[2].npc, "Sandscale Raider");
+});
+
 test("an item Questie names no creature for takes the boss confirmed in Forever, and Questie's own creatures win", function confirmedBossesFillGaps() {
   const toc = buildToc([
     tocLine("Item-400-2", encodeBase64([2])),
@@ -126,14 +158,18 @@ test("puts bosses first among drops and summarises long drop lists as a world dr
 test("reads quest level, faction and class restrictions", function readsQuestLevelFactionAnd() {
   const toc = buildToc([
     tocLine("Quest-500-S", encodeBase64({ 1: "Alliance Quest", 4: 30, 5: 35, 6: ALLIANCE_RACES, 17: 17 })),
-    tocLine("Quest-501-S", encodeBase64({ 1: "Shaman Quest", 4: 38, 5: 40, 6: HORDE_RACES, 7: SHAMAN, 17: 440 }))
+    tocLine("Quest-501-S", encodeBase64({ 1: "Shaman Quest", 4: 38, 5: 40, 6: HORDE_RACES, 7: SHAMAN, 17: 440 })),
+    tocLine("Quest-502-S", encodeBase64({ 1: "Open Quest", 4: 38, 5: 40, 17: 440 })),
+    tocLine("Quest-503-S", encodeBase64({ 1: "Shared Quest", 4: 38, 5: 40, 6: ALLIANCE_RACES + HORDE_RACES, 17: 440 }))
   ]);
-  const details = questie.buildDetails(toc, [], zones, [500, 501, 999]);
+  const details = questie.buildDetails(toc, [], zones, [500, 501, 502, 503, 999]);
   assert.equal(details.quests[500].faction, "ALLIANCE");
   assert.equal(details.quests[500].questLevel, 35);
   assert.equal(details.quests[501].faction, "HORDE");
   assert.equal(details.quests[501].classes, SHAMAN);
   assert.equal(details.quests[501].zone, "Tanaris");
+  assert.equal(details.quests[502].faction, null);
+  assert.equal(details.quests[503].faction, null);
   assert.equal(details.quests[999], undefined);
 });
 
@@ -172,7 +208,7 @@ test("a quest locked out by its finished either-or partner is not offered", func
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3);
+  const chain = questie.questChain(details, 3, "H");
   function stepNames(steps: ChainStep[]): string[] {
     return steps.map(function stepName(step) {
       return step.name;
@@ -192,7 +228,7 @@ test("a needed quest counts as done once its either-or partner is done, as Quest
     tocLine("Quest-3-12", encodeBase64([1]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3);
+  const chain = questie.questChain(details, 3, "H");
   assert.deepEqual(questie.availableSteps(chain, new Set([2])).map(function stepName(step) {
     return step.name;
   }), ["Staff Quest"]);
@@ -245,7 +281,7 @@ test("orders a quest chain from its first step and finds each quest giver", func
     tocLine("Npc-10-7", encodeBase64({ 17: [[65, 21]] }))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 2);
+  const chain = questie.questChain(details, 2, "H");
   assert.deepEqual([chain[0].name, chain[1].name], ["First Step", "Second Step"]);
   assert.equal(chain[1].starter?.name, "Quest Giver");
   assert.equal(chain[1].starter?.zone, "The Barrens");
@@ -253,17 +289,93 @@ test("orders a quest chain from its first step and finds each quest giver", func
   assert.equal(chain[1].starter?.y, 21);
 });
 
-test("reads dungeon entrances including later overrides", function readsDungeonEntrancesIncludingLater() {
-  const dungeonFile = [
-    "local dungeons = {",
-    '    [1176] = {"Zul\'Farrak",{978},440,{{440, 38.7, 20.1}}}, -- quests are 978',
-    '    [718] = {"Wailing Caverns",nil,17,{{17, 46, 36.5}}},',
-    "}",
-    "    dungeons[1176][4] = {{440, 39.2, 21.3}} -- Zul'Farrak"
-  ].join("\r\n");
-  const entrances = questie.parseDungeonEntrances(dungeonFile, zones);
-  assert.deepEqual(JSON.parse(JSON.stringify(entrances["Zul'Farrak"])), { zone: "Tanaris", x: 39.2, y: 21.3 });
-  assert.deepEqual(JSON.parse(JSON.stringify(entrances["Wailing Caverns"])), { zone: "The Barrens", x: 46, y: 36.5 });
+const DUNGEON_FILE = [
+  "local dungeons = {",
+  '    [209] = {"Shadowfang Keep",{10014,10015},130,{{130, 44.8, 67.8}}}, -- removed 236, not used by anything',
+  '    [718] = {"Wailing Caverns",nil,17,{{17, 46, 36.5}}},',
+  '    [1176] = {"Zul\'Farrak",{978},440,{{440, 38.7, 20.1}}}, -- quests are 978',
+  '    [1337] = {"Uldaman",{1517,10033},3,{{3, 44.6, 12.1},{3, 65.2, 43.5}}}, -- quests are 1517',
+  '    [1477] = {"The Temple of Atal\'Hakkar",{1417},8,{{8, 69.9, 53.5}}}, -- quests are 1417',
+  '    [2557] = {"Dire Maul",nil,357,{{357, 59.2, 45.1}}}, -- removed 2577, not used by anything',
+  '    [2597] = {"Alterac Valley",nil,36,{(isHorde and {36, 39.5, 80.2}) or {36, 63.6, 58.8}}},',
+  '    [3606] = {"Hyjal Summit",nil,440,{{440, 65.7, 49.8}}},',
+  '    -- [7307] = {"Upper Blackrock Spire",nil,51,{{51, 34.8, 85.3}, {46, 29.4, 38.3}}}, -- only added in WoD',
+  '    [10022] = {"Dire Maul",nil,357,{{357, 62.5,24.9}}}, -- North',
+  '    [10026] = {"Dire Maul",nil,357,{{357, 64.8,30.2}}}, -- East',
+  '    [16597] = {"Hyjal Summit",nil,616,{{616, 89.6, 32.7}}},',
+  '    [16667] = {"The Shaper\'s Terrace",nil,490,{{490, 48, 6.03}}},',
+  "}",
+  "",
+  "if Expansions.Current >= Expansions.Cata then",
+  "    dungeons[718][4] = {{17, 38.9, 69.1}} -- Wailing Caverns",
+  "    dungeons[1176][4] = {{440, 39.2, 21.3}} -- Zul'Farrak",
+  "    dungeons[2557][4] = {{357, 62.1, 30.2}} -- Dire Maul",
+  "end"
+].join("\r\n");
+const DUNGEON_ZONES = { 3: "Badlands", 8: "Swamp of Sorrows", 17: "The Barrens", 130: "Silverpine Forest", 209: "Shadowfang Keep", 357: "Feralas", 440: "Tanaris", 490: "Un'Goro Crater", 616: "Mount Hyjal", 718: "Wailing Caverns", 1176: "Zul'Farrak", 1417: "Sunken Temple", 1477: "The Temple of Atal'Hakkar", 1517: "Uldaman", 2557: "Dire Maul", 16597: "Hyjal Summit", 16985: "The Shaper's Terrace" };
+
+test("a creature's place is worked out once, and reading it as a trainer leaves it as it was", function sharesPlaces() {
+  const toc = buildToc([
+    tocLine("Quest-1-S", encodeBase64({ 1: "First Step", 5: 40, 17: 17 })),
+    tocLine("Quest-1-2", encodeBase64([[10]])),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Second Step", 5: 41, 17: 17 })),
+    tocLine("Quest-2-2", encodeBase64([[10]])),
+    tocLine("Npc-10-S", encodeBase64({ 1: "Drakk Stonehand", 9: 17, 13: "H", 14: "Artisan Leatherworker" })),
+    tocLine("Npc-10-7", encodeBase64({ 17: [[13, 43]] }))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, []);
+  assert.equal(questie.trainersById(details, [10])[0].npcId, 10);
+  const first = questie.questStarterFor(details, 1, "H");
+  assert.equal(first, questie.questStarterFor(details, 2, "H"));
+  assert.deepEqual(first, { kind: "npc", name: "Drakk Stonehand", title: "Artisan Leatherworker", zone: "The Barrens", x: 13, y: 43 });
+});
+
+test("a quest's giver is the first one of your side or of no side, and the first of all when your side has none", function findsOwnSideGiver() {
+  const toc = buildToc([
+    tocLine("Quest-1-S", encodeBase64({ 1: "Library Friend", 5: 40, 17: 17 })),
+    tocLine("Quest-1-2", encodeBase64([[10, 11, 12]])),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Horde Errand", 5: 41, 17: 17 })),
+    tocLine("Quest-2-13", encodeBase64([1])),
+    tocLine("Quest-2-2", encodeBase64([[10]])),
+    tocLine("Npc-10-S", encodeBase64({ 1: "Horde Giver", 9: 17, 13: "H" })),
+    tocLine("Npc-11-S", encodeBase64({ 1: "Alliance Giver", 9: 440, 13: "A" })),
+    tocLine("Npc-12-S", encodeBase64({ 1: "Neutral Giver", 9: 440 }))
+  ]);
+  const details = questie.buildDetails(toc, [], zones, []);
+  function givers(factionLetter: string): (string | undefined)[] {
+    return questie.questChain(details, 2, factionLetter).map(function giverOf(step) {
+      return step.starter?.name;
+    });
+  }
+  assert.deepEqual(givers("H"), ["Horde Giver", "Horde Giver"]);
+  assert.deepEqual(givers("A"), ["Alliance Giver", "Horde Giver"]);
+  assert.deepEqual(givers("H"), ["Horde Giver", "Horde Giver"]);
+});
+
+test("a dungeon's entrance is the one in Questie's own table, never one of the later expansions' that Forever doesn't run", function readsForeverEntrances() {
+  const entrances = questie.parseDungeonEntrances(DUNGEON_FILE, DUNGEON_ZONES);
+  assert.deepEqual(entrances["Zul'Farrak"], { zone: "Tanaris", x: 38.7, y: 20.1 });
+  assert.deepEqual(entrances["Wailing Caverns"], { zone: "The Barrens", x: 46, y: 36.5 });
+  assert.equal(entrances["Upper Blackrock Spire"], undefined);
+});
+
+test("a dungeon Questie lists more than once takes the entrance of the area our zone list knows, and each name we have for it finds it", function readsRepeatedEntrances() {
+  const entrances = questie.parseDungeonEntrances(DUNGEON_FILE, DUNGEON_ZONES);
+  assert.deepEqual(entrances["Dire Maul"], { zone: "Feralas", x: 59.2, y: 45.1 });
+  assert.deepEqual(entrances["Hyjal Summit"], { zone: "Mount Hyjal", x: 89.6, y: 32.7 });
+  assert.deepEqual(entrances["The Temple of Atal'Hakkar"], { zone: "Swamp of Sorrows", x: 69.9, y: 53.5 });
+  assert.deepEqual(entrances["Sunken Temple"], entrances["The Temple of Atal'Hakkar"]);
+  assert.deepEqual(entrances["The Shaper's Terrace"], { zone: "Un'Goro Crater", x: 48, y: 6.03 }, "the zone list has the name under another area");
+});
+
+test("an area our zone list lacks takes the name of the dungeon Questie counts it to, when we list that dungeon", function namesDungeonAreas() {
+  const named = questie.withDungeonAreas(DUNGEON_ZONES, DUNGEON_FILE);
+  assert.equal(named[978], "Zul'Farrak");
+  assert.equal(named[1337], "Uldaman");
+  assert.equal(named[16667], "The Shaper's Terrace");
+  assert.equal(named[1417], "Sunken Temple");
+  assert.equal(questie.withDungeonAreas({ 17: "The Barrens" }, DUNGEON_FILE)[1337], undefined);
+  assert.deepEqual(questie.withDungeonAreas(DUNGEON_ZONES, ""), DUNGEON_ZONES);
 });
 
 test("offers every quest whose prerequisites are done, not just the first open one", function offersEveryQuestWhosePrerequisites() {
@@ -277,7 +389,7 @@ test("offers every quest whose prerequisites are done, not just the first open o
     tocLine("Quest-4-12", encodeBase64([2, 3]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 4);
+  const chain = questie.questChain(details, 4, "H");
   const names = function stepNames(steps: ChainStep[]): string[] {
     return Array.from(steps).map(function stepName(step) {
       return step.name;
@@ -298,7 +410,7 @@ test("treats an either-or prerequisite as met when one of them is done", functio
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const hordeChain = questie.questChain(details, 3).filter(function isNotAllianceStart(step) {
+  const hordeChain = questie.questChain(details, 3, "H").filter(function isNotAllianceStart(step) {
     return step.id !== 2;
   });
   assert.equal(questie.availableSteps(hordeChain, new Set([1]))[0].name, "Shared Next");
@@ -364,7 +476,7 @@ test("keeps a step after an either-or prerequisite locked until one of them is d
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3);
+  const chain = questie.questChain(details, 3, "H");
   const allianceChain = chain.filter(function isNotHordeStart(step) {
     return step.id !== 1;
   });
@@ -383,7 +495,7 @@ test("treats an either-or prerequisite outside the chain as met", function treat
     tocLine("Quest-3-13", encodeBase64([1, 2]))
   ]);
   const details = questie.buildDetails(toc, [], zones, []);
-  const chain = questie.questChain(details, 3).filter(function isShared(step) {
+  const chain = questie.questChain(details, 3, "H").filter(function isShared(step) {
     return step.id === 3;
   });
   assert.equal(questie.availableSteps(chain, new Set())[0].name, "Shared Next");

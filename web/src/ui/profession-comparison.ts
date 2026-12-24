@@ -12,7 +12,6 @@ interface ComparisonCell {
   key: number;
   copper: number;
   hasCost: boolean;
-  earns: boolean;
 }
 
 export interface ComparisonRow {
@@ -39,12 +38,12 @@ function ownCraftsOnly(profession: string): CraftCheck {
 }
 
 function comparisonRow(profession: string): ComparisonRow {
-  const costs = levelingCosts(profession, ownCraftsOnly(profession), false, 0, countsSalesOn(comparison.path), anyPlayerSupply());
+  const costs = levelingCosts(profession, ownCraftsOnly(profession), 0, countsSalesOn(comparison.path), anyPlayerSupply());
   return {
     key: profession,
     name: profession,
     cells: costs.map(function cellOf(cost, index) {
-      return { key: COMPARED_SKILLS[index], copper: Math.abs(cost || 0), hasCost: cost !== null, earns: cost !== null && cost < 0 };
+      return { key: COMPARED_SKILLS[index], copper: cost || 0, hasCost: cost !== null };
     }),
     choosable: false
   };
@@ -54,9 +53,6 @@ function fullCost(row: ComparisonRow): number {
   const last = row.cells[row.cells.length - 1];
   if (!last.hasCost) {
     return Infinity;
-  }
-  if (last.earns) {
-    return -last.copper;
   }
   return last.copper;
 }

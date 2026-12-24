@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { STORAGE_KEYS, defaultSettings, state } from "../../web/src/state.ts";
-import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, undoSettingsLoad } from "../../web/src/ui/settings.ts";
+import { canUndoSettingsLoad, closeSettings, exportSettings, importSettings, isSettingsFileRefused, undoSettingsLoad } from "../../web/src/ui/settings.ts";
 import { usePageRedraw } from "../../web/src/ui/page-redraw.ts";
 import type { Settings } from "../../web/src/types.ts";
 
@@ -65,6 +65,7 @@ beforeEach(function startWithBackedUpSettings() {
 });
 
 afterEach(function restoreSpies() {
+  closeSettings();
   vi.restoreAllMocks();
 });
 
@@ -92,8 +93,8 @@ test("a file that isn't JSON is refused and the settings stay as they were", asy
   await importSettings(new File(["{ \"characters\": [ "], "upgradinator-settings.json"));
   expect(state.settings).toEqual(backedUpSettings());
   expect(savedSettings()).toBe(null);
-  expect(line.textContent).toBe("That file is not a valid settings file. Nothing was changed.");
-  expect(line.dataset.kind).toBe("error");
+  expect(isSettingsFileRefused()).toBe(true);
+  expect(line.textContent).toBe("");
 });
 
 test("a JSON file that isn't a settings file is refused and nothing changes", async function refusesWrongFile() {
@@ -101,8 +102,8 @@ test("a JSON file that isn't a settings file is refused and nothing changes", as
   await importSettings(new File([JSON.stringify({ realm: "Normal", items: [1, 2] })], "prices.json"));
   expect(state.settings).toEqual(backedUpSettings());
   expect(savedSettings()).toBe(null);
-  expect(line.textContent).toBe("That file is not a valid settings file. Nothing was changed.");
-  expect(line.dataset.kind).toBe("error");
+  expect(isSettingsFileRefused()).toBe(true);
+  expect(line.textContent).toBe("");
 });
 
 test("a settings file with a character missing its name is refused whole", async function refusesBrokenCharacter() {
@@ -110,8 +111,8 @@ test("a settings file with a character missing its name is refused whole", async
   const broken = { characters: [{ slug: "nella-brightwater", displayName: "Nella Brightwater" }, { slug: "nameless" }], selectedCharacterSlug: "nameless", lookaheadLevels: 2 };
   await importSettings(new File([JSON.stringify(broken)], "upgradinator-settings.json"));
   expect(state.settings).toEqual(backedUpSettings());
-  expect(line.textContent).toBe("That file is not a valid settings file. Nothing was changed.");
-  expect(line.dataset.kind).toBe("error");
+  expect(isSettingsFileRefused()).toBe(true);
+  expect(line.textContent).toBe("");
 });
 
 test("a backup with an unknown plan tab or a bad removal time keeps only what is valid", async function keepsValidParts() {
@@ -170,5 +171,6 @@ test("a file the page can't draw is refused and the settings stay as they were",
   });
   expect(state.settings).toEqual(backedUpSettings());
   expect(savedSettings()).toBe(null);
-  expect(line.textContent).toBe("That file is not a valid settings file. Nothing was changed.");
+  expect(isSettingsFileRefused()).toBe(true);
+  expect(line.textContent).toBe("");
 });

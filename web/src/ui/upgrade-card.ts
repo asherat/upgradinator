@@ -12,10 +12,10 @@ import { setBreakOf } from "../item-sets.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
-import { formatMoney, priceFor, qualityClass, unitCost } from "../prices.ts";
+import { factionLetterOf, formatMoney, isListed, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { CREATURE_RANK, QUESTIE } from "../questie.ts";
-import { snapshotOf, state } from "../state.ts";
-import { statLabel } from "./tooltip.ts";
+import { selectedPlayer, snapshotOf, state } from "../state.ts";
+import { itemTypeText, statLabel, withItemType } from "./tooltip.ts";
 import type { Tooltip, TooltipLine } from "./tooltip.ts";
 
 
@@ -81,6 +81,9 @@ export function creatureRankText(rank: unknown): string {
 }
 
 export function describeSource(source: ItemSource): string {
+  if (source.type === "more-drops" && source.count === 1) {
+    return "…and 1 more creature";
+  }
   if (source.type === "more-drops") {
     return "…and " + source.count + " more creatures";
   }
@@ -216,13 +219,6 @@ function effectLines(item: Item, mainHand: Swing): TooltipLine[] {
   });
 }
 
-function slotSubtitle(slotLabel: string, item: Item): string {
-  if (item.itemSubclass) {
-    return slotLabel + " · " + item.itemSubclass;
-  }
-  return slotLabel;
-}
-
 export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Tooltip {
   const lines: TooltipLine[] = [];
   if (item.weapon) {
@@ -235,12 +231,12 @@ export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Too
   for (const enchantment of item.enchantments || []) {
     lines.push({ className: "tooltip-enchant", text: enchantment });
   }
-  return { title: item.name, titleClass: qualityClass(item.quality), subtitle: slotSubtitle(slotLabel, item), lines: lines };
+  return { title: item.name, titleClass: qualityClass(item.quality), subtitle: withItemType(slotLabel, item), lines: lines };
 }
 
 export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, candidate: Candidate): Tooltip {
   const upgradeItem = candidate.item;
-  let subtitle = slotSubtitle(slotDefinition.label, upgradeItem);
+  let subtitle = withItemType(slotDefinition.label, upgradeItem);
   if (itemUsableLevel(upgradeItem, snapshot, state) > snapshot.level) {
     subtitle += " · " + levelText(upgradeItem, snapshot, "level ");
   }
@@ -271,15 +267,22 @@ export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snap
   return { title: upgradeItem.name, titleClass: qualityClass(upgradeItem.quality), subtitle: subtitle, lines: lines };
 }
 
-export function optionSubtitle(candidate: Candidate, snapshot: Snapshot): string {
-  const item = candidate.item;
+function availableText(candidate: Candidate, snapshot: Snapshot): string {
   if (candidate.availableLevel <= snapshot.level) {
-    return item.itemSubclass + " · usable now";
+    return "usable now";
   }
-  if (candidate.availableLevel > itemUsableLevel(item, snapshot, state)) {
-    return item.itemSubclass + " · from level " + candidate.availableLevel;
+  if (candidate.availableLevel > itemUsableLevel(candidate.item, snapshot, state)) {
+    return "from level " + candidate.availableLevel;
   }
-  return item.itemSubclass + " · " + levelText(item, snapshot, "level ");
+  return levelText(candidate.item, snapshot, "level ");
+}
+
+export function optionSubtitle(candidate: Candidate, snapshot: Snapshot): string {
+  const itemType = itemTypeText(candidate.item);
+  if (itemType === "") {
+    return availableText(candidate, snapshot);
+  }
+  return itemType + " · " + availableText(candidate, snapshot);
 }
 
 export type OptionKind = "best" | "quicker" | "onTheWay" | "offPath";
@@ -444,13 +447,20 @@ export function offPathText(item: Item, snapshot: Snapshot, character: Character
   return reachProblemText(offPathProblem(item, snapshot, character), item, snapshot, character);
 }
 
+function selectedSideLetter(): string {
+  const player = selectedPlayer();
+  if (player === null) {
+    return "";
+  }
+  return factionLetterOf(player.snapshot.factionType);
+}
+
 export function sourcePlace(source: ItemSource): PlaceOnMap | null {
   if (source.type === "quest") {
-    const details = state.questie as Parameters<typeof QUESTIE.questStarterFor>[0] | null;
-    if (details === null || !details.reader || source.questId === undefined) {
+    if (state.questie === null || !state.questie.reader || source.questId === undefined) {
       return null;
     }
-    const starter = QUESTIE.questStarterFor(details, source.questId);
+    const starter = QUESTIE.questStarterFor(state.questie, source.questId, selectedSideLetter());
     if (starter === null || !starter.zone) {
       return null;
     }
@@ -473,7 +483,7 @@ export interface RowPrice {
 
 function auctionPrice(item: Item, gain: number, unit: string): RowPrice | null {
   const price = unitCost(state.tsm, item.id);
-  if (price === null) {
+  if (price === null || !isListed(state.tsm, item.id)) {
     return null;
   }
   if (item.suffix) {

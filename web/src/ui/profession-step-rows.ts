@@ -1,7 +1,7 @@
 import "../legacy.ts";
-import { bySharedTrainer, givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
+import { anyRecipeById, bySharedTrainer, givesAPointEveryCraft, recipeById, recipeColor, recipeLevels, skillUpChance, stepName, workingOvertimeBonus } from "../profession-recipes.ts";
 import type { RecipeColor, RecipeLevels, SkillRank, TrainerGroup } from "../profession-recipes.ts";
-import type { GuideLesson, GuideStep } from "../profession-guide.ts";
+import type { Guide, GuideLesson, GuideStep } from "../profession-guide.ts";
 import { INVENTORY_PLACES, craftingItem, isIgnoredCharacter } from "../crafting-plan.ts";
 import { inventoryCharactersInScope } from "./price-scope.ts";
 import type { PlanNode, Supply } from "../crafting-plan.ts";
@@ -12,6 +12,7 @@ import type { Cooldowns, CraftCount, CraftRun, CrafterContext, KeptFor, PlannedS
 import { placesText } from "./inventory-text.ts";
 import type { PrepTick, SavedGuide } from "../types.ts";
 import { pricedChoice } from "./material-choice.ts";
+import { gainOf } from "./money-amount.ts";
 import type { MaterialChoice } from "./material-choice.ts";
 import { recipeTrainerSource, visitableTrainerIds } from "./recipe-sources.ts";
 import { classIconUrl, formatMoney, qualityClass } from "../prices.ts";
@@ -330,14 +331,14 @@ function withMadeAbovePart(row: MaterialTreeRow, made: MaterialNode, rest: Mater
   return Object.assign({}, row, { count: have + " / " + quantity + " ×", status: materialStatus(have, quantity), fixedSource: notes.join(" · ") });
 }
 
-function materialTreeRows(materials: MaterialNode[], context: CrafterContext, profession: string, keyPrefix: string): MaterialTreeRow[] {
+function materialTreeRows(materials: MaterialNode[], context: CrafterContext, guide: Guide, keyPrefix: string): MaterialTreeRow[] {
   const rows: MaterialTreeRow[] = [];
-  const supply = planSupply();
+  const supply = planSupply(guide);
   for (const material of materials) {
     if (hasRestOfSameItem(material, materials)) {
       continue;
     }
-    const row = materialTreeRow(material, context, profession, keyPrefix + material.group, supply);
+    const row = materialTreeRow(material, context, guide.profession, keyPrefix + material.group, supply);
     const made = madeAbovePartOf(material, materials);
     if (made === null) {
       rows.push(row);
@@ -364,7 +365,7 @@ function durationText(seconds: number): string {
 }
 
 function cooldownText(cooldowns: Cooldowns): string {
-  if (cooldowns.crafts === 0) {
+  if (cooldowns.crafts <= 1) {
     return "";
   }
   return "Cooldowns: " + cooldowns.crafts + " crafts here have one, about " + durationText(cooldowns.waiting - cooldowns.longest) + " of waiting in all";
@@ -399,7 +400,7 @@ function countsText(counts: CraftCount[]): string {
   }).join(", ");
 }
 
-function prepRow(part: PrepPart, planned: PlannedStep, context: CrafterContext, profession: string, chanceBonus: number): PrepRow {
+function prepRow(part: PrepPart, planned: PlannedStep, context: CrafterContext, guide: Guide, chanceBonus: number): PrepRow {
   const levels = recipeLevels(part.recipe.id) as RecipeLevels;
   return {
     key: "prep:" + part.itemId + ":" + part.ticked,
@@ -411,7 +412,7 @@ function prepRow(part: PrepPart, planned: PlannedStep, context: CrafterContext, 
       return reagent[1] * part.count + "× " + craftingItem(reagent[0]).name;
     }).join(", "),
     keep: "Keep them for the " + stepName(planned.step.recipeId, planned.step.itemId),
-    materialTree: materialTreeRows(prepMaterials(planned, part.itemId), context, profession, "prep:" + part.itemId + ":"),
+    materialTree: materialTreeRows(prepMaterials(planned, part.itemId), context, guide, "prep:" + part.itemId + ":"),
     done: part.ticked,
     tick: part.tick
   };
@@ -480,6 +481,14 @@ function wayOf(moneyBack: StepMoneyBack): string {
   return "vendor";
 }
 
+function netText(net: number): string {
+  const gain = gainOf(net);
+  if (gain > 0) {
+    return "+" + coins(gain) + " back";
+  }
+  return "Net " + coins(net);
+}
+
 export interface StepMoneyBackView {
   total: number;
   label: string;
@@ -504,7 +513,7 @@ function moneyBackView(moneyBack: StepMoneyBack | null, cost: number): StepMoney
   const ways = [auctionText(moneyBack), disenchant, vendor].filter(isNotEmpty);
   const label = "Money back (" + wayOf(moneyBack) + ")";
   const detail = moneyBack.count + " × about " + coins(moneyBack.total / moneyBack.count) + ": " + ways.join(", ");
-  const hover = "Cost " + coins(cost) + " · " + label + " " + coins(moneyBack.total) + " · Net " + coins(cost - moneyBack.total) + "\n" + detail;
+  const hover = "Cost " + coins(cost) + " · " + label + " " + coins(moneyBack.total) + " · " + netText(cost - moneyBack.total) + "\n" + detail;
   return { total: moneyBack.total, label: label, net: cost - moneyBack.total, detail: detail, hover: hover };
 }
 
@@ -552,7 +561,7 @@ function firstCraftRow(saved: SavedGuide, crafts: CraftRun[], steps: PlannedStep
   return {
     line: partLine("first:" + steps[0].index + ":" + total.itemId + ":" + total.ticked, total.ticked, "First craft", note, [{ key: "first|" + total.itemId, itemId: total.itemId, quantity: total.crafts + "×", detail: "" }]),
     ticks: crafts.map(tickOf),
-    materialTree: materialTreeRows(stagePrepMaterials(steps, total.itemId), context, saved.guide.profession, "first:" + total.itemId + ":"),
+    materialTree: materialTreeRows(stagePrepMaterials(steps, total.itemId), context, saved.guide, "first:" + total.itemId + ":"),
     itemId: total.itemId,
     crafts: crafts,
     steps: steps
@@ -571,23 +580,44 @@ function givesNoSkill(row: FirstCraftRow): boolean {
   });
 }
 
+interface FirstCraftPlace {
+  craft: FirstCraftRow;
+  line: number;
+}
+
+function lastPartLine(craft: FirstCraftRow, madeAt: Map<number, number>): number {
+  let last = 0;
+  const recipe = anyRecipeById(craft.crafts[0].tick.recipeId);
+  if (recipe !== null) {
+    for (const reagent of recipe.reagents) {
+      last = Math.max(last, madeAt.get(reagent[0]) || 0);
+    }
+  }
+  return last;
+}
+
 export function mergeNoSkillFirstCrafts(saved: SavedGuide, rows: StepRow[], context: CrafterContext): void {
-  const kept = new Map<string, FirstCraftRow>();
+  const kept = new Map<string, FirstCraftPlace>();
   const grown = new Set<FirstCraftRow>();
+  let line = 0;
   for (const row of rows) {
+    const madeAt = new Map<number, number>();
     row.firstCrafts = row.firstCrafts.filter(function staysHere(craft) {
       const key = craft.itemId + ":" + craft.line.done;
       const earlier = kept.get(key);
+      line += 1;
+      madeAt.set(craft.itemId, line);
       if (!givesNoSkill(craft)) {
         return true;
       }
-      if (earlier === undefined) {
-        kept.set(key, craft);
+      if (earlier === undefined || lastPartLine(craft, madeAt) > earlier.line) {
+        kept.set(key, { craft: craft, line: line });
         return true;
       }
-      earlier.crafts.push(...craft.crafts);
-      earlier.steps.push(...craft.steps);
-      grown.add(earlier);
+      earlier.craft.crafts.push(...craft.crafts);
+      earlier.craft.steps.push(...craft.steps);
+      grown.add(earlier.craft);
+      madeAt.set(craft.itemId, earlier.line);
       return false;
     });
   }
@@ -668,7 +698,7 @@ export function stepRow(saved: SavedGuide, planned: PlannedStep, context: Crafte
     firstBatchHint: firstBatchHint(planned),
     learn: [],
     prep: planned.prep.map(function rowOf(part) {
-      return prepRow(part, planned, context, profession, chanceBonus);
+      return prepRow(part, planned, context, saved.guide, chanceBonus);
     }),
     bar: skillBar(recipeLevels(step.recipeId), planned.from, step.to, step.color, stepName(step.recipeId, step.itemId), chanceBonus),
     done: planned.done,
@@ -678,7 +708,7 @@ export function stepRow(saved: SavedGuide, planned: PlannedStep, context: Crafte
     moneyBack: moneyBackView(planned.moneyBack, step.cost),
     cooldown: partCooldownText(part),
     recipe: recipeTooltip(profession, step),
-    materialTree: materialTreeRows(stepMaterials(planned), context, profession, "step:")
+    materialTree: materialTreeRows(stepMaterials(planned), context, saved.guide, "step:")
   };
 }
 
@@ -794,13 +824,6 @@ export function learnStepClasses(done: boolean): string {
   return "guide-step panel guide-learn-step";
 }
 
-function stepNetClasses(moneyBack: StepMoneyBackView | null): string {
-  if (moneyBack !== null && moneyBack.net < 0) {
-    return "guide-step-money-net gain-positive";
-  }
-  return "guide-step-money-net";
-}
-
 function knownCraftedItemId(itemId: number | null): number | null {
   if (itemId === null || !window.FOREVER_CRAFTING_ITEMS[itemId]) {
     return null;
@@ -819,18 +842,16 @@ interface GuideStepView {
   range: string;
   knownItemId: number | null;
   name: string;
-  netClasses: string;
   hasMaterialTree: boolean;
   reagents: string;
 }
 
-export function professionGuideStepView(step: GuideStep, from: number, done: boolean, moneyBack: StepMoneyBackView | null, materialTree: MaterialTreeRow[]): GuideStepView {
+export function professionGuideStepView(step: GuideStep, from: number, done: boolean, materialTree: MaterialTreeRow[]): GuideStepView {
   return {
     rowClasses: guideStepClasses(done),
     range: from + " → " + step.to,
     knownItemId: knownCraftedItemId(step.itemId),
     name: stepName(step.recipeId, step.itemId),
-    netClasses: stepNetClasses(moneyBack),
     hasMaterialTree: materialTree.length > 0,
     reagents: stepReagentsText(step)
   };

@@ -10,7 +10,8 @@ import { dungeonZoneIn } from "../web/src/dungeon-places.ts";
 import { mapTargetAttributes, placeMapAttributes, zoneChoiceAttributes, zoneMapAttributes } from "../web/src/ui/map-target.ts";
 import { waypointText } from "../web/src/ui/quest-steps.ts";
 import { sourcePlace } from "../web/src/ui/upgrade-card.ts";
-import type { GuideZone } from "../web/src/types.ts";
+import { state } from "../web/src/state.ts";
+import type { GuideZone, ItemSource } from "../web/src/types.ts";
 
 const ZONES = { 17: "The Barrens", 440: "Tanaris", 1176: "Zul'Farrak" };
 const QUEST_ID = 1;
@@ -33,6 +34,10 @@ function questieWithSources(): QuestieDetails {
   const toc = buildToc([
     tocLine("Quest-1-S", encodeBase64({ 1: "Bandit Trouble", 5: 20, 17: 17 })),
     tocLine("Quest-1-2", encodeBase64([[10]])),
+    tocLine("Quest-2-S", encodeBase64({ 1: "Friend of the Library", 5: 20, 17: 17 })),
+    tocLine("Quest-2-2", encodeBase64([[11, 12, 10]])),
+    tocLine("Npc-11-S", encodeBase64({ 1: "Owen Thadd", 9: 440, 13: "H" })),
+    tocLine("Npc-12-S", encodeBase64({ 1: "Garion Wendell", 9: 17, 13: "A" })),
     tocLine("Npc-10-S", encodeBase64({ 1: "Mira Dunwell", 9: 17 })),
     tocLine("Npc-10-7", encodeBase64({ 17: [[65, 21]] })),
     tocLine("Item-200-2", encodeBase64([77])),
@@ -72,6 +77,14 @@ test("a quest reward shows its quest giver on the zone map", function questGiver
   assert.deepEqual(place, { zone: "The Barrens", x: 65, y: 21, caption: "Quest giver Mira Dunwell, The Barrens (65.0, 21.0)" });
 });
 
+test("a quest with a giver per side shows your own side's", function giverOfOwnSide() {
+  setUp();
+  const quest: ItemSource = { type: "quest", questId: 2, quest: "Friend of the Library", zone: "The Barrens" };
+  assert.equal(sourcePlace(quest)?.caption, "Quest giver Owen Thadd, Tanaris");
+  state.snapshots["test-hero"].factionType = "ALLIANCE";
+  assert.equal(sourcePlace(quest)?.caption, "Quest giver Garion Wendell, The Barrens");
+});
+
 test("a drop shows where its creature stands, with the creature named", function dropCreatureOnMap() {
   const details = setUp();
   assert.deepEqual(sourcePlace(details.items[DROP_ITEM].sources[0]), { zone: "Tanaris", x: 60, y: 40, caption: "Sandscale Raider, Tanaris (60.0, 40.0)" });
@@ -107,6 +120,16 @@ test("a dungeon listed by wing finds the entrance of its first wing, and nothing
   assert.equal(dungeonEntrance(undefined), null);
   state.questie = null;
   assert.equal(dungeonEntrance("Scarlet Monastery"), null);
+});
+
+test("a dungeon Questie lists by another of its names has that entrance", function dungeonByOtherName() {
+  const { state } = resetPlanner();
+  state.questie = questieWithSources();
+  const entrance = { zone: "Swamp of Sorrows", x: 69.7, y: 53.5 };
+  state.questie.dungeonEntrances = { "The Temple of Atal'Hakkar": entrance };
+  assert.deepEqual(dungeonEntrance("Sunken Temple"), entrance);
+  assert.deepEqual(dungeonEntrance("The Temple of Atal'Hakkar"), entrance);
+  assert.equal(dungeonEntrance("Zul'Farrak"), null);
 });
 
 test("a dungeon part has its instance's entrance and zone", function partOfInstance() {
@@ -169,7 +192,7 @@ test("a zone's map pins the entrances of its own dungeons", function zoneMapPins
 
 test("the /way command names the zone and coordinates with one decimal, and a place without coordinates has none", function wayCommand() {
   const details = setUp();
-  const starter = QUESTIE.questStarterFor(details, QUEST_ID);
+  const starter = QUESTIE.questStarterFor(details, QUEST_ID, "H");
   assert.ok(starter !== null);
   assert.equal(waypointText(starter), "/way The Barrens 65.0 21.0");
   assert.equal(waypointText({ kind: "npc", name: "Wandering Trader", title: "", zone: "Tanaris", x: null, y: null }), "");
