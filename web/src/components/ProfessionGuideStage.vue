@@ -5,6 +5,7 @@ import type { StageRow } from "../ui/profession-stage-rows.ts";
 import type { PrepTick } from "../types.ts";
 import ClassIcon from "./ClassIcon.vue";
 import MoneyAmount from "./MoneyAmount.vue";
+import NetAmount from "./NetAmount.vue";
 import ProfessionGuideChecklistGroup from "./ProfessionGuideChecklistGroup.vue";
 import ProfessionGuideChecklistLine from "./ProfessionGuideChecklistLine.vue";
 import ProfessionGuideLearnStep from "./ProfessionGuideLearnStep.vue";
@@ -51,7 +52,7 @@ function recipeSkipped(recipeId: number): void {
       <span v-if="stage.finished" class="guide-group-fold guide-stage-fold" aria-hidden="true"><span class="material-chevron guide-group-chevron guide-stage-chevron">›</span></span>
       <h2>{{ stage.title }}</h2>
       <span class="muted guide-stage-progress">{{ stage.progress }}</span>
-      <span v-if="showsTotals" class="guide-stage-cost">{{ "Cost " }}<MoneyAmount :copper="stage.cost" /><span v-if="stage.moneyBack > 0" class="muted">{{ " · back " }}<MoneyAmount :copper="stage.moneyBack" /></span><span class="muted">{{ " · running total " }}<MoneyAmount :copper="stage.runningTotal" /></span></span>
+      <span v-if="showsTotals" class="guide-stage-cost">{{ "Cost " }}<MoneyAmount :copper="stage.cost" /><span v-if="stage.moneyBack > 0" class="muted">{{ " · back " }}<MoneyAmount :copper="stage.moneyBack" /></span><span class="muted">{{ " · running total " }}<NetAmount :copper="stage.runningTotal" /></span></span>
     </component>
     <div v-if="stage.hasRequirements" class="guide-requirements">
       <p class="guide-requirements-label">Needs</p>
