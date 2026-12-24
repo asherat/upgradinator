@@ -986,6 +986,16 @@ test("a new plan keeps the way it chose at each step, so it costs what the plann
   assert.equal(planRouteSaving(saved, character), null);
 });
 
+test("a list you bought in full never opens again when an earlier step crafts what a later one buys", function boughtListStaysClosed() {
+  const { character, saved } = twoBoltSteps();
+  saved.stepRoutes = { 0: { [BOLT]: "craft" }, 1: { [BOLT]: "ah" } };
+  assert.deepEqual(stageRows(saved, 75, character)[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[BOLT, "10×"]]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 20, [BOLT]: 10 } })]);
+  assert.deepEqual(boughtItems(saved, character), [], "the first step takes the bought bolts, so your linen makes the second step's");
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 20 } })]);
+  assert.deepEqual(stageRows(saved, 80, character)[0].materials, [], "also once the first step has used them up");
+});
+
 function boltWays(saved: SavedGuide, character: Character): string[] {
   const ways: string[] = [];
   for (const plan of planSteps(saved, crafterContext(character, "Tailoring", 75, []), planSupply(saved.guide)).steps[0].plans) {
