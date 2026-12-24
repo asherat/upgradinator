@@ -2195,6 +2195,25 @@ test("an alt's craft lines put the parts first, also when an earlier step's craf
   assert.deepEqual(alt.lines.filter(function isCraft(line) { return line.label === "Craft"; }).map(function lineOf(line) { return [line.items[0].quantity, line.items[0].itemId, line.note]; }), [["2×", DUST, "for the Bolt of Linen Cloth"], ["4×", BOLT, "makes 8, 2 per craft"]]);
 });
 
+test("an alt mails all its crafts make, so a later step's spare never needs a second mail", function altMailsSpares() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, { inventory: inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt Smith", {})]) }));
+  addMiner("Horde", [6, 7]);
+  const saved = savedPlan(guideOf({ from: 1, to: 9, steps: [
+    guideStep({ recipeId: 1, itemId: 100, from: 1, to: 4, crafts: 3, makes: 1, cost: 2000, reagents: [[BOLT, 1]] }),
+    guideStep({ recipeId: 1, itemId: 100, from: 4, to: 9, crafts: 5, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })
+  ] }));
+  const alt = stageRows(saved, null, character)[0].groups[0];
+  assert.deepEqual(describeGroups([alt])[0][3], [
+    ["Buy", "on the auction house", [["4×", WOOL]]],
+    ["Buy", "on the auction house", [["4×", LINEN]]],
+    ["Craft", "for the Bolt of Linen Cloth", [["4×", DUST]]],
+    ["Craft", "makes 8, 2 per craft", [["4×", BOLT]]],
+    ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["8×", BOLT, "8 crafted"]]]
+  ]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { mail: { [BOLT]: 8 } }), inventoryCharacter("Alt Smith", {})]);
+  assert.deepEqual(stageRows(saved, null, character)[0].groups.map(function nameOf(group) { return group.name; }), ["Test Hero"]);
+});
+
 test("your crafter mails an alt what it holds of the materials that alt crafts with, first of all", function crafterMailsAlt() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 3 } }), inventoryCharacter("Alt Smith", {})]);
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));

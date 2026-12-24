@@ -108,7 +108,7 @@ function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
   }
   const consumer = node.stockOwner || ownName;
   if (consumer !== node.crafter) {
-    addSend(tallies, node.crafter, consumer, node.itemId, node.quantity - node.ownUsed, "crafted");
+    addSend(tallies, node.crafter, consumer, node.itemId, madeBy(node), "crafted");
   }
 }
 
