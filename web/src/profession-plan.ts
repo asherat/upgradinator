@@ -157,15 +157,26 @@ function tickedComponents(saved: SavedGuide, stepIndex: number, madeAfter: numbe
   return components;
 }
 
+function isForATool(plan: Plan): boolean {
+  return isToolItem(plan.entry.itemId);
+}
+
+function isForTheStep(plan: Plan): boolean {
+  return !isForATool(plan);
+}
+
+function toolsFirst(plans: Plan[]): Plan[] {
+  return plans.filter(isForATool).concat(plans.filter(isForTheStep));
+}
+
 function craftedComponents(plans: Plan[], profession: string): CraftedComponent[] {
   const components = new Map<number, CraftedComponent>();
-  for (const plan of plans) {
-    const isForATool = isToolItem(plan.entry.itemId);
+  for (const plan of toolsFirst(plans)) {
     for (const node of collectNodes(plan.root, []).reverse()) {
       if (node.recipe !== null && node.craftCount > 0) {
         const component = components.get(node.itemId) || { itemId: node.itemId, recipe: node.recipe, count: 0, givesSkill: false, ticked: false, madeBeforeSave: false };
         component.count += node.craftCount;
-        component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool);
+        component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool(plan));
         components.set(node.itemId, component);
       }
     }

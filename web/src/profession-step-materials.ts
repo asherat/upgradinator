@@ -1,7 +1,7 @@
 import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, keepSpareParts, planEntries } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
-import { toolCategory } from "./profession-tools.ts";
+import { isToolItem, missingTools, toolCategory, toolCategoryOfItem } from "./profession-tools.ts";
 import { canCraftAt, recipeInfos } from "./profession-candidates.ts";
 import type { Pricing } from "./profession-candidates.ts";
 import type { GuideLesson, GuideStep } from "./profession-guide.ts";
@@ -206,8 +206,32 @@ function countFinishedProducts(plans: Plan[], finished: StockPool): void {
   }
 }
 
+function needsTool(recipe: Recipe | null, toolId: number): boolean {
+  return recipe !== null && missingTools(recipe, [toolCategoryOfItem(toolId) as number]).length < (recipe.tools || []).length;
+}
+
+function partsBoughtForTool(itemId: number, supply: Supply): Record<string, PlanMode> {
+  const modes: Record<string, PlanMode> = {};
+  const recipe = cheapestRecipeFor(itemId, supply);
+  if (recipe === null || !isToolItem(itemId)) {
+    return modes;
+  }
+  for (const [partId] of recipe.reagents) {
+    if (needsTool(cheapestRecipeFor(partId, supply), itemId) && buyOffer(partId, supply) !== null) {
+      modes[partId] = "buy";
+    }
+  }
+  return modes;
+}
+
+function planStepEntries(step: GuideStep, pool: StockPool, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
+  return stepEntries(step).flatMap(function planned(entry) {
+    return planEntries([entry], pool, Object.assign({}, overrides, partsBoughtForTool(entry.itemId, supply)), options, supply);
+  });
+}
+
 function planFinishedStep(finished: StockPool, step: GuideStep, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
-  const plans = planEntries(stepEntries(step), finished, overrides, options, supply);
+  const plans = planStepEntries(step, finished, overrides, options, supply);
   keepProducts(finished, step, position);
   keepSpareParts(finished, plans, String(position));
   return plans;
@@ -223,7 +247,7 @@ function donePartPlans(products: StockPool, progress: StepProgress, position: nu
 
 function planInStock(pool: StockPool, products: StockPool, step: GuideStep, position: number, overrides: Record<string, PlanMode>, options: PlanOptions, supply: Supply): Plan[] {
   const aside = setAsideKept(pool, step);
-  const plans = planEntries(stepEntries(step), pool, overrides, options, supply);
+  const plans = planStepEntries(step, pool, overrides, options, supply);
   returnSetAside(aside);
   countFinishedProducts(plans, products);
   keepSpareParts(pool, plans, String(position));

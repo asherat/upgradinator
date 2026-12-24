@@ -45,6 +45,7 @@ const BOLT = 2996;
 const COPPER_ROD = 6218;
 const SILVER_ROD = 6339;
 const DUST = 10940;
+const MOTE = 247786;
 
 interface ProfessionData {
   recipes: Recipe[];
@@ -2634,6 +2635,22 @@ test("plans the rod with the step's materials and names the enchant", function p
   assert.equal(step.recipe.title, "Enchant Bracer - Minor Health");
   assert.equal(step.recipe.subtitle, "One enchant takes:");
   assert.deepEqual(stages[0].materials.map(function row(entry) { return [entry.itemId, entry.quantity]; }), [[DUST, "10×"]]);
+});
+
+test("a rod's part that takes the rod itself to make is bought for the rod, and crafted for the enchants after it", function buysPartThatNeedsItsRod() {
+  const character = setUp({
+    recipes: [
+      { id: 10, profession: "Enchanting", itemId: COPPER_ROD, quantity: 1, reagents: [[MOTE, 1]] },
+      { id: 11, profession: "Enchanting", itemId: MOTE, quantity: 1, reagents: [[DUST, 1]], tools: [373] },
+      { id: 12, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[MOTE, 1]], tools: [373] }
+    ],
+    levels: { 10: [1, 1, 1, 1], 11: [1, 1, 1, 1], 12: [1, 10, 15, 20] },
+    prices: { [DUST]: auction(10), [MOTE]: auction(25) }
+  });
+  const guide = buildGuide("Enchanting", 1, 10, { knownRecipeIds: [], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  const stage = stageRows(savedPlan(guide), null, character)[0];
+  assert.deepEqual(firstCraftsOf(stage.steps[0]), [["First craft", "1×", COPPER_ROD], ["First craft", "9×", MOTE]]);
+  assert.deepEqual(buysOf(stage), [[DUST, "9×", 90], [MOTE, "1×", 25]]);
 });
 
 test("compares every primary crafting profession for any character, with the ones it can plan clickable", function comparesProfessions() {
