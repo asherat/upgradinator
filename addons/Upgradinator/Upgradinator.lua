@@ -16,8 +16,7 @@ local SLOT_NAMES = {
 local GAME_RULES = {
   pvp = "PvPRuleset",
   hardcore = "HardcoreRuleset",
-  roleplay = "RPRuleset",
-  selfFound = "SelfFoundAllowed"
+  roleplay = "RPRuleset"
 }
 local LISTENED_EVENTS = {
   "PLAYER_LOGIN",
@@ -324,12 +323,11 @@ local function legacyPerks()
     for _, nodeId in ipairs(C_Traits.GetTreeNodes(treeId)) do
       local node = C_Traits.GetNodeInfo(configId, nodeId)
       if node and (node.ranksPurchased or 0) > 0 then
-        perks[nodeId] = { name = perkName(configId, node), rank = node.ranksPurchased, maxRank = node.maxRanks }
+        perks[nodeId] = { name = perkName(configId, node), rank = node.ranksPurchased }
       end
     end
   end
-  local points = C_Traits.GetTreeCurrencyInfo(configId, LEGACY_TREE_ID, false)[1]
-  return { perks = perks, pointsSpent = points.spent, pointsEarned = points.maxQuantity }
+  return { perks = perks }
 end
 
 local function knownProfession(name)
@@ -412,8 +410,7 @@ local function readProfessions(scansRecipes)
       skillLineId = skillLineId,
       skillPoints = skillLevel,
       maxSkillPoints = maxSkillLevel,
-      recipeIds = recipesOf(previous.recipeIds, skillLineId, scansRecipes),
-      recipesSeenAt = previous.recipesSeenAt
+      recipeIds = recipesOf(previous.recipeIds, skillLineId, scansRecipes)
     }
   end
   return list
@@ -475,7 +472,6 @@ local function recordOpenProfession()
   profession.skillPoints = open.skillLevel
   profession.maxSkillPoints = open.maxSkillLevel
   profession.recipeIds = recipeIds
-  profession.recipesSeenAt = time()
   current.savedAt = time()
   return open.professionName
 end

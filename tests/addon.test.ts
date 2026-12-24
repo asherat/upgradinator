@@ -65,7 +65,7 @@ function heroRecord(name: string, pvp: string): string[] {
     "[\"reputations\"] = {",
     "[76] = {", "[\"reaction\"] = 6,", "[\"standing\"] = 11645,", "},",
     "},",
-    "[\"legacy\"] = {", "[\"perks\"] = {", "[110450] = {", "[\"name\"] = \"Bartering\",", "[\"rank\"] = 2,", "[\"maxRank\"] = 2,", "},", "},", "[\"pointsSpent\"] = 2,", "[\"pointsEarned\"] = 9,", "},",
+    "[\"legacy\"] = {", "[\"perks\"] = {", "[110450] = {", "[\"name\"] = \"Bartering\",", "[\"rank\"] = 2,", "},", "},", "},",
     "[\"completedQuestIds\"] = {", "2,", "25,", "},",
     "[\"questLog\"] = {",
     "{", "[\"questId\"] = 624,", "[\"complete\"] = true,", "},",
@@ -326,7 +326,7 @@ test("professions and perks are known by their IDs, so a game in another languag
     return line.replace("[\"name\"] = \"Leatherworking\",", "[\"name\"] = \"Lederverarbeitung\", [\"skillLineId\"] = 165,").replace("[\"className\"] = \"Druid\",", "[\"className\"] = \"Druide\",").replace("[\"factionName\"] = \"Horde\",", "[\"factionName\"] = \"Horda\",");
   });
   const perkStart = german.indexOf("[110450] = {");
-  german.splice(perkStart, 4, "[110286] = {", "[\"name\"] = \"Feilschen\",", "[\"rank\"] = 2,", "[\"maxRank\"] = 2,", "},", "[110290] = {", "[\"name\"] = \"Überstunden\",", "[\"rank\"] = 3,", "[\"maxRank\"] = 5,");
+  german.splice(perkStart, 3, "[110286] = {", "[\"name\"] = \"Feilschen\",", "[\"rank\"] = 2,", "},", "[110290] = {", "[\"name\"] = \"Überstunden\",", "[\"rank\"] = 3,");
   const characters = parseAddonSave(savedFile([german]));
   assert.deepEqual(characters[0].perks, { Bartering: 2, "Working Overtime": 3 });
   const snapshot = addonSnapshot(characters[0]);

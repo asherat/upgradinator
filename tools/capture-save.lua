@@ -67,11 +67,8 @@ UpgradinatorDB = {
 [110286] = {
 ["name"] = "Bartering",
 ["rank"] = 2,
-["maxRank"] = 2,
 },
 },
-["pointsSpent"] = 2,
-["pointsEarned"] = 9,
 },
 ["completedQuestIds"] = {
 2,

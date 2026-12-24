@@ -120,6 +120,25 @@ test("talents save the hit they give for the active group, and the other group k
   wow.close();
 });
 
+test("legacy perks are saved by node with their name and rank, without the perk points", async function savesLegacyPerks() {
+  const wow = await playedCharacter();
+  await wow.run([
+    TWO_TALENT_GROUPS,
+    "C_Traits.GetConfigIDByTreeID = function(treeId) if treeId == 1188 then return 90 end return nil end",
+    "C_Traits.GetConfigInfo = function(configId) if configId == 90 then return { treeIDs = { 1187, 1188 } } end return { treeIDs = { 7 } } end",
+    "C_Traits.GetTreeNodes = function(treeId) if treeId == 1187 then return { 110286, 110290 } end return { 1 } end",
+    "C_Traits.GetNodeInfo = function(configId, nodeId) if nodeId == 110286 then return { ranksPurchased = 2, maxRanks = 3, activeEntry = { entryID = 5 } } end return { ranksPurchased = 0 } end",
+    "C_Traits.GetEntryInfo = function() return { definitionID = 6 } end",
+    "C_Traits.GetDefinitionInfo = function() return { spellID = 7 } end",
+    "C_Spell = { GetSpellName = function() return \"Bartering\" end }",
+    "fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)"
+  ].join("; "));
+  const [character] = parseAddonSave(String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")")));
+  assert.deepEqual(character.record.legacy, { perks: { 110286: { name: "Bartering", rank: 2 } } });
+  assert.deepEqual(character.perks, { Bartering: 2 });
+  wow.close();
+});
+
 test("a talent group switch is read five seconds later, once the game gives the new group's hit", async function aTalentGroupSwitchIsRead() {
   const wow = await playedCharacter();
   await wow.run(TWO_TALENT_GROUPS);
