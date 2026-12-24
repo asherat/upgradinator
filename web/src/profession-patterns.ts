@@ -46,6 +46,18 @@ function patternsWorthLeavingOut(trial: PatternTrial, guide: Guide): number[] {
   });
 }
 
+function tryWithoutEachPatternAlone(trial: PatternTrial, guides: Guide[]): void {
+  const tried = new Set<number>();
+  for (const guide of guides) {
+    for (const recipeId of patternIds(guide)) {
+      if (!tried.has(recipeId)) {
+        tried.add(recipeId);
+        variantsLeavingOut(trial, [recipeId]);
+      }
+    }
+  }
+}
+
 function tryWithoutEachPattern(trial: PatternTrial, guide: Guide): void {
   const leftOut = guide.leftOutRecipeIds || [];
   for (const recipeId of patternIds(guide)) {
@@ -68,6 +80,7 @@ function skipCostsOf(trial: PatternTrial, guide: Guide): GuideSkipCost[] {
 export function buildGuideCheckingPatterns(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide {
   const trial: PatternTrial = { profession: profession, from: from, to: to, options: options, supply: supply, variantsByLeftOut: new Map() };
   const first = chosenGuide(variantsLeavingOut(trial, []));
+  tryWithoutEachPatternAlone(trial, variantsLeavingOut(trial, []));
   const worthLeavingOut = patternsWorthLeavingOut(trial, first);
   if (worthLeavingOut.length > 1) {
     variantsLeavingOut(trial, worthLeavingOut);

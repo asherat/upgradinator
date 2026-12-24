@@ -582,6 +582,28 @@ test("easy leveling takes the craft that pays back most, however much more it sp
   assert.equal(netCost(easy), 12000);
 });
 
+test("a recipe that gives a point less than one craft in ten is passed over, unless nothing else gives points", function passesOverRareSkillUps() {
+  const data: ProfessionData = {
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]] },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] }
+    ],
+    levels: { 1: [1, 60, 80, 100], 2: [1, 150, 170, 190] },
+    prices: { [LINEN]: auction(1), [WOOL]: auction(100) }
+  };
+  setUp(data);
+  const withBoth = buildGuide("Tailoring", 97, 99, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepSpans(withBoth), [[2, 97, 99]]);
+  assert.equal(withBoth.total, 200);
+  setUp(data);
+  const withOne = buildGuide("Tailoring", 97, 99, { knownRecipeIds: [1], canCraft: ANYONE, ownedTools: [], skippedRecipeIds: [2] }, currentSupply());
+  assert.deepEqual(stepSpans(withOne), [[1, 97, 99]]);
+  assert.equal(withOne.stuckAt, null);
+  setUp(data);
+  const stillOften = buildGuide("Tailoring", 94, 96, { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.deepEqual(stepSpans(stillOften), [[1, 94, 96]]);
+});
+
 test("profit spends more to sell on the auction house only when the sales save at least a third of it", function refusesPoorSales() {
   setUpCheapAndPaidBackCrafts(140);
   const options = { knownRecipeIds: [1, 2], canCraft: ANYONE, ownedTools: [], countsAuctionSales: true };
@@ -1708,6 +1730,33 @@ test("a plan leaves out two patterns together when leaving out the first alone i
   }
 });
 
+test("a plan tries leaving out a pattern only its other variants use, since that can uncover a better plan", function leavesOutUnchosenPattern() {
+  setUp({
+    recipes: [
+      { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[LINEN, 1]], teachingItemId: PATTERN },
+      { id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[WOOL, 1]] },
+      { id: 3, profession: "Tailoring", itemId: 102, quantity: 1, reagents: [[BOLT, 1]] }
+    ],
+    levels: { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140], 3: [1, 100, 120, 140] },
+    prices: { [LINEN]: auction(50), [WOOL]: auction(200), [BOLT]: auction(62), [PATTERN]: auction(500) },
+    trainingCosts: { recipes: { 2: 100 }, ranks: {} }
+  });
+  window.FOREVER_CRAFT_PRODUCTS = { 100: [0, 1, 10, ""], 101: [190, 1, 10, ""], 102: [0, 1, 10, ""] };
+  try {
+    const options = { knownRecipeIds: [3], canCraft: ANYONE, ownedTools: [] };
+    const greedy = buildGuide("Tailoring", 70, 80, options, currentSupply());
+    assert.deepEqual(greedy.steps.map(function recipeOf(step) { return step.recipeId; }), [2, 2]);
+    assert.equal(greedy.total, 2100);
+    assert.equal(netCost(greedy), 200);
+    const checked = buildGuideCheckingPatterns("Tailoring", 70, 80, options, currentSupply());
+    assert.deepEqual(checked.steps.map(function recipeOf(step) { return step.recipeId; }), [3, 3]);
+    assert.deepEqual(checked.leftOutRecipeIds, [1]);
+    assert.equal(checked.total, 620);
+  } finally {
+    window.FOREVER_CRAFT_PRODUCTS = undefined;
+  }
+});
+
 test("a plan keeps a pattern it can't do without, even when the plan without it would cost less because it stops early", function keepsNeededPattern() {
   setUp({
     recipes: [
@@ -2231,6 +2280,13 @@ const SHIRTS_FROM_OWN_BOLTS: ProfessionData = {
   levels: { 1: [1, 100, 120, 140], 5: [1, 100, 120, 140] },
   prices: { [LINEN]: auction(10) }
 };
+
+test("a recipe that rarely gives a point still counts while the parts it is made from give points", function countsPartsPointsForRareRecipe() {
+  setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { levels: { 1: [1, 60, 80, 100], 5: [1, 150, 170, 190] } }));
+  const guide = buildGuide("Tailoring", 97, 99, { knownRecipeIds: [1, 5], canCraft: ANYONE, ownedTools: [] }, currentSupply());
+  assert.equal(guide.stuckAt, null);
+  assert.ok(guide.steps.some(function makesShirts(step) { return step.recipeId === 1; }));
+});
 
 function stepsOf(guide: Guide): number[][] {
   return guide.steps.map(function summary(step) { return [step.recipeId, step.from, step.to, step.crafts]; });
