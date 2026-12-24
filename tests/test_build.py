@@ -202,7 +202,7 @@ class SimulatorItemTest(unittest.TestCase):
         self.assertEqual(record["sources"], [{"type": "quest", "questId": 94968, "quest": "Eye of Mugg", "zone": "Krol'dok Stronghold", "faction": "HORDE"}])
 
     def test_skips_items_from_later_phases(self):
-        self.assertIsNone(build.compact_simulator_item(self.sample(phase=2), {}, {}, {}))
+        self.assertIsNone(build.compact_simulator_item(self.sample(phase=build.SIMULATOR_CURRENT_PHASE + 1), {}, {}, {}))
 
     def test_equal_healing_and_damage_is_spell_power(self):
         self.assertEqual(build.simulator_stats({"4": 36, "5": 36}), {"SPELL_POWER": 36})
