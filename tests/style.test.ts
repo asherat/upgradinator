@@ -133,9 +133,10 @@ test("a jump or keyboard focus stops below the top bar however tall it is, and a
   assert.equal(declared(".topbar", "position", "@media (max-width: 480px)"), "static");
 });
 
-test("the tool pages' side list scrolls by itself while it sticks, and is part of the page on narrow screens", function sideListScrolls() {
+test("the tool pages' side list scrolls by itself while it sticks below the top bar, and is part of the page on narrow screens", function sideListScrolls() {
   assert.equal(declared(".crafting-summary", "position"), "sticky");
-  assert.equal(declared(".crafting-summary", "max-height"), "calc(100vh - 88px)");
+  assert.equal(declared(".crafting-summary", "top"), "calc(var(--topbar-height, 58px) + 14px)");
+  assert.equal(declared(".crafting-summary", "max-height"), "calc(100vh - var(--topbar-height, 58px) - 30px)");
   assert.equal(declared(".crafting-summary", "overflow-y"), "auto");
   assert.equal(declared(".crafting-summary", "position", "@media (max-width: 860px)"), "static");
   assert.equal(declared(".crafting-summary", "max-height", "@media (max-width: 860px)"), "none");

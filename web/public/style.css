@@ -1083,8 +1083,8 @@ legend {
   display: grid;
   gap: 12px;
   position: sticky;
-  top: 72px;
-  max-height: calc(100vh - 88px);
+  top: calc(var(--topbar-height, 58px) + 14px);
+  max-height: calc(100vh - var(--topbar-height, 58px) - 30px);
   overflow-y: auto;
 }
 
