@@ -35,7 +35,8 @@ function supplyWith(options: SupplyOptions): Supply {
     barteringRank: 0,
     stock: [],
     disenchant: TABLE,
-    hasEnchanter: options.hasEnchanter !== false
+    hasEnchanter: options.hasEnchanter !== false,
+    usesCooldowns: false
   };
 }
 

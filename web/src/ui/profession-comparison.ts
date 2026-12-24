@@ -39,7 +39,7 @@ function ownCraftsOnly(profession: string): CraftCheck {
 }
 
 function comparisonRow(profession: string): ComparisonRow {
-  const costs = levelingCosts(profession, ownCraftsOnly(profession), false, 0, countsSalesOn(comparison.path), anyPlayerSupply());
+  const costs = levelingCosts(profession, ownCraftsOnly(profession), 0, countsSalesOn(comparison.path), anyPlayerSupply());
   return {
     key: profession,
     name: profession,

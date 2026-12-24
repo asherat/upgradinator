@@ -277,7 +277,7 @@ export function planRouteSwitch(saved: SavedGuide, stages: StageRow[], skill: nu
   if (routeCount(choices) === 0 || !savesEnough(stages.reduce(addStageEstimate, 0), costStillToBuy(stages))) {
     return { saving: 0, choices: {} };
   }
-  const supply = planSupply();
+  const supply = planSupply(saved.guide);
   const currentNet = stages.reduce(addStageOpenNet, 0);
   const entries = entriesFor(routeSwitches, routeSwitchInputs(saved, character, skill, supply, choices, currentNet));
   const known = entries.get(0);
@@ -495,7 +495,7 @@ export function stageRows(saved: SavedGuide, skill: number | null, character: Ch
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
   const rows: StageRow[] = [];
   let nextNumber = 1;
-  const supply = planSupply();
+  const supply = planSupply(saved.guide);
   const stages = planStages(saved, context, supply);
   const stillCrafted = recipesStillCrafted(stages);
   const alts = stages.map(function altsOf(planned): StageAlts {
@@ -759,7 +759,7 @@ function stageTotals(stages: StageTotals[]): PlanTotals {
 
 export function planTotals(saved: SavedGuide, skill: number | null, character: Character | null): PlanTotals {
   const context = crafterContext(character, saved.guide.profession, skill, ignoredCharactersOf(saved));
-  return stageTotals(planStages(saved, context, planSupply()));
+  return stageTotals(planStages(saved, context, planSupply(saved.guide)));
 }
 
 export interface PlanTab {

@@ -47,10 +47,10 @@ function stepEntries(step: GuideStep): CraftingEntry[] {
   return entries;
 }
 
-export function stepCraftCheck(profession: string, knownRecipeIds: number[], canCraft: CraftCheck, usesCooldowns: boolean, skippedRecipeIds: number[], supply: Supply): StepCraftCheck {
-  const pricing: Pricing = { profession: profession, canCraft: canCraft, usesCooldowns: usesCooldowns, countsAuctionSales: false, infos: recipeInfos(profession, knownRecipeIds, 0, skippedRecipeIds, new Map(), supply), cache: new Map() };
+export function stepCraftCheck(profession: string, knownRecipeIds: number[], canCraft: CraftCheck, skippedRecipeIds: number[], supply: Supply): StepCraftCheck {
+  const pricing: Pricing = { profession: profession, canCraft: canCraft, countsAuctionSales: false, infos: recipeInfos(profession, knownRecipeIds, 0, skippedRecipeIds, new Map(), supply), cache: new Map() };
   return function canCraftInStep(recipe: Recipe, step: GuideStep): boolean {
-    return canCraftAt(pricing, recipe, step.from);
+    return canCraftAt(pricing, recipe, step.from, supply);
   };
 }
 

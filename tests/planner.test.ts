@@ -1155,6 +1155,20 @@ test("a craft's material that nobody lists is priced as crafted from its own mat
   }
 });
 
+test("a craft's material costs what it sells for when making it takes a recipe with a cooldown", function craftCostSkipsCooldowns() {
+  const { snapshot, state } = resetPlanner([]);
+  const recipes = window.FOREVER_RECIPES;
+  window.FOREVER_CRAFTING_ITEMS = {};
+  window.FOREVER_RECIPES = [{ id: 5, profession: "Alchemy", itemId: 12360, quantity: 1, reagents: [[12359, 1]], cooldown: 169200 }];
+  try {
+    state.tsm = tsmPrices({ prices: { 12359: tsmPrice(10, 10, 50), 12360: tsmPrice(200, 200, 50) } });
+    const axe: CraftSource = { type: "craft", profession: "Blacksmithing", recipeId: 6, reagents: [{ id: 12360, quantity: 2 }] };
+    assert.deepEqual(averageMaterialCost(axe, snapshot, state), { total: 400, missing: 0 });
+  } finally {
+    window.FOREVER_RECIPES = recipes;
+  }
+});
+
 test("the gear page reads Questie for the crafting tool's materials and patterns too, so a vendor material one craft down has a vendor", function gearQuestieReadsCraftingItems() {
   const robe = sampleItem({ id: 7000, name: "Silk Robe", sources: [{ type: "craft", profession: "Tailoring", recipeId: 6, reagents: [{ id: 4305, quantity: 3 }] }] });
   resetPlanner([robe]);

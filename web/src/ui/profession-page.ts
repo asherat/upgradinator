@@ -243,7 +243,7 @@ function guideOptions(character: Character, request: GuideRequest, ignored: stri
   if (smallMailAlts.length > 0) {
     addPatternsOf(held, createStockPool(nameOf(character), ignored, supply), request.profession);
   }
-  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), usesCooldowns: request.usesCooldowns, countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: held, trainedTo: trainedSkillCap(character, request.profession) };
+  return { knownRecipeIds: knownRecipeIds(character, request.profession), canCraft: canCraftFor(character, request.profession), ownedTools: ownedToolCategories(pool), countsAuctionSales: request.countsAuctionSales, workingOvertimeRank: request.workingOvertimeRank, skippedRecipeIds: request.skippedRecipeIds, held: held, trainedTo: trainedSkillCap(character, request.profession) };
 }
 
 type GuideBuilder = typeof buildGuide;
@@ -296,7 +296,7 @@ function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
   const path = pathOfGuide(request.countsAuctionSales);
   const previous = previousGuide(character, request.profession, path);
   const ignored = ignoredCharactersOf(previous);
-  const supply = planSupply();
+  const supply = planSupply(request);
   const guide = guideWithoutSmallMails(character, request, previous, supply, buildGuideCheckingPatterns);
   const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignored };
   saved.stepRoutes = routesOf(character, saved, supply);
@@ -318,12 +318,11 @@ export function keepMaterialRoutes(): void {
   if (character === null) {
     return;
   }
-  const supply = planSupply();
   let kept = false;
   for (const path of PLAN_PATHS) {
     for (const saved of Object.values(savedGuidesOf(character, path) || {})) {
       if (saved.stepRoutes === undefined) {
-        saved.stepRoutes = routesOf(character, saved, supply);
+        saved.stepRoutes = routesOf(character, saved, planSupply(saved.guide));
         kept = true;
       }
     }
@@ -432,7 +431,7 @@ export function newPlanHint(saved: SavedGuide | null, character: Character | nul
     return null;
   }
   const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
-  const supply = planSupply();
+  const supply = planSupply(saved.guide);
   const entries = entriesFor(newPlanHints, planInputs.concat(crafterInputs(), supplyInputs(supply)));
   if (!entries.has(0)) {
     entries.set(0, comparedNewPlan(saved, character, skill, supply));

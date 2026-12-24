@@ -130,7 +130,7 @@ test("the current recipe is kept unless another is a tenth better, also when a p
   const shirts = earning(1, SHIRT, 30);
   const bolts = earning(2, BOLT, 31);
   const robes = earning(3, 2570, 40);
-  const supply = { tsm: null, questie: null, factionLetter: "H", barteringRank: 0, stock: [], disenchant: null, hasEnchanter: false } as Supply;
+  const supply = { tsm: null, questie: null, factionLetter: "H", barteringRank: 0, stock: [], disenchant: null, hasEnchanter: false, usesCooldowns: false } as Supply;
   function progress() {
     return startProgress([shirts, bolts, robes], { valuesStock: false, moneyBackShare: 1 }, [], [], heldStock([]), new Map());
   }

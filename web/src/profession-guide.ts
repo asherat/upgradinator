@@ -41,7 +41,6 @@ export interface GuideOptions {
   knownRecipeIds: number[];
   canCraft: CraftCheck;
   ownedTools: number[];
-  usesCooldowns?: boolean;
   countsAuctionSales?: boolean;
   workingOvertimeRank?: number;
   skippedRecipeIds?: number[];
@@ -244,7 +243,7 @@ function unlearnedRecipeIds(options: GuideOptions): number[] {
 
 function planBasis(profession: string, from: number, options: GuideOptions, supply: Supply): PlanBasis {
   const held = options.held || new Map<number, number>();
-  const pricing: Pricing = { profession: profession, canCraft: options.canCraft, usesCooldowns: Boolean(options.usesCooldowns), countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), held, supply), cache: new Map() };
+  const pricing: Pricing = { profession: profession, canCraft: options.canCraft, countsAuctionSales: Boolean(options.countsAuctionSales), infos: recipeInfos(profession, options.knownRecipeIds, workingOvertimeBonus(options.workingOvertimeRank), unlearnedRecipeIds(options), held, supply), cache: new Map() };
   const candidates = candidatesFor(pricing, from, supply);
   return { pricing: pricing, candidates: candidates, held: heldStockOf(held, candidates, supply) };
 }
@@ -349,13 +348,13 @@ interface PlannedGuide {
 
 type LoneCraft = NonNullable<ReturnType<typeof cheapestLoneCraft>>;
 
-function emptyGuide(profession: string, from: number, to: number, options: GuideOptions): Guide {
-  return { profession: profession, from: from, to: to, steps: [], lessons: [], materials: [], total: 0, stuckAt: null, usesCooldowns: Boolean(options.usesCooldowns), countsAuctionSales: Boolean(options.countsAuctionSales), workingOvertimeRank: Number(options.workingOvertimeRank) || 0, skippedRecipeIds: (options.skippedRecipeIds || []).slice(), leftOutRecipeIds: (options.leftOutRecipeIds || []).slice() };
+function emptyGuide(profession: string, from: number, to: number, options: GuideOptions, supply: Supply): Guide {
+  return { profession: profession, from: from, to: to, steps: [], lessons: [], materials: [], total: 0, stuckAt: null, usesCooldowns: supply.usesCooldowns, countsAuctionSales: Boolean(options.countsAuctionSales), workingOvertimeRank: Number(options.workingOvertimeRank) || 0, skippedRecipeIds: (options.skippedRecipeIds || []).slice(), leftOutRecipeIds: (options.leftOutRecipeIds || []).slice() };
 }
 
 function startPlanning(basis: PlanBasis, from: number, to: number, options: GuideOptions, inputs: PlanInputs, supply: Supply): GuidePlanning {
   const progress = startProgress(basis.candidates, inputs.style, inputs.learnedAnyway, options.ownedTools, basis.held, inputs.wanted);
-  const guide = emptyGuide(basis.pricing.profession, from, to, options);
+  const guide = emptyGuide(basis.pricing.profession, from, to, options, supply);
   return { basis: basis, supply: supply, progress: progress, guide: guide, step: null, current: null, lastBundle: null, expectedCrafts: 0, expectedCost: 0, stepParts: null, values: new Map<number, MoneyBack>() };
 }
 
@@ -635,8 +634,8 @@ function costUpTo(guide: Guide, skill: number, supply: Supply): number {
   return total;
 }
 
-export function levelingCosts(profession: string, canCraft: CraftCheck, usesCooldowns: boolean, workingOvertimeRank: number, countsAuctionSales: boolean, supply: Supply): (number | null)[] {
-  const guide = buildGuide(profession, 1, COMPARED_SKILLS[COMPARED_SKILLS.length - 1], { knownRecipeIds: [], canCraft: canCraft, ownedTools: [], usesCooldowns: usesCooldowns, workingOvertimeRank: workingOvertimeRank, countsAuctionSales: countsAuctionSales }, supply);
+export function levelingCosts(profession: string, canCraft: CraftCheck, workingOvertimeRank: number, countsAuctionSales: boolean, supply: Supply): (number | null)[] {
+  const guide = buildGuide(profession, 1, COMPARED_SKILLS[COMPARED_SKILLS.length - 1], { knownRecipeIds: [], canCraft: canCraft, ownedTools: [], workingOvertimeRank: workingOvertimeRank, countsAuctionSales: countsAuctionSales }, supply);
   return COMPARED_SKILLS.map(function costTo(skill) {
     if (guide.stuckAt !== null && guide.stuckAt < skill) {
       return null;

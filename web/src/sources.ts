@@ -1338,7 +1338,7 @@ export function equippedItemIds(snapshot: Snapshot): Set<number> {
 }
 
 function materialSupply(snapshot: Snapshot, folder: FolderData): Supply {
-  return { tsm: folder.tsm, questie: folder.questie, factionLetter: factionLetterOf(snapshot.factionType), barteringRank: perkRank(snapshot, "Bartering"), stock: [], disenchant: null, hasEnchanter: false };
+  return { tsm: folder.tsm, questie: folder.questie, factionLetter: factionLetterOf(snapshot.factionType), barteringRank: perkRank(snapshot, "Bartering"), stock: [], disenchant: null, hasEnchanter: false, usesCooldowns: false };
 }
 
 export function averageMaterialCost(source: CraftSource, snapshot: Snapshot, folder: FolderData): { total: number; missing: number } {
