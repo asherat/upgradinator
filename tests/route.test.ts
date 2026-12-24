@@ -150,6 +150,25 @@ test("with dungeons as the way to level, the path suggests the dungeons open for
   assert.ok(!zoneNames(nextZoneSuggestions(59, "HORDE", null, true).ready).includes("Molten Core"), "content that opens at the top level isn't part of leveling");
 });
 
+test("with dungeons as the way to level, zones are suggested until your side's first dungeon opens, and only dungeons after", function suggestsZonesBeforeDungeons() {
+  freshRoute();
+  window.FOREVER_DUNGEONS = [
+    { name: "The Stockade", minLevel: 12, areas: ["The Stockade"], questIds: [], faction: "alliance" },
+    { name: "Ragefire Chasm", minLevel: 13, areas: ["Ragefire Chasm"], questIds: [] },
+    { name: "Razorfen Kraul", minLevel: 24, areas: ["Razorfen Kraul"], questIds: [] }
+  ];
+  const early = nextZoneSuggestions(12, "HORDE", null, true);
+  assert.equal(early.areDungeons, false);
+  assert.deepEqual(early, nextZoneSuggestions(12, "HORDE", null, false));
+  assert.equal(early.ready.length > 0, true);
+  const opened = nextZoneSuggestions(13, "HORDE", null, true);
+  assert.equal(opened.areDungeons, true);
+  assert.deepEqual(zoneNames(opened.ready), ["Ragefire Chasm"]);
+  const between = nextZoneSuggestions(23, "HORDE", null, true);
+  assert.equal(between.areDungeons, true);
+  assert.deepEqual([zoneNames(between.ready), zoneNames(between.later)], [[], ["Razorfen Kraul"]]);
+});
+
 test("a chosen dungeon becomes a dungeon leg up to its end level, and its drops and quests count on that leg", function choosesDungeon() {
   const { character, snapshot } = freshRoute();
   window.FOREVER_DUNGEONS = LEVELING_DUNGEONS;

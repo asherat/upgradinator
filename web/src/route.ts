@@ -294,6 +294,12 @@ export function earliestStart(place: GuideZone): number {
   return place.minLevel - 1;
 }
 
+export interface ZoneSuggestions {
+  ready: GuideZone[];
+  later: GuideZone[];
+  areDungeons: boolean;
+}
+
 export interface ShownZoneSuggestions {
   ready: GuideZone[];
   later: GuideZone[];
@@ -312,12 +318,19 @@ export function shownZoneSuggestions(suggestions: { ready: GuideZone[]; later: G
   return { ready: ready, later: later, hiddenCount: hiddenCount };
 }
 
-export function nextZoneSuggestions(level: number, factionType: string, previousZone: string | null, dungeons: boolean): { ready: GuideZone[]; later: GuideZone[] } {
+function hasOpenDungeon(level: number, factionType: string): boolean {
+  return levelingDungeons(factionType).some(function isOpen(dungeon) {
+    return zoneAllowedForFaction(dungeon, factionType) && earliestStart(dungeon) <= level;
+  });
+}
+
+export function nextZoneSuggestions(level: number, factionType: string, previousZone: string | null, dungeons: boolean): ZoneSuggestions {
   const ready: GuideZone[] = [];
   const later: GuideZone[] = [];
+  const areDungeons = dungeons && hasOpenDungeon(level, factionType);
   let places = window.ZONE_GUIDE.zones;
   let compareReady = compareZoneSuggestions;
-  if (dungeons) {
+  if (areDungeons) {
     places = levelingDungeons(factionType);
     compareReady = tierThenNewest;
   }
@@ -333,16 +346,18 @@ export function nextZoneSuggestions(level: number, factionType: string, previous
   }
   ready.sort(compareReady);
   later.sort(compareZoneSuggestions);
-  return { ready: ready, later: later };
+  return { ready: ready, later: later, areDungeons: areDungeons };
 }
 
-export function pathSuggestions(character: Character, snapshot: Snapshot, dungeons: boolean): { ready: GuideZone[]; later: GuideZone[] } {
-  const legs = routeLegs(character, snapshot);
-  let previousZone: string | null = null;
-  if (legs.length > 0) {
-    previousZone = legs[legs.length - 1].zone;
+export function lastZoneOf(legs: RouteLeg[]): string | null {
+  if (legs.length === 0) {
+    return null;
   }
-  return nextZoneSuggestions(routeEndLevel(character, snapshot), snapshot.factionType, previousZone, dungeons);
+  return legs[legs.length - 1].zone;
+}
+
+export function pathSuggestions(character: Character, snapshot: Snapshot, dungeons: boolean): ZoneSuggestions {
+  return nextZoneSuggestions(routeEndLevel(character, snapshot), snapshot.factionType, lastZoneOf(routeLegs(character, snapshot)), dungeons);
 }
 
 export function defaultLegEnd(zone: GuideZone, fromLevel: number): number {
