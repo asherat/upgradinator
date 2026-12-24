@@ -207,12 +207,10 @@ function sourceText(source: RecipeSourceView | null): string {
   if (source === null) {
     return "";
   }
-  if (source.text !== "") {
-    return source.text;
-  }
-  return source.lines.map(function lineText(line) {
+  const lines = source.lines.map(function lineText(line) {
     return line.prefix + line.npcName + line.suffix;
-  }).join("; ");
+  });
+  return [source.text].concat(lines).filter(Boolean).join("; ");
 }
 
 function sayStep(row: StepRow, context: ReviewContext): void {
