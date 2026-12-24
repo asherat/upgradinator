@@ -126,3 +126,11 @@ test("a jump to a slot or one of its parts stops below a top bar of two rows", f
     assert.ok(parseInt(declared(selector, "scroll-margin-top") as string, 10) > twoRows, selector);
   }
 });
+
+test("the tool pages' side list scrolls by itself while it sticks, and is part of the page on narrow screens", function sideListScrolls() {
+  assert.equal(declared(".crafting-summary", "position"), "sticky");
+  assert.equal(declared(".crafting-summary", "max-height"), "calc(100vh - 88px)");
+  assert.equal(declared(".crafting-summary", "overflow-y"), "auto");
+  assert.equal(declared(".crafting-summary", "position", "@media (max-width: 860px)"), "static");
+  assert.equal(declared(".crafting-summary", "max-height", "@media (max-width: 860px)"), "none");
+});
