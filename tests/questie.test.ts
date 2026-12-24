@@ -158,14 +158,18 @@ test("puts bosses first among drops and summarises long drop lists as a world dr
 test("reads quest level, faction and class restrictions", function readsQuestLevelFactionAnd() {
   const toc = buildToc([
     tocLine("Quest-500-S", encodeBase64({ 1: "Alliance Quest", 4: 30, 5: 35, 6: ALLIANCE_RACES, 17: 17 })),
-    tocLine("Quest-501-S", encodeBase64({ 1: "Shaman Quest", 4: 38, 5: 40, 6: HORDE_RACES, 7: SHAMAN, 17: 440 }))
+    tocLine("Quest-501-S", encodeBase64({ 1: "Shaman Quest", 4: 38, 5: 40, 6: HORDE_RACES, 7: SHAMAN, 17: 440 })),
+    tocLine("Quest-502-S", encodeBase64({ 1: "Open Quest", 4: 38, 5: 40, 17: 440 })),
+    tocLine("Quest-503-S", encodeBase64({ 1: "Shared Quest", 4: 38, 5: 40, 6: ALLIANCE_RACES + HORDE_RACES, 17: 440 }))
   ]);
-  const details = questie.buildDetails(toc, [], zones, [500, 501, 999]);
+  const details = questie.buildDetails(toc, [], zones, [500, 501, 502, 503, 999]);
   assert.equal(details.quests[500].faction, "ALLIANCE");
   assert.equal(details.quests[500].questLevel, 35);
   assert.equal(details.quests[501].faction, "HORDE");
   assert.equal(details.quests[501].classes, SHAMAN);
   assert.equal(details.quests[501].zone, "Tanaris");
+  assert.equal(details.quests[502].faction, null);
+  assert.equal(details.quests[503].faction, null);
   assert.equal(details.quests[999], undefined);
 });
 
