@@ -1657,13 +1657,14 @@ test("a stage says which of its materials to buy if a limited-stock vendor has t
   window.FOREVER_VENDOR_LIMITS = { [BOLT]: { H: 4 }, [WOOL]: { H: 4 }, [LINEN]: { H: 4 } };
   state.tsm = auctionHouse({ [LINEN]: auction(10), [WOOL]: auction(30), [BOLT]: auction(100) }, { saleRates: { [LINEN]: 1 }, soldPerDay: { [LINEN]: 100000 } });
   const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 10, crafts: 9, reagents: [[BOLT, 1], [WOOL, 1], [LINEN, 1]] });
-  const guide = guideOf({ from: 1, to: 10, steps: [step] });
+  const lessons = [{ recipeId: 3, itemId: BOLT, learnAt: 1, teachingItemId: null, cost: 0 }];
+  const guide = guideOf({ from: 1, to: 10, steps: [step], lessons: lessons });
   assert.deepEqual(shopVendorTips(guide, character), [BOLT + " buy 25", WOOL + " avoid 80"]);
   const enoughLinen = state.inventory;
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [LINEN]: 9 } })]);
   assert.equal(stageRows(savedPlan(guide), null, character)[0].materials.find(function isBolt(row) { return row.itemId === BOLT; })?.cost, 900);
   state.inventory = enoughLinen;
-  const craftsBoltsForPoints = guideOf({ from: 1, to: 10, steps: [Object.assign({}, step, { craftedForPoints: [BOLT] })] });
+  const craftsBoltsForPoints = guideOf({ from: 1, to: 10, steps: [Object.assign({}, step, { craftedForPoints: [BOLT] })], lessons: lessons });
   assert.deepEqual(shopVendorTips(craftsBoltsForPoints, character), [WOOL + " avoid 80"]);
   state.tsm = auctionHouse({ [LINEN]: auction(1), [WOOL]: auction(30), [BOLT]: auction(100) });
   assert.deepEqual(shopVendorTips(guide, character), [BOLT + " avoid 25", WOOL + " avoid 80"]);
@@ -2363,6 +2364,19 @@ const SHIRTS_FROM_OWN_BOLTS: ProfessionData = {
   levels: { 1: [1, 100, 120, 140], 5: [1, 100, 120, 140] },
   prices: { [LINEN]: auction(10) }
 };
+
+test("a saved plan crafts a part of its own profession only when the crafter knows it or the plan teaches it", function buysPartsNobodyTeaches() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(100) } }));
+  const step = guideStep({ recipeId: 1, itemId: 100, from: 1, to: 11, crafts: 10, reagents: [[BOLT, 1]] });
+  function boltsOf(fields: Partial<Guide>): number[] {
+    const bolts = planSteps(savedPlan(guideOf(Object.assign({ from: 1, to: 11, steps: [step] }, fields))), crafterContext(character, "Tailoring", 1, []), planSupply({})).steps[0].plans[0].root;
+    return [bolts.buyQuantity, bolts.craftCount];
+  }
+  assert.deepEqual(boltsOf({}), [10, 0]);
+  assert.deepEqual(boltsOf({ lessons: [{ recipeId: 5, itemId: BOLT, learnAt: 1, teachingItemId: null, cost: 0 }] }), [0, 10]);
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [5] }];
+  assert.deepEqual(boltsOf({}), [0, 10]);
+});
 
 test("a point left over at a trainer rank's cap never goes to a recipe that can only be learned from there", function leftoverPointWaitsForLesson() {
   setUp(Object.assign({}, SHIRTS_FROM_OWN_BOLTS, {
