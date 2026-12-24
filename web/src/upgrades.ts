@@ -1055,9 +1055,13 @@ function specPartners(context: PathContext): SpecPartners[] {
   });
 }
 
+function mayBeFreeOnPath(gain: number, baseline: number, context: PathContext): boolean {
+  return context.folder.questie === null && context.routeActive && isWorthwhileOnPath(gain, baseline);
+}
+
 function countsInSomeSlot(item: Item, gains: SlotGain[], context: PathContext): boolean {
   for (const slot of gains) {
-    if (countsAsUpgrade(slot.gain, slot.baseline, item, context)) {
+    if (countsAsUpgrade(slot.gain, slot.baseline, item, context) || mayBeFreeOnPath(slot.gain, slot.baseline, context)) {
       return true;
     }
   }

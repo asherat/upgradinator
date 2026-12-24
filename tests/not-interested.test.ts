@@ -131,6 +131,15 @@ test("Refresh drops hidden items that are no longer upgrades or no longer exist,
   assert.deepEqual(savedCharacterField("hiddenItemIds"), [100]);
 });
 
+test("without Questie, a small upgrade that may drop on the path stays hidden, and one too small for the path doesn't", function keepsSmallUpgradesWithoutQuestie() {
+  const small = sampleItem({ id: 103, name: "Small Boots", slot: "FEET", stats: { AGILITY: 104 } });
+  const tiny = sampleItem({ id: 104, name: "Tiny Boots", slot: "FEET", stats: { AGILITY: 101 } });
+  const { character, snapshot } = resetPlanner([small, tiny], { hiddenItemIds: [103, 104], route: { startLevel: 40, legs: [{ zone: "Tanaris", toLevel: 50 }] } });
+  snapshot.equipment.FEET = sampleItem({ id: 102, name: "Worn Boots", slot: "FEET", stats: { AGILITY: 100 } });
+  assert.deepEqual(pruneNotInterested(character, snapshot), { items: ["Tiny Boots"], dungeons: [] });
+  assert.deepEqual(savedCharacterField("hiddenItemIds"), [103]);
+});
+
 test("Refresh drops a skipped dungeon that no longer has upgrades, and keeps one that does", function prunesSkippedDungeons() {
   const trollHelm = sampleItem({ id: 110, name: "Troll Helm", slot: "HEAD", stats: { AGILITY: 15 } });
   const minerBoots = sampleItem({ id: 111, name: "Miner Boots", slot: "FEET", stats: { AGILITY: 2 } });

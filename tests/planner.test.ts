@@ -1117,6 +1117,7 @@ test("a drop in a path zone counts as free on your path only if you can use it b
   const latePendant = sampleItem({ id: 133, name: "Late Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 46, usableLevel: 46, stats: { AGILITY: 103 }, sources: [{ type: "drop", npcId: 7, npc: "Mad Marrius", zone: "Stranglethorn Vale" }] });
   const bigPendant = sampleItem({ id: 134, name: "Big Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 40, usableLevel: 40, stats: { AGILITY: 120 }, sources: [] });
   const { character, snapshot, state } = resetPlanner([latePendant, bigPendant]);
+  state.questie = questieDetails({ items: {} });
   state.tsm = tsmPrices({ prices: { 133: tsmPrice(50000, 50000, 3), 134: tsmPrice(50000, 50000, 3) } });
   snapshot.equipment.NECK = sampleItem({ id: 135, slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
   const neck = slotOf("NECK");
