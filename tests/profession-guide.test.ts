@@ -3034,6 +3034,47 @@ test("a costly step your characters hold the materials for is planned whole: onl
   assert.deepEqual([partly.firstBatch, linenBought(partly.plans), linenBought(partly.laterPlans)], [17, 0, 1]);
 });
 
+function twoCostlySteps(first: Partial<GuideStep>, second: Partial<GuideStep>): SavedGuide {
+  window.FOREVER_RECIPE_LEVELS = { 1: [1, 100, 120, 140], 2: [1, 100, 120, 140], 5: [1, 10, 20, 30] };
+  const steps = [
+    guideStep(Object.assign({ recipeId: 1, itemId: 100, from: 100, to: 115, crafts: 19, unitCost: 20000, cost: 190, color: "yellow", reagents: [[LINEN, 1]], makes: 1 }, first)),
+    guideStep(Object.assign({ recipeId: 2, itemId: 101, from: 115, to: 125, crafts: 20, unitCost: 20000, cost: 200, color: "yellow", reagents: [[LINEN, 1]], makes: 1 }, second))
+  ];
+  return savedPlan(guideOf({ from: 100, to: 125, steps: steps }));
+}
+
+test("once a list with several steps bought in two batches is bought, a /reload asks for nothing more", function buysEveryFirstBatchOnce() {
+  const character = setUp(LINEN_FROM_70_TO_80);
+  const saved = twoCostlySteps({}, {});
+  const first = stageRows(saved, 100, character)[0];
+  assert.deepEqual(first.steps.map(function batchOf(row) { return row.firstBatch; }), ["17 first", "17 first"]);
+  assert.deepEqual(first.toBuy, [{ itemId: LINEN, quantity: 34, fromVendor: false }]);
+  state.inventory = heroHolding({ [LINEN]: 34 }, 1000);
+  const bought = stageRows(saved, 100, character)[0];
+  assert.deepEqual(bought.steps.map(function batchOf(row) { return row.firstBatch; }), ["17 first", "17 first"]);
+  assert.deepEqual([bought.toBuy, bought.stillToBuy], [[], 5 * 10]);
+});
+
+test("a step uses what both batches of an earlier step make", function usesBothBatchesOfEarlierStep() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), 100: auction(50) } }));
+  const steps = planSteps(twoCostlySteps({}, { crafts: 19, unitCost: 0, reagents: [[100, 1]] }), heroAt(100), planSupply()).steps;
+  assert.deepEqual([steps[0].firstBatch, steps[0].parts[0].kept.map(function countOf(entry) { return entry.count; }), steps[1].parts[0].used], [17, [19], [{ itemId: 100, count: 19 }]]);
+});
+
+test("a step's later batch never counts on what a later step makes", function laterBatchBuysBeforeLaterStep() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { prices: { [LINEN]: auction(10), [BOLT]: auction(15) } }));
+  const steps = planSteps(twoCostlySteps({ reagents: [[BOLT, 1]] }, { recipeId: 5, itemId: BOLT, unitCost: 0 }), heroAt(100), planSupply()).steps;
+  assert.deepEqual([steps[0].firstBatch, steps[0].laterPlans[0].root.buyQuantity, steps[0].parts[0].used, steps[1].parts[0].kept], [17, 2, [], []]);
+});
+
+test("first crafts ticked for a whole step cover its later batch too", function tickedPartsCoverLaterBatch() {
+  setUp(Object.assign({}, LINEN_FROM_70_TO_80, { recipes: LINEN_FROM_70_TO_80.recipes.concat([{ id: 5, profession: "Tailoring", itemId: BOLT, quantity: 1, reagents: [[LINEN, 1]] }]) }));
+  const saved = twoCostlySteps({ reagents: [[BOLT, 1]] }, {});
+  saved.donePrep = [{ step: 0, itemId: BOLT, recipeId: 5, count: 19, at: 2000 }];
+  const step = planSteps(saved, Object.assign(heroAt(100), { inventoryAt: 1000 }), planSupply()).steps[0];
+  assert.deepEqual([step.firstBatch, linenBought(step.plans), step.laterPlans], [null, 0, []]);
+});
+
 test("a costly step part-way through buys all it still needs at once", function buysRestAtOnce() {
   const character = setUp(LINEN_FROM_70_TO_80);
   const saved = costlyLinenFrom100To115();
