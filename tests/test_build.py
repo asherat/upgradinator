@@ -333,6 +333,24 @@ class DungeonNameTest(unittest.TestCase):
     def test_takes_a_raid_level_from_its_raid_row(self, wago_table, cached_get):
         self.assertEqual(build.build_dungeons([])[0]["minLevel"], 60)
 
+    @mock.patch.object(build, "cached_get", side_effect={
+        "quest-area-index": {"areas": [{"name": "Hyjal Summit", "id": 16597}, {"name": "Karazhan Crypts", "id": 16074}]},
+        "quest-area/16597": {"quests": [{"id": 95001, "name": "Summit Orders"}]},
+    }.get)
+    @mock.patch.object(build, "wago_table", side_effect={
+        "ContentTuning": [{"ID": "1", "MinLevelSquish": "50"}],
+        "LFGDungeons": [{"Name_lang": "Molten Core", "TypeID": "0", "Faction": "-1", "ContentTuningID": "1"}],
+        "GroupFinderActivity": [
+            group_finder_row("Hyjal Summit", "Hyjal Summit", 60, "114"),
+            group_finder_row("Storm Cliffs", "Storm Cliffs", 60, "114"),
+            group_finder_row("Karazhan Crypts", "Karazhan Crypts", 60),
+        ],
+    }.get)
+    def test_adds_a_raid_only_the_group_finder_lists_when_battle_net_names_its_area(self, wago_table, cached_get):
+        dungeons = {dungeon["name"]: dungeon for dungeon in build.build_dungeons([])}
+        self.assertEqual(sorted(dungeons), ["Hyjal Summit", "Molten Core"])
+        self.assertEqual(dungeons["Hyjal Summit"], {"name": "Hyjal Summit", "minLevel": 60, "areas": ["Hyjal Summit"], "questIds": [95001]})
+
     def test_puts_each_creature_and_object_in_one_part_only(self):
         for field in ["creatureIds", "objectIds"]:
             listed = [spawn_id for part in build.DUNGEON_PARTS.values() for spawn_id in part.get(field, [])]
