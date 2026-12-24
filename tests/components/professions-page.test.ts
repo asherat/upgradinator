@@ -7,7 +7,7 @@ type View = Record<string, unknown>;
 const calls = vi.hoisted(function sharedCalls() {
   const log: unknown[][] = [];
   const controlsArguments: unknown[][] = [];
-  const shared: { log: unknown[][]; controlsArguments: unknown[][]; openPath: string; form: Record<string, unknown>; plan: Record<string, unknown> | null; otherPlan: Record<string, unknown> | null; controls: Record<string, unknown>; busyKey: string; whileMaking: () => void } = { busyKey: "", whileMaking: function nothing() { return; }, log: log, controlsArguments: controlsArguments, openPath: "easy", form: {}, plan: null, otherPlan: null, controls: {} };
+  const shared: { log: unknown[][]; controlsArguments: unknown[][]; openPath: string; form: Record<string, unknown>; plan: Record<string, unknown> | null; otherPlan: Record<string, unknown> | null; controls: Record<string, unknown>; busyKey: string; whileMaking: () => void; saving: Promise<void>; waitedFor: unknown[] } = { saving: Promise.resolve(), waitedFor: [], busyKey: "", whileMaking: function nothing() { return; }, log: log, controlsArguments: controlsArguments, openPath: "easy", form: {}, plan: null, otherPlan: null, controls: {} };
   return shared;
 });
 
@@ -26,6 +26,7 @@ vi.mock("../../web/src/ui/profession-page.ts", function professionPageMock() {
     makeGuide: function make(asked: unknown, path: string, isSecond?: boolean) {
       calls.log.push(["makeGuide", asked, path, isSecond]);
       calls.whileMaking();
+      return calls.saving;
     },
     openPlanPath: function openPath() { return calls.openPath; },
     otherPlanPath: function otherPath(path: string) {
@@ -36,8 +37,14 @@ vi.mock("../../web/src/ui/profession-page.ts", function professionPageMock() {
     },
     planAsked: function asked() { return Object.assign({}, guideForm); },
     professionFormView: function formView() { return calls.form; },
-    remakeFromSkill: function remake(saved: unknown, from: number) { calls.log.push(["remakeFromSkill", saved, from]); },
-    skipRecipe: function skip(saved: unknown, recipeId: number) { calls.log.push(["skipRecipe", saved, recipeId]); },
+    remakeFromSkill: function remake(saved: unknown, from: number) {
+      calls.log.push(["remakeFromSkill", saved, from]);
+      return calls.saving;
+    },
+    skipRecipe: function skip(saved: unknown, recipeId: number) {
+      calls.log.push(["skipRecipe", saved, recipeId]);
+      return calls.saving;
+    },
     switchRoutes: function routes(saved: unknown, choices: unknown) { calls.log.push(["switchRoutes", saved, choices]); },
     toggleBought: function bought(saved: unknown, key: string, isBought: boolean) { calls.log.push(["toggleBought", saved, key, isBought]); },
     toggleIgnoredCharacter: function ignored(saved: unknown, name: string) { calls.log.push(["toggleIgnoredCharacter", saved, name]); },
@@ -45,7 +52,10 @@ vi.mock("../../web/src/ui/profession-page.ts", function professionPageMock() {
     toggleSteps: function steps(saved: unknown, indexes: number[]) { calls.log.push(["toggleSteps", saved, indexes]); },
     toggleTask: function task(saved: unknown, key: string, done: boolean) { calls.log.push(["toggleTask", saved, key, done]); },
     undoNewPlan: function undo() { calls.log.push(["undoNewPlan"]); },
-    unskipRecipe: function unskip(saved: unknown, recipeId: number) { calls.log.push(["unskipRecipe", saved, recipeId]); }
+    unskipRecipe: function unskip(saved: unknown, recipeId: number) {
+      calls.log.push(["unskipRecipe", saved, recipeId]);
+      return calls.saving;
+    }
   };
 });
 vi.mock("../../web/src/ui/profession-comparison.ts", function comparisonMock() {
@@ -63,9 +73,9 @@ vi.mock("../../web/src/ui/planning.ts", function planningMock() {
       }
       return text;
     },
-    whilePlanning: function planning(key: string, work: () => void) {
+    whilePlanning: function planning(key: string, work: () => unknown) {
       calls.log.push(["whilePlanning", key]);
-      work();
+      calls.waitedFor.push(work());
       return Promise.resolve();
     }
   };
@@ -151,6 +161,7 @@ function planFixture(): View {
 beforeEach(function resetPage() {
   calls.log.length = 0;
   calls.controlsArguments.length = 0;
+  calls.waitedFor.length = 0;
   calls.openPath = "easy";
   calls.form = formFixture();
   calls.plan = null;
@@ -236,6 +247,19 @@ test("Make new plans with the auction house tab open makes that one first and th
   await button.trigger("click");
   await flushPromises();
   expect(calls.log).toEqual([["whilePlanning", "form"], ["makeGuide", ASKED, "profit", undefined], ["whilePlanning", "tab:easy"], ["makeGuide", ASKED, "easy", true]]);
+});
+
+test("every button that makes a plan keeps the buttons off until that plan is saved", async function waitsForEveryPlan() {
+  Object.assign(calls.controls, { isMissingPlan: true, hasSkippedRecipes: true, skippedRecipes: [{ recipeId: 3840, name: "Heavy Woolen Gloves", separator: "", undoLabel: "Undo" }] });
+  calls.plan = Object.assign(planFixture(), { newPlan: { from: 140, text: "" } });
+  const view = page();
+  await view.find(".guide-form button.primary").trigger("click");
+  await view.find(".guide-missing-plan button").trigger("click");
+  await view.find(".crafting-list-column > p.muted button").trigger("click");
+  view.findComponent({ name: "ProfessionPlanNotices" }).vm.$emit("freshPlan");
+  view.findComponent({ name: "ProfessionGuideStage" }).vm.$emit("skipRecipe", 3840);
+  await flushPromises();
+  expect(calls.waitedFor.map(function isThePlan(waited) { return waited === calls.saving; })).toEqual([true, true, true, true, true, true]);
 });
 
 test("Compare professions compares them as planning work and makes no plan", async function compares() {
