@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { candidateOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { priorityListView } from "../web/src/ui/upgrade-rows.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
@@ -398,6 +398,16 @@ test("only a pick you can't reach says why", function offPathNotes() {
   const offPath = upgradeOptionView("offPath", candidateOf(helm), character, snapshot, head);
   assert.equal(offPath.notes?.offPath, "Not on your path");
   assert.equal(offPath.isOffPath, true);
+});
+
+test("a row names the dungeon an item comes from, but not once you have it", function ownedItemHasNoPlaceBadge() {
+  const gloves = sampleItem({ id: 53, name: "Dungeon Gloves", slot: "HAND", sources: [{ type: "drop", npcId: 9, npc: "Troll Boss", zone: "Zul'Farrak" }] });
+  const { character, snapshot, state } = resetPlanner([gloves]);
+  snapshot.faction = "Horde";
+  const candidate = candidateOf(gloves, { routeLeg: { zone: "Zul'Farrak", fromLevel: 44, toLevel: 60, anywhere: true } });
+  assert.equal(upgradeOptionView("best", candidate, character, snapshot, slotOf("HANDS")).notes?.badge?.text, "Dungeon: Zul'Farrak, from level 44");
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 53: 1 } })]);
+  assert.equal(upgradeOptionView("best", candidate, character, snapshot, slotOf("HANDS")).notes, null);
 });
 
 test("a random-suffix upgrade names its suffix", function suffixNames() {
