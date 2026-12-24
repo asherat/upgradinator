@@ -2170,6 +2170,17 @@ test("an alt crafts with its own stock, another alt mails it the rest, the rest 
   ]);
 });
 
+test("an alt that crafts a cheap part mails the ones it already made instead of being told to buy and craft them again", function craftingAltKeepsItsStock() {
+  const inventory = inventoryOf([inventoryCharacter("Test Hero", {}), inventoryCharacter("Alt Smith", { bags: { [BOLT]: 4 } })]);
+  const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS, { prices: { [LINEN]: auction(10), [BOLT]: auction(40) } }));
+  addMiner("Horde");
+  const guide = guideOf({ from: 1, to: 5, steps: [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })] });
+  assert.deepEqual(describeGroups(stageRows(savedPlan(guide), null, character)[0].groups), [
+    [1, "Alt Smith", "log in, mail", [["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "in bags"]]]], []],
+    [2, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
+  ]);
+});
+
 test("your crafter mails an alt what it holds of the materials that alt crafts with, first of all", function crafterMailsAlt() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 3 } }), inventoryCharacter("Alt Smith", {})]);
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));

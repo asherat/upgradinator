@@ -188,7 +188,6 @@ const SMALL_MAIL_SHARE = 0.1;
 interface AltMail {
   items: Map<string, CountedItem>;
   worth: number;
-  crafts: boolean;
 }
 
 function altMailOf(mails: Map<string, AltMail>, name: string): AltMail {
@@ -196,7 +195,7 @@ function altMailOf(mails: Map<string, AltMail>, name: string): AltMail {
   if (known !== undefined) {
     return known;
   }
-  const mail: AltMail = { items: new Map(), worth: 0, crafts: false };
+  const mail: AltMail = { items: new Map(), worth: 0 };
   mails.set(name, mail);
   return mail;
 }
@@ -211,9 +210,6 @@ function worthBought(itemId: number, count: number, supply: Supply): number {
 
 function addAltMails(mails: Map<string, AltMail>, node: PlanNode, ownName: string, supply: Supply): void {
   const consumer = node.stockOwner || ownName;
-  if (isCraftedByAlt(node, ownName) && node.crafter !== null) {
-    altMailOf(mails, node.crafter).crafts = true;
-  }
   for (const holding of node.taken) {
     if (holding.character === MADE_EARLIER || holding.character === consumer || holding.character === ownName) {
       continue;
@@ -224,6 +220,18 @@ function addAltMails(mails: Map<string, AltMail>, node: PlanNode, ownName: strin
   }
 }
 
+export function craftingAlts(plans: Plan[], ownName: string): Set<string> {
+  const names = new Set<string>();
+  for (const plan of plans) {
+    for (const node of collectNodes(plan.root, [])) {
+      if (isCraftedByAlt(node, ownName) && node.crafter !== null) {
+        names.add(node.crafter);
+      }
+    }
+  }
+  return names;
+}
+
 export function altsWithSmallMails(plans: Plan[], ownName: string, stepsCost: number, supply: Supply): string[] {
   const mails = new Map<string, AltMail>();
   for (const plan of plans) {
@@ -232,12 +240,10 @@ export function altsWithSmallMails(plans: Plan[], ownName: string, stepsCost: nu
     }
   }
   const small: string[] = [];
-  if (mails.size === 0) {
-    return small;
-  }
+  const crafting = craftingAlts(plans, ownName);
   const enough = Math.min(SMALL_MAIL_LIMIT, stepsCost * SMALL_MAIL_SHARE);
   for (const [name, mail] of mails) {
-    if (!mail.crafts && mail.worth - mailPostage(mail.items).cost < enough) {
+    if (!crafting.has(name) && mail.worth - mailPostage(mail.items).cost < enough) {
       small.push(name);
     }
   }
