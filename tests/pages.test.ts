@@ -6,7 +6,8 @@ const WEB_DIRECTORY = new URL("../web/", import.meta.url);
 const PUBLIC_DIRECTORY = new URL("../web/public/", import.meta.url);
 const PAGES = ["index.html", "crafting.html", "professions.html"];
 const BUILD_STAMP = "?build=__BUILD__";
-const NEW_ISSUE_PAGE = "https://github.com/asherat/upgradinator/issues/new";
+const NEW_ISSUE_PAGE = "https://github.com/asherat/upgradinator/issues/new?body=";
+const NEW_ISSUE_TEXT = "Version: __VERSION__\nPage:\nClass and level:\nWhat's wrong:";
 
 function pageText(fileName: string): string {
   return fs.readFileSync(new URL(fileName, WEB_DIRECTORY), "utf8").replace(/\r\n/g, "\n");
@@ -53,14 +54,19 @@ test("every page ends with the same footer", function sameFooter() {
   }
 });
 
-test("the footer credits Blizzard, wago.tools and Wowhead, names the trademarks and links Report a problem", function footerCredits() {
+test("the footer credits Blizzard, wago.tools and Wowhead and names the trademarks", function footerCredits() {
   const footer = footerOf("index.html");
   assert.match(footer, /Blizzard Entertainment's Battle\.net API/);
   assert.match(footer, /<a href="https:\/\/wago\.tools">wago\.tools<\/a>/);
   assert.match(footer, /<a href="https:\/\/www\.wowhead\.com\/forever">Wowhead<\/a>/);
   assert.match(footer, /World of Warcraft and Blizzard Entertainment are trademarks of Blizzard Entertainment, Inc\./);
   assert.match(footer, /not affiliated with or endorsed by Blizzard/);
-  assert.ok(footer.includes("<a href=\"" + NEW_ISSUE_PAGE + "\">Report a problem</a>"));
+});
+
+test("Report a problem opens an issue that asks for the version, page, class and level", function reportAProblem() {
+  const [link] = attributeValues(footerOf("index.html"), /<a href="([^"]+)">Report a problem<\/a>/g);
+  assert.ok(link.startsWith(NEW_ISSUE_PAGE), link);
+  assert.equal(decodeURIComponent(link.slice(NEW_ISSUE_PAGE.length)), NEW_ISSUE_TEXT);
 });
 
 test("the footer has a privacy policy and the wowsims MIT notice", function footerPrivacyAndLicences() {
