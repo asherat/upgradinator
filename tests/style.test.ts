@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+interface StyleRule {
+  media: string;
+  selectors: string[];
+  declarations: Map<string, string>;
+}
+
+const STYLESHEET = fs.readFileSync(new URL("../web/public/style.css", import.meta.url), "utf8");
+const DARK_THEME = "@media (prefers-color-scheme: dark)";
+const TEXT_COLOURS = /^--(fg|muted|accent|error|success|gain-\w+|quality-\w+|tier-\w+|class-\w+)$/;
+const BACKGROUNDS = ["--bg", "--surface", "--surface-raised"];
+const READABLE_CONTRAST = 4.5;
+
+function declarationsIn(text: string): Map<string, string> {
+  const declarations = new Map<string, string>();
+  for (const line of text.split(";")) {
+    const colon = line.indexOf(":");
+    if (colon !== -1) {
+      declarations.set(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+    }
+  }
+  return declarations;
+}
+
+function trimmed(text: string): string {
+  return text.trim();
+}
+
+function styleRules(): StyleRule[] {
+  const rules: StyleRule[] = [];
+  let media = "";
+  let selectors: string[] = [];
+  for (const [, text, brace] of STYLESHEET.matchAll(/([^{}]*)([{}])/g)) {
+    if (brace === "}" && selectors.length > 0) {
+      rules.push({ media: media, selectors: selectors, declarations: declarationsIn(text) });
+      selectors = [];
+    } else if (brace === "}") {
+      media = "";
+    } else if (text.trim().startsWith("@")) {
+      media = text.trim();
+    } else {
+      selectors = text.split(",").map(trimmed);
+    }
+  }
+  return rules;
+}
+
+const RULES = styleRules();
+
+function declared(selector: string, property: string, media = ""): string | undefined {
+  let value: string | undefined;
+  for (const rule of RULES) {
+    if (rule.media === media && rule.selectors.includes(selector)) {
+      value = rule.declarations.get(property) ?? value;
+    }
+  }
+  return value;
+}
+
+function themeColours(media: string): Map<string, string> {
+  const colours = new Map<string, string>();
+  for (const rule of RULES) {
+    if (rule.selectors.includes(":root") && (rule.media === "" || rule.media === media)) {
+      for (const [name, value] of rule.declarations) {
+        colours.set(name, value);
+      }
+    }
+  }
+  return colours;
+}
+
+function channelLight(hexadecimal: string): number {
+  const value = parseInt(hexadecimal, 16) / 255;
+  if (value <= 0.04045) {
+    return value / 12.92;
+  }
+  return Math.pow((value + 0.055) / 1.055, 2.4);
+}
+
+function luminance(colour: string): number {
+  return 0.2126 * channelLight(colour.slice(1, 3)) + 0.7152 * channelLight(colour.slice(3, 5)) + 0.0722 * channelLight(colour.slice(5, 7));
+}
+
+function contrast(first: string, second: string): number {
+  const lights = [luminance(first), luminance(second)];
+  return (Math.max(...lights) + 0.05) / (Math.min(...lights) + 0.05);
+}
+
+function assertReadable(theme: Map<string, string>, text: string, background: string, themeName: string): void {
+  const found = contrast(theme.get(text) as string, theme.get(background) as string);
+  assert.ok(found >= READABLE_CONTRAST, text + " on " + background + " in the " + themeName + " theme is " + found.toFixed(2));
+}
+
+test("every text colour can be read on every background in both themes", function readableColours() {
+  for (const [themeName, media] of [["light", ""], ["dark", DARK_THEME]]) {
+    const theme = themeColours(media);
+    const textColours = Array.from(theme.keys()).filter(function isTextColour(name) { return TEXT_COLOURS.test(name); });
+    assert.ok(textColours.length > 20);
+    for (const text of textColours) {
+      for (const background of BACKGROUNDS) {
+        assertReadable(theme, text, background, themeName);
+      }
+    }
+    assertReadable(theme, "--accent-fg", "--accent", themeName);
+  }
+});
+
+test("the button that removes a pick you can't reach is red on a plain background, not on the pressed one", function offPathToggle() {
+  assert.equal(declared(".is-off-path .pick-toggle", "color"), "var(--gain-negative)");
+  assert.equal(declared(".is-off-path .pick-toggle", "background"), "var(--surface)");
+});

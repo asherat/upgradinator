@@ -7,16 +7,16 @@
   --border: #d8d2c6;
   --accent: #8a5a12;
   --accent-fg: #ffffff;
-  --gain-positive: #1d7a35;
+  --gain-positive: #1c7734;
   --gain-negative: #a83232;
   --error: #a83232;
-  --success: #1d7a35;
-  --quality-poor: #6f6f6f;
+  --success: #1c7734;
+  --quality-poor: #676767;
   --quality-common: #23201a;
-  --quality-uncommon: #1d8a1d;
+  --quality-uncommon: #197819;
   --quality-rare: #1f62b8;
   --quality-epic: #8a2fc9;
-  --quality-legendary: #c56300;
+  --quality-legendary: #a25100;
   --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-display: Georgia, "Times New Roman", serif;
   --radius: 6px;
@@ -26,24 +26,24 @@
   --text-h3: 1.05rem;
   --text-h2: 1.3rem;
   --text-h1: 1.6rem;
-  --tier-orange: #c46a12;
-  --tier-yellow: #a8890b;
-  --tier-green: #2f8a2f;
-  --tier-grey: #7d776c;
+  --tier-orange: #9d550e;
+  --tier-yellow: #7c6508;
+  --tier-green: #287728;
+  --tier-grey: #6b665d;
   --bar-orange: #f28c28;
   --bar-yellow: #f2cd37;
   --bar-green: #5cbf5c;
   --bar-grey: #a8a8a8;
   --tree-line: #cfc6b6;
-  --class-druid: #b85600;
-  --class-hunter: #4f7a1f;
-  --class-mage: #147fa3;
-  --class-paladin: #b8437a;
-  --class-priest: #6b6b6b;
-  --class-rogue: #857400;
+  --class-druid: #a74e00;
+  --class-hunter: #4a721d;
+  --class-mage: #12708f;
+  --class-paladin: #ad3f73;
+  --class-priest: #676767;
+  --class-rogue: #786800;
   --class-shaman: #0058b0;
   --class-warlock: #5557c2;
-  --class-warrior: #87643a;
+  --class-warrior: #836138;
   --map-pin: #b3261e;
   --scene-top: #2b241b;
   --scene-bottom: #120f0b;
@@ -81,7 +81,7 @@
     --class-paladin: #f48cba;
     --class-priest: #ffffff;
     --class-rogue: #fff468;
-    --class-shaman: #0070dd;
+    --class-shaman: #3b91f0;
     --class-warlock: #8788ee;
     --class-warrior: #c69b6d;
     --quality-poor: #9d9d9d;
@@ -3020,6 +3020,7 @@ legend {
 
 .is-off-path .pick-toggle {
   border-color: var(--gain-negative);
+  background: var(--surface);
   color: var(--gain-negative);
 }
 
