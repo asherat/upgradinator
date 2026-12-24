@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { STORAGE_KEYS } from "../../web/src/state.ts";
+import { importSettings } from "../../web/src/ui/settings.ts";
 
 function showPageBody(ids: string[]): void {
   document.body.replaceChildren(...ids.map(function placeOf(id) {
@@ -7,6 +8,13 @@ function showPageBody(ids: string[]): void {
     place.id = id;
     return place;
   }));
+}
+
+async function expectBackupLoads(): Promise<void> {
+  const backup = { characters: [{ slug: "nella-brightwater", displayName: "Nella Brightwater", hiddenItemIds: [] }], selectedCharacterSlug: "nella-brightwater", lookaheadLevels: 3 };
+  expect(document.querySelector("#settings-dialog #import-input")).not.toBe(null);
+  await importSettings(new File([JSON.stringify(backup)], "upgradinator-settings.json"));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) as string)).toMatchObject(backup);
 }
 
 beforeEach(function storeBrokenSettings() {
@@ -24,7 +32,7 @@ test("a gear page that can't start still has Settings and its folder button, so 
   await expect(import("../../web/src/main.ts")).rejects.toThrow();
   expect(document.querySelector("#settings-button")).not.toBe(null);
   expect(document.querySelector("#connect-button, #refresh-button")).not.toBe(null);
-  expect(document.querySelector("#settings-dialog #import-input")).not.toBe(null);
+  await expectBackupLoads();
 });
 
 test("a tool page that can't start still has Settings and its folder button, so a backup can be loaded", async function toolPageKeepsControls() {
@@ -33,5 +41,5 @@ test("a tool page that can't start still has Settings and its folder button, so 
   await expect(import("../../web/src/crafting.ts")).rejects.toThrow();
   expect(document.querySelector("#settings-button")).not.toBe(null);
   expect(document.querySelector("#crafting-connect-button, #crafting-refresh-button")).not.toBe(null);
-  expect(document.querySelector("#settings-dialog #import-input")).not.toBe(null);
+  await expectBackupLoads();
 });

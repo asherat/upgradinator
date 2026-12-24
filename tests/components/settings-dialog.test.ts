@@ -38,6 +38,9 @@ test("Backup itself says when a file was refused, until a good file is loaded, a
   await importSettings(new File([good], "upgradinator-settings.json"));
   await dialog.vm.$nextTick();
   expect(dialog.find("#settings-load-refused").exists()).toBe(false);
+  await importSettings(new File(["not settings"], "notes.txt"));
+  await dialog.find("#settings-dialog").trigger("close");
+  expect(dialog.find("#settings-load-refused").exists()).toBe(false);
 });
 
 test("the arrow keys, Home and End move between the Settings tabs and take the focus along", async function arrowsMoveTabs() {
