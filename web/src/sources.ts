@@ -9,7 +9,7 @@ import { patternOf, recipeById } from "./profession-recipes.ts";
 import type { CraftLearning } from "./craft-learning.ts";
 import { knowsRecipe, perkRank, professionOf } from "./state.ts";
 import { entriesFor, forgetEntries, keyedCache } from "./keyed-cache.ts";
-import { QUESTIE, REPUTATION_TIER_NAMES } from "./questie.ts";
+import { allowsRace, availableStepsAfter, isPartnerDone, questById, questChain, questPrerequisitesOf, questRequiredItems, questSpawnSets, REPUTATION_TIER_NAMES } from "./questie.ts";
 import type { ChainStep, QuestieDetails } from "./questie.ts";
 
 const CLASS_BITS: Record<string, number> = { Warrior: 1, Paladin: 2, Hunter: 4, Rogue: 8, Priest: 16, Shaman: 64, Mage: 128, Warlock: 256, Druid: 1024 };
@@ -182,7 +182,7 @@ function isForClass(classes: number, snapshot: Snapshot): boolean {
 }
 
 function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): boolean {
-  return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot) && QUESTIE.allowsRace(quest.races, snapshot.raceId);
+  return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot) && allowsRace(quest.races, snapshot.raceId);
 }
 
 export function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
@@ -233,7 +233,7 @@ function prerequisiteBlock(walk: QuestWalk, questId: number): QuestBlock {
     return known;
   }
   walk.known.set(questId, null);
-  const block = questBlock(walk, QUESTIE.questById(walk.questie, questId));
+  const block = questBlock(walk, questById(walk.questie, questId));
   walk.known.set(questId, block);
   return block;
 }
@@ -263,7 +263,7 @@ function groupPrerequisiteBlock(walk: QuestWalk, questId: number): QuestBlock {
   if (questId < 0) {
     return prerequisiteBlock(walk, -questId);
   }
-  return anyOfBlock(walk, [questId].concat(QUESTIE.questById(walk.questie, questId).exclusiveTo));
+  return anyOfBlock(walk, [questId].concat(questById(walk.questie, questId).exclusiveTo));
 }
 
 function eitherOrBlock(walk: QuestWalk, questIds: number[]): QuestBlock {
@@ -274,7 +274,7 @@ function eitherOrBlock(walk: QuestWalk, questIds: number[]): QuestBlock {
 }
 
 function wayInBlock(walk: QuestWalk, questId: number): QuestBlock {
-  const prerequisites = QUESTIE.questPrerequisites(walk.questie, questId);
+  const prerequisites = questPrerequisitesOf(walk.questie, questId);
   let block: QuestBlock = null;
   for (const prerequisite of prerequisites.group) {
     block = worseBlock(block, groupPrerequisiteBlock(walk, prerequisite));
@@ -283,7 +283,7 @@ function wayInBlock(walk: QuestWalk, questId: number): QuestBlock {
 }
 
 function questBlock(walk: QuestWalk, quest: QuestieQuest): QuestBlock {
-  if (QUESTIE.isPartnerDone(quest.exclusiveTo, walk.completed) || !questSuitsCharacter(quest, walk.snapshot)) {
+  if (isPartnerDone(quest.exclusiveTo, walk.completed) || !questSuitsCharacter(quest, walk.snapshot)) {
     return "locked";
   }
   return worseBlock(wayInBlock(walk, quest.id), questNeed(quest, walk.snapshot));
@@ -315,7 +315,7 @@ export function takeableStepsAfter(questie: QuestieDetails | null, steps: ChainS
   if (questie === null) {
     return [];
   }
-  return QUESTIE.availableStepsAfter(steps, completedQuests(snapshot), unlocked).filter(function isTakeable(step) {
+  return availableStepsAfter(steps, completedQuests(snapshot), unlocked).filter(function isTakeable(step) {
     return canTakeQuest(step, snapshot, questie);
   });
 }
@@ -378,7 +378,7 @@ export function characterChainSteps(questie: QuestieDetails | null, questId: num
   if (questie === null || !isQuestieConnected(questie)) {
     return [];
   }
-  return QUESTIE.questChain(questie, questId, factionLetterOf(snapshot.factionType)).filter(function isForCharacter(step) {
+  return questChain(questie, questId, factionLetterOf(snapshot.factionType)).filter(function isForCharacter(step) {
     return questSuitsCharacter(step, snapshot);
   });
 }
@@ -429,7 +429,7 @@ export function chainProgress(steps: ChainStep[], completed: Set<number>): Chain
   }
   function isClosed(questId: number): boolean {
     const step = stepsById.get(questId) as ChainStep;
-    return QUESTIE.isPartnerDone(step.exclusiveTo, completed);
+    return isPartnerDone(step.exclusiveTo, completed);
   }
   const progress: ChainProgress = { done: 0, total: 0 };
   const inLists = new Set<number>();
@@ -836,7 +836,7 @@ function sourcePartName(source: ItemSource, parts: GuideDungeon[], folder: Folde
     return partOfCreature(parts, source.npcId).name;
   }
   if (source.type === "quest" && source.questId !== undefined && folder.questie !== null) {
-    return questParts(parts, QUESTIE.questSpawnSets(folder.questie, source.questId)).doneIn.name;
+    return questParts(parts, questSpawnSets(folder.questie, source.questId)).doneIn.name;
   }
   return parts[0].name;
 }
@@ -919,7 +919,7 @@ export function itemDungeons(item: Item, snapshot: Snapshot, character: Characte
   return names;
 }
 
-export function skippedDungeons(character: Character): string[] {
+function skippedDungeons(character: Character): string[] {
   return character.skippedDungeons || [];
 }
 
@@ -1159,7 +1159,7 @@ function questItemsOf(questId: number, folder: FolderData): QuestItem[] {
   const entries = entriesFor(questItemIndex, [questie]);
   let items = entries.get(questId);
   if (items === undefined) {
-    items = QUESTIE.questRequiredItems(questie, questId);
+    items = questRequiredItems(questie, questId);
     entries.set(questId, items);
   }
   return items;

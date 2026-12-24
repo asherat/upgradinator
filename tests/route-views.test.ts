@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { candidateOf, questieDetails, sampleItem, slotOf } from "./helpers/fixtures.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import type { Place, QuestieDetails } from "../web/src/questie.ts";
 import { chooseZone } from "../web/src/route.ts";
 import type { PendingGap } from "../web/src/route.ts";
@@ -91,7 +91,7 @@ function prerequisitesLine(questId: number, prerequisites: number[]): string {
 
 function questDatabase(lines: string[]): QuestieDetails {
   const toc = buildToc(lines);
-  return QUESTIE.buildDetails(toc, [], { 17: "The Barrens" }, []);
+  return buildQuestieDetails(toc, [], { 17: "The Barrens" }, []);
 }
 
 function withCompletedQuests(snapshot: Snapshot, questIds: number[]): Snapshot {

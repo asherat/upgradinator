@@ -1,6 +1,12 @@
 import type { BossDrops, ItemSource, QuestItem, QuestieData, QuestieItemDetail, QuestieQuest, QuestSpawnSets, QuestSpawns } from "./types.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 
+export const QUESTIE_FILES = {
+  addonName: "QuestieDB",
+  fileName: "QuestieDB_Forever.toc",
+  dungeonFile: "support/Forever/Zones/dungeons.lua"
+};
+
 type CborValue = number | string | boolean | null | CborValue[] | CborMap;
 interface CborMap {
   [key: string]: CborValue;
@@ -201,7 +207,7 @@ function readValue(cursor: CborCursor): CborValue {
   throw new Error("Unsupported CBOR major type " + majorType);
 }
 
-function decodeCbor(bytes: Uint8Array): CborValue {
+export function decodeCbor(bytes: Uint8Array): CborValue {
   return readValue({ bytes: bytes, view: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), offset: 0 });
 }
 
@@ -725,7 +731,7 @@ function texts(values: CborValue[]): string[] {
   return found;
 }
 
-function questRequiredItems(details: QuestieDetails, questId: number): QuestItem[] {
+export function questRequiredItems(details: QuestieDetails, questId: number): QuestItem[] {
   const itemIds = firstIdsOf(entityFields(details.reader, "Quest", questId, QUEST_FIELDS.objectives)[ITEM_OBJECTIVES]);
   if (itemIds.length === 0) {
     return [];
@@ -758,7 +764,7 @@ function giverSpawns(details: QuestieDetails, questId: number, fieldIndex: numbe
   return { creatureIds: asNumbers(givers[1]), objectIds: asNumbers(givers[2]) };
 }
 
-function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSets {
+export function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSets {
   return {
     objectives: questObjectiveSpawns(details, questId),
     givers: [giverSpawns(details, questId, QUEST_FIELDS.startedBy), giverSpawns(details, questId, QUEST_FIELDS.finishedBy)]
@@ -802,7 +808,7 @@ export function trainersById(details: QuestieDetails, npcIds: number[]): Trainer
   return trainers;
 }
 
-function questStarterFor(details: QuestieDetails, questId: number, factionLetter: string): Place | null {
+export function questStarterFor(details: QuestieDetails, questId: number, factionLetter: string): Place | null {
   if (!details.starterCache) {
     details.starterCache = new Map();
   }
@@ -824,7 +830,7 @@ function questieDungeons(text: string): QuestieDungeon[] {
   return dungeons;
 }
 
-function parseDungeonEntrances(text: string, zones: Zones): Record<string, { zone: string; x: number; y: number }> {
+export function parseDungeonEntrances(text: string, zones: Zones): Record<string, { zone: string; x: number; y: number }> {
   const entrances: Record<string, { zone: string; x: number; y: number }> = {};
   for (const dungeon of questieDungeons(text)) {
     const entrance = { zone: zoneName(zones, dungeon.zoneId), x: dungeon.x, y: dungeon.y };
@@ -838,7 +844,7 @@ function parseDungeonEntrances(text: string, zones: Zones): Record<string, { zon
   return entrances;
 }
 
-function withDungeonAreas(zones: Zones, text: string): Zones {
+export function withDungeonAreas(zones: Zones, text: string): Zones {
   const known = new Set(Object.values(zones));
   const areas: Zones = {};
   for (const dungeon of questieDungeons(text)) {
@@ -851,7 +857,7 @@ function withDungeonAreas(zones: Zones, text: string): Zones {
   return Object.assign(areas, zones);
 }
 
-function questChain(details: QuestieDetails, questId: number, factionLetter: string): ChainStep[] {
+export function questChain(details: QuestieDetails, questId: number, factionLetter: string): ChainStep[] {
   const ordered: number[] = [];
   collectChain(details.reader, questId, ordered, new Set());
   const steps: ChainStep[] = [];
@@ -866,7 +872,7 @@ function questChain(details: QuestieDetails, questId: number, factionLetter: str
   return steps;
 }
 
-function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[], npcNames?: Record<string, string>): QuestieDetails {
+export function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[], npcNames?: Record<string, string>): QuestieDetails {
   const index = indexToc(text);
   if (index.entries.size === 0) {
     throw new Error("QuestieDB holds no records the planner can read.");
@@ -888,7 +894,7 @@ function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, ques
   return { version: index.version, items: items, quests: quests, reader: reader, zones: zones };
 }
 
-function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
+export function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
   for (const questId of exclusiveTo) {
     if (completed.has(questId)) {
       return true;
@@ -921,7 +927,7 @@ function isStepUnlocked(step: ChainStep, completed: Set<number>, stepsById: Map<
   return !anyInChain;
 }
 
-function availableStepsAfter(steps: ChainStep[], completed: Set<number>, unlocked: Set<number>): ChainStep[] {
+export function availableStepsAfter(steps: ChainStep[], completed: Set<number>, unlocked: Set<number>): ChainStep[] {
   const stepsById = new Map<number, ChainStep>();
   for (const step of steps) {
     stepsById.set(step.id, step);
@@ -935,11 +941,11 @@ function availableStepsAfter(steps: ChainStep[], completed: Set<number>, unlocke
   return available;
 }
 
-function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
+export function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
   return availableStepsAfter(steps, completed, completed);
 }
 
-function allowsRace(races: number, raceId: number | undefined): boolean {
+export function allowsRace(races: number, raceId: number | undefined): boolean {
   if (!races || raceId === undefined) {
     return true;
   }
@@ -950,31 +956,10 @@ function allowsRace(races: number, raceId: number | undefined): boolean {
   return Math.floor(races / bit) % 2 === 1;
 }
 
-function questById(details: QuestieDetails, questId: number): QuestieQuest {
+export function questById(details: QuestieDetails, questId: number): QuestieQuest {
   return details.quests[questId] || questInfo(details.reader, details.zones, questId);
 }
 
-function questPrerequisitesOf(details: QuestieDetails, questId: number): QuestPrerequisites {
+export function questPrerequisitesOf(details: QuestieDetails, questId: number): QuestPrerequisites {
   return prerequisitesOf(details.reader, questId);
 }
-
-export const QUESTIE = {
-  addonName: "QuestieDB",
-  fileName: "QuestieDB_Forever.toc",
-  dungeonFile: "support/Forever/Zones/dungeons.lua",
-  buildDetails: buildQuestieDetails,
-  questChain: questChain,
-  questSpawnSets: questSpawnSets,
-  availableSteps: availableSteps,
-  availableStepsAfter: availableStepsAfter,
-  isPartnerDone: isPartnerDone,
-  allowsRace: allowsRace,
-  questById: questById,
-  questPrerequisites: questPrerequisitesOf,
-  questRequiredItems: questRequiredItems,
-  questStarterFor: questStarterFor,
-  trainersById: trainersById,
-  parseDungeonEntrances: parseDungeonEntrances,
-  withDungeonAreas: withDungeonAreas,
-  decodeCbor: decodeCbor
-};

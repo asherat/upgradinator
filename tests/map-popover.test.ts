@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails, questStarterFor } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import { dungeonEntrance, enableMapPopovers, mapZone, placeForSource } from "../web/src/ui/map-popover.ts";
 import { dungeonZoneIn } from "../web/src/dungeon-places.ts";
@@ -50,7 +50,7 @@ function questieWithSources(): QuestieDetails {
     tocLine("Npc-2-S", encodeBase64({ 1: "Chief Ukorz", 4: 48, 5: 48, 6: 3, 9: 1176 })),
     tocLine("Npc-2-7", encodeBase64({ 1176: [[30, 40]] }))
   ]);
-  const details = QUESTIE.buildDetails(toc, [DROP_ITEM, VENDOR_ITEM, BOSS_ITEM], ZONES, []);
+  const details = buildQuestieDetails(toc, [DROP_ITEM, VENDOR_ITEM, BOSS_ITEM], ZONES, []);
   details.dungeonEntrances = { "Zul'Farrak": ZUL_FARRAK_ENTRANCE };
   return details;
 }
@@ -192,7 +192,7 @@ test("a zone's map pins the entrances of its own dungeons", function zoneMapPins
 
 test("the /way command names the zone and coordinates with one decimal, and a place without coordinates has none", function wayCommand() {
   const details = setUp();
-  const starter = QUESTIE.questStarterFor(details, QUEST_ID, "H");
+  const starter = questStarterFor(details, QUEST_ID, "H");
   assert.ok(starter !== null);
   assert.equal(waypointText(starter), "/way The Barrens 65.0 21.0");
   assert.equal(waypointText({ kind: "npc", name: "Wandering Trader", title: "", zone: "Tanaris", x: null, y: null }), "");

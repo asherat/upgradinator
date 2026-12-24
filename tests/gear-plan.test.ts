@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import { candidateOf, listed, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
@@ -574,7 +574,7 @@ test("a quest pick whose quest asks for items you buy adds their price to the pl
   const hood = sampleItem({ id: 61, name: "Plague Hood", sources: [{ type: "quest", questId: 901, quest: "The Hood", zone: "Eastern Plaguelands" }] });
   const { character, snapshot, state } = resetPlanner([cap, hood]);
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  state.questie = QUESTIE.buildDetails(buildToc([
+  state.questie = buildQuestieDetails(buildToc([
     tocLine("Quest-900-S", encodeBase64({ 1: "The Cap" })),
     tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""]] })),
     tocLine("Quest-900-8", encodeBase64(["Bring 2 Arcane Crystals."])),
@@ -600,7 +600,7 @@ test("a pick from a dungeon on your path goes under its leg even when it doesn't
   const { character, snapshot, state } = resetPlanner([bossHelm, questBoots], { playstyle: "dungeons", route: { startLevel: 17, legs: [{ zone: "The Deadmines", toLevel: 22 }] } });
   snapshot.level = 17;
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  state.questie = QUESTIE.buildDetails(buildToc([
+  state.questie = buildQuestieDetails(buildToc([
     tocLine("Quest-902-S", encodeBase64({ 1: "Red Silk Bandanas" })),
     tocLine("Quest-902-10", encodeBase64({ 3: [[5000, ""]] })),
     tocLine("Quest-902-8", encodeBase64(["Bring 2 Arcane Crystals."])),

@@ -1,10 +1,9 @@
 import "./legacy.ts";
 import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, keptAddonCharacters, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
-import { QUESTIE } from "./questie.ts";
-import type { QuestieDetails } from "./questie.ts";
+import { buildQuestieDetails, parseDungeonEntrances, QUESTIE_FILES, withDungeonAreas } from "./questie.ts";
 import { state } from "./state.ts";
 import type { FolderSource } from "./state.ts";
-import { TSM } from "./tsm.ts";
+import { parseDisenchantTable, readTsmPrices, TSM_FILES } from "./tsm.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
 import type { AccountSaveTime } from "./wow-folder.ts";
 
@@ -78,7 +77,7 @@ async function addonFileText(addons: FileSystemDirectoryHandle | null, addonName
 
 async function readQuestieFile(places: FolderPlaces): Promise<void> {
   const addons = await places.addons;
-  const file = await WOW_FOLDER.openAddonFile(addons, QUESTIE.addonName, QUESTIE.fileName);
+  const file = await WOW_FOLDER.openAddonFile(addons, QUESTIE_FILES.addonName, QUESTIE_FILES.fileName);
   if (isAsRead(file, state.questie)) {
     return;
   }
@@ -87,16 +86,16 @@ async function readQuestieFile(places: FolderPlaces): Promise<void> {
     state.questie = null;
     return;
   }
-  const dungeonText = await addonFileText(addons, QUESTIE.addonName, QUESTIE.dungeonFile);
-  const zones = QUESTIE.withDungeonAreas(window.FOREVER_ZONES, dungeonText);
-  const details = QUESTIE.buildDetails(questieFile.text, pageScope.questieItemIds(), zones, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS, window.FOREVER_NPC_NAMES) as QuestieDetails;
+  const dungeonText = await addonFileText(addons, QUESTIE_FILES.addonName, QUESTIE_FILES.dungeonFile);
+  const zones = withDungeonAreas(window.FOREVER_ZONES, dungeonText);
+  const details = buildQuestieDetails(questieFile.text, pageScope.questieItemIds(), zones, pageScope.questieQuestIds(), window.FOREVER_NPC_ZONES, window.FOREVER_BOSS_DROPS, window.FOREVER_NPC_NAMES);
   details.modifiedAt = questieFile.modifiedAt;
-  details.dungeonEntrances = QUESTIE.parseDungeonEntrances(dungeonText, window.FOREVER_ZONES);
+  details.dungeonEntrances = parseDungeonEntrances(dungeonText, window.FOREVER_ZONES);
   state.questie = details;
 }
 
 async function readTsmFromFolder(places: FolderPlaces): Promise<void> {
-  const file = await WOW_FOLDER.openAddonFile(await places.addons, TSM.addonName, TSM.fileName);
+  const file = await WOW_FOLDER.openAddonFile(await places.addons, TSM_FILES.addonName, TSM_FILES.fileName);
   if (isAsRead(file, state.tsm) && !hasPricesOfAnotherScope()) {
     return;
   }
@@ -106,7 +105,7 @@ async function readTsmFromFolder(places: FolderPlaces): Promise<void> {
     return;
   }
   const scope = pageScope.currentPriceScope();
-  state.tsm = Object.assign(TSM.readPrices(tsmFile.text, scope.ruleset, scope.faction), { modifiedAt: tsmFile.modifiedAt });
+  state.tsm = Object.assign(readTsmPrices(tsmFile.text, scope.ruleset, scope.faction), { modifiedAt: tsmFile.modifiedAt });
 }
 
 export function hasPricesOfAnotherScope(): boolean {
@@ -119,7 +118,7 @@ export function hasPricesOfAnotherScope(): boolean {
 
 async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
   const addons = await places.addons;
-  const file = await WOW_FOLDER.openAddonFile(addons, TSM.mainAddonName, TSM.disenchantFile);
+  const file = await WOW_FOLDER.openAddonFile(addons, TSM_FILES.mainAddonName, TSM_FILES.disenchantFile);
   if (isAsRead(file, state.disenchant)) {
     return;
   }
@@ -128,8 +127,8 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
     state.disenchant = null;
     return;
   }
-  const excludedText = await addonFileText(addons, TSM.mainAddonName, TSM.nonDisenchantableFile);
-  state.disenchant = Object.assign(TSM.readDisenchanting(disenchantFile.text, excludedText), { modifiedAt: disenchantFile.modifiedAt });
+  const excludedText = await addonFileText(addons, TSM_FILES.mainAddonName, TSM_FILES.nonDisenchantableFile);
+  state.disenchant = Object.assign(parseDisenchantTable(disenchantFile.text, excludedText), { modifiedAt: disenchantFile.modifiedAt });
 }
 
 function noteAddonVersion(): void {
@@ -227,7 +226,7 @@ export function sourceStatus(source: DataSource): SourceStatus {
   return "missing";
 }
 
-export const SETUP_ADDONS = [ADDON_FOLDER, QUESTIE.addonName];
+export const SETUP_ADDONS = [ADDON_FOLDER, QUESTIE_FILES.addonName];
 
 async function checkFolder(places: FolderPlaces): Promise<void> {
   const isGameFolder = await WOW_FOLDER.isGameFolder(places.root);

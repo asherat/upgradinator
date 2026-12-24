@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { averageMaterialCost, canTakeQuest, questLogQuests, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
@@ -229,7 +229,7 @@ test("a quest that asks for items you can buy costs those items: shown as Mats, 
   const cap = sampleItem({ id: 60, sources: [{ type: "quest", questId: 900, quest: "The Cap", zone: "Eastern Plaguelands" }] });
   const { character, snapshot, state } = resetPlanner([cap], { maxGoldPerUpgrade: 20 });
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  state.questie = QUESTIE.buildDetails(buildToc([
+  state.questie = buildQuestieDetails(buildToc([
     tocLine("Quest-900-S", encodeBase64({ 1: "The Cap" })),
     tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""], [5001, ""]] })),
     tocLine("Quest-900-8", encodeBase64(["Bring 3 Arcane Crystals and the Sealed Letter."])),
@@ -602,7 +602,7 @@ test("imported settings that skip or route through a split instance name its par
   assert.deepEqual(state.settings.characters[0].route?.legs, [{ zone: "Lower Blackrock Spire", toLevel: 58 }]);
 });
 
-function scarletQuestie(): ReturnType<typeof QUESTIE.buildDetails> {
+function scarletQuestie(): ReturnType<typeof buildQuestieDetails> {
   const toc = buildToc([
     tocLine("Quest-1053-S", encodeBase64({ 1: "In the Name of the Light", 4: 34, 5: 40, 17: 796 })),
     tocLine("Quest-1053-10", encodeBase64([[[3974], [3975]]])),
@@ -612,7 +612,7 @@ function scarletQuestie(): ReturnType<typeof QUESTIE.buildDetails> {
     tocLine("Quest-7462-2", encodeBase64([[14358]])),
     tocLine("Quest-7462-3", encodeBase64({ 2: [179517] }))
   ]);
-  return QUESTIE.buildDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1049, 1053, 7462]);
+  return buildQuestieDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1049, 1053, 7462]);
 }
 
 test("a dungeon quest counts from its required level, but not before its part opens", function dungeonQuestCountsFromRequiredLevel() {
@@ -1011,7 +1011,7 @@ test("a small upgrade you could buy now doesn't get the lower bar for a free dro
 
 function questWithMaterials(questId: number, itemId: number): QuestieDetails {
   window.FOREVER_CRAFTING_ITEMS = { [itemId]: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  return QUESTIE.buildDetails(buildToc([
+  return buildQuestieDetails(buildToc([
     tocLine("Quest-" + questId + "-S", encodeBase64({ 1: "Quest " + questId })),
     tocLine("Quest-" + questId + "-10", encodeBase64({ 3: [[itemId, ""]] })),
     tocLine("Quest-" + questId + "-8", encodeBase64(["Bring 2 Arcane Crystals."])),
@@ -1053,7 +1053,7 @@ test("a pick only quests give goes under the quest on your path, though it asks 
   const boots = sampleItem({ id: 145, name: "Quest Boots", slot: "FEET", sources: [questSource(920, "Far Quest", "Winterspring"), questSource(913, "Sand Quest", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([boots], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   window.FOREVER_CRAFTING_ITEMS = { 5003: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  state.questie = QUESTIE.buildDetails(buildToc([
+  state.questie = buildQuestieDetails(buildToc([
     tocLine("Quest-920-S", encodeBase64({ 1: "Far Quest" })),
     tocLine("Quest-913-S", encodeBase64({ 1: "Sand Quest" })),
     tocLine("Quest-913-10", encodeBase64({ 3: [[5003, ""]] })),
@@ -1426,15 +1426,15 @@ test("whether a quest can be taken is worked out again for a new snapshot", func
 
 test("a quest's race mask is read the way QuestieDB writes it, Forever's Skyborne races included, and an unknown race or a save without one isn't filtered", function readsRaceMasks() {
   const hordeWithSkyborne = 2 + 16 + 32 + 128 + 8589934592;
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 5), true);
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 96), true);
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 95), false);
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 1), false);
-  assert.equal(QUESTIE.allowsRace(32, 6), true);
-  assert.equal(QUESTIE.allowsRace(32, 2), false);
-  assert.equal(QUESTIE.allowsRace(0, 2), true);
-  assert.equal(QUESTIE.allowsRace(32, 99), true);
-  assert.equal(QUESTIE.allowsRace(32, undefined), true);
+  assert.equal(allowsRace(hordeWithSkyborne, 5), true);
+  assert.equal(allowsRace(hordeWithSkyborne, 96), true);
+  assert.equal(allowsRace(hordeWithSkyborne, 95), false);
+  assert.equal(allowsRace(hordeWithSkyborne, 1), false);
+  assert.equal(allowsRace(32, 6), true);
+  assert.equal(allowsRace(32, 2), false);
+  assert.equal(allowsRace(0, 2), true);
+  assert.equal(allowsRace(32, 99), true);
+  assert.equal(allowsRace(32, undefined), true);
 });
 
 test("a quest reward counts only for a race the quest allows", function countsQuestsForTheRace() {
@@ -1531,7 +1531,7 @@ function chainHelmQuestie(lines: string[]): QuestieDetails {
     tocLine("Item-176-S", encodeBase64({ 1: "Chain Helm" })),
     tocLine("Item-176-6", encodeBase64([912]))
   ].concat(lines));
-  return QUESTIE.buildDetails(toc, [176], { 17: "The Barrens" }, [910, 911, 912]);
+  return buildQuestieDetails(toc, [176], { 17: "The Barrens" }, [910, 911, 912]);
 }
 
 test("a quest's ways in follow Questie: a needed quest whose either-or partner is done counts as done, an either-or step that is locked out closes it", function followsQuestieWaysIn() {

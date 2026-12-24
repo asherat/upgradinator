@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { QUESTIE } from "./questie.ts";
+import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonByName, dungeonPartsForArea, questParts } from "./route.ts";
 import { canTakeQuest, chainProgress, characterChainSteps, completedQuests, questPickUpLevel, takeableStepsAfter } from "./sources.ts";
@@ -42,7 +42,7 @@ function isPickedUpBeforePart(questie: QuestieDetails, questId: number, dungeon:
   if (parts.length < 2) {
     return true;
   }
-  return questParts(parts, QUESTIE.questSpawnSets(questie, questId)).pickUpBefore.name === dungeon.name;
+  return questParts(parts, questSpawnSets(questie, questId)).pickUpBefore.name === dungeon.name;
 }
 
 function placesByCount(counts: Map<string, number>): string[] {

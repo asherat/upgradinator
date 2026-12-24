@@ -5,7 +5,7 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { questieDetails, questieItem } from "./helpers/fixtures.ts";
 import { defaultCraftingList } from "../web/src/crafting-plan.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import type { ItemSource } from "../web/src/types.ts";
@@ -56,7 +56,7 @@ function prefixes(view: RecipeSourceView): string[] {
 
 function questieFromToc(lines: string[], itemIds: number[]): QuestieDetails {
   const toc = buildToc(lines);
-  return QUESTIE.buildDetails(toc, itemIds, ZONES, []);
+  return buildQuestieDetails(toc, itemIds, ZONES, []);
 }
 
 test("a pattern sold by a vendor names the pattern, the vendor with a Wowhead link, the zone and the spot on the map", function patternFromVendor() {

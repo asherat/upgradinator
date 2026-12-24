@@ -37,9 +37,4 @@ declare global {
     FOREVER_BOSS_DROPS?: BossDrops[];
     showDirectoryPicker?: (options: { id: string; mode: string }) => Promise<FileSystemDirectoryHandle>;
   }
-
-}
-
-export function exposeForDebugging(module: Record<string, unknown>): void {
-  Object.assign(window, module);
 }

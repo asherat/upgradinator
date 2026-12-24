@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { sampleItem, tsmPrices } from "./helpers/fixtures.ts";
 import { placeUpgradeCounts } from "../web/src/upgrades.ts";
 import { resetSourceCaches } from "../web/src/sources.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { zoneChoicesView } from "../web/src/ui/route-views.ts";
 import type { GuideZone, Item, ItemSource } from "../web/src/types.ts";
@@ -111,7 +111,7 @@ test("a suggestion's count follows the upgrade list as if that zone were your ne
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 3, state).Westfall, 2, "the chest usable at 20 is past a 3-level look-ahead; the neck clears 2.5% as a free upgrade on the way");
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 3);
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  state.questie = QUESTIE.buildDetails(buildToc([
+  state.questie = buildQuestieDetails(buildToc([
     tocLine("Quest-101-S", encodeBase64({ 1: "Quest 101" })),
     tocLine("Quest-102-S", encodeBase64({ 1: "Quest 102" })),
     tocLine("Quest-103-S", encodeBase64({ 1: "Quest 103" })),

@@ -13,7 +13,7 @@ import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
 import { factionLetterOf, formatMoney, isListed, priceFor, qualityClass, unitCost } from "../prices.ts";
-import { CREATURE_RANK, QUESTIE } from "../questie.ts";
+import { CREATURE_RANK, questStarterFor } from "../questie.ts";
 import { selectedPlayer, snapshotOf, state } from "../state.ts";
 import { itemTypeText, statLabel, withItemType } from "./tooltip.ts";
 import type { Tooltip, TooltipLine } from "./tooltip.ts";
@@ -460,7 +460,7 @@ export function sourcePlace(source: ItemSource): PlaceOnMap | null {
     if (state.questie === null || !state.questie.reader || source.questId === undefined) {
       return null;
     }
-    const starter = QUESTIE.questStarterFor(state.questie, source.questId, selectedSideLetter());
+    const starter = questStarterFor(state.questie, source.questId, selectedSideLetter());
     if (starter === null || !starter.zone) {
       return null;
     }

@@ -311,7 +311,7 @@ function craftedItemIds(groups: PlanGroup[]): number[] {
   return itemIds;
 }
 
-export function craftAllHref(itemIds: number[]): string {
+function craftAllHref(itemIds: number[]): string {
   return "crafting.html#items=" + itemIds.map(function withQuantity(itemId) {
     return itemId + ":1";
   }).join(",");

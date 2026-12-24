@@ -714,7 +714,7 @@ export function isWeaponSlot(slotDefinition: SlotDefinition): boolean {
   return slotDefinition.key === "MAIN_HAND" || slotDefinition.key === "OFF_HAND";
 }
 
-export function isOffHandBehindTwoHander(slotDefinition: SlotDefinition, snapshot: Snapshot): boolean {
+function isOffHandBehindTwoHander(slotDefinition: SlotDefinition, snapshot: Snapshot): boolean {
   return slotDefinition.key === "OFF_HAND" && wearsTwoHander(snapshot);
 }
 
