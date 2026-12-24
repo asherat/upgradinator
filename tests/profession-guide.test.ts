@@ -2224,6 +2224,24 @@ test("an alt mails all its crafts make, so a later step's spare never needs a se
   assert.deepEqual(stageRows(saved, null, character)[0].groups.map(function nameOf(group) { return group.name; }), ["Test Hero"]);
 });
 
+test("an alt that crafts with a part another alt makes collects that alt's mail first", function altCollectsCraftedParts() {
+  const character = setUp(Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, { recipes: SHIRTS_FROM_SMELTED_BOLTS.recipes.map(function smithsMakeBolts(recipe) {
+    if (recipe.itemId === BOLT) {
+      return Object.assign({}, recipe, { profession: "Blacksmithing" });
+    }
+    return recipe;
+  }) }));
+  addMiner("Horde", [7]);
+  state.settings.characters.push({ slug: "alt-forger", displayName: "Alt Forger", hiddenItemIds: [] });
+  state.snapshots["alt-forger"] = Object.assign({}, state.snapshots["alt-smith"], { professions: [{ name: "Blacksmithing", skillPoints: 100, recipeIds: [6] }] });
+  const guide = guideOf({ from: 1, to: 5, steps: [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })] });
+  assert.deepEqual(describeGroups(stageRows(savedPlan(guide), null, character)[0].groups), [
+    [1, "Alt Smith", "log in, buy, craft, mail", [["Buy", "on the auction house", [["2×", WOOL]]], ["Craft", "", [["2×", DUST]]], ["Mail to Alt Forger", "postage for 1 stack", [["2×", DUST, "2 crafted"]]]], []],
+    [2, "Alt Forger", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Alt Smith", "", [["2×", DUST]]], ["Buy", "on the auction house", [["2×", LINEN]]], ["Craft", "makes 4, 2 per craft", [["2×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
+    [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Forger", "", [["4×", BOLT]]]], []]
+  ]);
+});
+
 test("your crafter mails an alt what it holds of the materials that alt crafts with, first of all", function crafterMailsAlt() {
   const inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [LINEN]: 3 } }), inventoryCharacter("Alt Smith", {})]);
   const character = setUp(Object.assign({ inventory: inventory }, SHIRTS_FROM_BOLTS));
