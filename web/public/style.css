@@ -256,7 +256,7 @@ button.link {
 
 button:disabled {
   opacity: 0.6;
-  cursor: progress;
+  cursor: default;
 }
 
 :focus-visible {
@@ -678,7 +678,8 @@ button:disabled {
 
 .sources {
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
   font-size: var(--text-sm);
 }
 

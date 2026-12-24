@@ -139,3 +139,8 @@ test("the crafting search shows an item's tooltip inside its list, so the window
   assert.equal(declared(".item-search-tooltip", "right"), "8px");
   assert.equal(declared(".item-search-tooltip", "left"), undefined);
 });
+
+test("sources in the gear plan have an icon and no bullet, and a disabled button doesn't look busy", function plainSourcesAndButtons() {
+  assert.equal(declared(".sources", "list-style"), "none");
+  assert.equal(declared("button:disabled", "cursor"), "default");
+});
