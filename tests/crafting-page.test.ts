@@ -8,6 +8,7 @@ import { aggregatePlans, defaultCraftingList } from "../web/src/crafting-plan.ts
 import type { CraftingEntry, Inventory, Plan, PlanNode, Recipe } from "../web/src/crafting-plan.ts";
 import { STORAGE_KEYS } from "../web/src/state.ts";
 import type { PlannerState } from "../web/src/state.ts";
+import type { Snapshot } from "../web/src/types.ts";
 import { crafting, loadCraftingList, saveCraftingList } from "../web/src/ui/crafting-settings.ts";
 import { ICON_PATHS } from "../web/src/ui/icons.ts";
 import type { MaterialChoice } from "../web/src/ui/material-choice.ts";
@@ -249,26 +250,19 @@ test("a crafted item that binds on pickup is flagged, since only the crafter can
   assert.deepEqual(requirements.recipes.map(function rowOf(row) { return [row.key, row.profession, row.itemId]; }), [["recipe-3", "Leatherworking recipe: ", BELT]]);
 });
 
-test("the crafter list names each character with the profession and its skill once, on this side only", function crafterRows() {
-  const state = setUp({
-    entries: [],
-    inventory: inventoryOf([
-      inventoryCharacter("Mira Stonebrook", { professions: [{ name: "Leatherworking", level: 225, maxLevel: 300, recipeIds: [] }, { name: "Skinning", level: 230, maxLevel: 300, recipeIds: [] }] }),
-      inventoryCharacter("Test Hero", { professions: [{ name: "Leatherworking", level: 151, maxLevel: 225, recipeIds: [] }] }),
-      inventoryCharacter("Ally Tanner", { faction: "Alliance", professions: [{ name: "Leatherworking", level: 300, maxLevel: 300, recipeIds: [] }] })
-    ])
-  });
+function snapshotWith(faction: string, professions: { name: string; skillPoints: number }[]): Snapshot {
+  return { level: 30, className: "Rogue", factionType: faction.toUpperCase(), faction: faction, ruleset: "Normal", equipment: {}, professions: professions, reputations: {} } as Snapshot;
+}
+
+test("the crafter list names each character with the profession and its skill, on this side only", function crafterRows() {
+  const state = setUp({ entries: [] });
+  state.settings.characters.push({ slug: "mira", displayName: "Mira Stonebrook" }, { slug: "ally", displayName: "Ally Tanner" });
+  state.snapshots.mira = snapshotWith("Horde", [{ name: "Leatherworking", skillPoints: 225 }, { name: "Skinning", skillPoints: 230 }]);
+  state.snapshots.ally = snapshotWith("Alliance", [{ name: "Leatherworking", skillPoints: 300 }]);
   state.snapshots["test-hero"].professions = [{ name: "Leatherworking", skillPoints: 150 }, { name: "Tailoring" }];
-  assert.deepEqual(crafterRow("Leatherworking"), { profession: "Leatherworking", names: "Mira Stonebrook (225), Test Hero (151)", classes: "summary-value" });
+  assert.deepEqual(crafterRow("Leatherworking"), { profession: "Leatherworking", names: "Test Hero (150), Mira Stonebrook (225)", classes: "summary-value" });
   assert.deepEqual(crafterRow("Tailoring"), { profession: "Tailoring", names: "Test Hero", classes: "summary-value" });
   assert.deepEqual(crafterRow("Alchemy"), { profession: "Alchemy", names: "none of your characters", classes: "summary-value verdict-bad" });
-  state.inventory = null;
-  assert.equal(crafterRow("Leatherworking").names, "Test Hero (150)");
-  state.snapshots["test-hero"].faction = "Alliance";
-  crafting.list.scope = "Normal|Horde";
-  state.settings.characters.push({ slug: "pell", displayName: "Pell" });
-  state.snapshots.pell = { level: 30, className: "Rogue", factionType: "HORDE", faction: "Horde", ruleset: "Normal", equipment: {}, professions: [{ name: "Leatherworking", skillPoints: 90 }], reputations: {} };
-  assert.equal(crafterRow("Leatherworking").names, "Pell (90)");
 });
 
 test("a ruleset and faction picked on the crafting page holds only while its tab is open", function scopeForOpenTab() {

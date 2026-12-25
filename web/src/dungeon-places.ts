@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import type { QuestieDetails } from "./questie.ts";
-import { instanceNameOf } from "./route.ts";
+import { dungeonByName, instanceNameOf } from "./route.ts";
 
 export interface DungeonEntrance {
   zone: string;
@@ -8,18 +8,34 @@ export interface DungeonEntrance {
   y: number;
 }
 
+function entranceNamed(entrances: Record<string, DungeonEntrance>, areaName: string): DungeonEntrance | null {
+  if (entrances[areaName]) {
+    return entrances[areaName];
+  }
+  for (const name of Object.keys(entrances)) {
+    if (name.startsWith(areaName + ":")) {
+      return entrances[name];
+    }
+  }
+  return null;
+}
+
+function areasOf(dungeonName: string): string[] {
+  const dungeon = dungeonByName(dungeonName);
+  if (dungeon === null) {
+    return [dungeonName];
+  }
+  return dungeon.areas;
+}
+
 export function dungeonEntranceIn(questie: QuestieDetails | null, dungeonName: string | undefined): DungeonEntrance | null {
   if (questie === null || !questie.dungeonEntrances || !dungeonName) {
     return null;
   }
-  const entrances = questie.dungeonEntrances;
-  const instanceName = instanceNameOf(dungeonName);
-  if (entrances[instanceName]) {
-    return entrances[instanceName];
-  }
-  for (const name of Object.keys(entrances)) {
-    if (name.startsWith(instanceName + ":")) {
-      return entrances[name];
+  for (const areaName of areasOf(dungeonName)) {
+    const entrance = entranceNamed(questie.dungeonEntrances, areaName);
+    if (entrance !== null) {
+      return entrance;
     }
   }
   return null;

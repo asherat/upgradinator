@@ -9,6 +9,7 @@ import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
 import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
+import { setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { missingDataNotices, toolPageNotices } from "../web/src/ui/missing-data.ts";
 import { useFolderScope } from "../web/src/folder-data.ts";
 import { isPvpRuleset } from "../web/src/scoring.ts";
@@ -64,7 +65,7 @@ function heroRecord(name: string, pvp: string): string[] {
     "[\"reputations\"] = {",
     "[76] = {", "[\"reaction\"] = 6,", "[\"standing\"] = 11645,", "},",
     "},",
-    "[\"legacy\"] = {", "[\"perks\"] = {", "[110450] = {", "[\"name\"] = \"Bartering\",", "[\"rank\"] = 2,", "[\"maxRank\"] = 2,", "},", "},", "[\"pointsSpent\"] = 2,", "[\"pointsEarned\"] = 9,", "},",
+    "[\"legacy\"] = {", "[\"perks\"] = {", "[110450] = {", "[\"name\"] = \"Bartering\",", "[\"rank\"] = 2,", "},", "},", "},",
     "[\"completedQuestIds\"] = {", "2,", "25,", "},",
     "[\"questLog\"] = {",
     "{", "[\"questId\"] = 624,", "[\"complete\"] = true,", "},",
@@ -96,6 +97,18 @@ test("reads the characters of a CRLF saved variables file", function readsTheCha
   assert.equal(characters[0].slug, "test-hero");
   assert.equal(characters[0].displayName, "Test Hero");
   assert.equal(characters[0].savedAt, 1795956253000);
+});
+
+test("a character saved before the addon could read its level, a /reload seconds after logging in, isn't listed yet", function skipsHalfSavedCharacters() {
+  const { state } = resetPlanner();
+  const halfSaved = heroRecord("New", "true").filter(function isNotLevel(line) {
+    return !line.startsWith("[\"level\"]");
+  });
+  rememberAddonCharacters(parseAddonSave(savedFile([halfSaved, heroRecord("Test", "true")])));
+  assert.deepEqual(Object.keys(state.snapshots), ["test-hero"]);
+  assert.equal(setupStepsView().steps[2].note, "Found 1 character");
+  assert.deepEqual(parseAddonSave(savedFile([halfSaved])), []);
+  localStorage.clear();
 });
 
 test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInto() {
@@ -151,7 +164,7 @@ function heroWithDetails(): string[] {
   });
   const details = ["[\"equipmentDetails\"] = {"].concat(
     detailLines("BACK", CLOAK_LINK, { name: "Hawk Cloak", quality: 2, itemLevel: 35, requiredLevel: 30, itemType: "Armor", itemSubType: "Cloth", equipLocation: "INVTYPE_CLOAK" }, { ITEM_MOD_STRENGTH_SHORT: 3, RESISTANCE0_NAME: 23, ITEM_MOD_AGILITY_SHORT: 7 }),
-    detailLines("MAIN_HAND", STAFF_LINK, { name: "Old Staff", quality: 2, itemLevel: 30, requiredLevel: 25, itemType: "Weapon", itemSubType: "Staves", equipLocation: "INVTYPE_2HWEAPON" }, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT: 15.17241382598877, ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT: 6, ITEM_MOD_SPELL_POWER_SHORT: 26, RESISTANCE5_NAME: 5 }),
+    detailLines("MAIN_HAND", STAFF_LINK, { name: "Old Staff", quality: 2, itemLevel: 30, requiredLevel: 25, itemType: "Weapon", itemSubType: "Staves", equipLocation: "INVTYPE_2HWEAPON" }, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT: 15.17241382598877, ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT: 6, ITEM_MOD_PHYSICAL_DAMAGE_DONE_SHORT: 2, ITEM_MOD_SPELL_POWER_SHORT: 26, RESISTANCE5_NAME: 5 }),
     detailLines("SHIRT", "|cnIQ1:|Hitem:301::::::::44:1484::75:::::::|h[Other Shirt]|h|r", { name: "Other Shirt", quality: 1, equipLocation: "INVTYPE_BODY" }, { ITEM_MOD_STAMINA_SHORT: 9 }),
     ["},"]
   );
@@ -172,7 +185,7 @@ test("gear the planner's item data lacks gets the stats the addon read in game",
   const staff = worn(snapshot, "MAIN_HAND");
   assert.equal(staff.slot, "TWOHWEAPON");
   assert.deepEqual(staff.weapon, { damagePerSecond: 15.17 });
-  assert.deepEqual(staff.stats, { BONUS_STAT_SHADOW_DAMAGE_DONE: 6, SPELL_POWER: 26 });
+  assert.deepEqual(staff.stats, { BONUS_STAT_SHADOW_DAMAGE_DONE: 6, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 2, SPELL_POWER: 26 });
   assert.deepEqual(worn(snapshot, "SHIRT").stats, {});
   assert.deepEqual(worn(snapshot, "FEET").stats, { INTELLECT: 4, SPIRIT: 4 });
 });
@@ -313,7 +326,7 @@ test("professions and perks are known by their IDs, so a game in another languag
     return line.replace("[\"name\"] = \"Leatherworking\",", "[\"name\"] = \"Lederverarbeitung\", [\"skillLineId\"] = 165,").replace("[\"className\"] = \"Druid\",", "[\"className\"] = \"Druide\",").replace("[\"factionName\"] = \"Horde\",", "[\"factionName\"] = \"Horda\",");
   });
   const perkStart = german.indexOf("[110450] = {");
-  german.splice(perkStart, 4, "[110286] = {", "[\"name\"] = \"Feilschen\",", "[\"rank\"] = 2,", "[\"maxRank\"] = 2,", "},", "[110290] = {", "[\"name\"] = \"Überstunden\",", "[\"rank\"] = 3,", "[\"maxRank\"] = 5,");
+  german.splice(perkStart, 3, "[110286] = {", "[\"name\"] = \"Feilschen\",", "[\"rank\"] = 2,", "},", "[110290] = {", "[\"name\"] = \"Überstunden\",", "[\"rank\"] = 3,");
   const characters = parseAddonSave(savedFile([german]));
   assert.deepEqual(characters[0].perks, { Bartering: 2, "Working Overtime": 3 });
   const snapshot = addonSnapshot(characters[0]);
@@ -333,7 +346,7 @@ test("what the addon saved in bags, bank and mailbox is the characters' inventor
   const hero = inventory.characters["Test Hero"];
   assert.deepEqual([hero.faction, hero.ruleset, hero.classKey, hero.money], ["Horde", "PvP", "DRUID", 5000]);
   assert.deepEqual([hero.bags, hero.bank, hero.mail], [{ 2589: 25 }, { 2592: 10 }, {}]);
-  assert.deepEqual(hero.professions, [{ name: "Leatherworking", level: 165, maxLevel: 225, recipeIds: [2149, 2152] }]);
+  assert.deepEqual(hero.professions, [{ name: "Leatherworking", recipeIds: [2149, 2152] }]);
 });
 
 test("mail a character sent counts in the receiver's mailbox until the receiver next opens it", function mailOnItsWay() {
@@ -385,7 +398,6 @@ test("a removed character is left out, its inventory too, until the addon saves 
   assert.equal(state.snapshots["other-hero"], undefined);
   assert.equal(state.settings.selectedCharacterSlug, "test-hero");
   assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero"]);
-  assert.equal(state.inventory?.modifiedAt, savedSeconds * 1000);
   assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero"]);
   const newer = withBags(heroRecord("Other", "true")).map(function savedLater(line) { return line.replace(String(savedSeconds), String(savedSeconds + 60)); });
   rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), newer])));
@@ -393,20 +405,6 @@ test("a removed character is left out, its inventory too, until the addon saves 
   assert.deepEqual(namesOf(listedCharacters()), ["Test Hero", "Other Hero"]);
   assert.equal(state.settings.removedCharacters["other-hero"], undefined);
   assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero", "Other Hero"]);
-});
-
-test("a removed character's later save doesn't move the inventory's time", function aRemovedSaveKeepsTheTime() {
-  const { state } = resetPlanner(CATALOG);
-  const savedSeconds = 1795956253;
-  function withBags(record: string[]): string[] {
-    const holding = record.slice();
-    holding.splice(holding.length - 1, 0, "[\"bags\"] = {", "[2589] = 5,", "},");
-    return holding;
-  }
-  const later = withBags(heroRecord("Other", "true")).map(function savedLater(line) { return line.replace(String(savedSeconds), String(savedSeconds + 30)); });
-  rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), later])));
-  state.settings.removedCharacters = { "other-hero": (savedSeconds + 60) * 1000 };
-  assert.equal(addonInventory(state.addonCharacters)?.modifiedAt, savedSeconds * 1000);
 });
 
 test("removing a character in the settings leaves its bags out at once, and Undo brings them back", function removingLeavesBagsOut() {
@@ -433,6 +431,20 @@ test("removing a character in the settings leaves its bags out at once, and Undo
   state.inventory = null;
   removeCharacter("other-hero");
   assert.equal(state.inventory, null);
+});
+
+test("a character saved while the PC's clock was ahead can still be removed", function removesSaveFromTheFuture() {
+  const { state } = resetPlanner(CATALOG);
+  usePageRedraw(function noRedraw() {
+    return;
+  });
+  const characters = parseAddonSave(savedFile([heroRecord("Test", "true"), heroRecord("Other", "false")]));
+  characters[1].savedAt = Date.now() + 2 * 60 * 60 * 1000;
+  rememberAddonCharacters(characters);
+  removeCharacter("other-hero");
+  assert.deepEqual(Object.keys(state.snapshots), ["test-hero"]);
+  undoRemoval();
+  assert.deepEqual(Object.keys(state.snapshots), ["test-hero", "other-hero"]);
 });
 
 test("a removal still leaves the bags out after the folder permission lapses, and a backup without it brings them back", async function removalAfterPermissionLapse() {

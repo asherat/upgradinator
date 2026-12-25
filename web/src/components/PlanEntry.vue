@@ -30,7 +30,7 @@ function remove(): void {
     </div>
     <div v-if="entry.offPathNote" class="option-off-path-note">{{ entry.offPathNote }}</div>
     <div v-if="entry.trainingNote" class="option-off-path-note">{{ entry.trainingNote }}</div>
-    <div v-if="entry.patternNote" class="option-off-path-note">{{ entry.patternNote }}</div>
+    <div v-if="entry.reputationNote" class="option-off-path-note">{{ entry.reputationNote }}</div>
     <QuestSteps v-if="view.quest" :quest-id="view.quest.questId" :quest-name="view.quest.name" :snapshot="snapshot" />
     <ul v-else-if="view.sourceLine" class="sources"><SourceLine :source="view.sourceLine" /></ul>
     <div v-if="view.price !== null" class="plan-entry-price">{{ view.priceLabel }}<MoneyAmount :copper="view.price" /></div>

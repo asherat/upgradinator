@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { candidateOf, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
+import { candidateOf, listed, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import type { CraftSource, Item, Swing } from "../web/src/types.ts";
 import { comparisonTooltip, creatureLevelText, creatureRankText, describeSource, effectNote, gainView, itemTooltip, joinDetails, missingReputationText, offPathText, optionSubtitle, questLevelText, questPrefix, routeBadge, rowPrices, slotGainBadge, sourcePlace } from "../web/src/ui/upgrade-card.ts";
 import { statLabel } from "../web/src/ui/tooltip.ts";
@@ -53,6 +53,7 @@ test("an elite quest asks you to bring a group, with its level when known", func
 
 test("sources without a link are described in words", function describesSources() {
   assert.equal(describeSource({ type: "more-drops", count: 3 }), "…and 3 more creatures");
+  assert.equal(describeSource({ type: "more-drops", count: 1 }), "…and 1 more creature");
   assert.equal(describeSource({ type: "world-drop", count: 144 }), "World drop (144 creatures can drop it)");
   assert.equal(describeSource({ type: "object", name: "Solid Chest", zone: "Stranglethorn Vale" }), "Found in Solid Chest (Stranglethorn Vale)");
   assert.equal(describeSource({ type: "object", name: "Solid Chest" }), "Found in Solid Chest");
@@ -63,7 +64,8 @@ test("sources without a link are described in words", function describesSources(
 
 test("a stat without a label of its own is spelled out from its key", function statLabels() {
   assert.equal(statLabel("AGILITY"), "Agility");
-  assert.equal(statLabel("BONUS_STAT_ARCANE_DAMAGE_DONE"), "Bonus stat arcane damage done");
+  assert.equal(statLabel("BONUS_STAT_ARCANE_DAMAGE_DONE"), "Arcane damage");
+  assert.equal(statLabel("BONUS_STAT_ATTACK_POWER_VS_BEAST"), "Attack power vs beast");
 });
 
 test("the comparison tooltip shows each stat of the upgrade with its difference to what you wear, and what you'd lose", function comparesStats() {
@@ -95,7 +97,7 @@ test("a ring is compared with the ring in its own slot only", function comparesO
   snapshot.equipment.FINGER_2 = sampleItem({ id: 4, name: "Sturdy Band", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { STAMINA: 4 } });
   const ring = sampleItem({ id: 5, name: "New Band", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 6 } });
   const firstRing = comparisonTooltip(slotOf("FINGER_1"), snapshot, character, candidateOf(ring));
-  assert.equal(firstRing.subtitle, "Ring · Miscellaneous");
+  assert.equal(firstRing.subtitle, "Ring");
   assert.deepEqual(lineTexts(firstRing.lines), [["tooltip-worse", "+6 Agility (-4)"]]);
   assert.deepEqual(lineTexts(comparisonTooltip(slotOf("FINGER_2"), snapshot, character, candidateOf(ring)).lines), [["tooltip-better", "+6 Agility (+6)"], ["tooltip-worse", "−4 Stamina (lost)"]]);
 });
@@ -205,6 +207,8 @@ test("an upgrade's subtitle says whether you can use it now, from which level, o
   assert.equal(optionSubtitle(candidateOf(helm, { availableLevel: 45 }), snapshot), "Leather · level 45");
   helm.levelEstimated = true;
   assert.equal(optionSubtitle(candidateOf(helm, { availableLevel: 45 }), snapshot), "Leather · about level 45");
+  const ring = sampleItem({ id: 8, slot: "FINGER", itemSubclass: "Miscellaneous" });
+  assert.equal(optionSubtitle(candidateOf(ring, { availableLevel: 43 }), snapshot), "usable now");
 });
 
 test("a loss shows only its amount in the spec's unit, and no change shows ±0", function gainViews() {
@@ -287,7 +291,7 @@ test("a random-suffix item's auction price is for any suffix, and a price withou
   const helm = sampleItem({ id: 34 });
   const { snapshot, state } = resetPlanner([helm]);
   window.FOREVER_CRAFTING_ITEMS = {};
-  state.tsm = tsmPrices({ prices: { 34: { marketValue: 5000 }, 2318: { marketValue: 100 }, 2320: { marketValue: 20 } } });
+  state.tsm = tsmPrices({ prices: { 34: listed(5000), 2318: { marketValue: 100 }, 2320: { marketValue: 20 } } });
   const suffixed = sampleItem({ id: 34, suffix: { bonusId: 1, name: "of the Monkey", stats: { AGILITY: 5 } } });
   assert.deepEqual(rowPrices(suffixed, null, snapshot, 10, "attack power", null), [{ key: "auction", label: "AH", copper: 5000, note: "any suffix", title: "One auction house price for every suffix" }]);
   assert.deepEqual(rowPrices(helm, leatherCraft(), snapshot, 0, "attack power", null).map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 5000, ""], ["Craft", 640, "What its materials cost"]]);

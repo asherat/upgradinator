@@ -1,7 +1,7 @@
 import "../legacy.ts";
 import type { Candidate, Character, Item, PairedUpgradeOptions, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { compareUpgradeOptions, offPathCandidates } from "../upgrades.ts";
-import { plannedItemsBySlot } from "./gear-plan.ts";
+import { isPaired, plannedItemsBySlot } from "./gear-plan.ts";
 import { selectedPlayer, state } from "../state.ts";
 import { isAwaitingFirstRead } from "./missing-data.ts";
 
@@ -22,10 +22,6 @@ export interface PairedUpgradeRow {
 }
 
 export type UpgradeRow = SlotUpgradeRow | PairedUpgradeRow;
-
-function isPairedOptions(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
-  return "group" in options;
-}
 
 function pairKey(slotDefinition: SlotDefinition): string {
   return [slotDefinition.key, slotDefinition.pairedWith || ""].sort().join("|");
@@ -75,7 +71,7 @@ function pairedRow(entry: PairedUpgradeOptions, context: OffPathContext): Paired
 }
 
 function addRankedRow(list: UpgradeRowList, entry: UpgradeOptions | PairedUpgradeOptions, context: OffPathContext): void {
-  if (isPairedOptions(entry)) {
+  if (isPaired(entry)) {
     const group = pairedRow(entry, context);
     list.groups.set(pairKey(entry.slotDefinition), group);
     list.rows.push(group);

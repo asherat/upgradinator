@@ -1,16 +1,16 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeSpec, slotDefinitionByKey } from "../scoring.ts";
-import { sourceCost } from "../sources.ts";
+import { sourceCost } from "../source-costs.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
-import type { Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, Snapshot, UpgradeOptions } from "../types.ts";
+import type { Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { placement } from "../plan-placement.ts";
 import { addPick, holdsPick, isSamePick, pickedItem, prunePlans, setSlotPicks, slotPicks } from "../plan-pruning.ts";
 import type { SpecPlans } from "../plan-pruning.ts";
-import type { PlanKind } from "../plan-placement.ts";
-import { patternReputationText, reachNote, weaponTrainingText } from "./upgrade-card.ts";
+import type { Placement, PlanKind } from "../plan-placement.ts";
+import { missingReputationText, patternReputationText, reachNote, weaponTrainingText } from "./upgrade-card.ts";
 
 export interface PlanEntry {
   key: string;
@@ -22,7 +22,7 @@ export interface PlanEntry {
   price: number | null;
   offPathNote: string;
   trainingNote: string;
-  patternNote: string;
+  reputationNote: string;
 }
 
 export interface PlanGroup {
@@ -123,7 +123,7 @@ interface EmptiedPlan {
 
 export const emptiedPlan = ref<EmptiedPlan | null>(null);
 
-function isPaired(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
+export function isPaired(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
   return "group" in options;
 }
 
@@ -224,10 +224,6 @@ export function plannedItemsBySlot(character: Character): Record<string, Item[]>
   return planned;
 }
 
-function offPathPlanNote(item: Item, snapshot: Snapshot, character: Character): string {
-  return reachNote(reachProblem(item, snapshot, character, state), item, snapshot);
-}
-
 function entryPrice(kind: PlanKind, item: Item, source: ItemSource | null, snapshot: Snapshot): number | null {
   if (kind === "auction") {
     return unitCost(state.tsm, item.id);
@@ -256,6 +252,22 @@ function patternPlanNote(kind: PlanKind, source: ItemSource | null, snapshot: Sn
   return patternReputationText(source as CraftSource | null, snapshot);
 }
 
+function planEntry(slotDefinition: SlotDefinition, item: Item, place: Placement, character: Character, snapshot: Snapshot): PlanEntry {
+  const problem = reachProblem(item, snapshot, character, state);
+  return {
+    key: entryKey(slotDefinition.key, item),
+    slotKey: slotDefinition.key,
+    slotLabel: slotDefinition.label,
+    item: item,
+    kind: place.kind,
+    source: place.source,
+    price: entryPrice(place.kind, item, place.source, snapshot),
+    offPathNote: reachNote(problem, item, snapshot),
+    trainingNote: weaponTrainingText(item, snapshot),
+    reputationNote: missingReputationText(item, snapshot, problem) || patternPlanNote(place.kind, place.source, snapshot)
+  };
+}
+
 type SortedGroup = PlanGroup & { order: number; sortName: string };
 
 function compareGroups(first: SortedGroup, second: SortedGroup): number {
@@ -280,7 +292,7 @@ export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[
       }
       const place = placement(item, snapshot, character, state);
       const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
-      group.entries.push({ key: entryKey(slotKey, item), slotKey: slotKey, slotLabel: slotDefinition.label, item: item, kind: place.kind, source: place.source, price: entryPrice(place.kind, item, place.source, snapshot), offPathNote: offPathPlanNote(item, snapshot, character), trainingNote: weaponTrainingText(item, snapshot), patternNote: patternPlanNote(place.kind, place.source, snapshot) });
+      group.entries.push(planEntry(slotDefinition, item, place, character, snapshot));
       groups.set(place.key, group);
     }
   }
@@ -299,7 +311,7 @@ function craftedItemIds(groups: PlanGroup[]): number[] {
   return itemIds;
 }
 
-export function craftAllHref(itemIds: number[]): string {
+function craftAllHref(itemIds: number[]): string {
   return "crafting.html#items=" + itemIds.map(function withQuantity(itemId) {
     return itemId + ":1";
   }).join(",");

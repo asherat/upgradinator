@@ -10,7 +10,7 @@ import ProfessionGuideChecklistLine from "./ProfessionGuideChecklistLine.vue";
 import ShoppingCopyButtons from "./ShoppingCopyButtons.vue";
 
 const props = defineProps<{ group: ChecklistGroup; tickAllLabel: string; hasMaterials: boolean; exportName: string; toBuy: ExportLine[]; hasToBuy: boolean }>();
-const emit = defineEmits<{ toggleBought: [key: string, bought: boolean]; toggleTask: [key: string]; toggleAll: []; skipRecipe: [recipeId: number] }>();
+const emit = defineEmits<{ toggleBought: [key: string, bought: boolean]; toggleTask: [key: string, done: boolean]; toggleAll: []; skipRecipe: [recipeId: number] }>();
 
 const view = computed(function groupView() {
   return professionGuideChecklistGroupView(props.group, props.hasMaterials, props.hasToBuy);
@@ -20,7 +20,7 @@ function lineToggled(line: ChecklistLine): void {
   if (line.tick === "bought") {
     emit("toggleBought", line.key, line.done);
   } else {
-    emit("toggleTask", line.key);
+    emit("toggleTask", line.key, line.done);
   }
 }
 

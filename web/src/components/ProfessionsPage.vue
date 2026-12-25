@@ -4,7 +4,7 @@ import "../legacy.ts";
 import DataStatusChip from "./DataStatusChip.vue";
 import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import MissingDataNotices from "./MissingDataNotices.vue";
-import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, professionFormView, remakeFromSkill, skipRecipe, switchRoutes, toggleBought, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../ui/profession-page.ts";
+import { chooseCharacter, choosePlanPath, chooseProfession, discardGuide, guideForm, makeGuide, openPlanPath, otherPlanPath, planAsked, professionFormView, remakeFromSkill, skipRecipe, switchRoutes, toggleBought, toggleIgnoredCharacter, togglePreps, toggleSteps, toggleTask, undoNewPlan, unskipRecipe } from "../ui/profession-page.ts";
 import { compareProfessions, hideComparison, refreshComparison } from "../ui/profession-comparison.ts";
 import { planningLabel, whilePlanning } from "../ui/planning.ts";
 import { skipPlanningKey } from "../ui/profession-checklist.ts";
@@ -54,13 +54,14 @@ function comparisonAsked(): void {
 }
 
 async function formPlanMade(): Promise<void> {
+  const asked = planAsked();
   const first = openPlanPath();
   const second = otherPlanPath(first);
   await whilePlanning("form", function makeOpenPlan() {
-    makeGuide(first);
+    return makeGuide(asked, first);
   });
   await whilePlanning("tab:" + second, function makeOtherPlan() {
-    makeGuide(second, true);
+    return makeGuide(asked, second, true);
   });
 }
 
@@ -70,9 +71,10 @@ function tabChosen(path: PlanPath): void {
 }
 
 function missingPlanMade(): void {
+  const asked = planAsked();
   const path = openPlanPath();
   whilePlanning("tab:" + path, function makeMissingPlan() {
-    makeGuide(path);
+    return makeGuide(asked, path);
   });
 }
 
@@ -84,7 +86,7 @@ function freshPlanMade(): void {
   const saved = current.saved;
   const from = current.newPlan.from;
   whilePlanning("hint", function remakeFromHint() {
-    remakeFromSkill(saved, from);
+    return remakeFromSkill(saved, from);
   });
 }
 
@@ -117,10 +119,10 @@ function materialToggled(key: string, bought: boolean): void {
   }
 }
 
-function taskToggled(key: string): void {
+function taskToggled(key: string, done: boolean): void {
   const saved = savedPlan();
   if (saved !== null) {
-    toggleTask(saved, key);
+    toggleTask(saved, key, done);
   }
 }
 
@@ -129,10 +131,6 @@ function stageToggled(stage: StageRow): void {
   if (saved !== null) {
     toggleStageBought(saved, stage);
   }
-}
-
-function comparedChosen(profession: string): void {
-  chooseProfession(profession);
 }
 
 function routesSwitched(choices: StepRoutes): void {
@@ -146,7 +144,7 @@ function recipeSkipped(recipeId: number): void {
   const saved = savedPlan();
   if (saved !== null) {
     whilePlanning(skipPlanningKey(recipeId), function remakeWithoutRecipe() {
-      skipRecipe(saved, recipeId);
+      return skipRecipe(saved, recipeId);
     });
   }
 }
@@ -155,7 +153,7 @@ function recipeUnskipped(recipeId: number): void {
   const saved = savedPlan();
   if (saved !== null) {
     whilePlanning("undo:" + recipeId, function remakeWithRecipe() {
-      unskipRecipe(saved, recipeId);
+      return unskipRecipe(saved, recipeId);
     });
   }
 }
@@ -202,7 +200,7 @@ function discard(): void {
 
   <ProfessionPlanTabs v-if="controls.showsTabs" :tabs="controls.tabs" @choose="tabChosen" />
 
-  <ProfessionComparison v-if="controls.hasComparison" :rows="controls.comparedRows" :place="controls.comparedPlace" :note="controls.comparedNote" @choose="comparedChosen" @hide="hideComparison" />
+  <ProfessionComparison v-if="controls.hasComparison" :rows="controls.comparedRows" :place="controls.comparedPlace" :note="controls.comparedNote" @choose="chooseProfession" @hide="hideComparison" />
 
   <section v-if="controls.isMissingPlan" class="panel guide-missing-plan">
     <p class="muted">{{ controls.missingPlanText }}</p>
@@ -217,7 +215,7 @@ function discard(): void {
       <p v-if="plan.summary.stuck" class="verdict-bad">{{ plan.summary.stuck }}</p>
       <p v-if="controls.hasSkippedRecipes" class="muted">{{ "Skipped: " }}<template v-for="skipped in controls.skippedRecipes" :key="skipped.recipeId">{{ skipped.separator }}{{ skipped.name }} <button type="button" class="link" :disabled="controls.busy" @click="recipeUnskipped(skipped.recipeId)">{{ skipped.undoLabel }}</button></template></p>
       <ProfessionGuideStage v-for="stage in plan.stages" :key="stage.key" :stage="stage" :shows-totals="plan.showsStageTotals" @toggle-step="stepToggled" @toggle-preps="prepToggled" @toggle-bought="materialToggled" @toggle-task="taskToggled" @toggle-all="stageToggled(stage)" @skip-recipe="recipeSkipped" />
-      <div><button type="button" class="link" @click="discard">Remove this plan</button></div>
+      <div><button type="button" class="link" :disabled="controls.busy" @click="discard">Remove this plan</button></div>
     </div>
     <ProfessionGuideSidebar :title="plan.summary.title" :total="plan.summary.total" :money-back="plan.summary.moneyBack" :still-to-buy="plan.stillToBuy" :crafter-money="plan.crafterMoney" :shopping="plan.shopping" :other-characters="plan.otherCharacters" :bank="plan.bank" @toggle-character="characterToggled" />
   </section>

@@ -37,7 +37,7 @@ $runs = (Invoke-RestMethod "https://api.github.com/repos/asherat/upgradinator/ac
 
 If it lists a run that isn't completed, or the request fails: release the lock, tell the user, and stop. Go on only when the user says. The refresh releases by itself, and the two once raced for the same version.
 
-If the last completed refresh or deploy didn't end in `success`, tell the user before going on, with the failed job's annotation (step 7 says how to read it): a refresh, addon update or deploy that fails by itself tells nobody else, and a failed refresh starts again every day.
+If the last completed refresh or deploy didn't end in `success`, tell the user before going on, with the failed job's annotation (step 7 says how to read it): only the daily check (`data-refresh-due.yml`) reports it otherwise, and no refresh starts by itself until a run succeeds.
 
 Then bring the main folder up to date as in `finish-feature` step 3, and `main` too: `git fetch origin main:main`.
 
@@ -126,3 +126,11 @@ V=X.Y.Z; if [ "$(git branch --show-current)" = "release/$V" ]; then git switch -
 ```
 
 If it isn't live, keep them until the fix is out. Report the version, what it holds and whether it's live. Never call it released before the live check passes.
+
+## When the live site is broken
+
+A bug that stops players from using the live site doesn't wait for everything on `develop`. The steps are the same, with these differences:
+
+- **Step 1:** the version is the next patch, whatever waits on `develop`. The user still says yes first.
+- **Step 4:** start the branch from what is live (`git switch --no-track -c "release/$V" refs/remotes/origin/main`) and commit only the fix, with a test that fails without it. Skip `simplify` and `real-data-check`; run every other check.
+- **Step 6:** the merge into `develop` may conflict where `develop` changed the same code. Keep both changes, and run lint and the tests on `develop` before the push.

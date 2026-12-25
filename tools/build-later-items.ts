@@ -1,5 +1,5 @@
 import { simulatorDatabase, simulatorPhase } from "./wowsims.ts";
-import type { SimulatorDatabase } from "./wowsims.ts";
+import type { SimulatorDatabase, SimulatorItem } from "./wowsims.ts";
 import { publicData, writePublicData } from "./public-data.ts";
 
 const OUTPUT_FILE = "later-items.js";
@@ -17,9 +17,13 @@ export function laterItemIds(database: SimulatorDatabase, gearIds: Set<number>, 
   });
 }
 
-export function laterItemsProblem(laterCount: number, gearCount: number): string | null {
-  if (laterCount === 0) {
-    return "The simulator database marks no item as a later phase: has its format changed?";
+function hasPhase(item: SimulatorItem): boolean {
+  return Boolean(item.phase);
+}
+
+export function laterItemsProblem(database: SimulatorDatabase, laterCount: number, gearCount: number): string | null {
+  if (!database.items.some(hasPhase)) {
+    return "The simulator database gives no item a phase: has its format changed?";
   }
   if (laterCount > gearCount * LARGEST_SHARE) {
     return "The simulator database marks " + laterCount + " of " + gearCount + " items as a later phase, too many to be right.";
@@ -31,8 +35,9 @@ async function main(): Promise<void> {
   const gearIds = new Set(publicData("items.js", "FOREVER_ITEMS").map(function idOf(item) {
     return item.id;
   }));
-  const ids = laterItemIds(await simulatorDatabase(), gearIds, simulatorPhase());
-  const problem = laterItemsProblem(ids.length, gearIds.size);
+  const database = await simulatorDatabase();
+  const ids = laterItemIds(database, gearIds, simulatorPhase());
+  const problem = laterItemsProblem(database, ids.length, gearIds.size);
   if (problem !== null) {
     throw new Error(problem);
   }
@@ -41,8 +46,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  main().catch(function reportFailure(error) {
-    console.error(error);
-    process.exit(1);
-  });
+  await main();
 }

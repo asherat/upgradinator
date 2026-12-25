@@ -16,11 +16,14 @@ export interface SimulatorItemEffect {
 export interface SimulatorItem {
   id: number;
   phase?: number;
+  unique?: boolean;
+  limitCategory?: number;
   itemEffects?: SimulatorItemEffect[];
 }
 
 interface SimulatorNpc {
   id: number;
+  name?: string;
   zoneId: number;
 }
 

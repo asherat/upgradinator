@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { entriesFor, forgetEntries, keyedCache } from "../web/src/keyed-cache.ts";
+import { entriesFor, forgetAllEntries, keyedCache } from "../web/src/keyed-cache.ts";
 
 test("a keyed cache keeps its entries while its inputs stay the same", function keepsEntries() {
   const prices = {};
@@ -22,6 +22,6 @@ test("a forgotten keyed cache is empty even for the same inputs", function forge
   const prices = {};
   const cache = keyedCache();
   entriesFor(cache, [prices]).set(1, "old");
-  forgetEntries(cache);
+  forgetAllEntries();
   assert.equal(entriesFor(cache, [prices]).get(1), undefined);
 });

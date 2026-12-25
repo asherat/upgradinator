@@ -24,6 +24,16 @@ export interface AccountSaveTime {
   modifiedAt: number;
 }
 
+export const BLOCKED_STORAGE = "Your browser blocks this site's storage. Allow cookies and site data for this site, then reload.";
+
+export function isStorageBlocked(): boolean {
+  try {
+    return !window.localStorage;
+  } catch {
+    return true;
+  }
+}
+
 function openHandleDatabase(): Promise<IDBDatabase> {
   return new Promise(function executeOpen(resolve, reject) {
     const request = indexedDB.open(HANDLE_DATABASE_NAME, HANDLE_DATABASE_VERSION);
@@ -34,6 +44,10 @@ function openHandleDatabase(): Promise<IDBDatabase> {
       resolve(request.result);
     };
     request.onerror = function openFailed() {
+      if (isStorageBlocked()) {
+        reject(new Error(BLOCKED_STORAGE));
+        return;
+      }
       reject(request.error);
     };
   });
@@ -278,9 +292,19 @@ export async function readAddonFile(addons: FileSystemDirectoryHandle | null, ad
 const GAME_FOLDER_PARTS = [FOREVER_FOLDER_NAME, "Interface", "WTF"];
 const GAME_VERSION_FOLDER = /^_[a-z_]+_$/;
 
+async function isStillThere(directoryHandle: FileSystemDirectoryHandle): Promise<boolean> {
+  try {
+    await directoryHandle.values().next();
+    return true;
+  } catch (error) {
+    nullIfNotFound(error);
+    return false;
+  }
+}
+
 async function isGameFolder(rootHandle: FileSystemDirectoryHandle): Promise<boolean> {
   if (rootHandle.name === FOREVER_FOLDER_NAME) {
-    return true;
+    return isStillThere(rootHandle);
   }
   if (GAME_VERSION_FOLDER.test(rootHandle.name)) {
     return false;
@@ -311,7 +335,7 @@ export const WOW_FOLDER = {
   ensureReadPermission: ensureReadPermission,
   addonsDirectory: addonsDirectory,
   openAddonFile: openAddonFile,
-  textOf: textOf,
+  contentsOf: contentsOf,
   readAddonFile: readAddonFile,
   readSavedVariablesFiles: readSavedVariablesFiles,
   saveTimes: saveTimes,

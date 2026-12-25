@@ -2,11 +2,12 @@ import { toRaw } from "vue";
 import "../legacy.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
-import { ownFactionLetter } from "./price-scope.ts";
+import { patternReputation, reputationNeedText, unmetReputation } from "../reputations.ts";
+import { crafterReputations, ownFactionLetter } from "./price-scope.ts";
 import type { Holding, Recipe } from "../crafting-plan.ts";
 import type { MailedPattern } from "../profession-tallies.ts";
 import { placeLabel } from "./inventory-text.ts";
-import { placeForSource } from "./map-popover.ts";
+import { coordinatesText, placeForSource } from "./map-popover.ts";
 import { WOWHEAD_URL, isVendorSourceFor } from "../prices.ts";
 import { isDropOfOwnSide } from "../sources.ts";
 import { state } from "../state.ts";
@@ -49,6 +50,14 @@ function placedOnMap(line: RecipeSourceLine, attributes: MapAttributes): RecipeS
   return line;
 }
 
+function lineAt(line: RecipeSourceLine, source: { zone: string; x: number | null; y: number | null; npc?: string }): RecipeSourceLine {
+  const place = placeForSource(source);
+  if (place.x !== null && place.y !== null) {
+    line.coordinates = " " + coordinatesText(place.x, place.y);
+  }
+  return placedOnMap(line, mapTargetAttributes(place.zone, place.x, place.y, place.caption));
+}
+
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -71,25 +80,29 @@ function hasKnownPlace(source: ItemSource): boolean {
   return source.type === "world-drop" || Boolean(source.zone);
 }
 
+function creatureVerb(source: ItemSource): string {
+  if (source.type === "vendor") {
+    return "sold by ";
+  }
+  if (!source.npc) {
+    return "drops in ";
+  }
+  return "drops from ";
+}
+
 function sourceLine(teachingName: string, source: ItemSource, index: number): RecipeSourceLine {
   const line: RecipeSourceLine = { key: index, prefix: "", npcUrl: "", npcName: "", suffix: "", coordinates: "", mapAttributes: {}, classes: "recipe-source-line", tabIndex: undefined };
   if (source.type === "vendor" || source.type === "drop") {
-    let verb = "drops from ";
-    if (source.type === "vendor") {
-      verb = "sold by ";
-    }
-    line.prefix = labelled(teachingName, verb);
+    line.prefix = labelled(teachingName, creatureVerb(source));
     line.npcUrl = WOWHEAD_URL + "npc=" + source.npcId;
-    line.npcName = source.npc as string;
-    line.suffix = " in " + source.zone;
+    line.npcName = source.npc || String(source.zone);
+    if (source.npc) {
+      line.suffix = " in " + source.zone;
+    }
   } else {
     line.prefix = recipeSourceText(teachingName, source);
   }
-  const place = placeForSource(source as unknown as { zone: string; x: number | null; y: number | null });
-  if (place.x !== null && place.y !== null) {
-    line.coordinates = " (" + place.x.toFixed(1) + ", " + place.y.toFixed(1) + ")";
-  }
-  return placedOnMap(line, mapTargetAttributes(place.zone, place.x, place.y, place.caption));
+  return lineAt(line, source as unknown as { zone: string; x: number | null; y: number | null });
 }
 
 export interface RecipeSourceView {
@@ -121,6 +134,16 @@ export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSo
     label = craftingItem(pattern).name;
   }
   return teachingItemSource(pattern, label);
+}
+
+export function vendorPatternSource(recipe: Recipe, patternId: number): RecipeSourceView {
+  const source = recipeSource(recipe, false);
+  const standings = { reputations: crafterReputations() };
+  const unmet = unmetReputation(patternReputation(patternId), standings);
+  if (unmet === null) {
+    return source;
+  }
+  return { text: reputationNeedText(unmet.factionId, unmet.tier, standings), lines: source.lines };
 }
 
 function teachingItemSource(itemId: number, label: string): RecipeSourceView {
@@ -172,10 +195,7 @@ function inZone(zone: string): string {
 
 function trainerLine(trainer: Trainer, index: number): RecipeSourceLine {
   const line: RecipeSourceLine = { key: index, prefix: titlePrefix(trainer.title), npcUrl: WOWHEAD_URL + "npc=" + trainer.npcId, npcName: trainer.name, suffix: inZone(trainer.zone), coordinates: "", mapAttributes: {}, classes: "recipe-source-line", tabIndex: undefined };
-  if (trainer.x !== null && trainer.y !== null) {
-    line.coordinates = " (" + trainer.x.toFixed(1) + ", " + trainer.y.toFixed(1) + ")";
-  }
-  return placedOnMap(line, mapTargetAttributes(trainer.zone, trainer.x, trainer.y, trainer.name));
+  return lineAt(line, { zone: trainer.zone, x: trainer.x, y: trainer.y, npc: trainer.name });
 }
 
 function trainerLinesOr(trainers: Trainer[], fallback: string): RecipeSourceView {

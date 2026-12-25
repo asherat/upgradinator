@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import type { PendingGap } from "../../web/src/route.ts";
+import type { PendingGap, ZoneSuggestions } from "../../web/src/route.ts";
 import { routeEditor } from "../../web/src/state.ts";
 import type { GuideZone, RouteLeg, Snapshot } from "../../web/src/types.ts";
 
@@ -21,7 +21,7 @@ interface PanelView {
   isDone: boolean;
   question: string;
   dungeons: boolean;
-  suggestions: { ready: GuideZone[]; later: GuideZone[] };
+  suggestions: ZoneSuggestions;
 }
 
 interface ChoiceRow {
@@ -32,7 +32,7 @@ interface ChoiceRow {
 
 const calls = vi.hoisted(function sharedCalls() {
   const choiceArguments: unknown[][] = [];
-  const shared: { panel: PanelView | null; ready: ChoiceRow[]; later: ChoiceRow[]; separatorText: string; places: string; toggled: number; choiceArguments: unknown[][] } = { panel: null, ready: [], later: [], separatorText: "", places: "zones", toggled: 0, choiceArguments: choiceArguments };
+  const shared: { panel: PanelView | null; ready: ChoiceRow[]; later: ChoiceRow[]; places: string; toggled: number; choiceArguments: unknown[][] } = { panel: null, ready: [], later: [], places: "zones", toggled: 0, choiceArguments: choiceArguments };
   return shared;
 });
 
@@ -42,12 +42,12 @@ vi.mock("../../web/src/ui/route-views.ts", function routeViewsMock() {
     zoneChoicesView: function choicesView(panel: PanelView | null, showsAll: boolean) {
       calls.choiceArguments.push([panel, showsAll]);
       if (showsAll) {
-        return { ready: calls.ready, later: calls.later, separatorText: calls.separatorText, toggleText: "Show fewer " + calls.places, showsToggle: true };
+        return { ready: calls.ready, later: calls.later, toggleText: "Show fewer " + calls.places, showsToggle: true };
       }
       const ready = calls.ready.slice(0, 3);
       const later = calls.later.slice(0, 3 - ready.length);
       const hidden = calls.ready.length + calls.later.length - ready.length - later.length;
-      return { ready: ready, later: later, separatorText: calls.separatorText, toggleText: "Show all " + calls.places + " (" + hidden + " more)", showsToggle: hidden > 0 };
+      return { ready: ready, later: later, toggleText: "Show all " + calls.places + " (" + hidden + " more)", showsToggle: hidden > 0 };
     }
   };
 });
@@ -81,7 +81,7 @@ function legRow(leg: RouteLeg, index: number, nextZone: string): LegRow {
 }
 
 function panelOf(changes: Partial<PanelView>): PanelView {
-  const panel: PanelView = { snapshot: SNAPSHOT, legs: [], rows: [], pendingGap: null, hasEmptyLevels: false, isDone: false, question: "Where are you leveling now?", dungeons: false, suggestions: { ready: [], later: [] } };
+  const panel: PanelView = { snapshot: SNAPSHOT, legs: [], rows: [], pendingGap: null, hasEmptyLevels: false, isDone: false, question: "Where are you leveling now?", dungeons: false, suggestions: { ready: [], later: [], areDungeons: false } };
   return Object.assign(panel, changes);
 }
 
@@ -97,7 +97,6 @@ beforeEach(function resetCalls() {
   calls.panel = panelOf({});
   calls.ready = READY;
   calls.later = [];
-  calls.separatorText = "Needs a filler zone first";
   calls.places = "zones";
   calls.toggled = 0;
   calls.choiceArguments.length = 0;
@@ -166,12 +165,12 @@ test("with three suggestions or fewer there is no link to show more", function n
   expect(view.find("button.link").exists()).toBe(false);
 });
 
-test("zones that need something else first come after a separator, and without any there is no separator", function laterZones() {
+test("zones that open later come after a separator, and without any there is no separator", function laterZones() {
   expect(panel().find(".zone-separator").exists()).toBe(false);
   calls.ready = READY.slice(0, 1);
   calls.later = LATER;
   const view = panel();
-  expect(view.find(".zone-separator").text()).toBe("Needs a filler zone first");
+  expect(view.find(".zone-separator").text()).toBe("Later");
   const children = Array.from(view.find(".zone-choices").element.children);
   expect(children.map(function tagOf(child) { return child.tagName.toLowerCase(); })).toEqual(["zone-choice-stub", "div", "zone-choice-stub", "zone-choice-stub"]);
   const shown = choices(view);
@@ -182,7 +181,6 @@ test("zones that need something else first come after a separator, and without a
 test("a player who levels in dungeons is asked which dungeon and gets dungeon suggestions", function dungeonSuggestions() {
   calls.panel = panelOf({ dungeons: true, question: "Which dungeon now?" });
   calls.places = "dungeons";
-  calls.separatorText = "Needs something else first";
   const dungeon = Object.assign(zone("Zul'Farrak", "A", 44, 54), { isDungeon: true });
   calls.ready = [readyRow(dungeon, 4), readyRow(zone("Maraudon", "B", 45, 55), 2), readyRow(zone("Uldaman", "C", 41, 51), 0), readyRow(zone("Razorfen Downs", "D", 37, 46), 0)];
   calls.later = [laterRow(zone("Sunken Temple", "B", 50, 60))];

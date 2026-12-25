@@ -1,11 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Item } from "../web/src/types.ts";
+import type { Recipe } from "../web/src/crafting-plan.ts";
 import { ROOT } from "./wago.ts";
 import { publicData } from "./public-data.ts";
 
 const OUTPUT_FILE = path.join(ROOT, "addons", "UpgradinatorScanner", "ScanList.lua");
 const ITEMS_PER_LINE = 20;
+
+export interface ScanSource {
+  items: Item[];
+  recipes: Recipe[];
+  craftingItems: Record<string, unknown>;
+}
 
 function isFromSimulator(item: Item): boolean {
   return item.fromSimulator === true;
@@ -19,8 +26,34 @@ function byNumber(first: number, second: number): number {
   return first - second;
 }
 
-export function scannedItemIds(items: Item[]): number[] {
-  return items.filter(isFromSimulator).map(idOf).sort(byNumber);
+function recipeItemIds(recipe: Recipe): number[] {
+  const reagentIds = recipe.reagents.map(function reagentId(reagent) {
+    return reagent[0];
+  });
+  if (recipe.itemId === null) {
+    return reagentIds;
+  }
+  return reagentIds.concat(recipe.itemId);
+}
+
+function unconfirmedCraftIds(source: ScanSource): number[] {
+  const confirmed = new Set(Object.keys(source.craftingItems).map(Number).concat(source.items.map(idOf)));
+  return source.recipes.flatMap(recipeItemIds).filter(function isUnconfirmed(itemId) {
+    return !confirmed.has(itemId);
+  });
+}
+
+export function scannedItemIds(source: ScanSource): number[] {
+  const ids = new Set(source.items.filter(isFromSimulator).map(idOf).concat(unconfirmedCraftIds(source)));
+  return Array.from(ids).sort(byNumber);
+}
+
+export function scanSource(): ScanSource {
+  return {
+    items: publicData("items.js", "FOREVER_ITEMS"),
+    recipes: publicData("recipes.js", "FOREVER_RECIPES"),
+    craftingItems: publicData("crafting-items.js", "FOREVER_CRAFTING_ITEMS")
+  };
 }
 
 function luaLines(ids: number[]): string[] {
@@ -37,7 +70,7 @@ export function scanListLua(ids: number[]): string {
 }
 
 function main(): void {
-  const ids = scannedItemIds(publicData("items.js", "FOREVER_ITEMS"));
+  const ids = scannedItemIds(scanSource());
   fs.writeFileSync(OUTPUT_FILE, scanListLua(ids));
   console.error("Wrote " + ids.length + " items to " + path.relative(ROOT, OUTPUT_FILE));
 }

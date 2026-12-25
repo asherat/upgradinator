@@ -89,12 +89,23 @@ function csvRecords(text: string): string[][] {
   return records;
 }
 
-function parseCsv(text: string): WagoRow[] {
+function refuseMissingColumn(_columns: object, column: string | symbol): void {
+  if (typeof column === "string") {
+    throw new Error("The game files have no column " + column + ".");
+  }
+}
+
+const ONLY_KNOWN_COLUMNS = new Proxy({}, { get: refuseMissingColumn });
+
+export function parseCsv(text: string): WagoRow[] {
   const records = csvRecords(text);
+  if (records.length < 2 || text.startsWith("<")) {
+    throw new Error("wago.tools gave a table without rows: " + text.slice(0, 80));
+  }
   const header = records[0];
   const rows: WagoRow[] = [];
   for (const values of records.slice(1)) {
-    const row: WagoRow = {};
+    const row: WagoRow = Object.create(ONLY_KNOWN_COLUMNS);
     for (let index = 0; index < header.length; index += 1) {
       row[header[index]] = values[index];
     }
@@ -105,9 +116,12 @@ function parseCsv(text: string): WagoRow[] {
 
 export async function wagoTable(tableName: string, build: string): Promise<WagoRow[]> {
   const cacheFile = path.join(TABLE_DIRECTORY, build, tableName + ".csv");
-  if (!fs.existsSync(cacheFile)) {
-    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-    fs.writeFileSync(cacheFile, await download(WAGO_HOST + "/db2/" + tableName + "/csv?build=" + build));
+  if (fs.existsSync(cacheFile)) {
+    return parseCsv(fs.readFileSync(cacheFile, "utf8"));
   }
-  return parseCsv(fs.readFileSync(cacheFile, "utf8"));
+  const text = String(await download(WAGO_HOST + "/db2/" + tableName + "/csv?build=" + build));
+  const rows = parseCsv(text);
+  fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+  fs.writeFileSync(cacheFile, text);
+  return rows;
 }

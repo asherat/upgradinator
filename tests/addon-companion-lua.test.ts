@@ -48,7 +48,7 @@ async function savedCharacter(wow: WowClient): Promise<SavedCharacter> {
 
 test("the companion addon listens for every event it saves on", async function theCompanionAddonListensFor() {
   const wow = await playedCharacter();
-  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "SKILL_LINES_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
+  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
     assert.equal(await wow.run("return isListening(\"" + event + "\")"), true, event);
   }
   wow.close();
@@ -86,6 +86,20 @@ test("a read that fails or comes back empty keeps what was saved before", async 
   wow.close();
 });
 
+test("a read that fails is named in the save with its error, and leaves it once it works again", async function namesFailedReads() {
+  const wow = await playedCharacter("UpgradinatorDB = { dataVersion = 1, failedReads = { bags = \"an old error\" }, characters = {} }");
+  await wow.run("workingGetMoney = GetMoney; GetMoney = nil; fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.match(String(await wow.run("return UpgradinatorDB.failedReads.money")), /attempt to call a nil value/);
+  assert.equal(await wow.run("return UpgradinatorDB.failedReads.bags == nil and UpgradinatorDB.failedReads.level == nil"), true);
+  await wow.run("GetMoney = workingGetMoney; fireEvent(\"PLAYER_MONEY\")");
+  assert.equal(await wow.run("return UpgradinatorDB.failedReads.money == nil"), true);
+  await wow.run(LEATHERWORKING_WINDOW + "; workingRecipeList = C_TradeSkillUI.GetAllRecipeIDs; C_TradeSkillUI.GetAllRecipeIDs = nil; fireEvent(\"TRADE_SKILL_LIST_UPDATE\")");
+  assert.match(String(await wow.run("return UpgradinatorDB.failedReads.recipes")), /attempt to call a nil value/);
+  await wow.run("C_TradeSkillUI.GetAllRecipeIDs = workingRecipeList; fireEvent(\"TRADE_SKILL_LIST_UPDATE\")");
+  assert.equal(await wow.run("return UpgradinatorDB.failedReads.recipes == nil"), true);
+  wow.close();
+});
+
 const TWO_TALENT_GROUPS = [
   "GetNumSpecGroups = function() return 2 end",
   "talentState = { activeGroup = 1, meleeHit = 5, spellHit = 0 }",
@@ -107,6 +121,25 @@ test("talents save the hit they give for the active group, and the other group k
   assert.equal(saved.talents?.activeGroup, 2);
   assert.deepEqual(saved.talents?.groups?.[0].hit, { melee: 5, spell: 0 });
   assert.deepEqual(saved.talents?.groups?.[1].hit, { melee: 1, spell: 1 });
+  wow.close();
+});
+
+test("legacy perks are saved by node with their name and rank, without the perk points", async function savesLegacyPerks() {
+  const wow = await playedCharacter();
+  await wow.run([
+    TWO_TALENT_GROUPS,
+    "C_Traits.GetConfigIDByTreeID = function(treeId) if treeId == 1188 then return 90 end return nil end",
+    "C_Traits.GetConfigInfo = function(configId) if configId == 90 then return { treeIDs = { 1187, 1188 } } end return { treeIDs = { 7 } } end",
+    "C_Traits.GetTreeNodes = function(treeId) if treeId == 1187 then return { 110286, 110290 } end return { 1 } end",
+    "C_Traits.GetNodeInfo = function(configId, nodeId) if nodeId == 110286 then return { ranksPurchased = 2, maxRanks = 3, activeEntry = { entryID = 5 } } end return { ranksPurchased = 0 } end",
+    "C_Traits.GetEntryInfo = function() return { definitionID = 6 } end",
+    "C_Traits.GetDefinitionInfo = function() return { spellID = 7 } end",
+    "C_Spell = { GetSpellName = function() return \"Bartering\" end }",
+    "fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)"
+  ].join("; "));
+  const [character] = parseAddonSave(String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")")));
+  assert.deepEqual(character.record.legacy, { perks: { 110286: { name: "Bartering", rank: 2 } } });
+  assert.deepEqual(character.perks, { Bartering: 2 });
   wow.close();
 });
 
@@ -136,6 +169,18 @@ test("turned-in quests, money and level ups are saved as they happen", async fun
   wow.close();
 });
 
+test("a faction under a folded header in the reputation window keeps its standing up to date, and one the game no longer knows keeps its last", async function readsFoldedFactions() {
+  const wow = await playedCharacter("UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { reputations = { [21] = { reaction = 5, standing = 3100 } } } } }");
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("for _, faction in ipairs(player.factions) do faction.underFoldedHeader = true end; player.factions[1].reaction = 7; player.factions[1].currentStanding = 21500; fireEvent(\"UPDATE_FACTION\"); advanceTime(2)");
+  assert.equal(await wow.run("return C_Reputation.GetNumFactions()"), 0);
+  const saved = await savedCharacter(wow);
+  assert.deepEqual(saved.reputations[76], { reaction: 7, standing: 21500 });
+  assert.deepEqual(saved.reputations[21], { reaction: 5, standing: 3100 });
+  assert.equal(saved.reputations[469], undefined);
+  wow.close();
+});
+
 function savedField(wow: WowClient, path: string): Promise<unknown> {
   return wow.run("local saved = UpgradinatorDB.characters[\"Testa-Hero\"]; return " + path);
 }
@@ -147,14 +192,28 @@ test("a character's first save says so once in chat, and a character saved befor
   await wow.run("fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.equal(wow.printed().length, 1);
   wow.close();
-  const known = await playedCharacter("UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = {} } }");
+  const known = await playedCharacter("UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { level = 43 } } }");
   await known.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.deepEqual(known.printed(), []);
   known.close();
 });
 
+test("a character that logged out before its first full read isn't listed yet, and gets the chat line with the first full save", async function saysSavedAfterFullRead() {
+  const wow = await playedCharacter();
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(4)");
+  const early = String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")"));
+  assert.deepEqual(wow.printed(), []);
+  assert.deepEqual(parseAddonSave(early), []);
+  wow.close();
+  const next = await playedCharacter(early);
+  await next.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  assert.equal(next.printed().length, 1);
+  assert.equal(parseAddonSave(String(await next.run("return savedVariablesText(\"UpgradinatorDB\")"))).length, 1);
+  next.close();
+});
+
 test("a new character under a saved name starts a fresh record, and the same character keeps its own", async function aNewCharacterUnderSavedName() {
-  const earlier = "UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { character = { guid = \"Player-1234-00AAAAAA\" }, bank = { [2589] = 5 }, money = 77 } } }";
+  const earlier = "UpgradinatorDB = { dataVersion = 1, characters = { [\"Testa-Hero\"] = { character = { guid = \"Player-1234-00AAAAAA\" }, level = 43, bank = { [2589] = 5 }, money = 77 } } }";
   const recreated = await playedCharacter(earlier);
   await recreated.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   const fresh = await savedCharacter(recreated) as SavedCharacter & { bank?: unknown };
@@ -197,6 +256,39 @@ test("bags are saved after the loading screen and when they change; the bank and
   assert.equal(await savedField(wow, "saved.mailReadAt"), await wow.run("return time()"));
   await wow.run("player.inbox = {}; fireEvent(\"MAIL_INBOX_UPDATE\")");
   assert.equal(await savedField(wow, "next(saved.mail) == nil"), true);
+  wow.close();
+});
+
+test("each bag slot is looked at once per change, and a read that fails halfway keeps the saved bags", async function readsEachSlotOnce() {
+  const wow = await playedCharacter();
+  await wow.run([
+    "player.containerSlots[0] = 16",
+    "player.containers[0] = { [1] = { itemID = 2589, stackCount = 20 } }",
+    "slotReads = 0; readSlot = C_Container.GetContainerItemInfo",
+    "C_Container.GetContainerItemInfo = function(bag, slot) slotReads = slotReads + 1; return readSlot(bag, slot) end",
+    "fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"BAG_UPDATE_DELAYED\")"
+  ].join("; "));
+  assert.equal(await wow.run("return slotReads"), 16);
+  await wow.run("C_Container.GetContainerItemInfo = function(bag, slot) if slot > 1 then error(\"slot unreadable\") end return { itemID = 2592, stackCount = 1 } end; fireEvent(\"BAG_UPDATE_DELAYED\")");
+  assert.equal(await savedField(wow, "saved.bags[2589]"), 20);
+  assert.equal(await savedField(wow, "saved.bags[2592] == nil"), true);
+  assert.match(String(await wow.run("return UpgradinatorDB.failedReads.bags")), /slot unreadable/);
+  wow.close();
+});
+
+test("what waits in a cash-on-delivery letter counts only once it's paid, and a mailbox that can't be read keeps the last reading and its time", async function leavesOutUnpaidMail() {
+  const wow = await playedCharacter();
+  await wow.run("player.equipLocations[100] = \"INVTYPE_HEAD\"; player.inbox = { { { itemID = 4306, count = 12 } }, { codAmount = 50000, { itemID = 4306, count = 20 }, { itemID = 100, count = 1, link = \"helm\" } } }");
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"MAIL_SHOW\"); fireEvent(\"MAIL_INBOX_UPDATE\")");
+  assert.equal(await savedField(wow, "saved.mail[4306]"), 12);
+  assert.equal(await savedField(wow, "saved.mail[100] == nil and saved.mailLinks[100] == nil"), true);
+  await wow.run("player.inbox[2].codAmount = 0; fireEvent(\"MAIL_INBOX_UPDATE\")");
+  assert.equal(await savedField(wow, "saved.mail[4306]"), 32);
+  assert.equal(await savedField(wow, "saved.mailLinks[100][1]"), "helm");
+  const readAt = await savedField(wow, "saved.mailReadAt");
+  await wow.run("advanceTime(60); player.inbox = {}; GetInboxNumItems = nil; fireEvent(\"MAIL_INBOX_UPDATE\")");
+  assert.equal(await savedField(wow, "saved.mail[4306]"), 32);
+  assert.equal(await savedField(wow, "saved.mailReadAt"), readAt);
   wow.close();
 });
 
@@ -257,15 +349,29 @@ test("gear that isn't bound is saved apart from the bags and the bank, so alts' 
 
 test("the weapon types a character has trained are saved by their proficiency spells after the loading screen, and a read that finds none keeps the last", async function weaponSpellsAreSaved() {
   const wow = await playedCharacter();
-  await wow.run("trainedWeapons = { [198] = true, [227] = true, [1180] = true }; IsPlayerSpell = function(spellId) return trainedWeapons[spellId] == true end");
+  await wow.run("player.knownSpells = { [198] = true, [227] = true, [1180] = true }");
   await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "198,227,1180");
-  await wow.run("trainedWeapons = {}; fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("player.knownSpells = {}; fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "198,227,1180");
   const characters = parseAddonSave(String(await wow.run("return savedVariablesText(\"UpgradinatorDB\")")).replace(/\n/g, "\r\n"));
   assert.ok(isLuaTable(characters[0].record.weaponSpells));
   wow.close();
 });
+
+for (const event of ["SPELLS_CHANGED", "SKILL_LINES_CHANGED"]) {
+  test("a weapon type trained at a weapon master is saved two seconds after the last " + event + ", without another loading screen", async function savesTrainedWeapon() {
+    const wow = await playedCharacter();
+    await wow.run("player.knownSpells = { [1180] = true }; fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+    await wow.run("spellReads = 0; isKnown = C_SpellBook.IsSpellKnown; C_SpellBook.IsSpellKnown = function(spellId) if spellId == 227 then spellReads = spellReads + 1 end return isKnown(spellId) end");
+    await wow.run("player.knownSpells = { [227] = true }; fireEvent(\"" + event + "\"); advanceTime(1); fireEvent(\"" + event + "\"); advanceTime(1)");
+    assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "1180");
+    await wow.run("advanceTime(1)");
+    assert.equal(await savedField(wow, "table.concat(saved.weaponSpells, \",\")"), "1180,227");
+    assert.equal(await wow.run("return spellReads"), 1);
+    wow.close();
+  });
+}
 
 test("the character's race ID is saved with its race name", async function raceIdIsSaved() {
   const wow = await playedCharacter();
@@ -326,8 +432,7 @@ test("a talent change just before a group switch waits for the switch's own read
 
 const TWO_PROFESSIONS = [
   "UpgradinatorRecipeSpells = { [165] = { 2149, 2149, 2153, 2152, 9001, 2160 }, [185] = { 2538, 1535 } }",
-  "knownSpells = { [2153] = true, [2538] = true }",
-  "IsPlayerSpell = function(spellId) return knownSpells[spellId] == true end",
+  "player.knownSpells = { [2153] = true, [2538] = true }",
   "GetProfessions = function() return 1, 2 end",
   "GetProfessionInfo = function(index) if index == 1 then return \"Lederverarbeitung\", 0, 170, 225, 0, 0, 165 end return \"Kochkunst\", 0, 225, 225, 0, 0, 185 end"
 ].join("; ");
@@ -340,7 +445,7 @@ test("known recipes are read from the spell list at login and added to what a pr
   assert.equal(await savedField(wow, "saved.professions[1].skillLineId"), 165);
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152");
   assert.equal(await savedField(wow, "table.concat(saved.professions[2].recipeIds, \",\")"), "1535");
-  await wow.run("knownSpells[9001] = true; fireEvent(\"NEW_RECIPE_LEARNED\")");
+  await wow.run("player.knownSpells[9001] = true; fireEvent(\"NEW_RECIPE_LEARNED\")");
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149,2152,2160");
   wow.close();
 });
@@ -349,9 +454,9 @@ test("a spell list that fails to read keeps the window's recipes, and a skill-up
   const wow = await playedCharacter();
   await wow.run(TWO_PROFESSIONS);
   await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
-  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\"); IsPlayerSpell = function() error(\"broken\") end; fireEvent(\"NEW_RECIPE_LEARNED\")");
+  await wow.run(LEATHERWORKING_WINDOW + "; fireEvent(\"TRADE_SKILL_LIST_UPDATE\"); C_SpellBook.IsSpellKnown = function() error(\"broken\") end; fireEvent(\"NEW_RECIPE_LEARNED\")");
   assert.equal(await savedField(wow, "table.concat(saved.professions[1].recipeIds, \",\")"), "2149");
-  await wow.run("scans = 0; IsPlayerSpell = function() scans = scans + 1; return true end; fireEvent(\"SKILL_LINES_CHANGED\")");
+  await wow.run("scans = 0; C_SpellBook.IsSpellKnown = function() scans = scans + 1; return true end; fireEvent(\"SKILL_LINES_CHANGED\")");
   assert.equal(await wow.run("return scans"), 0);
   wow.close();
 });

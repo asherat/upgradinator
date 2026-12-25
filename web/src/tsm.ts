@@ -1,3 +1,11 @@
+export const TSM_FILES = {
+  addonName: "TradeSkillMaster_AppHelper",
+  fileName: "AppData.lua",
+  mainAddonName: "TradeSkillMaster",
+  disenchantFile: "LibTSMData/Destroy/Disenchant.lua",
+  nonDisenchantableFile: "LibTSMData/Item/NonDisenchantable.lua"
+};
+
 
 type TsmPriceRow = Record<string, number>;
 
@@ -16,6 +24,7 @@ export interface TsmPrices {
   saleRates?: Record<string, number>;
   soldPerDay?: Record<string, number>;
   salePrices?: Record<string, number>;
+  modifiedAt?: number;
 }
 
 interface DisenchantSource {
@@ -34,6 +43,7 @@ interface DisenchantMaterial {
 export interface DisenchantTable {
   materials: DisenchantMaterial[];
   excluded: number[];
+  modifiedAt?: number;
 }
 
 const LINE_PATTERN = /LoadData\("([A-Z_]+)","([^"]+)",\[\[return (.*)\]\]\)/;
@@ -214,7 +224,7 @@ function disenchantSources(text: string): DisenchantSource[] {
   return sources;
 }
 
-function parseDisenchantTable(disenchantText: string, nonDisenchantableText: string): DisenchantTable {
+export function parseDisenchantTable(disenchantText: string, nonDisenchantableText: string): DisenchantTable {
   const forever = foreverDisenchantText(disenchantText);
   const starts: { itemId: number; index: number }[] = [];
   DISENCHANT_MATERIAL_PATTERN.lastIndex = 0;
@@ -240,19 +250,9 @@ function parseDisenchantTable(disenchantText: string, nonDisenchantableText: str
   return { materials: materials, excluded: excluded };
 }
 
-function readTsmPrices(text: string, rulesetName: string, factionName: string): TsmPrices {
+export function readTsmPrices(text: string, rulesetName: string, factionName: string): TsmPrices {
   const sets = parseTsmAppData(text);
   const prices = mergePrices(sets, scopeForCharacter(sets, rulesetName, factionName));
   prices.readFor = { ruleset: rulesetName, faction: factionName };
   return prices;
 }
-
-export const TSM = {
-  addonName: "TradeSkillMaster_AppHelper",
-  fileName: "AppData.lua",
-  mainAddonName: "TradeSkillMaster",
-  disenchantFile: "LibTSMData/Destroy/Disenchant.lua",
-  nonDisenchantableFile: "LibTSMData/Item/NonDisenchantable.lua",
-  readPrices: readTsmPrices,
-  readDisenchanting: parseDisenchantTable
-};

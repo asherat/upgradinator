@@ -48,3 +48,12 @@ test("a stage that isn't finished stays open and has no chevron", function unfin
   expect(view.find("section.guide-stage .guide-stage-header").exists()).toBe(true);
   expect(view.find(".guide-stage-chevron").exists()).toBe(false);
 });
+
+test("a stage's running total says when the plan has paid for itself, instead of a minus", function runningGain() {
+  function runningTotal(copper: number): string {
+    const entry = Object.assign(stage(false, "0 of 4 done"), { cost: 28930, moneyBack: 30960, runningTotal: copper });
+    return mount(ProfessionGuideStage, { props: { stage: entry, showsTotals: true }, global: { stubs: { ProfessionGuideStep: true } } }).find(".guide-stage-cost").text();
+  }
+  expect(runningTotal(-2030)).toMatch(/running total \+.*back$/);
+  expect(runningTotal(2030)).not.toContain("+");
+});

@@ -1,4 +1,6 @@
 import { reactive } from "vue";
+import { supplyInputs } from "../crafting-plan.ts";
+import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { COMPARED_SKILLS, levelingCosts } from "../profession-guide.ts";
 import type { CraftCheck } from "../profession-recipes.ts";
 import { anyPlayerSupply, currentPriceScope } from "./price-scope.ts";
@@ -12,7 +14,6 @@ interface ComparisonCell {
   key: number;
   copper: number;
   hasCost: boolean;
-  earns: boolean;
 }
 
 export interface ComparisonRow {
@@ -39,12 +40,12 @@ function ownCraftsOnly(profession: string): CraftCheck {
 }
 
 function comparisonRow(profession: string): ComparisonRow {
-  const costs = levelingCosts(profession, ownCraftsOnly(profession), false, 0, countsSalesOn(comparison.path), anyPlayerSupply());
+  const costs = levelingCosts(profession, ownCraftsOnly(profession), 0, countsSalesOn(comparison.path), anyPlayerSupply());
   return {
     key: profession,
     name: profession,
     cells: costs.map(function cellOf(cost, index) {
-      return { key: COMPARED_SKILLS[index], copper: Math.abs(cost || 0), hasCost: cost !== null, earns: cost !== null && cost < 0 };
+      return { key: COMPARED_SKILLS[index], copper: cost || 0, hasCost: cost !== null };
     }),
     choosable: false
   };
@@ -55,14 +56,23 @@ function fullCost(row: ComparisonRow): number {
   if (!last.hasCost) {
     return Infinity;
   }
-  if (last.earns) {
-    return -last.copper;
-  }
   return last.copper;
 }
 
 export function compareRowsByCost(first: ComparisonRow, second: ComparisonRow): number {
   return fullCost(first) - fullCost(second);
+}
+
+const comparedRows = keyedCache<ComparisonRow[], PlanPath>();
+
+function rowsOnPath(path: PlanPath): ComparisonRow[] {
+  const entries = entriesFor(comparedRows, supplyInputs(anyPlayerSupply()));
+  let rows = entries.get(path);
+  if (rows === undefined) {
+    rows = COMPARED_PROFESSIONS.map(comparisonRow).sort(compareRowsByCost);
+    entries.set(path, rows);
+  }
+  return rows;
 }
 
 export function compareProfessions(): void {
@@ -71,7 +81,7 @@ export function compareProfessions(): void {
   }
   const scope = currentPriceScope();
   comparison.path = openPlanPath();
-  comparison.rows = COMPARED_PROFESSIONS.map(comparisonRow).sort(compareRowsByCost);
+  comparison.rows = rowsOnPath(comparison.path);
   comparison.scope = state.tsm.scope;
   comparison.place = scope.ruleset + " · " + scope.faction;
 }

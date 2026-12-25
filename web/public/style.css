@@ -7,16 +7,16 @@
   --border: #d8d2c6;
   --accent: #8a5a12;
   --accent-fg: #ffffff;
-  --gain-positive: #1d7a35;
+  --gain-positive: #1c7734;
   --gain-negative: #a83232;
   --error: #a83232;
-  --success: #1d7a35;
-  --quality-poor: #6f6f6f;
+  --success: #1c7734;
+  --quality-poor: #676767;
   --quality-common: #23201a;
-  --quality-uncommon: #1d8a1d;
+  --quality-uncommon: #197819;
   --quality-rare: #1f62b8;
   --quality-epic: #8a2fc9;
-  --quality-legendary: #c56300;
+  --quality-legendary: #a25100;
   --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-display: Georgia, "Times New Roman", serif;
   --radius: 6px;
@@ -26,24 +26,24 @@
   --text-h3: 1.05rem;
   --text-h2: 1.3rem;
   --text-h1: 1.6rem;
-  --tier-orange: #c46a12;
-  --tier-yellow: #a8890b;
-  --tier-green: #2f8a2f;
-  --tier-grey: #7d776c;
+  --tier-orange: #9d550e;
+  --tier-yellow: #7c6508;
+  --tier-green: #287728;
+  --tier-grey: #6b665d;
   --bar-orange: #f28c28;
   --bar-yellow: #f2cd37;
   --bar-green: #5cbf5c;
   --bar-grey: #a8a8a8;
   --tree-line: #cfc6b6;
-  --class-druid: #b85600;
-  --class-hunter: #4f7a1f;
-  --class-mage: #147fa3;
-  --class-paladin: #b8437a;
-  --class-priest: #6b6b6b;
-  --class-rogue: #857400;
+  --class-druid: #a74e00;
+  --class-hunter: #4a721d;
+  --class-mage: #12708f;
+  --class-paladin: #ad3f73;
+  --class-priest: #676767;
+  --class-rogue: #786800;
   --class-shaman: #0058b0;
   --class-warlock: #5557c2;
-  --class-warrior: #87643a;
+  --class-warrior: #836138;
   --map-pin: #b3261e;
   --scene-top: #2b241b;
   --scene-bottom: #120f0b;
@@ -81,7 +81,7 @@
     --class-paladin: #f48cba;
     --class-priest: #ffffff;
     --class-rogue: #fff468;
-    --class-shaman: #0070dd;
+    --class-shaman: #3b91f0;
     --class-warlock: #8788ee;
     --class-warrior: #c69b6d;
     --quality-poor: #9d9d9d;
@@ -96,6 +96,14 @@
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: calc(var(--topbar-height, 100px) + 8px);
+}
+
+html:has(.topbar :focus) {
+  scroll-padding-top: 0;
 }
 
 body {
@@ -256,7 +264,7 @@ button.link {
 
 button:disabled {
   opacity: 0.6;
-  cursor: progress;
+  cursor: default;
 }
 
 :focus-visible {
@@ -340,7 +348,7 @@ button:disabled {
 }
 
 .status-line {
-  flex: 1 1 240px;
+  flex: 1 1 160px;
   min-width: 0;
   margin: 0;
   text-align: right;
@@ -533,8 +541,13 @@ button:disabled {
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-.paperdoll .item-icon.quality-common {
-  border-color: #ece6da;
+.paperdoll .item-icon {
+  --quality-poor: #9d9d9d;
+  --quality-common: #ece6da;
+  --quality-uncommon: #3ee03e;
+  --quality-rare: #4aa3ff;
+  --quality-epic: #c27cf5;
+  --quality-legendary: #ff9a2e;
 }
 
 .item-icon {
@@ -649,10 +662,6 @@ button:disabled {
   color: var(--accent);
 }
 
-.priority {
-  scroll-margin-top: 72px;
-}
-
 .priority-heading {
   display: flex;
   flex-wrap: wrap;
@@ -678,7 +687,8 @@ button:disabled {
 
 .sources {
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
   font-size: var(--text-sm);
 }
 
@@ -735,6 +745,7 @@ legend {
 }
 
 .file-button {
+  position: relative;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 6px 10px;
@@ -746,10 +757,6 @@ legend {
   width: 1px;
   height: 1px;
   opacity: 0;
-}
-
-.file-button {
-  position: relative;
 }
 
 .file-button:focus-within {
@@ -836,9 +843,13 @@ legend {
   font-weight: 600;
 }
 
-.choice input:focus-visible + span {
+.choice input:focus-visible + span, .mode-button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: -4px;
+}
+
+.choice input:checked:focus-visible + span, .mode-button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--accent-fg);
 }
 
 .undo-notice {
@@ -847,6 +858,12 @@ legend {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-raised);
+}
+
+#undo-notice {
+  position: sticky;
+  bottom: 12px;
+  margin-top: 12px;
 }
 
 .hidden-items {
@@ -945,7 +962,9 @@ legend {
   color: var(--accent);
 }
 
-.crafting-share {
+.checkbox-line.crafting-share {
+  flex-wrap: nowrap;
+  align-items: baseline;
   font-size: var(--text-md);
 }
 
@@ -1033,6 +1052,9 @@ legend {
 }
 
 .mode-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: none;
   border-radius: 0;
   padding: 3px 10px;
@@ -1065,7 +1087,9 @@ legend {
   display: grid;
   gap: 12px;
   position: sticky;
-  top: 72px;
+  top: calc(var(--topbar-height, 58px) + 14px);
+  max-height: calc(100vh - var(--topbar-height, 58px) - 30px);
+  overflow-y: auto;
 }
 
 .crafting-summary .panel {
@@ -1106,6 +1130,7 @@ legend {
 
   .crafting-summary {
     position: static;
+    max-height: none;
   }
 }
 
@@ -1118,12 +1143,6 @@ legend {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-}
-
-.mode-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .mode-icon {
@@ -1390,7 +1409,6 @@ legend {
   display: grid;
   gap: 6px;
   margin-bottom: 10px;
-  scroll-margin-top: 72px;
 }
 
 .priority-part-heading {
@@ -1487,19 +1505,6 @@ legend {
   margin: 0;
 }
 
-.settings-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.settings-row input {
-  width: 4.5em;
-}
-
 .character-list {
   display: grid;
   gap: 4px;
@@ -1550,6 +1555,10 @@ legend {
   border-radius: var(--radius);
   background: var(--surface-raised);
   font-size: var(--text-sm);
+}
+
+.settings-load-refused {
+  color: var(--error);
 }
 
 .folder-status {
@@ -2300,29 +2309,6 @@ legend {
   font-size: var(--text-sm);
 }
 
-.guide-step-money {
-  margin: 0 0 0 auto;
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 12px;
-  row-gap: 2px;
-  font-size: var(--text-sm);
-}
-
-.guide-step-money dt {
-  color: var(--muted);
-}
-
-.guide-step-money dd {
-  margin: 0;
-  text-align: right;
-}
-
-.guide-step-money .guide-step-money-net {
-  color: inherit;
-  font-weight: 600;
-}
-
 .guide-step-reagents {
   margin: 2px 0 0;
   font-size: var(--text-sm);
@@ -2526,7 +2512,8 @@ legend {
 .class-name-warlock { color: var(--class-warlock); }
 .class-name-warrior { color: var(--class-warrior); }
 
-.owner-line .class-icon {
+.owner-line .class-icon,
+.page-heading .class-icon {
   margin-right: 6px;
 }
 
@@ -2561,13 +2548,6 @@ legend {
 
 .guide-step-done .guide-step-range {
   text-decoration: line-through;
-}
-
-.guide-material {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 2px 8px;
 }
 
 .guide-shopping {
@@ -2628,6 +2608,10 @@ legend {
 }
 
 @media (max-width: 480px) {
+  html {
+    scroll-padding-top: 8px;
+  }
+
   .topbar {
     position: static;
   }
@@ -2728,6 +2712,7 @@ legend {
 
 .pane-box .choices {
   justify-self: start;
+  flex-wrap: wrap;
 }
 
 .pane-money,
@@ -3020,6 +3005,7 @@ legend {
 
 .is-off-path .pick-toggle {
   border-color: var(--gain-negative);
+  background: var(--surface);
   color: var(--gain-negative);
 }
 
@@ -3219,7 +3205,8 @@ legend {
   position: absolute;
   z-index: 41;
   top: calc(100% + 4px);
-  left: calc(100% + 8px);
+  right: 8px;
+  pointer-events: none;
 }
 
 .item-search-tooltip .tooltip,

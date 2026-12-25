@@ -114,11 +114,6 @@ jobs:
           message: updates the addon for forever ${{ steps.addon.outputs.game }}
           paths: addons/Upgradinator addons/UpgradinatorProbe/UpgradinatorProbe.toc addons/UpgradinatorScanner/UpgradinatorScanner.toc web/src/addon.ts CHANGELOG.md
           extra-tags: addon-v${{ steps.addon.outputs.version }}
-      - name: Publish
-        if: steps.addon.outputs.updated == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --ref main
 
   rebuild:
     needs: check
@@ -142,7 +137,6 @@ jobs:
         with:
           path: data/cache
           key: game-data-${{ github.run_id }}
-          restore-keys: game-data-
       - name: Battle.net key
         env:
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
@@ -179,6 +173,7 @@ jobs:
           node tools/build-scan-list.ts 2>&1 | tee -a rebuild.log
           node tools/build-race-bits.ts 2>&1 | tee -a rebuild.log
           node tools/build-item-sets.ts 2>&1 | tee -a rebuild.log
+          node tools/build-item-limits.ts 2>&1 | tee -a rebuild.log
           node tools/check-game-data.ts 2>&1 | tee -a rebuild.log
       - name: Report a failed rebuild
         if: failure()
@@ -280,8 +275,3 @@ jobs:
           version: ${{ steps.version.outputs.next }}
           message: refreshes the game data
           paths: web/public/data addons/UpgradinatorScanner/ScanList.lua data/build.py CHANGELOG.md
-      - name: Publish
-        if: steps.version.outputs.next != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --ref main

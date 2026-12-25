@@ -205,4 +205,6 @@ async function main(): Promise<void> {
   writeRecipeData(data, wowhead);
 }
 
-main();
+if (import.meta.main) {
+  await main();
+}

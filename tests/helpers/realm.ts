@@ -1,7 +1,7 @@
 import "./globals.ts";
 import { defaultSettings, state } from "../../web/src/state.ts";
 import type { PlannerState } from "../../web/src/state.ts";
-import { resetSourceCaches } from "../../web/src/sources.ts";
+import { forgetAllEntries } from "../../web/src/keyed-cache.ts";
 import type { Character, Item, Snapshot } from "../../web/src/types.ts";
 
 interface PlannerSetUp {
@@ -16,7 +16,7 @@ export function resetPlanner(items?: Item[] | null, characterOverrides?: Partial
   window.FOREVER_ELITE_QUEST_IDS = [];
   window.FOREVER_LATER_ITEMS = undefined;
   window.FOREVER_ITEM_SCAN = undefined;
-  resetSourceCaches();
+  forgetAllEntries();
   state.settings = defaultSettings();
   state.snapshots = {};
   state.addonCharacters = null;
@@ -25,6 +25,7 @@ export function resetPlanner(items?: Item[] | null, characterOverrides?: Partial
   state.inventory = null;
   state.folderNeedsPermission = false;
   state.folderRead = false;
+  state.wowFolderConnected = false;
   const character: Character = Object.assign({ slug: "test-hero", displayName: "Test Hero", hiddenItemIds: [] }, characterOverrides);
   state.settings.characters.push(character);
   state.settings.selectedCharacterSlug = character.slug;

@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { inventoryCharacter, inventoryOf } from "./helpers/fixtures.ts";
+import { inventoryCharacter, inventoryOf, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { state } from "../web/src/state.ts";
-import { boughtSeenAt, chooseProfession, guideForm, perksText, refreshGuideForm, startGuidePage, toggleBought } from "../web/src/ui/profession-page.ts";
+import { folderReadsDone, useFolderScope } from "../web/src/folder-data.ts";
+import { WOW_FOLDER } from "../web/src/wow-folder.ts";
+import { boughtSeenAt, chooseCharacter, chooseProfession, guideForm, perksText, refreshGuideForm, startGuidePage, toggleBought } from "../web/src/ui/profession-page.ts";
 import { isBoughtTick } from "../web/src/profession-plan.ts";
 import { checklistGroups } from "../web/src/ui/profession-checklist.ts";
 import type { ChecklistGroup, LessonRow, MaterialRow } from "../web/src/ui/profession-checklist.ts";
@@ -14,7 +16,7 @@ import type { SavedGuide, Snapshot } from "../web/src/types.ts";
 function savedGuideOf(profession: string, from: number, to: number): SavedGuide {
   return {
     createdAt: 1,
-    guide: { profession: profession, from: from, to: to, steps: [], lessons: [], materials: [], total: 0, stuckAt: null },
+    guide: { profession: profession, from: from, to: to, steps: [], lessons: [], total: 0, stuckAt: null },
     doneSteps: [],
     boughtMaterials: [],
     doneTasks: []
@@ -46,6 +48,35 @@ test("the profession form is filled in again when the character's professions ar
   refreshGuideForm();
   assert.equal(guideForm.profession, "Leatherworking");
   assert.equal(guideForm.from, 165);
+});
+
+test("choosing a character reads the folder again only when it uses another auction house", async function choosingReadsOnce() {
+  const { character, snapshot } = resetPlanner([]);
+  snapshot.professions = [{ name: "Tailoring", skillPoints: 80, recipeIds: [] }];
+  character.professionGuides = { Tailoring: savedGuideOf("Tailoring", 1, 150) };
+  useRecipes([]);
+  let reads = 0;
+  WOW_FOLDER.loadHandle = async function countedLoad() {
+    reads += 1;
+    return null;
+  };
+  let faction = "Horde";
+  useFolderScope({
+    currentPriceScope: function pageScope() { return { ruleset: "Normal", faction: faction }; },
+    questieItemIds: function noItems() { return []; },
+    questieQuestIds: function noQuests() { return []; }
+  });
+  state.tsm = tsmPrices({ scope: "Normal-Horde", readFor: { ruleset: "Normal", faction: "Horde" } });
+  chooseCharacter(character.slug);
+  assert.equal(guideForm.profession, "Tailoring");
+  assert.deepEqual(character.professionGuides.Tailoring.stepRoutes, {}, "a plan saved without its routes gets them");
+  assert.equal(reads, 0);
+  faction = "Alliance";
+  chooseCharacter(character.slug);
+  assert.equal(state.tsm, null);
+  await folderReadsDone();
+  assert.equal(reads, 1);
+  localStorage.clear();
 });
 
 test("the profession form aims for the end of the next trainer rank without a plan, or once the plan's target is reached", function aimsForRankEnd() {
@@ -88,12 +119,16 @@ function patternRow(recipeId: number, fromVendor: boolean): LessonRow {
 }
 
 function materialRow(itemId: number, fromVendor: boolean): MaterialRow {
-  return { key: "Artisan:" + itemId, itemId: itemId, inputId: "material-" + itemId, count: 10, quantity: "10×", cost: 1000, hasPrice: true, fromVendor: fromVendor, bought: false, moreLater: false, buyer: "" };
+  return { key: "Artisan:" + itemId, itemId: itemId, count: 10, quantity: "10×", cost: 1000, hasPrice: true, fromVendor: fromVendor, bought: false, moreLater: false, buyer: "" };
+}
+
+function neverSaved(): number {
+  return 0;
 }
 
 function shopGroupOf(materials: MaterialRow[], patterns: LessonRow[], vendorTips: VendorTip[]): ChecklistGroup | undefined {
   const saved = savedGuideOf("Enchanting", 225, 300);
-  const groups = checklistGroups(saved, { rankName: "Artisan", ownName: "Test Hero", ownTally: undefined, altParts: [], materials: materials, patterns: patterns, vendorTips: vendorTips, knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, firstNumber: 1 });
+  const groups = checklistGroups(saved, { rankName: "Artisan", ownName: "Test Hero", ownTally: undefined, altParts: [], materials: materials, patterns: patterns, vendorTips: vendorTips, knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, savedAt: neverSaved, firstNumber: 1 });
   return groups.find(function isShop(group) { return group.key === "shop"; });
 }
 
@@ -156,7 +191,7 @@ test("an alt's checklist group takes the vendor tips for what that alt buys", fu
   const altBuy: VendorTip = { itemId: 4363, buyer: "Alt", price: 180, buy: true };
   const alt: CharacterTally = { name: "Alt", receives: new Map(), crafts: new Map(), sends: new Map(), bank: new Map(), bags: new Map() };
   const altRow = Object.assign(materialRow(2840, false), { key: "Artisan:2840:Alt", buyer: "Alt" });
-  const groups = checklistGroups(savedGuideOf("Enchanting", 225, 300), { rankName: "Artisan", ownName: "Test Hero", ownTally: undefined, altParts: [{ rankName: "Artisan", tally: alt, materials: [altRow], vendorTips: [altBuy] }], materials: [altRow, materialRow(11176, false)], patterns: [], vendorTips: [altBuy], knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, firstNumber: 1 });
+  const groups = checklistGroups(savedGuideOf("Enchanting", 225, 300), { rankName: "Artisan", ownName: "Test Hero", ownTally: undefined, altParts: [{ rankName: "Artisan", tally: alt, materials: [altRow], vendorTips: [altBuy] }], materials: [altRow, materialRow(11176, false)], patterns: [], vendorTips: [altBuy], knownRecipeIds: [], lookOf: function look() { return { icon: "", nameClass: "" }; }, savedAt: neverSaved, firstNumber: 1 });
   assert.deepEqual(groups.map(function tipsOf(group) { return [group.key, group.vendorTips.length]; }), [["Alt", 1], ["shop", 0]]);
 });
 

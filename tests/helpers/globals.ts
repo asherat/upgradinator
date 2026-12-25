@@ -28,7 +28,19 @@ function memoryStorage(): Storage {
   };
 }
 
-Object.assign(globalThis, { window: globalThis, localStorage: memoryStorage() });
-for (const fileName of CLASSIC_DATA) {
+export function runPublicScript(fileName: string): void {
   vm.runInThisContext(fs.readFileSync(new URL(fileName, PUBLIC_DIRECTORY), "utf8"), { filename: fileName });
+}
+
+const windowEvents = new EventTarget();
+
+Object.assign(globalThis, {
+  window: globalThis,
+  localStorage: memoryStorage(),
+  addEventListener: windowEvents.addEventListener.bind(windowEvents),
+  removeEventListener: windowEvents.removeEventListener.bind(windowEvents),
+  dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents)
+});
+for (const fileName of CLASSIC_DATA) {
+  runPublicScript(fileName);
 }

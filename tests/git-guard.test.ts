@@ -1,47 +1,25 @@
-import test, { after } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { isolatedGitEnvironment, temporaryFolder } from "./helpers/git.ts";
 import { lockPath, pushProblems, pushedRefsOf } from "../tools/git-guard.ts";
 import type { Commit, PushFacts } from "../tools/git-guard.ts";
 
 const HOOKS = path.resolve(import.meta.dirname, "../.githooks");
 const GUARD = path.resolve(import.meta.dirname, "../tools/git-guard.ts");
 const NO_OBJECT = "0000000000000000000000000000000000000000";
-const TEMPORARY_FOLDERS: string[] = [];
-
-after(function removeTemporaryFolders() {
-  for (const folder of TEMPORARY_FOLDERS) {
-    fs.rmSync(folder, { recursive: true, force: true });
-  }
-});
 
 interface Outcome {
   status: number | null;
   output: string;
 }
 
-function isolatedEnvironment(root: string): NodeJS.ProcessEnv {
-  const emptyConfig = path.join(root, "empty.gitconfig");
-  fs.writeFileSync(emptyConfig, "");
-  return {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: emptyConfig,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com"
-  };
-}
-
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "git-guard-"));
-  TEMPORARY_FOLDERS.push(root);
+  const root = temporaryFolder("git-guard-");
   const work = path.join(root, "work");
-  const environment = isolatedEnvironment(root);
+  const environment = isolatedGitEnvironment(root);
   function run(command: string, args: string[]): Outcome {
     const result = spawnSync(command, args, { cwd: work, env: environment, encoding: "utf8" });
     return { status: result.status, output: result.stdout + result.stderr };
@@ -123,7 +101,7 @@ test("a release takes fixes on its branch, and main and develop both take it, pu
   assert.match(repo.git("push", "origin", "main", "v0.1.0").output, /develop holds all of main/);
   repo.git("switch", "--quiet", "develop");
   repo.git("merge", "--no-ff", "main", "-m", "merges release/0.1.0 into develop");
-  assert.match(repo.git("push", "origin", "develop", "main").output, /together with its vX\.Y\.Z tag/);
+  assert.match(repo.git("push", "origin", "develop", "main").output, /together with its v0\.1\.0 tag/);
   assert.equal(repo.git("push", "--quiet", "--atomic", "origin", "develop", "main", "v0.1.0").status, 0);
   assert.equal(repo.guard("unlock", "release/0.1.0").status, 0);
 });
@@ -173,6 +151,23 @@ test("main moves only when the develop pushed with it holds all of main", functi
   assert.match(pushProblems(RELEASE_PUSH, factsFrom(RELEASE_ANSWERS, "release/0.1.0", [])).join(), /develop holds all of main/);
   const mainAlone = pushedRefsOf("refs/heads/main mmm refs/heads/main ooo\nrefs/tags/v0.1.0 mmm refs/tags/v0.1.0 " + NO_OBJECT + "\n");
   assert.match(pushProblems(mainAlone, factsFrom(RELEASE_ANSWERS, "release/0.1.0", ["mmm in ddd"])).join(), /push develop, main and the tag together/);
+});
+
+test("a release goes out only under the version its branch names", function tagMatchesTheRelease() {
+  const wrongTag = RELEASE_PUSH.slice(0, 2).concat(pushedRefsOf("refs/tags/v1.0.0 mmm refs/tags/v1.0.0 " + NO_OBJECT + "\n"));
+  assert.deepEqual(pushProblems(wrongTag, factsFrom(RELEASE_ANSWERS, "release/0.1.0", ["mmm in ddd"])), ["Push main together with its v0.1.0 tag, in one atomic push."]);
+});
+
+test("a forced push can't take commits back from develop", function developOnlyMovesForward() {
+  const repo = repository();
+  finishedFeature(repo);
+  repo.guard("lock", "feature/a");
+  repo.git("merge", "--no-ff", "feature/a", "-m", "merges feature/a into develop");
+  assert.equal(repo.git("push", "--quiet", "origin", "develop").status, 0);
+  repo.git("reset", "--quiet", "--hard", "HEAD~1");
+  const forced = repo.git("push", "--force", "origin", "develop");
+  assert.notEqual(forced.status, 0);
+  assert.match(forced.output, /develop only moves forward: this push would drop "merges feature\/a into develop"/);
 });
 
 test("merges into develop happen only in the main folder", function mergesInTheMainFolder() {

@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-The MIT license above covers the source code of this project. World of
-Warcraft game data in web/data (item, quest, recipe and zone names, stats and
-icons) belongs to Blizzard Entertainment and is retrieved from the Battle.net
-API. World of Warcraft is a trademark of Blizzard Entertainment. This project is
-not affiliated with or endorsed by Blizzard.

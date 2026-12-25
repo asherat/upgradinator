@@ -3,7 +3,8 @@ import "./legacy.ts";
 import { isLuaTable, listOf, parseLuaValue, tableOf } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
 import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
-import { itemById, suffixesOfBonusIds } from "./sources.ts";
+import { itemById } from "./item-catalog.ts";
+import { suffixesOfBonusIds } from "./owned-gear.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
 import type { Inventory, InventoryCharacter, UnboundGear } from "./crafting-plan.ts";
@@ -21,12 +22,12 @@ const GAME_STAT_PREFIX = "ITEM_MOD_";
 const GAME_STAT_SUFFIX = "_SHORT";
 const GAME_ARMOR_STAT = "RESISTANCE0_NAME";
 const WEAPON_DPS_STAT = "DAMAGE_PER_SECOND";
-const SCHOOL_DAMAGE_STAT = /^(ARCANE|FIRE|FROST|HOLY|NATURE|SHADOW)_DAMAGE_DONE$/;
+const SCHOOL_DAMAGE_STAT = /^(ARCANE|FIRE|FROST|HOLY|NATURE|PHYSICAL|SHADOW)_DAMAGE_DONE$/;
 const EQUIP_LOCATION_PREFIX = "INVTYPE_";
 const EQUIP_LOCATION_SLOTS: Record<string, string> = { INVTYPE_2HWEAPON: "TWOHWEAPON" };
 const PORTRAIT_HOST = "https://render.worldofwarcraft.com/forever-eu";
 const ADDON_VERSION_PATTERN = /\["addonVersion"\]\s*=\s*"([^"]*)"/;
-export const NEWEST_ADDON_VERSION = "0.9.0";
+export const NEWEST_ADDON_VERSION = "0.10.0";
 const PERKS_BY_NODE: Record<string, string> = { "110286": "Bartering", "110290": "Working Overtime" };
 const CLASS_NAMES: Record<string, string> = { DRUID: "Druid", HUNTER: "Hunter", MAGE: "Mage", PALADIN: "Paladin", PRIEST: "Priest", ROGUE: "Rogue", SHAMAN: "Shaman", WARLOCK: "Warlock", WARRIOR: "Warrior" };
 const PORTRAIT_FOLDERS = 256;
@@ -195,7 +196,7 @@ export function parseAddonSave(text: string): AddonCharacter[] {
     const record = tableOf(records[key]);
     const identity = tableOf(record.character);
     const name = textOf(identity.name);
-    if (name === "") {
+    if (name === "" || numberOf(record.level) < 1) {
       continue;
     }
     const surname = textOf(identity.surname);
@@ -553,7 +554,7 @@ function unboundGearOf(record: LuaTable): UnboundGear | undefined {
 function inventoryProfessions(value: LuaValue | undefined): InventoryCharacter["professions"] {
   return listOf(value).map(function inventoryProfession(entry) {
     const profession = tableOf(entry);
-    return { name: professionName(profession), level: numberOf(profession.skillPoints), maxLevel: numberOf(profession.maxSkillPoints), recipeIds: numbersOf(profession.recipeIds) };
+    return { name: professionName(profession), recipeIds: numbersOf(profession.recipeIds) };
   });
 }
 
@@ -635,15 +636,13 @@ export function addonInventory(characters: AddonCharacter[] | null): Inventory |
     return null;
   }
   const byName: Record<string, InventoryCharacter> = {};
-  let newest = 0;
   for (const character of holders) {
     if (!isRemovedSave(character)) {
       byName[character.displayName] = inventoryCharacterOf(character);
-      newest = Math.max(newest, character.savedAt);
     }
   }
   addMailOnItsWay(byName, characters || []);
-  return { characters: byName, modifiedAt: newest };
+  return { characters: byName };
 }
 
 function newestAddonCharacters(characters: AddonCharacter[]): AddonCharacter[] {

@@ -4,7 +4,13 @@ import { formatMoney } from "../web/src/prices.ts";
 import { isRouteActive } from "../web/src/route.ts";
 import { activeSpec, canUseItem, gainsInEverySlot, isWorthwhileGain, isWorthwhileOnPath, itemScore, slotShare, specLabel, suitsSpec, talentSpecsOf, weightsForSpec } from "../web/src/scoring.ts";
 import type { SlotGain } from "../web/src/scoring.ts";
-import { cheapestCost, completedQuests, earliestSourceLevel, gearQuestieItemIds, gearQuestieQuestIds, hasKnownSource, isReputationWithinReach, isWithinGoldLimit, itemUsableLevel, itemsInGame, obtainableSources, onlySkippedDungeons, ownedSuffixes, questieQuest, reputationRequirementText, sourcesForCharacter } from "../web/src/sources.ts";
+import { gearQuestieItemIds, gearQuestieQuestIds, itemsInGame } from "../web/src/item-catalog.ts";
+import { itemUsableLevel } from "../web/src/item-levels.ts";
+import { ownedSuffixes } from "../web/src/owned-gear.ts";
+import { completedQuests, questieQuest } from "../web/src/quest-access.ts";
+import { isReputationWithinReach, reputationRequirementText } from "../web/src/reputations.ts";
+import { cheapestCost } from "../web/src/source-costs.ts";
+import { earliestSourceLevel, hasKnownSource, isWithinGoldLimit, obtainableSources, onlySkippedDungeons, sourcesForCharacter } from "../web/src/sources.ts";
 import { listedCharacters, loadState, selectedPlayerScope, state } from "../web/src/state.ts";
 import { candidateVerdict, rankEverySlot, rankedCandidatesForSlot, routeAvailability, weaponPartners } from "../web/src/upgrades.ts";
 import type { Candidate, Character, FolderData, Item, ItemScan, ItemSource, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
@@ -21,7 +27,7 @@ interface Pick {
 }
 
 const USAGE = "Usage: node tools/why-not-suggested.ts \"<WoW folder>\" <item id or name> [class or character name]";
-const DATA_SCRIPTS = ["items.js", "item-scan.js", "later-items.js", "item-effects.js", "quests.js", "race-bits.js", "recipes.js", "crafting-items.js", "recipe-levels.js", "training-costs.js", "favor-items.js", "vendor-stock.js", "vendor-reputations.js", "reputations.js", "zones.js", "npc-zones.js"];
+const DATA_SCRIPTS = ["items.js", "item-scan.js", "later-items.js", "item-effects.js", "item-limits.js", "quests.js", "race-bits.js", "recipes.js", "crafting-items.js", "recipe-levels.js", "training-costs.js", "favor-items.js", "vendor-stock.js", "vendor-reputations.js", "reputations.js", "zones.js", "npc-zones.js"];
 const LOOKAHEADS = [3, 10];
 const PAGE_LOOKAHEAD = 3;
 const TOP_CANDIDATES = 3;

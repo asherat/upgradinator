@@ -1,9 +1,12 @@
 import "../legacy.ts";
 import { activeSpec, specPreset } from "../scoring.ts";
-import { firstCraftSource, isOwnedSource, questLogQuests, questMaterialsPrice, skippableDungeons, unskippedSources } from "../sources.ts";
+import { firstCraftSource } from "../craft-access.ts";
+import { questLogQuests } from "../quest-access.ts";
+import { questMaterialsPrice } from "../source-costs.ts";
+import { isOwnedSource, skippableDungeons, unskippedSources } from "../sources.ts";
 import { formatMoney } from "../prices.ts";
 import { state } from "../state.ts";
-import type { Candidate, Character, CraftSource, Item, ItemSource, SlotDefinition, Snapshot } from "../types.ts";
+import type { Candidate, Character, Item, ItemSource, SlotDefinition, Snapshot } from "../types.ts";
 import type { IconName } from "./icons.ts";
 import { isPicked } from "./gear-plan.ts";
 import { skipDungeon } from "./not-interested.ts";
@@ -177,13 +180,20 @@ function optionDungeonSkippers(item: Item, snapshot: Snapshot, character: Charac
   }).map(skipperFor);
 }
 
-function optionNotes(kind: OptionKind, candidate: Candidate, snapshot: Snapshot, character: Character, slotDefinition: SlotDefinition, craftSource: CraftSource | null): OptionNotes | null {
+function placeBadge(candidate: Candidate, sources: ItemSource[], snapshot: Snapshot): RouteBadge | null {
+  if (sources.some(isOwnedSource)) {
+    return null;
+  }
+  return routeBadge(candidate, snapshot.factionType);
+}
+
+function optionNotes(kind: OptionKind, candidate: Candidate, snapshot: Snapshot, character: Character, slotDefinition: SlotDefinition, sources: ItemSource[]): OptionNotes | null {
   const problem = optionReachProblem(kind, candidate.item, snapshot, character);
   const offPath = reachProblemText(problem, candidate.item, snapshot, character);
-  const reputation = missingReputationText(candidate.item, snapshot, problem) || patternReputationText(craftSource, snapshot);
+  const reputation = missingReputationText(candidate.item, snapshot, problem) || patternReputationText(firstCraftSource(sources), snapshot);
   const training = weaponTrainingText(candidate.item, snapshot);
   const setBreak = setBreakText(candidate.item, slotDefinition, snapshot, character);
-  const badge = routeBadge(candidate, snapshot.factionType);
+  const badge = placeBadge(candidate, sources, snapshot);
   if (!offPath && !reputation && !training && !setBreak && !badge) {
     return null;
   }
@@ -207,7 +217,7 @@ export function upgradeOptionView(kind: OptionKind, candidate: Candidate, charac
     isOffPath: kind === "offPath",
     notInterestedLabel: "Not interested in " + item.name,
     skippers: optionDungeonSkippers(item, snapshot, character),
-    notes: optionNotes(kind, candidate, snapshot, character, slotDefinition, firstCraftSource(sources))
+    notes: optionNotes(kind, candidate, snapshot, character, slotDefinition, sources)
   };
 }
 

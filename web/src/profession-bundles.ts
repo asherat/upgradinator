@@ -1,4 +1,3 @@
-import type { Supply } from "./crafting-plan.ts";
 import { chanceOf } from "./profession-candidates.ts";
 import type { Candidate, CandidateInput, Part, RecipeInfo } from "./profession-candidates.ts";
 import { givesAPointEveryCraft } from "./profession-recipes.ts";
@@ -38,6 +37,7 @@ export interface PlanProgress {
   idleParts: Map<number, number>;
   usedFromMade: Map<number, number>;
   bundles: Map<Candidate, Bundle[]>;
+  everCheapest: Set<number>;
   usersOfItem: Map<number, Candidate[]>;
 }
 
@@ -70,7 +70,7 @@ function usersOfItems(candidates: Candidate[]): Map<number, Candidate[]> {
 }
 
 export function startProgress(candidates: Candidate[], style: PlanStyle, learnedAnyway: number[], ownedTools: number[], held: HeldStock, wanted: Map<number, number>): PlanProgress {
-  return { style: style, learned: new Set(), learnedAnyway: new Set(learnedAnyway), obtained: ownedTools.slice(), made: new Map(), held: new Map(held.counts), heldValues: held.values, heldUsed: 0, wanted: new Map(wanted), idleParts: new Map(), usedFromMade: new Map(), bundles: new Map(), usersOfItem: usersOfItems(candidates) };
+  return { style: style, learned: new Set(), learnedAnyway: new Set(learnedAnyway), obtained: ownedTools.slice(), made: new Map(), held: new Map(held.counts), heldValues: held.values, heldUsed: 0, wanted: new Map(wanted), idleParts: new Map(), usedFromMade: new Map(), bundles: new Map(), everCheapest: new Set(), usersOfItem: usersOfItems(candidates) };
 }
 
 function heldUnitValue(progress: PlanProgress, itemId: number): number {
@@ -226,14 +226,14 @@ function averageBundleCost(candidate: Candidate, skill: number, progress: PlanPr
   return total / counted;
 }
 
-function costPerPoint(candidate: Candidate, skill: number, progress: PlanProgress, points: number, supply: Supply): number | null {
+function costPerPoint(candidate: Candidate, skill: number, progress: PlanProgress, points: number, toolCosts: Map<number, number>): number | null {
   if (isNew(candidate.info, progress.learned) && candidate.info.levels[0] > skill) {
     return null;
   }
   if (chanceOf(candidate.info, skill) <= 0) {
     return null;
   }
-  const tools = missingToolsCost(candidate.info.recipe, progress.obtained, supply);
+  const tools = missingToolsCost(candidate.info.recipe, progress.obtained, toolCosts);
   if (tools === null) {
     return null;
   }
@@ -261,11 +261,11 @@ function pointsPerCraft(candidate: Candidate, skill: number, progress: PlanProgr
   return bundleAt(candidate, skill, progress).points;
 }
 
-function cheapestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, lowestChance: number, supply: Supply): Candidate | null {
+function cheapestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, lowestChance: number, toolCosts: Map<number, number>): Candidate | null {
   let best: Candidate | null = null;
   let bestCost = Infinity;
   for (const candidate of candidates) {
-    const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, supply);
+    const cost = costPerPoint(candidate, skill, progress, LOOKAHEAD_POINTS, toolCosts);
     if (cost !== null && cost < bestCost && bundleAt(candidate, skill, progress).points >= lowestChance) {
       best = candidate;
       bestCost = cost;
@@ -274,15 +274,16 @@ function cheapestCandidate(candidates: Candidate[], skill: number, progress: Pla
   return best;
 }
 
-export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, supply: Supply): Candidate | null {
-  const oftenEnough = cheapestCandidate(candidates, skill, progress, LOWEST_CHANCE, supply);
-  const best = oftenEnough || cheapestCandidate(candidates, skill, progress, 0, supply);
+export function bestCandidate(candidates: Candidate[], skill: number, progress: PlanProgress, current: Candidate | null, toolCosts: Map<number, number>): Candidate | null {
+  const oftenEnough = cheapestCandidate(candidates, skill, progress, LOWEST_CHANCE, toolCosts);
+  const best = oftenEnough || cheapestCandidate(candidates, skill, progress, 0, toolCosts);
   if (best === null) {
     return null;
   }
+  progress.everCheapest.add(best.info.recipe.id);
   if (current !== null && best !== current && (oftenEnough === null || pointsPerCraft(current, skill, progress) >= LOWEST_CHANCE)) {
-    const currentCost = costPerPoint(current, skill, progress, 1, supply);
-    const bestCostNow = costPerPoint(best, skill, progress, 1, supply);
+    const currentCost = costPerPoint(current, skill, progress, 1, toolCosts);
+    const bestCostNow = costPerPoint(best, skill, progress, 1, toolCosts);
     if (currentCost !== null && bestCostNow !== null && costWorthSwitchingFor(currentCost) <= bestCostNow) {
       return current;
     }

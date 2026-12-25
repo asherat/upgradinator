@@ -6,7 +6,8 @@ const WEB_DIRECTORY = new URL("../web/", import.meta.url);
 const PUBLIC_DIRECTORY = new URL("../web/public/", import.meta.url);
 const PAGES = ["index.html", "crafting.html", "professions.html"];
 const BUILD_STAMP = "?build=__BUILD__";
-const NEW_ISSUE_PAGE = "https://github.com/asherat/upgradinator/issues/new";
+const NEW_ISSUE_PAGE = "https://github.com/asherat/upgradinator/issues/new?body=";
+const NEW_ISSUE_TEXT = "Version: __VERSION__\nPage:\nClass and level:\nWhat's wrong:";
 
 function pageText(fileName: string): string {
   return fs.readFileSync(new URL(fileName, WEB_DIRECTORY), "utf8").replace(/\r\n/g, "\n");
@@ -53,20 +54,27 @@ test("every page ends with the same footer", function sameFooter() {
   }
 });
 
-test("the footer credits Blizzard, wago.tools and Wowhead, names the trademarks and links Report a problem", function footerCredits() {
+test("the footer credits Blizzard, wago.tools and Wowhead and names the trademarks", function footerCredits() {
   const footer = footerOf("index.html");
   assert.match(footer, /Blizzard Entertainment's Battle\.net API/);
   assert.match(footer, /<a href="https:\/\/wago\.tools">wago\.tools<\/a>/);
   assert.match(footer, /<a href="https:\/\/www\.wowhead\.com\/forever">Wowhead<\/a>/);
   assert.match(footer, /World of Warcraft and Blizzard Entertainment are trademarks of Blizzard Entertainment, Inc\./);
   assert.match(footer, /not affiliated with or endorsed by Blizzard/);
-  assert.ok(footer.includes("<a href=\"" + NEW_ISSUE_PAGE + "\">Report a problem</a>"));
+});
+
+test("Report a problem opens an issue that asks for the version, page, class and level", function reportAProblem() {
+  const [link] = attributeValues(footerOf("index.html"), /<a href="([^"]+)">Report a problem<\/a>/g);
+  assert.ok(link.startsWith(NEW_ISSUE_PAGE), link);
+  assert.equal(decodeURIComponent(link.slice(NEW_ISSUE_PAGE.length)), NEW_ISSUE_TEXT);
 });
 
 test("the footer has a privacy policy and the wowsims MIT notice", function footerPrivacyAndLicences() {
   const footer = footerOf("index.html");
   const privacy = detailsTitled(footer, "Privacy");
   assert.match(privacy, /never uploaded/);
+  assert.match(privacy, /a portrait by your character's ID/);
+  assert.match(privacy, /GitHub Pages, which logs IP addresses/);
   assert.match(privacy, /collects nothing about you/);
   const licences = detailsTitled(footer, "Licences");
   assert.match(licences, /<a href="https:\/\/github\.com\/wowsims\/forever">wowsims\/forever<\/a>/);
@@ -74,6 +82,11 @@ test("the footer has a privacy policy and the wowsims MIT notice", function foot
   assert.match(licences, /Copyright \(c\) 2022 wowsims team/);
   assert.match(licences, /The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software\./);
   assert.match(licences, /THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND/);
+});
+
+test("the footer links the licences of the packages the build bundles, which the build writes", function bundledLicences() {
+  assert.match(detailsTitled(footerOf("index.html"), "Licences"), /<a href="licences\.txt">Vue<\/a>/);
+  assert.match(fs.readFileSync(new URL("../vite.config.mts", import.meta.url), "utf8"), /license: \{ fileName: "licences\.txt" \}/);
 });
 
 test("plain data scripts and stylesheets carry the build stamp, and only the page entry is bundled", function buildStamps() {
@@ -98,6 +111,13 @@ test("plain data scripts and stylesheets carry the build stamp, and only the pag
   }
 });
 
+test("every page tells search engines what Upgradinator is", function pageDescriptions() {
+  for (const fileName of PAGES) {
+    const descriptions = attributeValues(pageText(fileName), /<meta name="description" content="([^"]+)">/g);
+    assert.deepEqual(descriptions, ["Gear, leveling and crafting planner for World of Warcraft: Forever characters."], fileName);
+  }
+});
+
 test("every page has the pin as its tab icon", function tabIcon() {
   for (const fileName of PAGES) {
     const icons = attributeValues(pageText(fileName), /<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/g);
@@ -112,13 +132,15 @@ const GEAR_ONLY_DATA: Record<string, string> = {
   FOREVER_BOSS_DROPS: "it names the bosses of gear drops",
   FOREVER_ELITE_QUEST_IDS: "only gear quests check it",
   FOREVER_FAVOR_ITEMS: "only gear crafts check whether their pattern costs Merchant's Favor",
-  FOREVER_ITEM_EFFECTS: "only gear scores count effects",
-  FOREVER_REPUTATIONS: "only gear rows name factions",
-  FOREVER_VENDOR_REPUTATIONS: "only vendor gear needs it"
+  FOREVER_ITEM_EFFECTS: "only gear scores count effects"
+};
+const STANDINGS_DATA: Record<string, string> = {
+  FOREVER_REPUTATIONS: "only gear rows and a plan's patterns name factions",
+  FOREVER_VENDOR_REPUTATIONS: "only vendor gear and a plan's patterns need it"
 };
 const UNREAD_DATA: Record<string, Record<string, string>> = {
   "index.html": { FOREVER_STACK_SIZES: "only profession plans pay postage" },
-  "crafting.html": Object.assign({ FOREVER_STACK_SIZES: "only profession plans pay postage" }, GEAR_ONLY_DATA),
+  "crafting.html": Object.assign({ FOREVER_STACK_SIZES: "only profession plans pay postage" }, STANDINGS_DATA, GEAR_ONLY_DATA),
   "professions.html": Object.assign({ FOREVER_ITEMS: "worn gear details matter only on the gear page" }, GEAR_ONLY_DATA)
 };
 
@@ -189,6 +211,14 @@ test("each page loads every data script its code reads, apart from data only ano
     for (const name of Object.keys(unread)) {
       assert.ok(read.has(name) && !defined.has(name), fileName + " lists window." + name + " as unread (" + unread[name] + "), but its code no longer reads it or the page loads it");
     }
+  }
+});
+
+test("every page has a top bar and keeps its height for the styles that need it", function pagesFollowTopBar() {
+  for (const fileName of PAGES) {
+    assert.match(pageText(fileName), /<header class="topbar">/, fileName);
+    const code = Array.from(pageModules(PAGE_ENTRIES[fileName]).values()).join("\n");
+    assert.match(code, /^ *followTopBarHeight\(\);/m, fileName);
   }
 });
 

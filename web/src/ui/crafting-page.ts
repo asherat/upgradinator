@@ -308,27 +308,11 @@ interface Crafter {
   level: number | undefined;
 }
 
-function crafterListed(crafters: Crafter[], name: string): boolean {
-  for (const crafter of crafters) {
-    if (crafter.name === name) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function knownCrafters(profession: string): Crafter[] {
   const crafters: Crafter[] = [];
-  for (const character of inventoryCharactersInScope()) {
-    for (const entry of character.professions) {
-      if (entry.name === profession) {
-        crafters.push({ name: character.name, level: entry.level });
-      }
-    }
-  }
   for (const found of snapshotsInScope()) {
     const entry = professionOf(found.snapshot, profession);
-    if (entry !== null && !crafterListed(crafters, found.character.displayName)) {
+    if (entry !== null) {
       crafters.push({ name: found.character.displayName, level: entry.skillPoints });
     }
   }
@@ -369,7 +353,7 @@ function compareNames(first: InventoryCharacter, second: InventoryCharacter): nu
 }
 
 export function inventoryHint(): string {
-  if (state.inventory !== null) {
+  if (state.inventory !== null || state.folderNeedsPermission) {
     return "";
   }
   if (!state.wowFolderConnected) {

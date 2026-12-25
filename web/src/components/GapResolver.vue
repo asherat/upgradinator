@@ -10,7 +10,7 @@ import TierBadge from "./TierBadge.vue";
 const props = defineProps<{ gap: PendingGap; legs: RouteLeg[]; snapshot: Snapshot; dungeons: boolean }>();
 
 const view = computed(function gapView() {
-  return gapResolverView(props.gap, props.legs, props.snapshot.factionType, props.dungeons);
+  return gapResolverView(props.gap, props.legs, props.snapshot.factionType, props.dungeons, props.snapshot.raceId);
 });
 
 function fillWithZone(filler: ZoneFiller): void {

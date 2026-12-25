@@ -1,6 +1,7 @@
 import type { BossDrops, CountedEffect, GameRules, GuideDungeon, Item, ItemScan, MapZone, ZoneGuide } from "./types.ts";
 import type { Recipe } from "./crafting-plan.ts";
 import type { FavorItem } from "./craft-learning.ts";
+import type { ItemLimits } from "./item-limits.ts";
 import type { TrainingCosts } from "./profession-recipes.ts";
 import type { Tools } from "./profession-tools.ts";
 
@@ -21,22 +22,19 @@ declare global {
     FOREVER_STACK_SIZES?: Record<string, number>;
     FOREVER_RACE_BITS?: Record<string, number>;
     FOREVER_ITEM_SETS?: { items: Record<string, number>; sets: Record<string, [string, number[]]> };
+    FOREVER_ITEM_LIMITS?: ItemLimits;
     FOREVER_CRAFT_PRODUCTS?: Record<string, [number, number, number, string]>;
     FOREVER_TRAINING_COSTS?: TrainingCosts;
     FOREVER_FAVOR_ITEMS?: Record<string, FavorItem>;
-    FOREVER_VENDOR_REPUTATIONS?: { items: Record<string, number>; templates: Record<string, [number, string]>; patterns?: Record<string, [number, number]> };
+    FOREVER_VENDOR_REPUTATIONS?: { items: Record<string, number>; templates: Record<string, [number, string]>; patterns?: Record<string, [number, number]>; pvpRanked?: number[] };
     FOREVER_REPUTATIONS?: Record<string, { id: number; side: string | null }>;
     FOREVER_DUNGEONS: GuideDungeon[];
     ZONE_GUIDE: ZoneGuide;
     FOREVER_MAPS: { zones: Record<string, MapZone>; continents: Record<string, { uiMapId: number }> };
     FOREVER_ZONES: Record<string, string>;
     FOREVER_NPC_ZONES?: Record<string, number>;
+    FOREVER_NPC_NAMES?: Record<string, string>;
     FOREVER_BOSS_DROPS?: BossDrops[];
     showDirectoryPicker?: (options: { id: string; mode: string }) => Promise<FileSystemDirectoryHandle>;
   }
-
-}
-
-export function exposeForDebugging(module: Record<string, unknown>): void {
-  Object.assign(window, module);
 }

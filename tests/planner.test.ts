@@ -2,12 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
-import { QUESTIE } from "../web/src/questie.ts";
-import { candidateOf, inventoryCharacter, inventoryOf, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
+import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
-import { averageMaterialCost, canTakeQuest, questLogQuests, cheapestCost, questMaterialsPrice, completedQuests, earliestSourceLevel, gearQuestieItemIds, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, itemById, isLevelEstimated, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemFaction, itemsInGame, itemUsableLevel, meetsReputation, obtainableSources, reputationRequirementText, resetSourceCaches, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { gearQuestieItemIds, itemById, itemsInGame } from "../web/src/item-catalog.ts";
+import { isLevelEstimated, itemUsableLevel } from "../web/src/item-levels.ts";
+import { forgetAllEntries } from "../web/src/keyed-cache.ts";
+import { canTakeQuest, questLogQuests, completedQuests } from "../web/src/quest-access.ts";
+import { isReputationWithinReach, meetsReputation, reputationRequirementText } from "../web/src/reputations.ts";
+import { averageMaterialCost, cheapestCost, questMaterialsPrice } from "../web/src/source-costs.ts";
+import { earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isWithinGoldLimit, itemDungeons, itemFaction, obtainableSources, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
-import { compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
+import { candidateVerdict, compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
 import { STORAGE_KEYS, adoptSettings, selectedCharacter } from "../web/src/state.ts";
 import { changeLookahead } from "../web/src/ui/play-controls.ts";
@@ -91,6 +97,13 @@ test("every spec preset weighs the stat its gain badge counts in at exactly 1", 
   }
 });
 
+test("rogues and ferals weigh the physical damage some gear adds to every hit", function weighsPhysicalDamage() {
+  const presets = window.GAME_RULES.specPresets;
+  const weighing = Object.keys(presets).filter(function weighsIt(name) { return presets[name].weights.BONUS_STAT_PHYSICAL_DAMAGE_DONE > 0; });
+  assert.deepEqual(weighing, ["feral-cat", "feral-bear", "rogue-combat", "rogue-assassination", "rogue-subtlety"]);
+  assert.equal(itemScore(sampleItem({ stats: { AGILITY: 1, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 2 } }), { AGILITY: 2, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 8 }, "FINGER"), 18);
+});
+
 function closeTo(actual: number, expected: number): boolean {
   return Math.abs(actual - expected) < 0.000001;
 }
@@ -113,6 +126,22 @@ test("questing halves expertise and caps hit at mobs your level, and a PvP realm
   assert.ok(Math.abs(characterWeights(character, snapshot).STAMINA - cat.AGILITY * 0.6) < 0.001);
   snapshot.ruleset = "RP";
   assert.equal(characterWeights(character, snapshot).STAMINA, questing.STAMINA);
+});
+
+test("a caster's wand damage counts up to level 20 when questing, so a weaker wand is no upgrade", function wandDamageCountsEarly() {
+  const strongWand = sampleItem({ id: 5, slot: "RANGEDRIGHT", itemClass: "Weapon", itemSubclass: "Wand", weapon: { damagePerSecond: 22.3 } });
+  const weakWand = sampleItem({ id: 6, slot: "RANGEDRIGHT", itemClass: "Weapon", itemSubclass: "Wand", weapon: { damagePerSecond: 15.8 }, stats: { SPELL_POWER: 2 } });
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  Object.assign(snapshot, { className: "Warlock", talentSpecs: ["warlock-affliction"], level: 20, equipment: { RANGED: strongWand } });
+  function weakWandGain(): number {
+    return exactSlotGain(slotOf("RANGED"), snapshot, weakWand, characterWeights(character, snapshot));
+  }
+  assert.ok(closeTo(weakWandGain(), -4.5));
+  snapshot.level = 21;
+  assert.ok(closeTo(weakWandGain(), 2));
+  snapshot.level = 20;
+  character.playstyle = "dungeons";
+  assert.ok(closeTo(weakWandGain(), 2));
 });
 
 test("dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
@@ -177,11 +206,34 @@ test("druids can't use plate, and anyone can wear rings", function checksProfici
   assert.equal(canUseItem(sampleItem({ slot: "FINGER", itemSubclass: "Miscellaneous" }), snapshot, state), true);
 });
 
+test("hunters get no thrown weapons, which their shots can't use; warriors and rogues do", function huntersGetNoThrownWeapons() {
+  const { snapshot, state } = resetPlanner();
+  const thrown = sampleItem({ slot: "THROWN", itemClass: "Weapon", itemSubclass: "Thrown" });
+  const bow = sampleItem({ slot: "RANGED", itemClass: "Weapon", itemSubclass: "Bow" });
+  snapshot.className = "Hunter";
+  assert.equal(canUseItem(thrown, snapshot, state), false);
+  assert.equal(canUseItem(bow, snapshot, state), true);
+  for (const className of ["Warrior", "Rogue"]) {
+    snapshot.className = className;
+    assert.equal(canUseItem(thrown, snapshot, state), true, className);
+  }
+});
+
+test("gear that needs a profession is only for a character with that profession at that skill", function checksNeededProfession() {
+  const goggles = sampleItem({ skill: "Requires Engineering (245)" });
+  const { snapshot, state } = resetPlanner([goggles]);
+  assert.equal(canUseItem(goggles, snapshot, state), false);
+  snapshot.professions = [{ name: "Engineering", skillPoints: 244 }];
+  assert.equal(canUseItem(goggles, snapshot, state), false);
+  snapshot.professions = [{ name: "Engineering", skillPoints: 245 }];
+  assert.equal(canUseItem(goggles, snapshot, state), true);
+});
+
 test("the gold limit ignores AH prices when nothing is listed", function ignoresAuctionPricesForGoldLimit() {
   const vendorItem = sampleItem({ id: 7, vendorPrice: 500000 });
   const { character, snapshot, state } = resetPlanner([vendorItem], { maxGoldPerUpgrade: 20 });
   state.tsm = tsmPrices({ prices: { 7: tsmPrice(150000, 0, 0) } });
-  state.questie = questieDetails({ items: { 7: questieItem([{ type: "vendor", npc: "Trader", friendlyTo: "AH" }]) } });
+  state.questie = questieDetails({ items: { 7: questieItem([{ type: "vendor", npc: "Trader", zone: "Orgrimmar", friendlyTo: "AH" }]) } });
   assert.equal(cheapestCost(vendorItem, snapshot, character, state), 500000);
   assert.equal(isWithinGoldLimit(cheapestCost(vendorItem, snapshot, character, state), character), false);
 });
@@ -190,18 +242,18 @@ test("a quest that asks for items you can buy costs those items: shown as Mats, 
   const cap = sampleItem({ id: 60, sources: [{ type: "quest", questId: 900, quest: "The Cap", zone: "Eastern Plaguelands" }] });
   const { character, snapshot, state } = resetPlanner([cap], { maxGoldPerUpgrade: 20 });
   window.FOREVER_CRAFTING_ITEMS = { 5000: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  state.questie = QUESTIE.buildDetails(buildToc([
+  state.questie = buildQuestieDetails(buildToc([
     tocLine("Quest-900-S", encodeBase64({ 1: "The Cap" })),
     tocLine("Quest-900-10", encodeBase64({ 3: [[5000, ""], [5001, ""]] })),
     tocLine("Quest-900-8", encodeBase64(["Bring 3 Arcane Crystals and the Sealed Letter."])),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" })),
     tocLine("Item-5001-S", encodeBase64({ 1: "Sealed Letter" }))
   ]), [], {}, [900]);
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(cheapestCost(cap, snapshot, character, state), 0);
   assert.equal(questMaterialsPrice(cap, snapshot, character, state), null);
   state.tsm = tsmPrices({ prices: { 5000: tsmPrice(80000, 0, 0) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(cheapestCost(cap, snapshot, character, state), 240000);
   assert.equal(questMaterialsPrice(cap, snapshot, character, state), 240000);
   assert.equal(isWithinGoldLimit(cheapestCost(cap, snapshot, character, state), character), false);
@@ -226,13 +278,31 @@ test("a listed item costs its cheapest listing, not its usual price", function c
   assert.equal(cheapestCost(blade, snapshot, character, state), 31000);
 });
 
-test("a vendor item without a known price is not a quick option under a gold limit", function vendorWithoutPriceIsNotQuick() {
-  const { character, snapshot } = resetPlanner([], { maxGoldPerUpgrade: 20 });
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), false);
-  const selected = selectedCharacter();
-  assert.ok(selected);
-  selected.maxGoldPerUpgrade = null;
-  assert.equal(isEasySource({ type: "vendor" }, snapshot, character), true);
+test("a vendor sells an item only when its gold price and the vendor's place are known", function vendorNeedsPriceAndPlace() {
+  const priced = sampleItem({ id: 10, vendorPrice: 500 });
+  const unpriced = sampleItem({ id: 11 });
+  const placeless = sampleItem({ id: 12, vendorPrice: 500 });
+  const { character, snapshot, state } = resetPlanner([priced, unpriced, placeless], { maxGoldPerUpgrade: 1 });
+  const vendor = { type: "vendor" as const, npcId: 7, npc: "Trader", zone: "Orgrimmar", friendlyTo: "AH" };
+  state.questie = questieDetails({ items: { 10: questieItem([vendor]), 11: questieItem([vendor]), 12: questieItem([Object.assign({}, vendor, { zone: "" })]) } });
+  const sold = sourcesForCharacter(priced, snapshot, character, state);
+  assert.deepEqual(sold.map(sourceType), ["vendor"]);
+  assert.equal(isEasySource(sold[0], snapshot, character), true);
+  assert.equal(hasKnownSource(unpriced, snapshot, character, state), false);
+  assert.equal(hasKnownSource(placeless, snapshot, character, state), false);
+});
+
+test("a vendor doesn't count for gear that needs a PvP rank", function vendorNeedsPvpRank() {
+  const cloak = sampleItem({ id: 10, vendorPrice: 500 });
+  const { character, snapshot, state } = resetPlanner([cloak]);
+  state.questie = questieDetails({ items: { 10: questieItem([{ type: "vendor", npcId: 7, npc: "Quartermaster", zone: "Orgrimmar", friendlyTo: "AH" }]) } });
+  assert.equal(hasKnownSource(cloak, snapshot, character, state), true);
+  window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, pvpRanked: [10] };
+  try {
+    assert.equal(hasKnownSource(cloak, snapshot, character, state), false);
+  } finally {
+    window.FOREVER_VENDOR_REPUTATIONS = undefined;
+  }
 });
 
 test("random-suffix items are never bought on the AH", function neverBuysSuffixOnAuctionHouse() {
@@ -272,6 +342,21 @@ test("a skipped dungeon's drops stop counting", function skippedDungeonStopsCoun
   assert.ok(itemDungeons(item, snapshot, character, state).has("Zul'Farrak"));
 });
 
+test("a dungeon only the other side can enter gives nothing", function otherSidesDungeonGivesNothing() {
+  const stockadeDrop = sampleItem({ id: 31 });
+  const chasmDrop = sampleItem({ id: 32 });
+  const { snapshot, character, state } = resetPlanner([stockadeDrop, chasmDrop]);
+  state.questie = questieDetails({ items: {
+    31: questieItem([{ type: "drop", npcId: 9, npc: "Convict", zone: "The Stockade" }]),
+    32: questieItem([{ type: "drop", npcId: 10, npc: "Trogg", zone: "Ragefire Chasm" }])
+  } });
+  assert.equal(hasKnownSource(stockadeDrop, snapshot, character, state), false);
+  assert.equal(hasKnownSource(chasmDrop, snapshot, character, state), true);
+  const alliance = Object.assign({}, snapshot, { factionType: "ALLIANCE" });
+  assert.equal(hasKnownSource(stockadeDrop, alliance, character, state), true);
+  assert.equal(hasKnownSource(chasmDrop, alliance, character, state), false);
+});
+
 test("on a route, a quest reward counts from the quest's level", function questRewardCountsFromQuestLevel() {
   const item = sampleItem({ id: 40, usableLevel: 40, sources: [{ type: "quest", questId: 500, quest: "Late Quest", zone: "Tanaris", level: 48 }] });
   const { character, snapshot, state } = resetPlanner([item]);
@@ -293,6 +378,19 @@ test("on a route, an item you can buy now still names the path leg of its quest,
   assert.deepEqual(routeAvailability(vendorOnly, snapshot, character, state), { level: 40, leg: null });
 });
 
+test("on a route, a vendor over the gold limit doesn't make up for a drop off the path", function vendorOverLimitIsNoWayAroundPath() {
+  const vendor: ItemSource = { type: "vendor", npcId: 8, npc: "Trader", zone: "Feralas", price: 50000 };
+  const gloves = sampleItem({ id: 48, slot: "HAND", stats: { AGILITY: 20 }, sources: [vendor, { type: "drop", npcId: 9, npc: "Rare Ogre", zone: "Feralas" }] });
+  const belt = sampleItem({ id: 49, slot: "WAIST", stats: { AGILITY: 20 }, sources: [vendor] });
+  const { character, snapshot, state } = resetPlanner([gloves, belt], { maxGoldPerUpgrade: 10 });
+  character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 50 }] };
+  assert.equal(typeof candidateVerdict(slotOf("HANDS"), gloves, snapshot, character, LOOKAHEAD_LEVELS, state), "object");
+  character.maxGoldPerUpgrade = 4;
+  assert.equal(candidateVerdict(slotOf("HANDS"), gloves, snapshot, character, LOOKAHEAD_LEVELS, state), "off-path");
+  assert.equal(candidateVerdict(slotOf("WAIST"), belt, snapshot, character, LOOKAHEAD_LEVELS, state), "gold-limit");
+  assert.equal(isOffPath(belt, snapshot, character, state), false, "a pick only a vendor sells is never off the path");
+});
+
 test("an elite quest counts from its required level, since you can group up for it", function eliteQuestCountsFromRequiredLevel() {
   const chest = sampleItem({ id: 42, slot: "CHEST", usableLevel: 40, sources: [questSource(793, "Broken Alliances", "Badlands")] });
   const { character, snapshot, state } = resetPlanner([chest]);
@@ -301,7 +399,7 @@ test("an elite quest counts from its required level, since you can group up for 
   character.route = { startLevel: 38, legs: [{ zone: "Badlands", toLevel: 45 }] };
   assert.equal(routeAvailability(chest, snapshot, character, state), null);
   window.FOREVER_ELITE_QUEST_IDS = [793];
-  resetSourceCaches();
+  forgetAllEntries();
   const availability = routeAvailability(chest, snapshot, character, state);
   assert.equal(availability?.level, 40);
   assert.equal(availability?.leg?.zone, "Badlands");
@@ -315,7 +413,7 @@ test("a quest reward with no level requirement is usable from the level the ques
   const { character, snapshot, state } = resetPlanner([chest]);
   const hardQuest = questQuest({ id: 794, name: "Hard Quest", requiredLevel: 40, questLevel: 50, zone: "Badlands" });
   state.questie = questieDetails({ items: { 43: questieItem([], { quests: [hardQuest] }) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(itemUsableLevel(chest, snapshot, state), 40);
   assert.equal(earliestSourceLevel(chest, snapshot, character, state), 50);
 });
@@ -379,10 +477,34 @@ test("while questing, a quest of your own class counts wherever you level, from 
   const { character, snapshot, state } = resetPlanner([classCloak, otherClassCloak, cityCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   assert.deepEqual(routeAvailability(classCloak, snapshot, character, state), { level: 44, leg: null });
   assert.equal(isOffPath(classCloak, snapshot, character, state), false);
-  assert.equal(isOffPath(otherClassCloak, snapshot, character, state), true);
+  assert.deepEqual(sourcesForCharacter(otherClassCloak, snapshot, character, state), []);
   assert.equal(isOffPath(cityCloak, snapshot, character, state), true);
   character.playstyle = "dungeons";
   assert.equal(isOffPath(classCloak, snapshot, character, state), true);
+});
+
+test("without Questie or a path another class's quest reward isn't suggested, your own class's is", function leavesOutOtherClassQuests() {
+  const shieldCloak = sampleItem({ id: 187, name: "Shield Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 20 }, sources: [questSource(903, "Shield Lesson", "Warrior")] });
+  const groveCloak = sampleItem({ id: 188, name: "Grove Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(902, "Grove Lesson", "Druid")] });
+  const { character, snapshot, state } = resetPlanner([shieldCloak, groveCloak], { playstyle: "questing" });
+  assert.equal(state.questie, null);
+  assert.deepEqual(rankedCandidatesForSlot(slotOf("BACK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Grove Cloak"]);
+});
+
+test("another class's quest stays left out when Questie files it under a zone on your path and names no class", function keepsOtherClassQuestOut() {
+  const shieldCloak = sampleItem({ id: 189, name: "Shield Cloak", slot: "CLOAK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 20 }, sources: [questSource(907, "Shield Lesson", "Warrior")] });
+  const { character, snapshot, state } = resetPlanner([shieldCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = questieDetails({ items: { 189: questieItem([], { quests: [questQuest({ id: 907, name: "Shield Lesson", questLevel: 44, requiredLevel: 40, zone: "Tanaris" })] }) } });
+  assert.deepEqual(sourcesForCharacter(shieldCloak, snapshot, character, state), []);
+});
+
+test("a class quest Battle.net names no zone for counts wherever you level too, by the class Questie files it under", function unzonedClassQuestCountsAnywhere() {
+  const classCloak = sampleItem({ id: 186, name: "Feather Cloak", slot: "BACK", itemSubclass: "Cloth", usableLevel: 40, stats: { AGILITY: 10 }, sources: [questSource(906, "Feather Lesson", "")] });
+  const { character, snapshot, state } = resetPlanner([classCloak], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
+  state.questie = buildQuestieDetails(buildToc([tocLine("Quest-906-S", encodeBase64({ 1: "Feather Lesson", 4: 40, 5: 44, 7: 1024, 17: -263 }))]), [], {}, [906]);
+  assert.deepEqual(routeAvailability(classCloak, snapshot, character, state), { level: 44, leg: null });
+  togglePick("BACK", classCloak);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Druid"]);
 });
 
 test("a quest you already carry counts whatever the path says, in Dungeons mode too, and its pick goes under the quest's zone", function carriedQuestCountsOffPath() {
@@ -392,7 +514,7 @@ test("a quest you already carry counts whatever the path says, in Dungeons mode 
   assert.equal(isOffPath(boots, snapshot, character, state), true);
   assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
   snapshot.questLog = [{ questId: 905, complete: false }];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(routeAvailability(boots, snapshot, character, state), { level: 40, leg: null, inQuestLog: true });
   assert.equal(isOffPath(boots, snapshot, character, state), false);
   assert.equal(reachProblem(boots, snapshot, character, state), null);
@@ -403,7 +525,7 @@ test("a quest you already carry counts whatever the path says, in Dungeons mode 
   assert.equal(isOffPath(boots, snapshot, character, state), false, "in Dungeons mode a carried quest isn't 'not from a dungeon'");
   assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Marsh Boots"]);
   snapshot.questLog = [];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(isOffPath(boots, snapshot, character, state), true, "once it leaves the log it's off the path again");
 });
 
@@ -412,7 +534,7 @@ test("a carried quest's reward still has to be usable within the look-ahead, and
   const sandBoots = sampleItem({ id: 187, name: "Sand Boots", slot: "FEET", usableLevel: 44, requiredLevel: 44, stats: { AGILITY: 9 }, sources: [questSource(907, "Sand Errand", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([lateBoots, sandBoots], { playstyle: "questing", route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   snapshot.questLog = [{ questId: 906, complete: false }, { questId: 907, complete: false }];
-  resetSourceCaches();
+  forgetAllEntries();
   const ranked = rankedCandidatesForSlot(slotOf("FEET"), snapshot, character, LOOKAHEAD_LEVELS, state);
   assert.deepEqual(ranked.map(function brief(candidate) { return [candidate.item.name, String(candidate.routeLeg && candidate.routeLeg.zone), Boolean(candidate.inQuestLog)]; }), [["Sand Boots", "Tanaris", false]]);
 });
@@ -423,7 +545,7 @@ test("a carried quest counts from the reward's usable level when its zone is a l
   const feet = slotOf("FEET");
   assert.equal(routeAvailability(fernBoots, snapshot, character, state)?.level, 48);
   snapshot.questLog = [{ questId: 908, complete: false }];
-  resetSourceCaches();
+  forgetAllEntries();
   const availability = routeAvailability(fernBoots, snapshot, character, state);
   assert.equal(availability?.level, 44);
   assert.equal(availability?.leg?.zone, "Feralas");
@@ -431,11 +553,11 @@ test("a carried quest counts from the reward's usable level when its zone is a l
   assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Fern Boots"]);
   character.route = { startLevel: null, legs: [] };
   snapshot.level = 40;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(earliestSourceLevel(fernBoots, snapshot, character, state), 44);
   assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
   snapshot.level = 41;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(rankedCandidatesForSlot(feet, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Fern Boots"]);
 });
 
@@ -517,7 +639,7 @@ test("imported settings that skip or route through a split instance name its par
   assert.deepEqual(state.settings.characters[0].route?.legs, [{ zone: "Lower Blackrock Spire", toLevel: 58 }]);
 });
 
-function scarletQuestie(): ReturnType<typeof QUESTIE.buildDetails> {
+function scarletQuestie(): ReturnType<typeof buildQuestieDetails> {
   const toc = buildToc([
     tocLine("Quest-1053-S", encodeBase64({ 1: "In the Name of the Light", 4: 34, 5: 40, 17: 796 })),
     tocLine("Quest-1053-10", encodeBase64([[[3974], [3975]]])),
@@ -527,7 +649,7 @@ function scarletQuestie(): ReturnType<typeof QUESTIE.buildDetails> {
     tocLine("Quest-7462-2", encodeBase64([[14358]])),
     tocLine("Quest-7462-3", encodeBase64({ 2: [179517] }))
   ]);
-  return QUESTIE.buildDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1049, 1053, 7462]);
+  return buildQuestieDetails(toc, [], { 796: "Scarlet Monastery", 2557: "Dire Maul" }, [1049, 1053, 7462]);
 }
 
 test("a dungeon quest counts from its required level, but not before its part opens", function dungeonQuestCountsFromRequiredLevel() {
@@ -535,7 +657,7 @@ test("a dungeon quest counts from its required level, but not before its part op
   const charm = sampleItem({ id: 55, name: "Library Charm", slot: "NECK", itemSubclass: "Miscellaneous", usableLevel: 25, sources: [questSource(1049, "Compendium of the Fallen", "Scarlet Monastery")] });
   const { character, snapshot, state } = resetPlanner([orb, charm]);
   state.questie = scarletQuestie();
-  resetSourceCaches();
+  forgetAllEntries();
   const source = obtainableSources(orb, snapshot, character, state)[0];
   assert.equal(source.dungeon, "Scarlet Library");
   assert.equal(source.level, 28);
@@ -555,7 +677,7 @@ test("in a split instance a drop counts from its boss's part, and a quest from t
   const treasure = sampleItem({ id: 51, name: "Treasure Helm", usableLevel: 50, sources: [questSource(7462, "The Treasure of the Shen'dralar", "Dire Maul")] });
   const { character, snapshot, state } = resetPlanner([armoryDrop, graveyardDrop, unlistedDrop, questReward, treasure]);
   state.questie = scarletQuestie();
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(obtainableSources(armoryDrop, snapshot, character, state)[0].dungeon, "Scarlet Armory");
   assert.equal(earliestSourceLevel(armoryDrop, snapshot, character, state), 36);
   assert.equal(earliestSourceLevel(graveyardDrop, snapshot, character, state), 30);
@@ -564,7 +686,7 @@ test("in a split instance a drop counts from its boss's part, and a quest from t
   assert.equal(obtainableSources(treasure, snapshot, character, state)[0].dungeon, "Dire Maul (West)");
   assert.deepEqual(skippableDungeons(armoryDrop, snapshot, character, state), ["Scarlet Armory"]);
   character.skippedDungeons = ["Scarlet Graveyard"];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(obtainableSources(armoryDrop, snapshot, character, state).length, 1, "skipping one part leaves the others");
   assert.deepEqual(obtainableSources(graveyardDrop, snapshot, character, state), []);
 });
@@ -604,6 +726,76 @@ test("the quicker option takes only sources that count, and while questing no el
   assert.equal(quickerOption(dropBest, candidates, snapshot, character, state)?.item.name, "Vendor Helm", "a skipped dungeon's quest doesn't count");
 });
 
+test("while questing the quicker option takes no quest with an elite or dungeon step left, wherever it's handed in", function quickerTakesNoGroupChain() {
+  const { character, snapshot, state } = resetPlanner(null, { playstyle: "questing" });
+  function questLines(questId: number, zoneId: number): string[] {
+    return [tocLine("Quest-" + questId + "-S", encodeBase64({ 1: "Quest " + questId, 4: 40, 5: 43, 17: zoneId })), tocLine("Quest-" + questId + "-2", encodeBase64([[10]]))];
+  }
+  state.questie = buildQuestieDetails(buildToc([
+    tocLine("Npc-10-S", encodeBase64({ 1: "Quest Giver", 9: 440 })),
+    tocLine("Npc-11-S", encodeBase64({ 1: "Desert Bandit", 9: 440 })),
+    tocLine("Npc-20-S", encodeBase64({ 1: "Dungeon Boss", 9: 1176 })),
+    tocLine("Object-30-S", encodeBase64({ 1: "Lost Tablet" })),
+    tocLine("Item-40-S", encodeBase64({ 1: "Boss's Letter" })),
+    tocLine("Item-40-2", encodeBase64([20])),
+    ...questLines(711, 440), tocLine("Quest-711-10", encodeBase64([[[11], [20]]])),
+    ...questLines(712, 440), tocLine("Quest-712-12", encodeBase64([713])),
+    tocLine("Quest-713-S", encodeBase64({ 1: "Boss's Letter", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-713-2", encodeBase64({ 3: [40] })),
+    ...questLines(714, 440), tocLine("Quest-714-12", encodeBase64([715])),
+    ...questLines(715, 440), tocLine("Quest-715-16", encodeBase64([725])),
+    ...questLines(716, 440), tocLine("Quest-716-12", encodeBase64([717])),
+    ...questLines(717, 1176), tocLine("Quest-717-10", encodeBase64({ 2: [[30]] })),
+    ...questLines(718, 440), tocLine("Quest-718-12", encodeBase64([719])),
+    ...questLines(719, 1176), tocLine("Quest-719-10", encodeBase64([[[11]]])),
+    ...questLines(720, 440), tocLine("Quest-720-10", encodeBase64({ 3: [[41]] })), tocLine("Item-41-S", encodeBase64({ 1: "Common Scale" })), tocLine("Item-41-2", encodeBase64([11, 20]))
+  ]), [], { 440: "Tanaris", 1176: "Zul'Farrak" }, [711, 712, 713, 714, 715, 716, 717, 718, 719, 720]);
+  window.FOREVER_ELITE_QUEST_IDS = [715];
+  forgetAllEntries();
+  const dropBest = candidateOf(sampleItem({ id: 60, name: "Boss Helm" }), { availableLevel: 43, gain: 30 });
+  function isQuicker(questId: number): boolean {
+    const questHelm = candidateOf(sampleItem({ id: 61, name: "Quest Helm", sources: [questSource(questId, "Quest " + questId, "Tanaris")] }), { availableLevel: 43, gain: 10 });
+    forgetAllEntries();
+    return quickerOption(dropBest, [dropBest, questHelm], snapshot, character, state) !== null;
+  }
+  assert.equal(isQuicker(711), false, "one of its objectives is a dungeon's boss");
+  assert.equal(isQuicker(712), false, "the step before it starts from an item a dungeon's boss drops");
+  assert.equal(isQuicker(714), false, "the step before it is an elite quest");
+  assert.equal(isQuicker(716), false, "an object Questie gives no place counts as being in its quest's zone");
+  assert.equal(isQuicker(718), true, "a step Questie files under a dungeon is outdoors when its creatures are");
+  assert.equal(isQuicker(720), true, "an item outdoor creatures drop too needs no dungeon");
+  snapshot.completedQuestIds = [713, 715];
+  assert.equal(isQuicker(712), true, "a step already done needs nothing");
+  assert.equal(isQuicker(714), true);
+  snapshot.completedQuestIds = [725];
+  assert.equal(isQuicker(714), true, "a step its partner closed isn't left");
+});
+
+test("while questing a quest you only have to hand in is quicker, an elite or dungeon one too, unless that is in a dungeon", function quickerTakesReadyQuests() {
+  const { character, snapshot, state } = resetPlanner(null, { playstyle: "questing" });
+  state.questie = buildQuestieDetails(buildToc([
+    tocLine("Npc-10-S", encodeBase64({ 1: "Quest Giver", 9: 440 })),
+    tocLine("Npc-20-S", encodeBase64({ 1: "Dungeon Boss", 9: 1176 })),
+    tocLine("Npc-21-S", encodeBase64({ 1: "Lost Scout" })),
+    tocLine("Quest-721-S", encodeBase64({ 1: "Boss Hunt", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-721-3", encodeBase64([[10]])), tocLine("Quest-721-10", encodeBase64([[[20]]])),
+    tocLine("Quest-722-S", encodeBase64({ 1: "Vault Errand", 4: 40, 5: 43, 17: 1176 })), tocLine("Quest-722-3", encodeBase64([[10]])),
+    tocLine("Quest-723-S", encodeBase64({ 1: "Vault Meeting", 4: 40, 5: 43, 17: 1176 })), tocLine("Quest-723-3", encodeBase64([[21]])),
+    tocLine("Quest-724-S", encodeBase64({ 1: "Ogre Duel", 4: 40, 5: 43, 17: 440 })), tocLine("Quest-724-3", encodeBase64([[10]]))
+  ]), [], { 440: "Tanaris", 1176: "Zul'Farrak" }, [721, 722, 723, 724]);
+  window.FOREVER_ELITE_QUEST_IDS = [724];
+  forgetAllEntries();
+  const dropBest = candidateOf(sampleItem({ id: 60, name: "Boss Helm" }), { availableLevel: 43, gain: 30 });
+  function isQuicker(questId: number, zone: string, complete: boolean): boolean {
+    const questHelm = candidateOf(sampleItem({ id: 61, name: "Quest Helm", sources: [questSource(questId, "Quest " + questId, zone)] }), { availableLevel: 43, gain: 10 });
+    snapshot.questLog = [{ questId: questId, complete: complete }];
+    forgetAllEntries();
+    return quickerOption(dropBest, [dropBest, questHelm], snapshot, character, state) !== null;
+  }
+  assert.deepEqual([isQuicker(721, "Tanaris", false), isQuicker(721, "Tanaris", true)], [false, true], "the dungeon's boss is dead");
+  assert.deepEqual([isQuicker(722, "Zul'Farrak", false), isQuicker(722, "Zul'Farrak", true)], [false, true], "a dungeon's quest handed in outside it");
+  assert.deepEqual([isQuicker(724, "Tanaris", false), isQuicker(724, "Tanaris", true)], [false, true], "an elite quest");
+  assert.equal(isQuicker(723, "Zul'Farrak", true), false, "a creature Questie gives no place takes the hand-in to its quest's dungeon");
+});
+
 test("one quest reward can't fill both ring slots", function oneRewardFillsOneRing() {
   const bigRing = sampleItem({ id: 70, name: "Big Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 10 }, sources: [questSource(900, "Ring Quest", "Tanaris")] });
   const smallRing = sampleItem({ id: 71, name: "Small Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 5 }, sources: [questSource(901, "Other Quest", "Tanaris")] });
@@ -622,10 +814,10 @@ test("an item you can only buy says so instead of listing chance drops and chest
   state.questie = questie;
   assert.equal(auctionOnlyText(ring, snapshot, character), "");
   state.tsm = tsmPrices({ prices: { 7552: tsmPrice(5581, 9000, 18) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(auctionOnlyText(ring, snapshot, character), "Buy it on the auction house (18 listed)");
   questie.items[7552].sources.push(questSource(900, "Ring Quest", "Stranglethorn Vale"));
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(auctionOnlyText(ring, snapshot, character), "");
 });
 
@@ -633,16 +825,16 @@ test("a card says when even the cheapest way to get an item costs more than the 
   const ring = sampleItem({ id: 7552, name: "Falcon's Hook", slot: "FINGER" });
   const { character, snapshot, state } = resetPlanner([ring]);
   state.tsm = tsmPrices({ prices: { 7552: tsmPrice(5581, 9000, 18) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(goldShortOf(ring, snapshot, character), null);
   snapshot.money = 8000;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(goldShortOf(ring, snapshot, character), 8000);
   snapshot.money = 9000;
   assert.equal(goldShortOf(ring, snapshot, character), null);
   snapshot.money = 8000;
   state.questie = questieDetails({ items: { 7552: questieItem([questSource(900, "Ring Quest", "Stranglethorn Vale")]) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(goldShortOf(ring, snapshot, character), null);
 });
 
@@ -698,7 +890,7 @@ test("feral only gets leather armor; resto may still use cloth, and cloaks are f
   assert.deepEqual(names(head), ["Leather Cap"]);
   assert.deepEqual(names(back), ["Agile Cloak"]);
   character.spec = "druid-restoration";
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(names(head)[0], "White Bandit Mask");
   character.spec = "druid-feral-cat";
   assert.equal(isUpgradeForAnySpec(clothMask, character, snapshot, LOOKAHEAD_LEVELS, state), true);
@@ -719,7 +911,7 @@ test("hunters wear mail only from level 40, and then only mail for armor slots",
   assert.equal(isLevelEstimated(mailHelm, snapshot, state), false);
   const head = slotOf("HEAD");
   function ranked(): string[] {
-    resetSourceCaches();
+    forgetAllEntries();
     return rankedCandidatesForSlot(head, snapshot, character, LOOKAHEAD_LEVELS, state).map(function describe(candidate) { return candidate.item.name + "@" + candidate.availableLevel; });
   }
   assert.deepEqual(ranked(), ["Mail Helm@40", "Leather Helm@36"]);
@@ -747,6 +939,31 @@ test("casters and healers keep lighter armor types; warriors get plate from 40",
   assert.equal(bestArmorType("Rogue", 60), "Leather");
 });
 
+test("an assassination rogue uses daggers from 40, when Mutilate can be learned; the ranged slot and the other rogue specs keep their choice", function assassinationUsesDaggers() {
+  const sword = sampleItem({ slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", usableLevel: 39 });
+  const laterSword = Object.assign({}, sword, { usableLevel: 40 });
+  const dagger = Object.assign({}, laterSword, { itemSubclass: "Dagger" });
+  const bow = Object.assign({}, laterSword, { slot: "RANGED", itemSubclass: "Bow" });
+  const { snapshot, state } = resetPlanner();
+  snapshot.className = "Rogue";
+  snapshot.level = 39;
+  assert.equal(suitsSpec(sword, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(laterSword, "rogue-assassination", snapshot, state), false);
+  snapshot.level = 40;
+  assert.equal(suitsSpec(sword, "rogue-assassination", snapshot, state), false);
+  assert.equal(suitsSpec(dagger, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(bow, "rogue-assassination", snapshot, state), true);
+  assert.equal(suitsSpec(sword, "rogue-combat", snapshot, state), true);
+});
+
+test("an item usable only past the look-ahead is turned down before its gain is worked out", function turnsDownLaterItemsFirst() {
+  const later = sampleItem({ id: 160, usableLevel: 60, stats: {}, sources: [questSource(960, "Late Errand", "Tanaris")] });
+  const { character, snapshot, state } = resetPlanner([later]);
+  assert.equal(candidateVerdict(slotOf("HEAD"), later, snapshot, character, LOOKAHEAD_LEVELS, state), "beyond-look-ahead");
+  snapshot.level = 60;
+  assert.equal(candidateVerdict(slotOf("HEAD"), later, snapshot, character, LOOKAHEAD_LEVELS, state), "small-gain");
+});
+
 test("slots are ordered by their biggest improvement, even if it needs a level or two", function ordersSlotsByImprovement() {
   function quest(questId: number): ItemSource[] {
     return [questSource(questId, "Quest " + questId, "Stranglethorn Vale")];
@@ -766,7 +983,7 @@ function weaponBests(items: Item[], wornMainHand: Item, wornOffHand: Item): Reco
   const { character, snapshot, state } = resetPlanner(items);
   snapshot.equipment.MAIN_HAND = wornMainHand;
   snapshot.equipment.OFF_HAND = wornOffHand;
-  resetSourceCaches();
+  forgetAllEntries();
   const bests: Record<string, string> = {};
   for (const [slotKey, options] of Object.entries(rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot)) {
     bests[slotKey] = options.best.item.name;
@@ -802,7 +1019,7 @@ test("beside an off-hand suggestion the main hand's quicker pick is never a two-
   const { character, snapshot, state } = resetPlanner([goodMace, smallStaff, goodOrb]);
   snapshot.equipment.MAIN_HAND = weapon(120, "Worn Mace", "WEAPON", "Mace", 10, 1);
   snapshot.equipment.OFF_HAND = sampleItem({ id: 121, name: "Worn Orb", slot: "HOLDABLE", itemSubclass: "Miscellaneous", stats: { AGILITY: 5 } });
-  resetSourceCaches();
+  forgetAllEntries();
   const options = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot;
   assert.equal(options.MAIN_HAND.best.item.name, "Good Mace");
   assert.equal(options.OFF_HAND.best.item.name, "Good Orb");
@@ -843,9 +1060,11 @@ test("an upgrade row shows its gain as a share of the item it replaces, and its 
   assert.equal(slotGainBadge(candidateOf(legs), character, slotOf("LEGS")), "");
   snapshot.equipment.LEGS = undefined;
   assert.equal(slotGainBadge(candidateOf(legs, { gain: gain }), character, slotOf("LEGS")), "+100%");
-  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = rowPrices(legs, null, snapshot, 10, "attack power", null);
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
+  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  assert.deepEqual(rowPrices(legs, null, snapshot, 10, "attack power", null), [], "no price for an item nobody lists");
 });
 
 test("a small upgrade still shows when it is free in a zone on your leveling path", function showsFreeSmallUpgrade() {
@@ -856,7 +1075,7 @@ test("a small upgrade still shows when it is free in a zone on your leveling pat
   snapshot.equipment.NECK = sampleItem({ id: 123, slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
   const neck = slotOf("NECK");
   function candidateNames(): string[] {
-    resetSourceCaches();
+    forgetAllEntries();
     return rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName);
   }
   assert.deepEqual(candidateNames(), []);
@@ -881,7 +1100,7 @@ test("a free upgrade on your leveling path shows as 'On your way' when the other
   assert.equal(options.best.item.name, "Big Pendant");
   assert.equal(options.onTheWay?.item.name, "Path Pendant");
   character.route = { startLevel: null, legs: [] };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
 });
 
@@ -893,13 +1112,13 @@ test("a small upgrade you could buy now doesn't get the lower bar for a free dro
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 48 }, { zone: "Tanaris", toLevel: 50 }] };
   assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), []);
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }, { zone: "Tanaris", toLevel: 50 }] };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(rankedCandidatesForSlot(slotOf("NECK"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Later Pendant"]);
 });
 
 function questWithMaterials(questId: number, itemId: number): QuestieDetails {
   window.FOREVER_CRAFTING_ITEMS = { [itemId]: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  return QUESTIE.buildDetails(buildToc([
+  return buildQuestieDetails(buildToc([
     tocLine("Quest-" + questId + "-S", encodeBase64({ 1: "Quest " + questId })),
     tocLine("Quest-" + questId + "-10", encodeBase64({ 3: [[itemId, ""]] })),
     tocLine("Quest-" + questId + "-8", encodeBase64(["Bring 2 Arcane Crystals."])),
@@ -915,12 +1134,12 @@ test("a quest that asks for items you buy isn't 'On your way' and needs the norm
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
   state.questie = questWithMaterials(910, 5000);
   state.tsm = tsmPrices({ prices: { 141: tsmPrice(50000, 50000, 3), 5000: tsmPrice(80000, 0, 0) } });
-  resetSourceCaches();
+  forgetAllEntries();
   const neck = slotOf("NECK");
   assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant"]);
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
   state.tsm = tsmPrices({ prices: { 141: tsmPrice(50000, 50000, 3) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay?.item.name, "Quest Pendant", "with nothing to buy the quest is free again");
 });
 
@@ -929,11 +1148,11 @@ test("a pick whose path quest asks for items you buy goes where you would buy it
   const { character, snapshot, state } = resetPlanner([boots], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   state.questie = questWithMaterials(911, 5001);
   state.tsm = tsmPrices({ prices: { 143: tsmPrice(30000, 30000, 4), 5001: tsmPrice(80000, 0, 0) } });
-  resetSourceCaches();
+  forgetAllEntries();
   togglePick("FEET", boots);
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Buy on the auction house"]);
   state.tsm = tsmPrices({ prices: { 143: tsmPrice(30000, 30000, 4) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris (43–48)"]);
 });
 
@@ -941,7 +1160,7 @@ test("a pick only quests give goes under the quest on your path, though it asks 
   const boots = sampleItem({ id: 145, name: "Quest Boots", slot: "FEET", sources: [questSource(920, "Far Quest", "Winterspring"), questSource(913, "Sand Quest", "Tanaris")] });
   const { character, snapshot, state } = resetPlanner([boots], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
   window.FOREVER_CRAFTING_ITEMS = { 5003: { name: "Arcane Crystal" } } as unknown as typeof window.FOREVER_CRAFTING_ITEMS;
-  state.questie = QUESTIE.buildDetails(buildToc([
+  state.questie = buildQuestieDetails(buildToc([
     tocLine("Quest-920-S", encodeBase64({ 1: "Far Quest" })),
     tocLine("Quest-913-S", encodeBase64({ 1: "Sand Quest" })),
     tocLine("Quest-913-10", encodeBase64({ 3: [[5003, ""]] })),
@@ -949,7 +1168,7 @@ test("a pick only quests give goes under the quest on your path, though it asks 
     tocLine("Item-5003-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [920, 913]);
   state.tsm = tsmPrices({ prices: { 5003: tsmPrice(80000, 0, 0) } });
-  resetSourceCaches();
+  forgetAllEntries();
   togglePick("FEET", boots);
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris (43–48)"]);
 });
@@ -959,14 +1178,14 @@ test("without a path, a pick whose quest asks for items you buy goes where you w
   const { character, snapshot, state } = resetPlanner([boots]);
   state.questie = questWithMaterials(912, 5002);
   state.tsm = tsmPrices({ prices: { 144: tsmPrice(30000, 30000, 4), 5002: tsmPrice(80000, 0, 0) } });
-  resetSourceCaches();
+  forgetAllEntries();
   togglePick("FEET", boots);
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Buy on the auction house"]);
   state.tsm = tsmPrices({ prices: { 5002: tsmPrice(80000, 0, 0) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris"], "with no other way the quest still places it");
   state.tsm = tsmPrices({ prices: { 144: tsmPrice(30000, 30000, 4) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Tanaris"], "with nothing to buy the quest is free again");
 });
 
@@ -981,11 +1200,11 @@ test("a drop from a rare creature is never 'On your way' and needs the normal 5%
   assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant"]);
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
   rarePendant.stats = { AGILITY: 110 };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant", "Rare Pendant"]);
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
   rarePendant.sources = [{ type: "drop", npcId: 8, npc: "Rare Beast", zone: "Stranglethorn Vale", rank: 1 }];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay?.item.name, "Rare Pendant", "an elite that isn't rare is still on your way");
 });
 
@@ -1005,6 +1224,7 @@ test("a drop in a path zone counts as free on your path only if you can use it b
   const latePendant = sampleItem({ id: 133, name: "Late Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 46, usableLevel: 46, stats: { AGILITY: 103 }, sources: [{ type: "drop", npcId: 7, npc: "Mad Marrius", zone: "Stranglethorn Vale" }] });
   const bigPendant = sampleItem({ id: 134, name: "Big Pendant", slot: "NECK", itemSubclass: "Miscellaneous", requiredLevel: 40, usableLevel: 40, stats: { AGILITY: 120 }, sources: [] });
   const { character, snapshot, state } = resetPlanner([latePendant, bigPendant]);
+  state.questie = questieDetails({ items: {} });
   state.tsm = tsmPrices({ prices: { 133: tsmPrice(50000, 50000, 3), 134: tsmPrice(50000, 50000, 3) } });
   snapshot.equipment.NECK = sampleItem({ id: 135, slot: "NECK", itemSubclass: "Miscellaneous", stats: { AGILITY: 100 } });
   const neck = slotOf("NECK");
@@ -1013,7 +1233,7 @@ test("a drop in a path zone counts as free on your path only if you can use it b
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay, null);
   assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, LOOKAHEAD_LEVELS, state), false);
   character.route = { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 45 }] };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(rankedCandidatesForSlot(neck, snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName), ["Big Pendant", "Late Pendant"]);
   assert.equal(upgradeOptions(neck, snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state)?.onTheWay?.item.name, "Late Pendant");
   assert.equal(isUpgradeForAnySpec(latePendant, character, snapshot, LOOKAHEAD_LEVELS, state), true);
@@ -1071,6 +1291,25 @@ test("gear an alt on your side holds unbound in its bags or bank counts as free,
   assert.equal(describeSource(groups[0].entries[0].source as ItemSource), "On Bank Alt, in the bank: mail it");
 });
 
+test("one weapon you have is suggested for one hand, two of them or one you can also buy for both", function oneCopyFillsOneHand() {
+  const dagger = sampleItem({ id: 145, name: "Spare Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([dagger]);
+  snapshot.faction = "Horde";
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  function hands(): string[] {
+    return Object.keys(rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot).sort();
+  }
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND"]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 }, bank: { 145: 1 } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { unboundGear: { bags: { 145: [[]] }, bank: {} } })]);
+  assert.deepEqual(hands(), ["MAIN_HAND"]);
+  state.tsm = tsmPrices({ prices: { 145: listed(5000) } });
+  assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
+});
+
 test("a random-suffix item on an alt is scored as the suffix that copy has", function scoresAltSuffix() {
   const suffixes: RandomSuffix[] = [
     { bonusId: 12758, name: "of the Monkey", stats: { AGILITY: 13, STAMINA: 13 } },
@@ -1113,7 +1352,7 @@ test("a random-suffix item you have is scored as the best suffix you have, and w
   assert.ok(legs);
   assert.equal(legs.best.item.name, "Twilight Pants of the Monkey");
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 7431: 1 } })]);
-  resetSourceCaches();
+  forgetAllEntries();
   const unknown = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
   assert.ok(unknown);
   assert.notEqual(unknown.best.item.name, "Twilight Pants of Fiery Wrath");
@@ -1155,6 +1394,20 @@ test("a craft's material that nobody lists is priced as crafted from its own mat
   }
 });
 
+test("a craft's material costs what it sells for when making it takes a recipe with a cooldown", function craftCostSkipsCooldowns() {
+  const { snapshot, state } = resetPlanner([]);
+  const recipes = window.FOREVER_RECIPES;
+  window.FOREVER_CRAFTING_ITEMS = {};
+  window.FOREVER_RECIPES = [{ id: 5, profession: "Alchemy", itemId: 12360, quantity: 1, reagents: [[12359, 1]], cooldown: 169200 }];
+  try {
+    state.tsm = tsmPrices({ prices: { 12359: tsmPrice(10, 10, 50), 12360: tsmPrice(200, 200, 50) } });
+    const axe: CraftSource = { type: "craft", profession: "Blacksmithing", recipeId: 6, reagents: [{ id: 12360, quantity: 2 }] };
+    assert.deepEqual(averageMaterialCost(axe, snapshot, state), { total: 400, missing: 0 });
+  } finally {
+    window.FOREVER_RECIPES = recipes;
+  }
+});
+
 test("the gear page reads Questie for the crafting tool's materials and patterns too, so a vendor material one craft down has a vendor", function gearQuestieReadsCraftingItems() {
   const robe = sampleItem({ id: 7000, name: "Silk Robe", sources: [{ type: "craft", profession: "Tailoring", recipeId: 6, reagents: [{ id: 4305, quantity: 3 }] }] });
   resetPlanner([robe]);
@@ -1184,7 +1437,7 @@ test("a pick is off your path when no zone on it has it, but a dungeon or the au
   assert.deepEqual(offPath.map(candidateName), ["Vale Helm"]);
   assert.equal(offPath[0].gain > 0, true);
   character.route = { startLevel: null, legs: [] };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(isOffPath(valeHelm, snapshot, character, state), false);
 });
 
@@ -1198,14 +1451,14 @@ test("items the last game scan didn't find and items that can't be had yet are l
 });
 
 test("a vendor of your own side never drops its goods, but the other side can kill it", function ownSideDropsNothing() {
-  const maul = sampleItem({ id: 19323, name: "Quartermaster's Maul", slot: "TWOHWEAPON" });
+  const maul = sampleItem({ id: 19323, name: "Quartermaster's Maul", slot: "TWOHWEAPON", vendorPrice: 500 });
   const { character, snapshot, state } = resetPlanner([maul]);
   const quartermaster = { npcId: 13218, npc: "Grunnda Wolfheart", zone: "Alterac Valley", friendlyTo: "H" };
   state.questie = questieDetails({ items: { 19323: questieItem([Object.assign({ type: "vendor" as const }, quartermaster), Object.assign({ type: "drop" as const }, quartermaster)]) } });
   snapshot.factionType = "HORDE";
   assert.deepEqual(sourcesForCharacter(maul, snapshot, character, state).map(sourceType), ["vendor"]);
   snapshot.factionType = "ALLIANCE";
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(sourcesForCharacter(maul, snapshot, character, state).map(sourceType), ["drop"]);
 });
 
@@ -1236,7 +1489,7 @@ test("a pick with no way left to get it, like a finished quest's bound reward, i
   const head = slotOf("HEAD");
   assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state), []);
   snapshot.completedQuestIds = [996];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "no-source" });
   assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state).map(candidateName), ["Quest Helm"]);
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
@@ -1256,7 +1509,7 @@ test("a bind-on-pickup craft counts only for a character with its profession, an
   assert.deepEqual(offPathCandidates(slotOf("HEAD"), snapshot, character, [cap], state).map(candidateName), ["Stitched Cap"]);
   assert.equal(offPathText(cap, snapshot, character), "Needs Tailoring");
   snapshot.professions = [{ name: "Tailoring", skillPoints: 1 }];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(cap, snapshot, character, state).map(sourceType), ["craft"]);
   assert.equal(reachProblem(cap, snapshot, character, state), null);
 });
@@ -1280,28 +1533,28 @@ test("whether a quest can be taken is worked out again for a new snapshot", func
 
 test("a quest's race mask is read the way QuestieDB writes it, Forever's Skyborne races included, and an unknown race or a save without one isn't filtered", function readsRaceMasks() {
   const hordeWithSkyborne = 2 + 16 + 32 + 128 + 8589934592;
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 5), true);
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 96), true);
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 95), false);
-  assert.equal(QUESTIE.allowsRace(hordeWithSkyborne, 1), false);
-  assert.equal(QUESTIE.allowsRace(32, 6), true);
-  assert.equal(QUESTIE.allowsRace(32, 2), false);
-  assert.equal(QUESTIE.allowsRace(0, 2), true);
-  assert.equal(QUESTIE.allowsRace(32, 99), true);
-  assert.equal(QUESTIE.allowsRace(32, undefined), true);
+  assert.equal(allowsRace(hordeWithSkyborne, 5), true);
+  assert.equal(allowsRace(hordeWithSkyborne, 96), true);
+  assert.equal(allowsRace(hordeWithSkyborne, 95), false);
+  assert.equal(allowsRace(hordeWithSkyborne, 1), false);
+  assert.equal(allowsRace(32, 6), true);
+  assert.equal(allowsRace(32, 2), false);
+  assert.equal(allowsRace(0, 2), true);
+  assert.equal(allowsRace(32, 99), true);
+  assert.equal(allowsRace(32, undefined), true);
 });
 
 test("a quest reward counts only for a race the quest allows", function countsQuestsForTheRace() {
   const cloak = sampleItem({ id: 174, name: "Tauren Cloak", slot: "BACK", binding: "ON_ACQUIRE", stats: { STAMINA: 9 } });
   const { character, snapshot, state } = resetPlanner([cloak]);
   state.questie = questieDetails({ items: { 174: questieItem([], { quests: [questQuest({ id: 920, races: 32 })] }) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(cloak, snapshot, character, state).map(sourceType), ["quest"]);
   snapshot.raceId = 2;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(cloak, snapshot, character, state).map(sourceType), []);
   snapshot.raceId = 6;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(cloak, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
@@ -1310,7 +1563,7 @@ test("a quest reward counts only when the character can take the quest: not lock
   const { character, snapshot, state } = resetPlanner([helm]);
   function rewardSources(quest: QuestieQuest): string[] {
     state.questie = questieDetails({ items: { 173: questieItem([], { quests: [quest] }) } });
-    resetSourceCaches();
+    forgetAllEntries();
     return obtainableSources(helm, snapshot, character, state).map(sourceType);
   }
   assert.deepEqual(rewardSources(questQuest({ id: 900 })), ["quest"]);
@@ -1335,14 +1588,14 @@ test("a quest the item data lists counts only when Questie says the character ca
   const { character, snapshot, state } = resetPlanner([helm]);
   window.FOREVER_REPUTATIONS = { "Bloodsail Buccaneers": { id: 87, side: null } };
   state.questie = questieDetails({ quests: { 904: questQuest({ id: 904, requiredReputation: { factionId: 87, tier: 6 } }) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state), []);
   assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "source-reputation", factionId: 87, tier: 6 });
   assert.equal(offPathText(helm, snapshot, character), "Requires Bloodsail Buccaneers - Revered (you're Neutral)");
   window.FOREVER_REPUTATIONS = undefined;
   assert.equal(offPathText(helm, snapshot, character), "Requires Revered reputation (you're Neutral)");
   snapshot.reputations = { 87: 5 };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(sourcesForCharacter(helm, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
@@ -1351,14 +1604,14 @@ test("a quest the item data lists counts only when QuestieDB knows it or it's in
   const { character, snapshot, state } = resetPlanner([ring]);
   assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["quest"]);
   state.questie = questieDetails({});
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state), []);
   snapshot.questLog = [{ questId: 907, complete: false }];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["quest"]);
   snapshot.questLog = [];
   state.questie = questieDetails({ quests: { 907: questQuest({ id: 907, questLevel: 0, requiredLevel: 0 }) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(sourcesForCharacter(ring, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
@@ -1367,11 +1620,11 @@ test("a pick of a quest reward that needs more profession skill says which skill
   const { character, snapshot, state } = resetPlanner([helm]);
   state.questie = questieDetails({ items: { 175: questieItem([], { quests: [questQuest({ id: 905, requiredSkill: { profession: "Tailoring", level: 230 }, exclusiveTo: [906] })] }) } });
   snapshot.professions = [{ name: "Tailoring", skillPoints: 200 }];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "profession", profession: "Tailoring", level: 230 });
   assert.equal(offPathText(helm, snapshot, character), "Needs Tailoring 230");
   snapshot.completedQuestIds = [906];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
 });
 
@@ -1385,7 +1638,7 @@ function chainHelmQuestie(lines: string[]): QuestieDetails {
     tocLine("Item-176-S", encodeBase64({ 1: "Chain Helm" })),
     tocLine("Item-176-6", encodeBase64([912]))
   ].concat(lines));
-  return QUESTIE.buildDetails(toc, [176], { 17: "The Barrens" }, [910, 911, 912]);
+  return buildQuestieDetails(toc, [176], { 17: "The Barrens" }, [910, 911, 912]);
 }
 
 test("a quest's ways in follow Questie: a needed quest whose either-or partner is done counts as done, an either-or step that is locked out closes it", function followsQuestieWaysIn() {
@@ -1393,10 +1646,10 @@ test("a quest's ways in follow Questie: a needed quest whose either-or partner i
   const { character, snapshot, state } = resetPlanner([helm]);
   snapshot.completedQuestIds = [911];
   state.questie = chainHelmQuestie([tocLine("Quest-912-12", encodeBase64([910]))]);
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(helm, snapshot, character, state).map(sourceType), ["quest"]);
   state.questie = chainHelmQuestie([tocLine("Quest-912-13", encodeBase64([910]))]);
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(helm, snapshot, character, state), []);
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
 });
@@ -1409,7 +1662,7 @@ test("a needed quest split into class versions counts through the character's ow
     tocLine("Quest-911-S", encodeBase64({ 1: "Druid Version", 5: 40, 7: 1024, 17: 17 })),
     tocLine("Quest-912-12", encodeBase64([910]))
   ]);
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(helm, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
@@ -1417,11 +1670,11 @@ test("a quest whose way in needs a profession skill gives nothing yet, and a pic
   const helm = sampleItem({ id: 176, name: "Chain Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 } });
   const { character, snapshot, state } = resetPlanner([helm]);
   state.questie = chainHelmQuestie([tocLine("Quest-912-13", encodeBase64([910])), tocLine("Quest-910-18", encodeBase64([197, 230]))]);
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(helm, snapshot, character, state), []);
   assert.equal(offPathText(helm, snapshot, character), "Needs Tailoring 230");
   snapshot.professions = [{ name: "Tailoring", skillPoints: 230 }];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(obtainableSources(helm, snapshot, character, state).map(sourceType), ["quest"]);
 });
 
@@ -1429,7 +1682,7 @@ test("a pick whose only quest is the other faction's is gone, whatever that ques
   const helm = sampleItem({ id: 177, name: "Faction Helm", slot: "HEAD", binding: "ON_ACQUIRE", stats: { AGILITY: 15 }, sources: [Object.assign(questSource(913, "Alliance Quest", "Tanaris"), { faction: "ALLIANCE" })] });
   const { character, snapshot, state } = resetPlanner([helm]);
   state.questie = questieDetails({ quests: { 913: questQuest({ id: 913, requiredReputation: { factionId: 72, tier: 5 } }) } });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");
 });
 
@@ -1439,7 +1692,7 @@ test("a pick that can be sold on the auction house is never marked as gone, list
   assert.equal(reachProblem(helm, snapshot, character, state), null);
   state.tsm = tsmPrices({ prices: { 166: tsmPrice(50000, 50000, 3) } });
   character.maxGoldPerUpgrade = 1;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(reachProblem(helm, snapshot, character, state), null);
 });
 
@@ -1590,7 +1843,7 @@ test("behind a worn two-hander, a one-hander and an off hand are weighed togethe
   snapshot.className = "Paladin";
   snapshot.talentSpecs = ["paladin-protection"];
   snapshot.equipment.MAIN_HAND = weapons.wornMaul;
-  resetSourceCaches();
+  forgetAllEntries();
   const ranking = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state);
   assert.equal(ranking.optionsBySlot.MAIN_HAND.best.item.name, "Plain Sword");
   assert.equal(ranking.optionsBySlot.OFF_HAND.best.item.name, "Plain Shield");
@@ -1606,7 +1859,7 @@ test("the why-not tool gets the same weapon partners as the page: the best off h
   snapshot.talentSpecs = ["paladin-protection"];
   assert.deepEqual(weaponPartners(character, snapshot, "paladin-protection", LOOKAHEAD_LEVELS, state), { mainHand: 0, offHand: 0 });
   snapshot.equipment.MAIN_HAND = weapons.wornMaul;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(weaponPartners(character, snapshot, "paladin-protection", LOOKAHEAD_LEVELS, state), { mainHand: 15, offHand: -8 });
 });
 
@@ -1616,7 +1869,7 @@ test("a better two-hander still wins over a pair that gains less, and the off ha
   snapshot.className = "Paladin";
   snapshot.talentSpecs = ["paladin-protection"];
   snapshot.equipment.MAIN_HAND = weapons.wornMaul;
-  resetSourceCaches();
+  forgetAllEntries();
   const ranking = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state);
   assert.equal(ranking.optionsBySlot.MAIN_HAND.best.item.name, "Big Maul");
   assert.equal(ranking.optionsBySlot.MAIN_HAND.quicker, null);
@@ -1628,7 +1881,7 @@ test("a druid behind a staff gets no shield, and a class without one-handers to 
   const { character, snapshot, state } = resetPlanner([weapons.shield]);
   snapshot.talentSpecs = ["druid-feral-bear"];
   snapshot.equipment.MAIN_HAND = weapons.wornMaul;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(rankedCandidatesForSlot(slotOf("OFF_HAND"), snapshot, character, LOOKAHEAD_LEVELS, state), []);
   assert.equal(rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot.OFF_HAND, undefined);
 });
@@ -1639,11 +1892,11 @@ test("hidden pair parts stay hidden on Refresh while the pair would still beat t
   snapshot.className = "Paladin";
   snapshot.talentSpecs = ["paladin-protection"];
   snapshot.equipment.MAIN_HAND = weapons.wornMaul;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(isUpgradeForAnySpec(weapons.sword, character, snapshot, LOOKAHEAD_LEVELS, state), true);
   assert.equal(isUpgradeForAnySpec(weapons.shield, character, snapshot, LOOKAHEAD_LEVELS, state), true);
   snapshot.equipment.MAIN_HAND = weapons.bigMaul;
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(isUpgradeForAnySpec(weapons.sword, character, snapshot, LOOKAHEAD_LEVELS, state), false);
 });
 
@@ -1655,7 +1908,7 @@ test("the quests in your quest log follow a new quest log and a cleared cache", 
   snapshot.questLog = [{ questId: 502, complete: false }];
   assert.deepEqual(questLogQuests(sources, snapshot).map(function idOf(source) { return source.questId; }), [502]);
   snapshot.questLog.push({ questId: 501, complete: true });
-  resetSourceCaches();
+  forgetAllEntries();
   assert.deepEqual(questLogQuests(sources, snapshot).map(function idOf(source) { return source.questId; }), [501, 502]);
   snapshot.questLog = [];
   assert.deepEqual(questLogQuests(sources, snapshot), []);

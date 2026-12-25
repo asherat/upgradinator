@@ -1,5 +1,6 @@
 import "./legacy.ts";
-import type { Character, Settings } from "./types.ts";
+import type { Guide, GuideLesson, GuideSkipCost, GuideStep } from "./profession-guide.ts";
+import type { Character, PrepTick, SavedGuide, Settings } from "./types.ts";
 import { DEFAULT_LOOKAHEAD_LEVELS, MAX_LOOKAHEAD_LEVELS, defaultSettings } from "./state.ts";
 
 export function clampedLookahead(value: unknown): number {
@@ -14,20 +15,20 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
 }
 
-function isLevel(value: unknown): boolean {
+function isNumber(value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value);
 }
 
 function isSavedLeg(leg: unknown): boolean {
-  return isObject(leg) && (leg.zone === null || typeof leg.zone === "string") && isLevel(leg.toLevel) && (leg.removedZones === undefined || Array.isArray(leg.removedZones));
+  return isObject(leg) && (leg.zone === null || typeof leg.zone === "string") && isNumber(leg.toLevel) && (leg.removedZones === undefined || Array.isArray(leg.removedZones));
 }
 
 function isSavedRoute(route: unknown): boolean {
-  return isObject(route) && Array.isArray(route.legs) && route.legs.every(isSavedLeg) && (route.startLevel === null || route.startLevel === undefined || isLevel(route.startLevel));
+  return isObject(route) && Array.isArray(route.legs) && route.legs.every(isSavedLeg) && (route.startLevel === null || route.startLevel === undefined || isNumber(route.startLevel));
 }
 
 function isPlanPick(pick: unknown): boolean {
-  return isObject(pick) && isLevel(pick.itemId);
+  return isObject(pick) && isNumber(pick.itemId);
 }
 
 function validatedPicks(picks: unknown): unknown[] | null {
@@ -61,17 +62,132 @@ function validatedPlans(plans: unknown): Record<string, Record<string, unknown[]
   return valid;
 }
 
-function isGuideStep(step: unknown): boolean {
-  return isObject(step) && isLevel(step.recipeId) && isLevel(step.from) && isLevel(step.to) && isLevel(step.crafts) && Array.isArray(step.reagents);
+type Check = (value: unknown) => boolean;
+
+function isText(value: unknown): boolean {
+  return typeof value === "string";
 }
 
-function isSavedGuide(saved: unknown): boolean {
-  if (!isObject(saved) || !isObject(saved.guide) || !Array.isArray(saved.doneSteps) || !Array.isArray(saved.boughtMaterials)) {
-    return false;
-  }
-  const guide = saved.guide;
-  return typeof guide.profession === "string" && Array.isArray(guide.steps) && guide.steps.every(isGuideStep) && Array.isArray(guide.lessons) && Array.isArray(guide.materials);
+function isYesOrNo(value: unknown): boolean {
+  return typeof value === "boolean";
 }
+
+function isNumberOrNull(value: unknown): boolean {
+  return value === null || isNumber(value);
+}
+
+function listOf(isEntry: Check): Check {
+  return function isListOfThem(value: unknown): boolean {
+    return Array.isArray(value) && value.every(isEntry);
+  };
+}
+
+function recordOf(isEntry: Check): Check {
+  return function isRecordOfThem(value: unknown): boolean {
+    return isObject(value) && Object.values(value).every(isEntry);
+  };
+}
+
+function optional(check: Check): Check {
+  return function isMissingOrRight(value: unknown): boolean {
+    return value === undefined || check(value);
+  };
+}
+
+function shapeOf<Saved>(checks: { [Field in keyof Saved]-?: Check }): Check {
+  return function hasShape(value: unknown): boolean {
+    return isObject(value) && (Object.keys(checks) as (keyof Saved & string)[]).every(function isFieldRight(field) {
+      return checks[field](value[field]);
+    });
+  };
+}
+
+const isNumberList = listOf(isNumber);
+const isTextList = listOf(isText);
+const isTimes = recordOf(isNumber);
+
+function isNumberPair(value: unknown): boolean {
+  return isNumberList(value) && (value as number[]).length === 2;
+}
+
+const isNumberPairList = listOf(isNumberPair);
+
+const isGuideStep = shapeOf<GuideStep>({
+  recipeId: isNumber,
+  itemId: isNumberOrNull,
+  from: isNumber,
+  to: isNumber,
+  crafts: isNumber,
+  unitCost: isNumber,
+  cost: isNumber,
+  color: isText,
+  reagents: isNumberPairList,
+  tools: optional(isNumberList),
+  toolCost: optional(isNumber),
+  makes: optional(isNumber),
+  craftedForPoints: optional(isNumberList),
+  keptToSell: optional(isNumberList),
+  keptHeld: optional(isNumberPairList),
+  extraCrafts: optional(isNumberPairList),
+  backSoFar: optional(isNumber),
+  partsMade: optional(isNumberPairList)
+});
+
+const isGuideLesson = shapeOf<GuideLesson>({
+  recipeId: isNumber,
+  itemId: isNumberOrNull,
+  learnAt: isNumber,
+  teachingItemId: isNumberOrNull,
+  cost: isNumber
+});
+
+const isGuideSkipCost = shapeOf<GuideSkipCost>({
+  recipeId: isNumber,
+  extra: isNumber,
+  stuckAt: isNumberOrNull,
+  spendsMore: optional(isNumber)
+});
+
+const isGuide = shapeOf<Guide>({
+  profession: isText,
+  from: isNumber,
+  to: isNumber,
+  steps: listOf(isGuideStep),
+  lessons: listOf(isGuideLesson),
+  total: isNumber,
+  moneyBack: optional(isNumber),
+  heldUsed: optional(isNumber),
+  stuckAt: isNumberOrNull,
+  usesCooldowns: optional(isYesOrNo),
+  countsAuctionSales: optional(isYesOrNo),
+  workingOvertimeRank: optional(isNumber),
+  skippedRecipeIds: optional(isNumberList),
+  leftOutRecipeIds: optional(isNumberList),
+  skipCosts: optional(listOf(isGuideSkipCost))
+});
+
+const isPrepTick = shapeOf<PrepTick>({
+  step: isNumber,
+  itemId: isNumber,
+  recipeId: isNumber,
+  count: isNumber,
+  at: optional(isNumber)
+});
+
+const isSavedGuide = shapeOf<SavedGuide>({
+  createdAt: isNumber,
+  guide: isGuide,
+  doneSteps: isNumberList,
+  doneStepsAt: optional(isTimes),
+  donePrep: optional(listOf(isPrepTick)),
+  doneTasks: optional(isTextList),
+  doneTasksAt: optional(isTimes),
+  boughtMaterials: isTextList,
+  boughtAt: optional(isTimes),
+  materialChoices: optional(recordOf(isText)),
+  stepRoutes: optional(recordOf(recordOf(isText))),
+  ignoredCharacters: optional(isTextList)
+});
 
 function validatedGuides(guides: unknown): Record<string, unknown> {
   const valid: Record<string, unknown> = {};

@@ -1,6 +1,12 @@
 import type { BossDrops, ItemSource, QuestItem, QuestieData, QuestieItemDetail, QuestieQuest, QuestSpawnSets, QuestSpawns } from "./types.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 
+export const QUESTIE_FILES = {
+  addonName: "QuestieDB",
+  fileName: "QuestieDB_Forever.toc",
+  dungeonFile: "support/Forever/Zones/dungeons.lua"
+};
+
 type CborValue = number | string | boolean | null | CborValue[] | CborMap;
 interface CborMap {
   [key: string]: CborValue;
@@ -11,7 +17,9 @@ type Zones = Record<string, string>;
 interface QuestieReader {
   entries: Map<string, string>;
   cache: Map<string, CborValue | null>;
+  npcPlaces: Map<number, Place>;
   npcZones: Record<string, number>;
+  npcNames: Record<string, string>;
   bossDrops: BossDrops[];
 }
 
@@ -38,7 +46,7 @@ export interface QuestieDetails extends QuestieData {
   zones: Zones;
   modifiedAt?: number;
   dungeonEntrances?: Record<string, { zone: string; x: number; y: number }>;
-  starterCache?: Map<number, Place | null>;
+  starterCache?: Map<string, Place | null>;
 }
 
 export interface Trainer extends Place {
@@ -51,6 +59,14 @@ interface QuestPrerequisites {
   eitherOr: number[];
 }
 
+interface QuestieDungeon {
+  areaIds: number[];
+  name: string;
+  zoneId: number;
+  x: number;
+  y: number;
+}
+
 interface NpcInfo {
   id: number;
   name: string;
@@ -58,7 +74,6 @@ interface NpcInfo {
   minLevel: number;
   maxLevel: number;
   rank: number;
-  zone: string;
   friendlyTo: string;
   factionTemplate: number;
 }
@@ -78,6 +93,7 @@ const NPC_FIELDS = { name: 1, minLevel: 4, maxLevel: 5, rank: 6, spawns: 7, zone
 const OBJECT_FIELDS = { name: 1, spawns: 4, zone: 5 };
 const QUEST_FIELDS = { name: 1, startedBy: 2, finishedBy: 3, requiredLevel: 4, questLevel: 5, requiredRaces: 6, requiredClasses: 7, objectivesText: 8, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, exclusiveTo: 16, zone: 17, requiredSkill: 18, requiredMinRep: 19 };
 export const REPUTATION_TIER_NAMES = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
+const CLASS_CATEGORIES: Record<number, string> = { [-61]: "Warlock", [-81]: "Warrior", [-82]: "Shaman", [-141]: "Paladin", [-161]: "Mage", [-162]: "Rogue", [-261]: "Hunter", [-262]: "Priest", [-263]: "Druid" };
 const REPUTATION_TIER_FLOORS = [-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000];
 const MAX_CHAIN_LENGTH = 60;
 const ALLIANCE_RACE_MASK = 1 + 4 + 8 + 64;
@@ -87,6 +103,7 @@ const ITEM_NAME_FIELD = 1;
 const ITEM_OBJECTIVES = 3;
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 const WORLD_DROP_THRESHOLD = 12;
+const DUNGEON_ROW_PATTERN = /^\s*\[(\d+)\] = \{"((?:[^"\\]|\\.)+)",(?:\{([^}]*)\}|nil),\d+,\{\{(\d+),\s*([\d.]+),\s*([\d.]+)\}/gm;
 const utf8Decoder = new TextDecoder("utf-8");
 
 function readArgument(cursor: CborCursor, additional: number): number {
@@ -191,7 +208,7 @@ function readValue(cursor: CborCursor): CborValue {
   throw new Error("Unsupported CBOR major type " + majorType);
 }
 
-function decodeCbor(bytes: Uint8Array): CborValue {
+export function decodeCbor(bytes: Uint8Array): CborValue {
   return readValue({ bytes: bytes, view: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), offset: 0 });
 }
 
@@ -354,19 +371,26 @@ function npcZoneName(reader: QuestieReader, zones: Zones, row: CborMap, npcId: n
   return zoneName(zones, reader.npcZones[npcId]);
 }
 
-function npcInfo(reader: QuestieReader, zones: Zones, npcId: number): NpcInfo {
+function npcName(reader: QuestieReader, row: CborMap, npcId: number): string {
+  return asText(row[NPC_FIELDS.name], reader.npcNames[npcId] || "");
+}
+
+function npcInfo(reader: QuestieReader, npcId: number): NpcInfo {
   const row = entityScalars(reader, "Npc", npcId);
   return {
     id: npcId,
-    name: asText(row[NPC_FIELDS.name], "Unknown creature"),
+    name: npcName(reader, row, npcId),
     title: asText(row[NPC_FIELDS.title], ""),
     minLevel: asNumber(row[NPC_FIELDS.minLevel]),
     maxLevel: asNumber(row[NPC_FIELDS.maxLevel]),
     rank: asNumber(row[NPC_FIELDS.rank]),
-    zone: npcZoneName(reader, zones, row, npcId),
     friendlyTo: asText(row[NPC_FIELDS.friendlyTo], ""),
     factionTemplate: asNumber(row[NPC_FIELDS.factionTemplate])
   };
+}
+
+function questZone(zones: Zones, category: CborValue | undefined): string {
+  return zoneName(zones, category) || CLASS_CATEGORIES[asNumber(category)] || "";
 }
 
 function questInfo(reader: QuestieReader, zones: Zones, questId: number): QuestieQuest {
@@ -385,7 +409,7 @@ function questInfo(reader: QuestieReader, zones: Zones, questId: number): Questi
     name: asText(row[QUEST_FIELDS.name], ""),
     requiredLevel: asNumber(row[QUEST_FIELDS.requiredLevel]),
     questLevel: asNumber(row[QUEST_FIELDS.questLevel]),
-    zone: zoneName(zones, row[QUEST_FIELDS.zone]),
+    zone: questZone(zones, row[QUEST_FIELDS.zone]),
     faction: faction,
     classes: asNumber(row[QUEST_FIELDS.requiredClasses]),
     races: raceMask,
@@ -510,9 +534,15 @@ function placeAt(kind: string, name: string, title: string, spawn: { zone: strin
 }
 
 function npcLocation(reader: QuestieReader, zones: Zones, npcId: number): Place {
+  const known = reader.npcPlaces.get(npcId);
+  if (known !== undefined) {
+    return known;
+  }
   const row = entityScalars(reader, "Npc", npcId);
   const spawn = centralSpawn(decodedTocValue(reader, "Npc-" + npcId + "-" + NPC_FIELDS.spawns), row[NPC_FIELDS.zone], zones);
-  return placeAt("npc", asText(row[NPC_FIELDS.name], "Unknown creature"), asText(row[NPC_FIELDS.title], ""), spawn, npcZoneName(reader, zones, row, npcId));
+  const place = placeAt("npc", npcName(reader, row, npcId), asText(row[NPC_FIELDS.title], ""), spawn, npcZoneName(reader, zones, row, npcId));
+  reader.npcPlaces.set(npcId, place);
+  return place;
 }
 
 function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): Place {
@@ -523,7 +553,30 @@ function objectLocation(reader: QuestieReader, zones: Zones, objectId: number): 
 
 function dropSource(reader: QuestieReader, zones: Zones, drop: NpcInfo): ItemSource {
   const place = npcLocation(reader, zones, drop.id);
-  return { type: "drop", npcId: drop.id, npc: drop.name, zone: drop.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank, friendlyTo: drop.friendlyTo };
+  return { type: "drop", npcId: drop.id, npc: drop.name, zone: place.zone, x: place.x, y: place.y, minLevel: drop.minLevel, maxLevel: drop.maxLevel, rank: drop.rank, friendlyTo: drop.friendlyTo };
+}
+
+function isRepeatedPlace(source: ItemSource, listed: ItemSource[]): boolean {
+  return !source.npc && listed.some(function isNamelessThere(other) {
+    return !other.npc && other.zone === source.zone;
+  });
+}
+
+function dropSources(reader: QuestieReader, zones: Zones, drops: NpcInfo[]): ItemSource[] {
+  const sources: ItemSource[] = [];
+  for (const drop of drops) {
+    if (sources.length === MAX_DROP_SOURCES) {
+      break;
+    }
+    const source = dropSource(reader, zones, drop);
+    if (!isRepeatedPlace(source, sources)) {
+      sources.push(source);
+    }
+  }
+  if (drops.length > sources.length) {
+    sources.push({ type: "more-drops", count: drops.length - sources.length });
+  }
+  return sources;
 }
 
 function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: number[]): BossDrops | undefined {
@@ -536,17 +589,17 @@ function confirmedBoss(reader: QuestieReader, itemId: number, questieNpcIds: num
 }
 
 function bossSource(reader: QuestieReader, zones: Zones, boss: BossDrops): ItemSource {
-  return dropSource(reader, zones, Object.assign(npcInfo(reader, zones, boss.npcId), { name: boss.name }));
+  return dropSource(reader, zones, Object.assign(npcInfo(reader, boss.npcId), { name: boss.name }));
 }
 
 function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): QuestieItemDetail {
   const sources: ItemSource[] = [];
   const vendors: NpcInfo[] = [];
   for (const npcId of asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.vendors))) {
-    const vendor = npcInfo(reader, zones, npcId);
+    const vendor = npcInfo(reader, npcId);
     const place = npcLocation(reader, zones, npcId);
     vendors.push(vendor);
-    sources.push({ type: "vendor", npcId: npcId, npc: vendor.name, title: vendor.title, zone: place.zone || vendor.zone, x: place.x, y: place.y, friendlyTo: vendor.friendlyTo, factionTemplate: vendor.factionTemplate });
+    sources.push({ type: "vendor", npcId: npcId, npc: vendor.name, title: vendor.title, zone: place.zone, x: place.x, y: place.y, friendlyTo: vendor.friendlyTo, factionTemplate: vendor.factionTemplate });
   }
   const dropNpcIds = asNumbers(entityTable(reader, "Item", itemId, ITEM_FIELDS.npcDrops));
   if (dropNpcIds.length > WORLD_DROP_THRESHOLD) {
@@ -554,15 +607,9 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
   } else {
     const drops: NpcInfo[] = [];
     for (const npcId of dropNpcIds) {
-      drops.push(npcInfo(reader, zones, npcId));
+      drops.push(npcInfo(reader, npcId));
     }
-    drops.sort(compareDropSources);
-    for (const drop of drops.slice(0, MAX_DROP_SOURCES)) {
-      sources.push(dropSource(reader, zones, drop));
-    }
-    if (drops.length > MAX_DROP_SOURCES) {
-      sources.push({ type: "more-drops", count: drops.length - MAX_DROP_SOURCES });
-    }
+    sources.push(...dropSources(reader, zones, drops.sort(compareDropSources)));
   }
   const boss = confirmedBoss(reader, itemId, dropNpcIds);
   if (boss !== undefined) {
@@ -582,17 +629,25 @@ function itemDetails(reader: QuestieReader, zones: Zones, itemId: number): Quest
   return { sources: sources, quests: quests, vendorFaction: vendorFaction(vendors) };
 }
 
-function questStarter(reader: QuestieReader, zones: Zones, questId: number): Place | null {
-  const startedBy = asList(decodedTocValue(reader, "Quest-" + questId + "-" + QUEST_FIELDS.startedBy));
-  const creatures = asNumbers(startedBy[0]);
-  if (creatures.length > 0) {
-    return npcLocation(reader, zones, creatures[0]);
+function giverOfSide(reader: QuestieReader, npcIds: number[], factionLetter: string): number | undefined {
+  const ownGiver = npcIds.find(function givesToSide(npcId) {
+    const friendlyTo = npcInfo(reader, npcId).friendlyTo;
+    return friendlyTo === "" || friendlyTo.includes(factionLetter);
+  });
+  return ownGiver || npcIds[0];
+}
+
+function questStarter(reader: QuestieReader, zones: Zones, questId: number, factionLetter: string): Place | null {
+  const startedBy = entityFields(reader, "Quest", questId, QUEST_FIELDS.startedBy);
+  const giver = giverOfSide(reader, asNumbers(startedBy[1]), factionLetter);
+  if (giver !== undefined) {
+    return npcLocation(reader, zones, giver);
   }
-  const objects = asNumbers(startedBy[1]);
+  const objects = asNumbers(startedBy[2]);
   if (objects.length > 0) {
     return objectLocation(reader, zones, objects[0]);
   }
-  const items = asNumbers(startedBy[2]);
+  const items = asNumbers(startedBy[3]);
   if (items.length > 0) {
     const item = entityScalars(reader, "Item", items[0]);
     return { kind: "item", name: asText(item[ITEM_NAME_FIELD], "an item"), title: "", zone: "", x: null, y: null };
@@ -681,7 +736,7 @@ function texts(values: CborValue[]): string[] {
   return found;
 }
 
-function questRequiredItems(details: QuestieDetails, questId: number): QuestItem[] {
+export function questRequiredItems(details: QuestieDetails, questId: number): QuestItem[] {
   const itemIds = firstIdsOf(entityFields(details.reader, "Quest", questId, QUEST_FIELDS.objectives)[ITEM_OBJECTIVES]);
   if (itemIds.length === 0) {
     return [];
@@ -700,25 +755,56 @@ function questRequiredItems(details: QuestieDetails, questId: number): QuestItem
   return items;
 }
 
+function itemSpawns(details: QuestieDetails, itemId: number): QuestSpawns {
+  return { creatureIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.npcDrops)), objectIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.objectDrops)) };
+}
+
 function questObjectiveSpawns(details: QuestieDetails, questId: number): QuestSpawns[] {
   const objectives = entityFields(details.reader, "Quest", questId, QUEST_FIELDS.objectives);
   const spawns = firstIdsOf(objectives[1]).map(creatureSpawns).concat(firstIdsOf(objectives[2]).map(objectSpawns));
   for (const itemId of firstIdsOf(objectives[ITEM_OBJECTIVES])) {
-    spawns.push({ creatureIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.npcDrops)), objectIds: asNumbers(entityTable(details.reader, "Item", itemId, ITEM_FIELDS.objectDrops)) });
+    spawns.push(itemSpawns(details, itemId));
   }
   return spawns;
 }
 
 function giverSpawns(details: QuestieDetails, questId: number, fieldIndex: number): QuestSpawns {
   const givers = entityFields(details.reader, "Quest", questId, fieldIndex);
-  return { creatureIds: asNumbers(givers[1]), objectIds: asNumbers(givers[2]) };
+  const spawns: QuestSpawns = { creatureIds: asNumbers(givers[1]), objectIds: asNumbers(givers[2]) };
+  for (const itemId of asNumbers(givers[3])) {
+    const dropped = itemSpawns(details, itemId);
+    spawns.creatureIds.push(...dropped.creatureIds);
+    spawns.objectIds.push(...dropped.objectIds);
+  }
+  return spawns;
 }
 
-function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSets {
+export function questSpawnSets(details: QuestieDetails, questId: number): QuestSpawnSets {
   return {
     objectives: questObjectiveSpawns(details, questId),
     givers: [giverSpawns(details, questId, QUEST_FIELDS.startedBy), giverSpawns(details, questId, QUEST_FIELDS.finishedBy)]
   };
+}
+
+function isOnlyInside(details: QuestieDetails, quest: QuestieQuest, spawns: QuestSpawns, isInside: (zone: string) => boolean): boolean {
+  function isCreatureInside(creatureId: number): boolean {
+    return isInside(npcLocation(details.reader, details.zones, creatureId).zone || quest.zone);
+  }
+  function isObjectInside(objectId: number): boolean {
+    return isInside(objectLocation(details.reader, details.zones, objectId).zone || quest.zone);
+  }
+  return spawns.creatureIds.length + spawns.objectIds.length > 0 && spawns.creatureIds.every(isCreatureInside) && spawns.objectIds.every(isObjectInside);
+}
+
+export function questLeadsInto(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): boolean {
+  const spawnSets = questSpawnSets(details, quest.id);
+  return spawnSets.objectives.concat(spawnSets.givers).some(function leadsInside(spawns) {
+    return isOnlyInside(details, quest, spawns, isInside);
+  });
+}
+
+export function isHandedInInside(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): boolean {
+  return isOnlyInside(details, quest, giverSpawns(details, quest.id, QUEST_FIELDS.finishedBy), isInside);
 }
 
 function prerequisitesOf(reader: QuestieReader, questId: number): QuestPrerequisites {
@@ -753,52 +839,68 @@ export function trainersById(details: QuestieDetails, npcIds: number[]): Trainer
     if (row === null) {
       continue;
     }
-    trainers.push(Object.assign(npcLocation(details.reader, details.zones, npcId), { npcId: npcId, friendlyTo: asText(row[NPC_FIELDS.friendlyTo], "") }));
+    trainers.push(Object.assign({}, npcLocation(details.reader, details.zones, npcId), { npcId: npcId, friendlyTo: asText(row[NPC_FIELDS.friendlyTo], "") }));
   }
   return trainers;
 }
 
-function questStarterFor(details: QuestieDetails, questId: number): Place | null {
+export function questStarterFor(details: QuestieDetails, questId: number, factionLetter: string): Place | null {
   if (!details.starterCache) {
     details.starterCache = new Map();
   }
-  let starter = details.starterCache.get(questId);
+  const key = factionLetter + questId;
+  let starter = details.starterCache.get(key);
   if (starter === undefined) {
-    starter = questStarter(details.reader, details.zones, questId);
-    details.starterCache.set(questId, starter);
+    starter = questStarter(details.reader, details.zones, questId, factionLetter);
+    details.starterCache.set(key, starter);
   }
   return starter;
 }
 
-function parseDungeonEntrances(text: string, zones: Zones): Record<string, { zone: string; x: number; y: number }> {
-  const entrances: Record<string, { zone: string; x: number; y: number }> = {};
-  const names: Record<string, string> = {};
-  const entryPattern = /\[(\d+)\] = \{"((?:[^"\\]|\\.)+)",(?:\{[^}]*\}|nil),(\d+),\{\{(\d+),\s*([\d.]+),\s*([\d.]+)\}/g;
-  let match = entryPattern.exec(text);
-  while (match !== null) {
-    names[match[1]] = match[2].replace(/\\(.)/g, "$1");
-    entrances[names[match[1]]] = { zone: zoneName(zones, Number(match[4])), x: Number(match[5]), y: Number(match[6]) };
-    match = entryPattern.exec(text);
+function questieDungeons(text: string): QuestieDungeon[] {
+  const dungeons: QuestieDungeon[] = [];
+  for (const row of text.matchAll(DUNGEON_ROW_PATTERN)) {
+    const areaIds = [row[1]].concat((row[3] || "").match(/\d+/g) || []);
+    dungeons.push({ areaIds: areaIds.map(Number), name: row[2].replace(/\\(.)/g, "$1"), zoneId: Number(row[4]), x: Number(row[5]), y: Number(row[6]) });
   }
-  const overridePattern = /dungeons\[(\d+)\]\[4\] = \{\{(\d+),\s*([\d.]+),\s*([\d.]+)\}/g;
-  match = overridePattern.exec(text);
-  while (match !== null) {
-    if (names[match[1]]) {
-      entrances[names[match[1]]] = { zone: zoneName(zones, Number(match[2])), x: Number(match[3]), y: Number(match[4]) };
+  return dungeons;
+}
+
+export function parseDungeonEntrances(text: string, zones: Zones): Record<string, { zone: string; x: number; y: number }> {
+  const entrances: Record<string, { zone: string; x: number; y: number }> = {};
+  for (const dungeon of questieDungeons(text)) {
+    const entrance = { zone: zoneName(zones, dungeon.zoneId), x: dungeon.x, y: dungeon.y };
+    entrances[dungeon.name] = entrances[dungeon.name] || entrance;
+    for (const areaId of dungeon.areaIds) {
+      if (zones[areaId] !== undefined) {
+        entrances[zones[areaId]] = entrance;
+      }
     }
-    match = overridePattern.exec(text);
   }
   return entrances;
 }
 
-function questChain(details: QuestieDetails, questId: number): ChainStep[] {
+export function withDungeonAreas(zones: Zones, text: string): Zones {
+  const known = new Set(Object.values(zones));
+  const areas: Zones = {};
+  for (const dungeon of questieDungeons(text)) {
+    if (known.has(dungeon.name)) {
+      for (const areaId of dungeon.areaIds) {
+        areas[areaId] = dungeon.name;
+      }
+    }
+  }
+  return Object.assign(areas, zones);
+}
+
+export function questChain(details: QuestieDetails, questId: number, factionLetter: string): ChainStep[] {
   const ordered: number[] = [];
   collectChain(details.reader, questId, ordered, new Set());
   const steps: ChainStep[] = [];
   for (const chainQuestId of ordered) {
     const prerequisites = prerequisitesOf(details.reader, chainQuestId);
     steps.push(Object.assign(questInfo(details.reader, details.zones, chainQuestId), {
-      starter: questStarterFor(details, chainQuestId),
+      starter: questStarterFor(details, chainQuestId, factionLetter),
       requiresAll: prerequisites.group,
       requiresAny: prerequisites.eitherOr
     }));
@@ -806,12 +908,12 @@ function questChain(details: QuestieDetails, questId: number): ChainStep[] {
   return steps;
 }
 
-function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[]): QuestieDetails {
+export function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, questIds: number[], npcZones?: Record<string, number>, bossDrops?: BossDrops[], npcNames?: Record<string, string>): QuestieDetails {
   const index = indexToc(text);
   if (index.entries.size === 0) {
     throw new Error("QuestieDB holds no records the planner can read.");
   }
-  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcZones: npcZones || {}, bossDrops: bossDrops || [] };
+  const reader: QuestieReader = { entries: index.entries, cache: new Map(), npcPlaces: new Map(), npcZones: npcZones || {}, npcNames: npcNames || {}, bossDrops: bossDrops || [] };
   const items: Record<string, QuestieItemDetail> = {};
   for (const itemId of itemIds) {
     const itemDetail = itemDetails(reader, zones, itemId);
@@ -828,7 +930,7 @@ function buildQuestieDetails(text: string, itemIds: number[], zones: Zones, ques
   return { version: index.version, items: items, quests: quests, reader: reader, zones: zones };
 }
 
-function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
+export function isPartnerDone(exclusiveTo: number[], completed: Set<number>): boolean {
   for (const questId of exclusiveTo) {
     if (completed.has(questId)) {
       return true;
@@ -861,7 +963,7 @@ function isStepUnlocked(step: ChainStep, completed: Set<number>, stepsById: Map<
   return !anyInChain;
 }
 
-function availableStepsAfter(steps: ChainStep[], completed: Set<number>, unlocked: Set<number>): ChainStep[] {
+export function availableStepsAfter(steps: ChainStep[], completed: Set<number>, unlocked: Set<number>): ChainStep[] {
   const stepsById = new Map<number, ChainStep>();
   for (const step of steps) {
     stepsById.set(step.id, step);
@@ -875,11 +977,11 @@ function availableStepsAfter(steps: ChainStep[], completed: Set<number>, unlocke
   return available;
 }
 
-function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
+export function availableSteps(steps: ChainStep[], completed: Set<number>): ChainStep[] {
   return availableStepsAfter(steps, completed, completed);
 }
 
-function allowsRace(races: number, raceId: number | undefined): boolean {
+export function allowsRace(races: number, raceId: number | undefined): boolean {
   if (!races || raceId === undefined) {
     return true;
   }
@@ -890,30 +992,10 @@ function allowsRace(races: number, raceId: number | undefined): boolean {
   return Math.floor(races / bit) % 2 === 1;
 }
 
-function questById(details: QuestieDetails, questId: number): QuestieQuest {
+export function questById(details: QuestieDetails, questId: number): QuestieQuest {
   return details.quests[questId] || questInfo(details.reader, details.zones, questId);
 }
 
-function questPrerequisitesOf(details: QuestieDetails, questId: number): QuestPrerequisites {
+export function questPrerequisitesOf(details: QuestieDetails, questId: number): QuestPrerequisites {
   return prerequisitesOf(details.reader, questId);
 }
-
-export const QUESTIE = {
-  addonName: "QuestieDB",
-  fileName: "QuestieDB_Forever.toc",
-  dungeonFile: "support/Forever/Zones/dungeons.lua",
-  buildDetails: buildQuestieDetails,
-  questChain: questChain,
-  questSpawnSets: questSpawnSets,
-  availableSteps: availableSteps,
-  availableStepsAfter: availableStepsAfter,
-  isPartnerDone: isPartnerDone,
-  allowsRace: allowsRace,
-  questById: questById,
-  questPrerequisites: questPrerequisitesOf,
-  questRequiredItems: questRequiredItems,
-  questStarterFor: questStarterFor,
-  trainersById: trainersById,
-  parseDungeonEntrances: parseDungeonEntrances,
-  decodeCbor: decodeCbor
-};

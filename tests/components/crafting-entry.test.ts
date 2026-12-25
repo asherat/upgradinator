@@ -27,7 +27,10 @@ const shared = vi.hoisted(function sharedState() {
 vi.mock("../../web/src/ui/crafting-page.ts", function craftingPageMock() {
   return {
     craftingEntryView: function entryView() { return shared.entry; },
-    changeQuantity: function change(index: number, value: string) { shared.calls.push(["quantity", index, value]); },
+    changeQuantity: function change(index: number, value: string) {
+      shared.calls.push(["quantity", index, value]);
+      shared.entry.quantity = String(Math.max(1, Number(value)));
+    },
     removeEntry: function remove(index: number) { shared.calls.push(["remove", index]); },
     swapEntries: function swap(first: number, second: number) { shared.calls.push(["swap", first, second]); }
   };
@@ -39,6 +42,7 @@ const STUBS = { CraftingItemHover: true, CraftingItemLabel: true, PlanTreeNode: 
 
 beforeEach(function resetEntry() {
   shared.calls.length = 0;
+  shared.entry.quantity = "3";
   shared.entry.isCrafted = true;
   shared.entry.moves = { upDisabled: false, downDisabled: true, showsMoves: true };
   shared.entry.requirements = { recipes: [], bindOnPickup: [], craftedIsBindOnPickup: false };
@@ -93,6 +97,16 @@ test("each requirement is a row: a known recipe names who knows it, an unknown o
   expect(rows[1].find("recipe-source-lines-stub").exists()).toBe(true);
   expect(rows[2].text()).toBe("×3 bind on pickup: gather or craft it on the crafting character");
   expect(rows[3].text()).toBe("Bind on pickup: the character who crafts it keeps it.");
+});
+
+test("an amount the list can't use is replaced in the box by the one it uses", async function showsUsedAmount() {
+  shared.entry.quantity = "1";
+  const field = entry({ isForSale: false, readyMade: 0, hasSaving: false, saving: 0, hasLoss: false, loss: 0 }).find<HTMLInputElement>("#crafting-quantity-2");
+  for (const typed of ["0", "-3", ""]) {
+    field.element.value = typed;
+    await field.trigger("change");
+    expect(field.element.value).toBe("1");
+  }
 });
 
 test("the move buttons swap with the craft above or below, and Remove and the amount report this entry", async function entryActions() {

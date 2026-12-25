@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, sampleItem } from "./helpers/fixtures.ts";
-import { resetSourceCaches } from "../web/src/sources.ts";
+import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
 import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
@@ -124,11 +124,20 @@ test("Refresh drops hidden items that are no longer upgrades or no longer exist,
   const boots = sampleItem({ id: 101, name: "Swift Boots", slot: "FEET", stats: { AGILITY: 15 }, sources: questSource(981, "Tanaris") });
   const { character, snapshot } = resetPlanner([helm, boots], { hiddenItemIds: [100, 101, 999] });
   snapshot.equipment.FEET = sampleItem({ id: 102, name: "Better Boots", slot: "FEET", stats: { AGILITY: 20 } });
-  resetSourceCaches();
+  forgetAllEntries();
   const removed = pruneNotInterested(character, snapshot);
   assert.deepEqual(removed, { items: ["Swift Boots", "item 999"], dungeons: [] });
   assert.deepEqual(character.hiddenItemIds, [100]);
   assert.deepEqual(savedCharacterField("hiddenItemIds"), [100]);
+});
+
+test("without Questie, a small upgrade that may drop on the path stays hidden, and one too small for the path doesn't", function keepsSmallUpgradesWithoutQuestie() {
+  const small = sampleItem({ id: 103, name: "Small Boots", slot: "FEET", stats: { AGILITY: 104 } });
+  const tiny = sampleItem({ id: 104, name: "Tiny Boots", slot: "FEET", stats: { AGILITY: 101 } });
+  const { character, snapshot } = resetPlanner([small, tiny], { hiddenItemIds: [103, 104], route: { startLevel: 40, legs: [{ zone: "Tanaris", toLevel: 50 }] } });
+  snapshot.equipment.FEET = sampleItem({ id: 102, name: "Worn Boots", slot: "FEET", stats: { AGILITY: 100 } });
+  assert.deepEqual(pruneNotInterested(character, snapshot), { items: ["Tiny Boots"], dungeons: [] });
+  assert.deepEqual(savedCharacterField("hiddenItemIds"), [103]);
 });
 
 test("Refresh drops a skipped dungeon that no longer has upgrades, and keeps one that does", function prunesSkippedDungeons() {

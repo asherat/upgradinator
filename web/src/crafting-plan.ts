@@ -8,6 +8,8 @@ import { entriesFor, keyedCache } from "./keyed-cache.ts";
 export const MAX_RECIPE_DEPTH = 6;
 export const INVENTORY_PLACES: ("bags" | "bank" | "mail")[] = ["bags", "bank", "mail"];
 
+export const PLACE_NAMES: Record<string, string> = { bags: "bags", bank: "bank", mail: "mailbox" };
+
 export interface Recipe {
   id: number;
   profession: string;
@@ -43,8 +45,6 @@ export interface Offer {
 
 interface InventoryProfession {
   name: string;
-  level: number;
-  maxLevel: number;
   recipeIds: number[];
 }
 
@@ -71,7 +71,6 @@ export interface UnboundGear {
 
 export interface Inventory {
   characters: Record<string, InventoryCharacter>;
-  modifiedAt: number;
 }
 
 export interface Supply {
@@ -79,13 +78,15 @@ export interface Supply {
   questie: QuestieDetails | null;
   factionLetter: string;
   barteringRank: number;
+  reputations: Record<string, number>;
   stock: InventoryCharacter[];
   disenchant: DisenchantTable | null;
   hasEnchanter: boolean;
+  usesCooldowns: boolean;
 }
 
 export function supplyInputs(supply: Supply): unknown[] {
-  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.disenchant, supply.hasEnchanter];
+  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.reputations, supply.disenchant, supply.hasEnchanter, supply.usesCooldowns];
   return inputs.concat(supply.stock);
 }
 
@@ -133,7 +134,7 @@ export interface PlanNode {
   stockOwner: string | null;
 }
 
-export type CrafterLookup = (recipe: Recipe) => string | null;
+export type CrafterLookup = (recipe: Recipe, consumer: string | null) => string | null;
 
 function noOtherCrafter(): string | null {
   return null;
@@ -197,7 +198,7 @@ const recipeIndex = keyedCache<Recipe[]>();
 const leftOutItems = keyedCache<boolean>();
 
 function marketEntries(supply: Supply): Map<number, MarketCost> {
-  return entriesFor(marketCache, [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, window.FOREVER_RECIPES, window.FOREVER_CRAFTING_ITEMS, window.FOREVER_VENDOR_LIMITS, window.FOREVER_LATER_ITEMS, window.FOREVER_ITEM_SCAN]);
+  return entriesFor(marketCache, [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.usesCooldowns, window.FOREVER_RECIPES, window.FOREVER_CRAFTING_ITEMS, window.FOREVER_VENDOR_LIMITS, window.FOREVER_LATER_ITEMS, window.FOREVER_ITEM_SCAN]);
 }
 
 export function itemIdsThatCantBeHad(scan: ItemScan | undefined, laterItemIds: number[] | undefined): number[] {
@@ -361,6 +362,10 @@ function canStillCraft(itemId: number, depth: number, path: number[]): boolean {
   return depth < MAX_RECIPE_DEPTH && path.indexOf(itemId) === -1;
 }
 
+export function isOnAnUnusedCooldown(recipe: Recipe, supply: Supply): boolean {
+  return Boolean(recipe.cooldown) && !supply.usesCooldowns;
+}
+
 function cheaperWay(offer: Offer | null, recipe: CheapestRecipe | null): MarketCost {
   let best: MarketCost = null;
   if (offer !== null) {
@@ -372,12 +377,19 @@ function cheaperWay(offer: Offer | null, recipe: CheapestRecipe | null): MarketC
   return best;
 }
 
+function materialWay(offer: Offer | null, recipe: CheapestRecipe | null, supply: Supply): MarketCost {
+  if (offer !== null && recipe !== null && isOnAnUnusedCooldown(recipe.recipe, supply)) {
+    return { cost: offer.price, mode: "buy", cheapest: recipe };
+  }
+  return cheaperWay(offer, recipe);
+}
+
 function marketUnitCost(itemId: number, depth: number, path: number[], supply: Supply): MarketCost {
   const known = marketEntries(supply);
   if (canStillCraft(itemId, depth, path) && known.has(itemId)) {
     return known.get(itemId) || null;
   }
-  const best = cheaperWay(buyOffer(itemId, supply), cheapestRecipe(itemId, depth, path, supply));
+  const best = materialWay(buyOffer(itemId, supply), cheapestRecipe(itemId, depth, path, supply), supply);
   if (depth === 0) {
     known.set(itemId, best);
   }
@@ -415,9 +427,20 @@ export function cheapestRecipeFor(itemId: number, supply: Supply): Recipe | null
   return market.cheapest.recipe;
 }
 
+function isBetterRecipe(option: CheapestRecipe, best: CheapestRecipe | null, supply: Supply): boolean {
+  if (best === null) {
+    return true;
+  }
+  const waits = isOnAnUnusedCooldown(option.recipe, supply);
+  if (waits !== isOnAnUnusedCooldown(best.recipe, supply)) {
+    return !waits;
+  }
+  return option.unitCost < best.unitCost;
+}
+
 function cheapestRecipe(itemId: number, depth: number, path: number[], supply: Supply): CheapestRecipe | null {
   const recipes = recipesByItem().get(itemId);
-  if (!recipes || depth >= MAX_RECIPE_DEPTH || path.indexOf(itemId) !== -1) {
+  if (!recipes || !canStillCraft(itemId, depth, path)) {
     return null;
   }
   const nextPath = path.concat([itemId]);
@@ -433,8 +456,9 @@ function cheapestRecipe(itemId: number, depth: number, path: number[], supply: S
       }
       total += reagentCost.cost * reagent[1];
     }
-    if (complete && (best === null || total / recipe.quantity < best.unitCost)) {
-      best = { recipe: recipe, unitCost: total / recipe.quantity };
+    const option = { recipe: recipe, unitCost: total / recipe.quantity };
+    if (complete && isBetterRecipe(option, best, supply)) {
+      best = option;
     }
   }
   return best;
@@ -625,7 +649,7 @@ interface Planning {
 function craftRemainder(node: PlanNode, remaining: number, recipe: Recipe, depth: number, path: number[], planning: Planning): void {
   node.recipe = recipe;
   node.craftCount = Math.ceil(remaining / recipe.quantity);
-  node.crafter = planning.options.crafters(recipe) || node.stockOwner;
+  node.crafter = planning.options.crafters(recipe, node.stockOwner);
   const nextPath = path.concat([node.itemId]);
   for (const reagent of recipe.reagents) {
     const market = materialMarket(reagent[0], depth + 1, nextPath, planning.supply);
@@ -802,6 +826,10 @@ function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity
   return "craft";
 }
 
+export function isBoughtForOwner(recipe: Recipe, owner: string | null, options: PlanOptions): boolean {
+  return owner !== null && options.crafters(recipe, owner) === null;
+}
+
 function planNode(itemId: number, quantity: number, market: ItemMarket, depth: number, path: number[], owner: string | null, planning: Planning): PlanNode {
   const available = stockAvailable(planning.pool, itemId);
   const known = nodeRecipe(itemId, market, depth, path, planning.supply);
@@ -820,7 +848,7 @@ function planNode(itemId: number, quantity: number, market: ItemMarket, depth: n
   if (remaining === 0) {
     return node;
   }
-  if (howToGetRest === "craft") {
+  if (howToGetRest === "craft" && !isBoughtForOwner(known.recipe as Recipe, owner, planning.options)) {
     craftRemainder(node, remaining, known.recipe as Recipe, depth, path, planning);
     return node;
   }
@@ -999,6 +1027,10 @@ export function planListForTotals(list: CraftingList, plans: Plan[], crafterName
     return plans;
   }
   return planList(Object.assign({}, list, { sharesMaterials: true }), crafterName, supply);
+}
+
+export function isMadeByYourCrafter(node: PlanNode): boolean {
+  return node.craftCount > 0 && node.crafter === null;
 }
 
 export function collectNodes(node: PlanNode, collected: PlanNode[]): PlanNode[] {

@@ -26,14 +26,14 @@ const SETTLE_MILLISECONDS = 1200;
 const LOAD_TIMEOUT = 30000;
 const PLAN_TIMEOUT = 60000;
 const CRAFTED_ITEMS = ["Linen Bandage", "Heavy Armor Kit", "Light Leather"];
-const FOLDER_FILES = [
+export const FOLDER_FILES = [
   "Interface/AddOns/QuestieDB/QuestieDB_Forever.toc",
   "Interface/AddOns/QuestieDB/support/Forever/Zones/dungeons.lua",
   "Interface/AddOns/TradeSkillMaster_AppHelper/AppData.lua",
   "Interface/AddOns/TradeSkillMaster/LibTSMData/Destroy/Disenchant.lua",
   "Interface/AddOns/TradeSkillMaster/LibTSMData/Item/NonDisenchantable.lua"
 ];
-const MADE_UP_SAVE = { "WTF/Account/Account1/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save.lua"), "utf8") };
+export const MADE_UP_SAVE: Record<string, string> = { "WTF/Account/Account1/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save.lua"), "utf8") };
 
 function pageHtml(): string {
   return document.body.innerHTML.replace(/ data-v-[a-z0-9]+=""/g, "");
@@ -75,7 +75,7 @@ async function professionsPage(visit: Visit): Promise<void> {
   await makePlan.click();
   await page.locator(".guide-stage h2").first().waitFor({ timeout: PLAN_TIMEOUT });
   await capture(visit, "07-professions-plan");
-  await page.locator(".guide-tabs [role=tab]").nth(1).click();
+  await page.locator(".guide-tabs button").nth(1).click();
   await page.locator(".guide-stage h2").first().waitFor({ timeout: PLAN_TIMEOUT });
   await capture(visit, "08-professions-profit");
 }
@@ -94,7 +94,7 @@ async function craftingPage(visit: Visit): Promise<void> {
 
 const PAGE_STEPS = [gearPage, professionsPage, craftingPage];
 
-function folderFileOf(wowFolder: string): (relative: string) => string | null {
+export function folderFileOf(wowFolder: string): (relative: string) => string | null {
   return function folderFile(relative: string): string | null {
     if (FOLDER_FILES.indexOf(relative) === -1) {
       return null;

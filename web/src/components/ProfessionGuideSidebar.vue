@@ -6,6 +6,7 @@ import ClassIcon from "./ClassIcon.vue";
 import CraftingItemLabel from "./CraftingItemLabel.vue";
 import GoldShort from "./GoldShort.vue";
 import MoneyAmount from "./MoneyAmount.vue";
+import NetAmount from "./NetAmount.vue";
 import ShoppingCopyButtons from "./ShoppingCopyButtons.vue";
 
 const props = defineProps<{ title: string; total: number; moneyBack: number; stillToBuy: number; crafterMoney: number | null; shopping: ShoppingRow[]; otherCharacters: CharacterTaking[]; bank: TakingRow[] }>();
@@ -26,7 +27,7 @@ function characterToggled(name: string): void {
     <section class="panel">
       <div class="muted summary-label">Still to buy</div>
       <div class="summary-headline summary-big"><MoneyAmount :copper="stillToBuy" /></div>
-      <div class="muted">{{ "net for the plan " }}<MoneyAmount :copper="view.net" /></div>
+      <div class="muted"><NetAmount :copper="view.net">{{ "net for the plan " }}</NetAmount></div>
       <GoldShort v-if="view.moneyWhenShort !== null" :copper="view.moneyWhenShort" />
     </section>
     <details v-if="view.hasShopping" class="panel summary-details">

@@ -5,12 +5,12 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { questieDetails, questieItem } from "./helpers/fixtures.ts";
 import { defaultCraftingList } from "../web/src/crafting-plan.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import type { ItemSource } from "../web/src/types.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { recipeSource, recipeTrainerSource, trainerSource, visitableTrainerIds } from "../web/src/ui/recipe-sources.ts";
+import { recipeSource, recipeTrainerSource, trainerSource, vendorPatternSource, visitableTrainerIds } from "../web/src/ui/recipe-sources.ts";
 import type { RecipeSourceView } from "../web/src/ui/recipe-sources.ts";
 
 const PATTERN = 5577;
@@ -56,7 +56,7 @@ function prefixes(view: RecipeSourceView): string[] {
 
 function questieFromToc(lines: string[], itemIds: number[]): QuestieDetails {
   const toc = buildToc(lines);
-  return QUESTIE.buildDetails(toc, itemIds, ZONES, []);
+  return buildQuestieDetails(toc, itemIds, ZONES, []);
 }
 
 test("a pattern sold by a vendor names the pattern, the vendor with a Wowhead link, the zone and the spot on the map", function patternFromVendor() {
@@ -110,6 +110,27 @@ test("a vendor of your own side sells a pattern but never drops it", function ow
   assert.match(lines[0], /sold by Torvan Ashgrip/);
 });
 
+test("a vendor's pattern that needs a standing you don't have yet says so", function vendorPatternStanding() {
+  const state = setUp();
+  window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, patterns: { [PATTERN]: [576, 5] } };
+  window.FOREVER_REPUTATIONS = { "Timbermaw Hold": { id: 576, side: null } };
+  try {
+    patternSoldBy(state, [vendor(1, "Quartermaster", "Tanaris", "AH")]);
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Timbermaw Hold - Honored (you're Neutral)");
+    window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: { 1254: [749, "Hydraxian Waterlords"] }, patterns: { [PATTERN]: [749, 6] } };
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Hydraxian Waterlords - Revered (you're Neutral)");
+    window.FOREVER_VENDOR_REPUTATIONS.patterns = { [PATTERN]: [576, 5] };
+    state.snapshots["test-hero"].reputations = { 576: 4 };
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Timbermaw Hold - Honored (you're Friendly)");
+    assert.deepEqual(prefixes(vendorPatternSource(PATTERN_RECIPE, PATTERN)), ["Sold by Quartermaster in Tanaris (45.0, 58.0)"]);
+    state.snapshots["test-hero"].reputations = { 576: 5 };
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "");
+  } finally {
+    window.FOREVER_VENDOR_REPUTATIONS = undefined;
+    window.FOREVER_REPUTATIONS = undefined;
+  }
+});
+
 test("only the first two places that teach a recipe are listed, numbered from 0", function twoPlacesAtMost() {
   const state = setUp();
   patternSoldBy(state, [vendor(1, "First Supplier", "The Barrens", ""), vendor(2, "Second Supplier", "Tanaris", ""), vendor(3, "Third Supplier", "Tanaris", "")]);
@@ -155,6 +176,14 @@ test("a vendor without a spawn point is shown on its zone's map without coordina
   assert.equal(line.coordinates, "");
   assert.deepEqual(line.mapAttributes, { "data-map-zone": "Tanaris", "data-map-caption": "Wandering Trader, Tanaris" });
   assert.equal(line.classes, "recipe-source-line has-map");
+});
+
+test("a pattern dropped by a creature without a name says only where it drops", function namelessDropPattern() {
+  const state = setUp();
+  patternSoldBy(state, [{ type: "drop", npcId: 260152, npc: "", zone: "Tanaris", x: null, y: null }]);
+  const line = recipeSource(PATTERN_RECIPE, false).lines[0];
+  assert.equal(line.prefix + line.npcName + line.suffix + line.coordinates, "Drops in Tanaris");
+  assert.equal(line.npcUrl, "https://www.wowhead.com/forever/npc=260152");
 });
 
 test("a pattern that drops in a dungeon points at the dungeon's entrance on the zone outside", function dungeonDropPattern() {
@@ -222,7 +251,7 @@ test("a rank names the trainers Wowhead says teach it, whatever their title, onl
         npcName: "Drakk Stonehand",
         suffix: " in The Barrens",
         coordinates: " (13.0, 43.0)",
-        mapAttributes: { "data-map-zone": "The Barrens", "data-map-x": "13", "data-map-y": "43", "data-map-caption": "Drakk Stonehand" },
+        mapAttributes: { "data-map-zone": "The Barrens", "data-map-x": "13", "data-map-y": "43", "data-map-caption": "Drakk Stonehand, The Barrens (13.0, 43.0)" },
         classes: "recipe-source-line has-map",
         tabIndex: 0
       }
@@ -252,6 +281,19 @@ test("with none of the rank's trainers on your side or known to Questie, the ran
   assert.deepEqual(trainerSource("Tailoring", "Artisan"), { text: "A trainer who teaches Artisan Tailoring", lines: [] });
   state.questie = null;
   assert.deepEqual(trainerSource("Leatherworking", "Expert"), { text: "A trainer who teaches Expert Leatherworking", lines: [] });
+});
+
+test("a trainer inside a dungeon shows the dungeon and its entrance, as a vendor there does", function trainerInDungeon() {
+  const state = setUp();
+  state.questie = questieFromToc([
+    tocLine("Npc-9-S", encodeBase64({ 1: "Deep Tanner", 9: 978, 14: "Artisan Leatherworker" }))
+  ], []);
+  state.questie.zones = { 978: "Zul'Farrak" };
+  state.questie.dungeonEntrances = { "Zul'Farrak": { zone: "Tanaris", x: 39.2, y: 21.3 } };
+  window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, rankTrainers: { Leatherworking: { Artisan: [9] } } };
+  const view = trainerSource("Leatherworking", "Artisan");
+  assert.deepEqual(prefixes(view), ["Artisan Leatherworker: Deep Tanner in Zul'Farrak (39.2, 21.3)"]);
+  assert.equal(view.lines[0].mapAttributes["data-map-caption"], "Zul'Farrak entrance, Tanaris (39.2, 21.3)");
 });
 
 test("a trainer Questie places in no zone is named without one", function trainerWithoutZone() {

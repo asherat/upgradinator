@@ -13,7 +13,7 @@ interface ReviewContext {
   stage: string;
 }
 
-const DATA_SCRIPTS = ["zones.js", "npc-zones.js", "recipes.js", "crafting-items.js", "item-scan.js", "later-items.js", "stack-sizes.js", "training-costs.js", "vendor-stock.js", "recipe-levels.js", "tools.js", "craft-products.js"];
+const DATA_SCRIPTS = ["zones.js", "npc-zones.js", "recipes.js", "crafting-items.js", "item-scan.js", "later-items.js", "stack-sizes.js", "training-costs.js", "vendor-stock.js", "recipe-levels.js", "tools.js", "craft-products.js", "vendor-reputations.js", "reputations.js"];
 const CRAFTING = ["Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring", "Cooking", "First Aid"];
 const LAST_SKILL = 300;
 const PLAN_PATHS = ["easy", "profit"] as const;
@@ -207,12 +207,10 @@ function sourceText(source: RecipeSourceView | null): string {
   if (source === null) {
     return "";
   }
-  if (source.text !== "") {
-    return source.text;
-  }
-  return source.lines.map(function lineText(line) {
+  const lines = source.lines.map(function lineText(line) {
     return line.prefix + line.npcName + line.suffix;
-  }).join("; ");
+  });
+  return [source.text].concat(lines).filter(Boolean).join("; ");
 }
 
 function sayStep(row: StepRow, context: ReviewContext): void {
@@ -299,7 +297,7 @@ for (const character of state.settings.characters) {
         page.chooseProfession(profession.name);
         page.guideForm.to = target;
         const started = performance.now();
-        page.makeGuide(planPath);
+        await page.makeGuide(page.planAsked(), planPath);
         const seconds = (performance.now() - started) / 1000;
         const label = character.displayName + " " + planPath + " to " + target;
         if (seconds > slowest.seconds) {

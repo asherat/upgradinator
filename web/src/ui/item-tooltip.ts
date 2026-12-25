@@ -2,10 +2,10 @@ import "../legacy.ts";
 import { craftingItem, isBindOnPickup, recipesByItem } from "../crafting-plan.ts";
 import { formatMoney, qualityClass } from "../prices.ts";
 import { recipeLevels } from "../profession-recipes.ts";
-import { itemById } from "../sources.ts";
+import { itemById } from "../item-catalog.ts";
 import type { Item } from "../types.ts";
 import { hasItemData, itemData } from "./item-data.ts";
-import { statLabel } from "./tooltip.ts";
+import { statLabel, withItemType } from "./tooltip.ts";
 import type { Tooltip, TooltipLine } from "./tooltip.ts";
 
 const HAND_LABELS: Record<string, string> = { TWOHWEAPON: "Two-hand", WEAPON: "One-hand", HOLDABLE: "Held in off hand" };
@@ -29,13 +29,6 @@ function slotLabel(item: Item): string {
     }
   }
   return item.slot.charAt(0) + item.slot.slice(1).toLowerCase();
-}
-
-function subtitleOf(item: Item): string {
-  if (item.itemSubclass && item.itemSubclass !== "Miscellaneous") {
-    return slotLabel(item) + " · " + item.itemSubclass;
-  }
-  return slotLabel(item);
 }
 
 function line(text: string, className: string): TooltipLine {
@@ -105,7 +98,7 @@ export function craftedItemTooltip(itemId: number): Tooltip {
   const crafted = craftingItem(itemId);
   const gear = gearItem(itemId);
   if (gear !== null) {
-    return { title: gear.name, titleClass: qualityClass(gear.quality), subtitle: subtitleOf(gear), lines: gearLines(gear).concat(skillLines(itemId)) };
+    return { title: gear.name, titleClass: qualityClass(gear.quality), subtitle: withItemType(slotLabel(gear), gear), lines: gearLines(gear).concat(skillLines(itemId)) };
   }
   let lines = craftLines(itemId);
   if (state === "loading" || state === "idle") {

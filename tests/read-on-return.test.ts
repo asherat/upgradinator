@@ -5,104 +5,43 @@ import { readWowFolder } from "../web/src/folder-data.ts";
 import { disconnectFolder, pickFolderAndRead, refreshOnReturn } from "../web/src/ui/folder-actions.ts";
 import { useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
+import { asHandle, fakeFile, fakeFolder } from "./helpers/fake-folder.ts";
+import type { FakeFile, FakeFolder } from "./helpers/fake-folder.ts";
 
-interface FakeSave {
-  kind: "file";
-  lastModified: number;
+interface FakeSave extends FakeFile {
   reads: number;
   locked: boolean;
   slow: boolean;
-  reading: number;
   mostAtOnce: number;
 }
 
-interface FakeFolder {
-  kind: "directory";
-  name: string;
-  permission: string;
-  permissionRequests: number;
-  queryPermission(): Promise<string>;
-  requestPermission(): Promise<string>;
-  getDirectoryHandle(childName: string): Promise<FakeFolder>;
-  getFileHandle(childName: string): Promise<{ getFile(): Promise<{ lastModified: number; text(): Promise<string> }> }>;
-  values(): AsyncGenerator<FakeFolder>;
-}
-
-function notFound(): Error {
-  const error = new Error("not found");
-  error.name = "NotFoundError";
-  return error;
-}
-
 function save(lastModified: number): FakeSave {
-  return { kind: "file", lastModified: lastModified, reads: 0, locked: false, slow: false, reading: 0, mostAtOnce: 0 };
-}
-
-function folder(name: string, children: Record<string, FakeSave | FakeFolder>): FakeFolder {
-  const fake: FakeFolder = {
-    kind: "directory",
-    name: name,
-    permission: "granted",
-    permissionRequests: 0,
-    queryPermission: async function queryPermission() {
-      return fake.permission;
-    },
-    requestPermission: async function requestPermission() {
-      fake.permissionRequests += 1;
-      return fake.permission;
-    },
-    getDirectoryHandle: async function getDirectoryHandle(childName: string) {
-      const child = children[childName];
-      if (!child || child.kind !== "directory") {
-        throw notFound();
-      }
-      return child;
-    },
-    getFileHandle: async function getFileHandle(childName: string) {
-      const child = children[childName];
-      if (!child || child.kind !== "file") {
-        throw notFound();
-      }
-      return {
-        getFile: async function getFile() {
-          return {
-            lastModified: child.lastModified,
-            text: async function text() {
-              child.reads += 1;
-              child.reading += 1;
-              child.mostAtOnce = Math.max(child.mostAtOnce, child.reading);
-              if (child.slow) {
-                await settled();
-                await settled();
-              }
-              child.reading -= 1;
-              if (child.locked) {
-                throw new Error("locked");
-              }
-              return "UpgradinatorDB = {\r\n}\r\n";
-            }
-          };
-        }
-      };
-    },
-    values: async function* values() {
-      for (const childName of Object.keys(children)) {
-        const child = children[childName];
-        if (child.kind === "directory") {
-          yield child;
-        }
-      }
+  let reading = 0;
+  const saved: FakeSave = Object.assign(fakeFile("UpgradinatorDB = {\r\n}\r\n", lastModified), { reads: 0, locked: false, slow: false, mostAtOnce: 0 });
+  const contents = saved.text;
+  saved.text = async function countedRead() {
+    saved.reads += 1;
+    reading += 1;
+    saved.mostAtOnce = Math.max(saved.mostAtOnce, reading);
+    if (saved.slow) {
+      await settled();
+      await settled();
     }
+    reading -= 1;
+    if (saved.locked) {
+      throw new Error("locked");
+    }
+    return contents();
   };
-  return fake;
+  return saved;
 }
 
 function accountWith(name: string, saved: FakeSave): FakeFolder {
-  return folder(name, { SavedVariables: folder("SavedVariables", { "Upgradinator.lua": saved }) });
+  return fakeFolder(name, { SavedVariables: fakeFolder("SavedVariables", { "Upgradinator.lua": saved }) });
 }
 
 function gameOf(accounts: Record<string, FakeFolder>): FakeFolder {
-  return folder("World of Warcraft", { _forever_: folder("_forever_", { WTF: folder("WTF", { Account: folder("Account", accounts) }) }) });
+  return fakeFolder("World of Warcraft", { _forever_: fakeFolder("_forever_", { WTF: fakeFolder("WTF", { Account: fakeFolder("Account", accounts) }) }) });
 }
 
 function gameWithSaves(saves: Record<string, FakeSave>): FakeFolder {
@@ -153,7 +92,7 @@ test("each account's save time is read without reading the save", async function
   const first = save(100);
   const second = save(250);
   const root = gameWithSaves({ MAINACCOUNT: first, SECONDACCOUNT: second });
-  const times = await WOW_FOLDER.saveTimes(root as unknown as FileSystemDirectoryHandle, "Upgradinator.lua");
+  const times = await WOW_FOLDER.saveTimes(asHandle(root), "Upgradinator.lua");
   assert.deepEqual(times, [{ account: "MAINACCOUNT", modifiedAt: 100 }, { account: "SECONDACCOUNT", modifiedAt: 250 }]);
   assert.equal(first.reads + second.reads, 0);
 });
@@ -163,7 +102,7 @@ test("a new account's save counts as changed even with an older file time", asyn
   const main = save(300);
   const accounts: Record<string, FakeFolder> = { MAINACCOUNT: accountWith("MAINACCOUNT", main) };
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return gameOf(accounts) as unknown as FileSystemDirectoryHandle;
+    return asHandle(gameOf(accounts));
   };
   const page = listeningPage();
   await readWowFolder(false);
@@ -181,7 +120,7 @@ test("coming back to the tab reads the folder again only when the addon saved si
   const saved = save(100);
   const root = gameWithSaves({ MAINACCOUNT: saved });
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   const page = listeningPage();
   await readWowFolder(false);
@@ -220,7 +159,7 @@ test("a check that ends after a Disconnect or another read started reads nothing
   const { state } = resetPlanner();
   const saved = save(100);
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return gameWithSaves({ MAINACCOUNT: saved }) as unknown as FileSystemDirectoryHandle;
+    return asHandle(gameWithSaves({ MAINACCOUNT: saved }));
   };
   const page = listeningPage();
   await readWowFolder(false);
@@ -244,7 +183,7 @@ test("a save that couldn't be read is tried once more on a return, then not agai
   const saved = save(100);
   saved.locked = true;
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return gameWithSaves({ MAINACCOUNT: saved }) as unknown as FileSystemDirectoryHandle;
+    return asHandle(gameWithSaves({ MAINACCOUNT: saved }));
   };
   const page = listeningPage();
   await readWowFolder(false);
@@ -268,13 +207,13 @@ test("a pick made during a return refresh reads after it, never alongside", asyn
   const saved = save(100);
   const root = gameWithSaves({ MAINACCOUNT: saved });
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   WOW_FOLDER.storeHandle = async function stored() {
     return undefined;
   };
   window.showDirectoryPicker = async function picker() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   } as typeof window.showDirectoryPicker;
   const page = listeningPage();
   await readWowFolder(false);
@@ -295,7 +234,7 @@ test("Disconnect, then a pick while it waits: the new folder is stored after the
   const root = gameWithSaves({ MAINACCOUNT: saved });
   const steps: string[] = [];
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   WOW_FOLDER.forgetHandle = async function forgotten() {
     steps.push("forget");
@@ -304,7 +243,7 @@ test("Disconnect, then a pick while it waits: the new folder is stored after the
     steps.push("store");
   };
   window.showDirectoryPicker = async function picker() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   } as typeof window.showDirectoryPicker;
   const page = listeningPage();
   await readWowFolder(false);
@@ -325,7 +264,7 @@ test("a second pick that fails while the first picker is open still keeps return
   const saved = save(100);
   const root = gameWithSaves({ MAINACCOUNT: saved });
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   WOW_FOLDER.storeHandle = async function stored() {
     return undefined;
@@ -352,7 +291,7 @@ test("a second pick that fails while the first picker is open still keeps return
   page.listeners["window focus"]();
   await settled();
   assert.equal(saved.reads, 1);
-  choose(root as unknown as FileSystemDirectoryHandle);
+  choose(asHandle(root));
   await first;
   assert.equal(saved.reads, 2);
   forgetPage();
@@ -363,7 +302,7 @@ test("no return check runs while a folder is being picked", async function noChe
   const saved = save(100);
   const root = gameWithSaves({ MAINACCOUNT: saved });
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   WOW_FOLDER.storeHandle = async function stored() {
     return undefined;
@@ -384,7 +323,7 @@ test("no return check runs while a folder is being picked", async function noChe
   page.listeners["window focus"]();
   await settled();
   assert.equal(saved.reads, 1);
-  choose(root as unknown as FileSystemDirectoryHandle);
+  choose(asHandle(root));
   await picking;
   assert.equal(saved.reads, 2, "only the picked folder is read");
   forgetPage();
@@ -394,7 +333,7 @@ test("Disconnect waits for a return check, so it can't bring back the Allow noti
   const { state } = resetPlanner();
   const root = gameWithSaves({ MAINACCOUNT: save(100) });
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   WOW_FOLDER.forgetHandle = async function forgotten() {
     return undefined;
@@ -405,7 +344,7 @@ test("Disconnect waits for a return check, so it can't bring back the Allow noti
   root.permission = "prompt";
   WOW_FOLDER.loadHandle = async function slowFolder() {
     await settled();
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   page.listeners.visibilitychange();
   await disconnectFolder();
@@ -419,7 +358,7 @@ test("Disconnect waits for a return check, so it can't bring back the Allow noti
 test("Disconnect waits for a read still running, so it can't bring the folder back", async function disconnectWaits() {
   const { state } = resetPlanner();
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return gameWithSaves({ MAINACCOUNT: save(100) }) as unknown as FileSystemDirectoryHandle;
+    return asHandle(gameWithSaves({ MAINACCOUNT: save(100) }));
   };
   WOW_FOLDER.forgetHandle = async function forgotten() {
     return undefined;
@@ -438,7 +377,7 @@ test("a read started while Disconnect waits can't bring the folder back", async 
   saved.slow = true;
   let stored: FakeFolder | null = gameWithSaves({ MAINACCOUNT: saved });
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return stored as unknown as FileSystemDirectoryHandle;
+    return asHandle(stored);
   };
   WOW_FOLDER.forgetHandle = async function forgotten() {
     stored = null;
@@ -459,7 +398,7 @@ test("an account whose save went away doesn't count as a change", async function
   const main = save(100);
   const accounts: Record<string, FakeFolder> = { MAINACCOUNT: accountWith("MAINACCOUNT", main), OTHERACCOUNT: accountWith("OTHERACCOUNT", save(100)) };
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return gameOf(accounts) as unknown as FileSystemDirectoryHandle;
+    return asHandle(gameOf(accounts));
   };
   const page = listeningPage();
   await readWowFolder(false);
@@ -476,7 +415,7 @@ test("a Disconnect whose stored folder can't be deleted keeps the folder, ends, 
   const root = gameWithSaves({ MAINACCOUNT: save(100) });
   let stores = 0;
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   };
   WOW_FOLDER.forgetHandle = async function deleteFails() {
     throw new Error("aborted");
@@ -485,7 +424,7 @@ test("a Disconnect whose stored folder can't be deleted keeps the folder, ends, 
     stores += 1;
   };
   window.showDirectoryPicker = async function picker() {
-    return root as unknown as FileSystemDirectoryHandle;
+    return asHandle(root);
   } as typeof window.showDirectoryPicker;
   listeningPage();
   await readWowFolder(false);
@@ -501,7 +440,7 @@ test("the gear page leaves coming back to the tab to setup while setup shows", a
   const { state } = resetPlanner();
   const saved = save(100);
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return gameWithSaves({ MAINACCOUNT: saved }) as unknown as FileSystemDirectoryHandle;
+    return asHandle(gameWithSaves({ MAINACCOUNT: saved }));
   };
   const page = listeningPage();
   useGearFolderPage();

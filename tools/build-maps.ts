@@ -262,4 +262,6 @@ async function main(): Promise<void> {
   console.error("Built " + built + " of " + uiMapIds.length + " maps from WoW: Forever build " + build);
 }
 
-main();
+if (import.meta.main) {
+  await main();
+}

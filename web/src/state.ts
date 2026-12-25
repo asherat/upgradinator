@@ -6,6 +6,7 @@ import { renameSplitDungeons } from "./route.ts";
 import type { PendingGap } from "./route.ts";
 import type { DisenchantTable, TsmPrices } from "./tsm.ts";
 import type { Character, FolderCheck, PairedUpgradeOptions, PriceScope, Settings, Snapshot, UpgradeOptions } from "./types.ts";
+import { BLOCKED_STORAGE, isStorageBlocked } from "./wow-folder.ts";
 
 export const STORAGE_KEYS = {
   settings: "upgradinator.settings",
@@ -79,23 +80,38 @@ export function setStatus(message: string, kind: StatusKind): void {
   statusLine.dataset.kind = kind;
 }
 
-export function readStorage<Value>(key: string, fallback: Value): Value {
+function storedText(key: string): string | null {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) {
-      return fallback;
-    }
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function readStorage<Value>(key: string, fallback: Value): Value {
+  const raw = storedText(key);
+  if (raw === null) {
+    return fallback;
+  }
+  try {
     return JSON.parse(raw);
   } catch {
     return fallback;
   }
 }
 
+function saveFailure(error: Error): string {
+  if (isStorageBlocked()) {
+    return BLOCKED_STORAGE;
+  }
+  return "Could not save to browser storage: " + error.message;
+}
+
 export function writeStorage(key: string, value: unknown): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch (error) {
-    setStatus("Could not save to browser storage: " + (error as Error).message, "error");
+    setStatus(saveFailure(error as Error), "error");
   }
 }
 
@@ -107,11 +123,15 @@ export function forgetStorage(key: string): void {
   }
 }
 
+let knownSettingsText: string | null = null;
+
 export function saveSettings(): void {
   writeStorage(STORAGE_KEYS.settings, state.settings);
+  knownSettingsText = storedText(STORAGE_KEYS.settings);
 }
 
 function storedSettings(): Settings {
+  knownSettingsText = storedText(STORAGE_KEYS.settings);
   return Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
 }
 
@@ -129,6 +149,12 @@ export function reloadSettings(): void {
   const selected = state.settings.selectedCharacterSlug;
   adoptSettings(storedSettings());
   state.settings.selectedCharacterSlug = selected;
+}
+
+export function takeUnseenSettings(): void {
+  if (storedText(STORAGE_KEYS.settings) !== knownSettingsText) {
+    reloadSettings();
+  }
 }
 
 export function characterSlug(name: string, surname: string): string {
@@ -202,14 +228,6 @@ export function classKeyOf(name: string): string {
     const snapshot = state.snapshots[character.slug];
     if (character.displayName === name && snapshot && snapshot.className) {
       return snapshot.className.toLowerCase();
-    }
-  }
-  const inventory = state.inventory as Inventory | null;
-  if (inventory !== null) {
-    for (const known of Object.values(inventory.characters)) {
-      if (known.name === name && known.classKey) {
-        return known.classKey.toLowerCase();
-      }
     }
   }
   return "";

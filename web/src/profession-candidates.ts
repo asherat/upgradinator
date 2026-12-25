@@ -1,9 +1,10 @@
 import { heldValueOf, moneyBackOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
-import { MAX_RECIPE_DEPTH, buyOffer, cheapestRecipeFor } from "./crafting-plan.ts";
-import type { Recipe, Supply } from "./crafting-plan.ts";
+import { MAX_RECIPE_DEPTH, buyOffer, buyOneOffer, cheapestRecipeFor, isOnAnUnusedCooldown, listedAuctionOffer } from "./crafting-plan.ts";
+import type { Offer, Recipe, Supply } from "./crafting-plan.ts";
 import { learnCost, patternOf, professionRecipes, recipeLevels, skillUpChance } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
+import { isTierWithinReach, patternReputation } from "./reputations.ts";
 
 export interface RecipeInfo {
   recipe: Recipe;
@@ -45,7 +46,6 @@ interface Priced {
 export interface Pricing {
   profession: string;
   canCraft: CraftCheck;
-  usesCooldowns: boolean;
   countsAuctionSales: boolean;
   infos: Map<number, RecipeInfo>;
   cache: Map<string, Priced | null>;
@@ -55,15 +55,30 @@ export function chanceOf(info: RecipeInfo, skill: number): number {
   return skillUpChance(info.levels, skill, info.chanceBonus);
 }
 
+export function patternOfferWithinReach(patternId: number, supply: Supply): Offer | null {
+  const reputation = patternReputation(patternId);
+  if (reputation === null || isTierWithinReach(supply, reputation.factionId, reputation.tier)) {
+    return buyOneOffer(patternId, supply);
+  }
+  return listedAuctionOffer(patternId, supply);
+}
+
 function learnCostUnlessSkipped(recipe: Recipe, skipped: boolean, held: Map<number, number>, supply: Supply): number | null {
   if (skipped) {
     return null;
   }
   const pattern = patternOf(recipe);
-  if (pattern !== null && held.has(pattern)) {
+  if (pattern === null) {
+    return learnCost(recipe, supply);
+  }
+  if (held.has(pattern)) {
     return heldValueOf(pattern, supply);
   }
-  return learnCost(recipe, supply);
+  const offer = patternOfferWithinReach(pattern, supply);
+  if (offer === null) {
+    return null;
+  }
+  return offer.price;
 }
 
 export function recipeInfos(profession: string, knownRecipeIds: number[], chanceBonus: number, skippedRecipeIds: number[], held: Map<number, number>, supply: Supply): Map<number, RecipeInfo> {
@@ -81,12 +96,8 @@ function isLearnedBy(info: RecipeInfo | undefined, skill: number): boolean {
   return info === undefined || info.isKnown || (info.learnCost !== null && info.levels[0] <= skill);
 }
 
-function isOnAnUnusedCooldown(pricing: Pricing, recipe: Recipe): boolean {
-  return Boolean(recipe.cooldown) && !pricing.usesCooldowns;
-}
-
-export function canCraftAt(pricing: Pricing, recipe: Recipe, skill: number): boolean {
-  if (isOnAnUnusedCooldown(pricing, recipe) || !pricing.canCraft(recipe)) {
+function canCraftAt(pricing: Pricing, recipe: Recipe, skill: number, supply: Supply): boolean {
+  if (isOnAnUnusedCooldown(recipe, supply) || !pricing.canCraft(recipe)) {
     return false;
   }
   return recipe.profession !== pricing.profession || isLearnedBy(pricing.infos.get(recipe.id), skill);
@@ -104,7 +115,7 @@ function craftedPrice(pricing: Pricing, recipe: Recipe, skill: number, path: num
   return total / recipe.quantity;
 }
 
-export function priceAt(pricing: Pricing, itemId: number, skill: number, path: number[], supply: Supply): Priced | null {
+function priceAt(pricing: Pricing, itemId: number, skill: number, path: number[], supply: Supply): Priced | null {
   const key = itemId + ":" + skill + ":" + path.join(",");
   if (pricing.cache.has(key)) {
     return pricing.cache.get(key) || null;
@@ -116,7 +127,7 @@ export function priceAt(pricing: Pricing, itemId: number, skill: number, path: n
     best = { cost: offer.price, recipe: null };
   }
   const recipe = cheapestRecipeFor(itemId, supply);
-  if (recipe !== null && !isOnPath && path.length < MAX_RECIPE_DEPTH && canCraftAt(pricing, recipe, skill)) {
+  if (recipe !== null && !isOnPath && path.length < MAX_RECIPE_DEPTH && canCraftAt(pricing, recipe, skill, supply)) {
     const crafted = craftedPrice(pricing, recipe, skill, path.concat([itemId]), supply);
     if (crafted !== null && (best === null || crafted < best.cost)) {
       best = { cost: crafted, recipe: recipe };
@@ -146,7 +157,7 @@ function addParts(pricing: Pricing, itemId: number, quantity: number, skill: num
 
 function ownCraftOf(pricing: Pricing, itemId: number, quantity: number, skill: number, supply: Supply): OwnCraft | null {
   const recipe = cheapestRecipeFor(itemId, supply);
-  if (recipe === null || recipe.profession !== pricing.profession || !pricing.infos.has(recipe.id) || !canCraftAt(pricing, recipe, skill)) {
+  if (recipe === null || recipe.profession !== pricing.profession || !pricing.infos.has(recipe.id) || !canCraftAt(pricing, recipe, skill, supply)) {
     return null;
   }
   const unitCost = craftedPrice(pricing, recipe, skill, [itemId], supply);
@@ -159,7 +170,7 @@ function ownCraftOf(pricing: Pricing, itemId: number, quantity: number, skill: n
 }
 
 function candidateFor(pricing: Pricing, info: RecipeInfo, from: number, supply: Supply): Candidate | null {
-  if (isOnAnUnusedCooldown(pricing, info.recipe) || (!info.isKnown && info.learnCost === null)) {
+  if (isOnAnUnusedCooldown(info.recipe, supply) || (!info.isKnown && info.learnCost === null)) {
     return null;
   }
   const skill = Math.max(info.levels[0], from);
