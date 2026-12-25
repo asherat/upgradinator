@@ -146,6 +146,7 @@ export interface PlanOptions {
   restChoices: Record<string, PlanMode>;
   ignoredCharacters: string[];
   stockValue?: (itemId: number) => number;
+  keptForAlts?: Set<string>;
 }
 
 function defaultPlanOptions(crafterName: string): PlanOptions {
@@ -838,13 +839,18 @@ function isBoughtForOwner(recipe: Recipe, owner: string | null, market: ItemMark
   return owner !== null && usualOffer(market) !== null && options.crafters(recipe, owner) === null;
 }
 
+export function holdingKey(itemId: number, character: string): string {
+  return itemId + "|" + character;
+}
+
 function stockFor(itemId: number, owner: string | null, planning: Planning): StockPool {
+  const { crafterName, keptForAlts } = planning.options;
   const holdings = planning.pool.get(itemId) || [];
-  if (owner !== planning.options.crafterName) {
-    return new Map([[itemId, holdings]]);
-  }
-  return new Map([[itemId, holdings.filter(function isAtHand(holding) {
-    return holding.character === owner || takingRank(holding) < 2;
+  return new Map([[itemId, holdings.filter(function canTake(holding) {
+    if (owner === null) {
+      return keptForAlts === undefined || !keptForAlts.has(holdingKey(itemId, holding.character));
+    }
+    return owner !== crafterName || holding.character === owner || takingRank(holding) < 2;
   })]]);
 }
 

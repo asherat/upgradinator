@@ -559,12 +559,16 @@ function noParts(): AltPart[] {
 }
 
 function addCrafterMails(parts: AltPart[][], stage: StageAlts, own: CharacterTally, placed: Map<string, number>): void {
+  let crafts = own.crafts;
+  let materials = stage.materials.filter(isBoughtByCharacter(own.name));
   parts.forEach(function addMailsOfStage(stageParts, index) {
     const sends = Array.from(own.sends).filter(function goesToAltHere(send) {
       return placed.get(send[0]) === index;
     });
     if (sends.length > 0) {
-      stageParts.push({ rankName: stage.rankName, tally: Object.assign({}, own, { sends: new Map(sends) }), materials: stage.materials.filter(isBoughtByCharacter(own.name)), vendorTips: [] });
+      stageParts.push({ rankName: stage.rankName, tally: Object.assign({}, own, { sends: new Map(sends), crafts: crafts }), materials: materials, vendorTips: [] });
+      crafts = new Map();
+      materials = [];
     }
   });
 }

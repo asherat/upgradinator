@@ -1,4 +1,4 @@
-import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, isOnAnUnusedCooldown, keepSpareParts, planEntries, stockAvailable } from "./crafting-plan.ts";
+import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, holdingKey, isOnAnUnusedCooldown, keepSpareParts, planEntries, stockAvailable } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import { recipeLevels } from "./profession-recipes.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
@@ -428,7 +428,7 @@ function forcedModes(step: GuideStep, made: MadeForStep[], position: number): Re
   }));
 }
 
-export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
+function planWith(options: PlanOptions, steps: GuideStep[], canCraft: StepCraftCheck, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
   const overrides = steps.map(function forcedAt(step, position) {
     return forcedModes(step, progress.made, position);
   });
@@ -448,4 +448,53 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
   markUncraftable(planned.plans, steps, canCraft, options, supply);
   markUncraftable(planned.laterParts, steps, canCraft, options, supply);
   return planned;
+}
+
+interface AltParts {
+  mailed: Set<string>;
+  makers: Map<number, string>;
+}
+
+function altPartsIn(nodes: PlanNode[], crafterName: string): AltParts {
+  const parts: AltParts = { mailed: new Set(), makers: new Map() };
+  for (const node of nodes) {
+    if (node.recipe === null || node.crafter === null || node.craftCount === 0) {
+      continue;
+    }
+    if (node.stockOwner === null) {
+      parts.makers.set(node.recipe.id, node.crafter);
+    } else if (node.crafter === crafterName) {
+      parts.mailed.add(holdingKey(node.itemId, node.stockOwner));
+    }
+  }
+  return parts;
+}
+
+function undoesAltPart(node: PlanNode, parts: AltParts): boolean {
+  const maker = node.recipe !== null && node.craftCount > 0 && parts.makers.get(node.recipe.id);
+  if (maker && maker !== node.crafter) {
+    return true;
+  }
+  return node.stockOwner === null && node.taken.some(function isMailed(holding) {
+    return parts.mailed.has(holdingKey(node.itemId, holding.character));
+  });
+}
+
+function withOneMaker(options: PlanOptions, parts: AltParts): PlanOptions {
+  function crafterOf(recipe: Recipe, consumer: string | null): string | null {
+    return parts.makers.get(recipe.id) || options.crafters(recipe, consumer);
+  }
+  return Object.assign({}, options, { crafters: crafterOf, keptForAlts: parts.mailed });
+}
+
+export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
+  const planned = planWith(options, steps, canCraft, routes, progress, supply);
+  const nodes = planned.plans.concat(planned.laterParts).flat().flatMap(function nodesOf(plan) {
+    return collectNodes(plan.root, []);
+  });
+  const parts = altPartsIn(nodes, options.crafterName);
+  if (!nodes.some(function isUndone(node) { return undoesAltPart(node, parts); })) {
+    return planned;
+  }
+  return planWith(withOneMaker(options, parts), steps, canCraft, routes, progress, supply);
 }

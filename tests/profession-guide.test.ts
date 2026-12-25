@@ -26,7 +26,7 @@ import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, guideWithoutSm
 import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
-import type { ChecklistGroup, ChecklistItem, ChecklistLine, StageAlts } from "../web/src/ui/profession-checklist.ts";
+import type { ChecklistGroup, ChecklistItem, ChecklistLine, MaterialRow, StageAlts } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows, toggleStageBought } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
@@ -1883,6 +1883,19 @@ test("an alt that mails another alt comes no later than the alt it mails, and ev
   assert.deepEqual(altPartsByStage(stages, "Hero").map(function partsOf(parts) { return parts.map(function described(part) { return part.tally.name + "@" + part.rankName; }); }), [["Hero@Apprentice", "Bea@Apprentice", "Abe@Journeyman"], ["Hero@Journeyman", "Cy@Journeyman"]], "your crafter's mail comes in the stage of the alt it goes to");
 });
 
+test("what your crafter buys and makes for alts is listed once, with its first mail, when the alts' work is in different stages", function listsCrafterWorkOnce() {
+  const own = senderTally("Hero", "Abe");
+  own.sends.set("Cy", new Map([[String(BOLT), { count: 1, parts: { crafted: 1 } }]]));
+  own.crafts.set(String(BOLT), { crafts: 1, made: 1, uses: new Map([["", 1]]) });
+  const wool: MaterialRow = { key: "Journeyman:" + WOOL, itemId: WOOL, count: 1, quantity: "1×", cost: 1, hasPrice: true, fromVendor: false, bought: false, moreLater: false, buyer: "Hero" };
+  const stages: StageAlts[] = [
+    { rankName: "Apprentice", stepsDone: false, tallies: [senderTally("Abe", "Hero")], materials: [], vendorTips: [] },
+    { rankName: "Journeyman", stepsDone: false, tallies: [own, senderTally("Cy", "Hero")], materials: [wool], vendorTips: [] }
+  ];
+  const cards = altPartsByStage(stages, "Hero").flat().filter(function isYours(part) { return part.tally.name === "Hero"; });
+  assert.deepEqual(cards.map(function workOf(part) { return [Array.from(part.tally.sends.keys()), part.tally.crafts.size, part.materials.length]; }), [[["Abe"], 1, 1], [["Cy"], 0, 0]]);
+});
+
 test("an alt's group goes to the first stage that needs it and still has a step to do, so a finished stage keeps no later work", function altSkipsFinishedStages() {
   const stages: StageAlts[] = [
     { rankName: "Apprentice", stepsDone: true, tallies: [senderTally("Bea", "Hero")], materials: [], vendorTips: [] },
@@ -2662,6 +2675,32 @@ test("a part an alt makes for its own craft isn't on your crafter's list too", f
   const stage = stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: SHIRTS_FROM_BOLTS_AND_DUST })), null, character)[0];
   assert.deepEqual(stage.groups[0].lines.filter(function isCraft(line) { return line.label === "Craft"; }).map(function lineOf(line) { return [line.items[0].quantity, line.items[0].itemId]; }), [["2×", DUST], ["2×", BOLT]]);
   assert.deepEqual(firstCraftsOf(stage.steps[0]), [["First craft", "4×", DUST]]);
+});
+
+test("an alt that knows a part makes it itself, also when an alt before it knows it too", function makesItsOwnPart() {
+  const character = setUp(boltsWithDustOnlyYouMake({ [DUST]: auction(40) }));
+  addMiner("Horde", [6]);
+  state.snapshots["alt-smith"].professions.push({ name: "Enchanting", skillPoints: 100, recipeIds: [7] });
+  state.settings.characters.splice(1, 0, { slug: "alt-forger", displayName: "Alt Forger", hiddenItemIds: [] });
+  state.snapshots["alt-forger"] = Object.assign({}, state.snapshots["alt-smith"], { professions: [{ name: "Enchanting", skillPoints: 100, recipeIds: [7] }] });
+  const steps = [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })];
+  const groups = stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: steps })), null, character)[0].groups;
+  assert.deepEqual(groups.map(function nameOfGroup(group) { return group.name; }).filter(function isAlt(name) { return name.startsWith("Alt"); }), ["Alt Smith"]);
+});
+
+test("your crafter leaves a part it mailed to an alt there, and its first craft lists only its own materials", function leavesMailedPart() {
+  const character = setUp(shirtsFromBoltsAndDust());
+  addMiner("Horde", [6]);
+  state.tsm = auctionHouse({ [LINEN]: auction(1), [WOOL]: auction(1), [BOLT]: auction(100) });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
+  const saved = savedPlan(guideOf({ from: 1, to: 5, steps: SHIRTS_FROM_BOLTS_AND_DUST }));
+  const before = stageRows(saved, null, character)[0];
+  assert.deepEqual(before.groups[0].lines.filter(function isCraft(line) { return line.label === "Craft"; }).map(function countOf(line) { return line.items[0].quantity; }), ["2×"]);
+  assert.deepEqual(before.steps[0].firstCrafts[0].materialTree.map(function countOf(row) { return [row.itemId, row.count]; }), [[WOOL, "0 / 4 ×"]]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Smith", { mail: { [DUST]: 2 } })]);
+  const mailed = stageRows(saved, null, character)[0];
+  assert.deepEqual(mailed.groups[0].name, "Alt Smith", "the part is there, so nothing is mailed again");
+  assert.deepEqual(firstCraftsOf(mailed.steps[0]), [["First craft", "4×", DUST]]);
 });
 
 test("one alt makes all of a part, also what another alt that knows it crafts with, so its mail is never used up by the other", function oneMakerPerPart() {

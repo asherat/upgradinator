@@ -129,7 +129,7 @@ function prepNodes(planned: PlannedStep, itemId: number): PlanNode[] {
   const children: PlanNode[] = [];
   for (const plan of planned.plans) {
     for (const node of collectNodes(plan.root, [])) {
-      if (node.itemId === itemId && node.craftCount > 0) {
+      if (node.itemId === itemId && node.craftCount > 0 && node.crafter === null) {
         children.push(...node.children);
       }
     }
