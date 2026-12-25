@@ -9,9 +9,10 @@ No new patch notes. Game build 1.60.1.71619, which changed nothing the planner u
 Done:
 - Hyjal Summit, The Barrow Deeps, Naxxramas and Scarlet Enclave are in our dungeon list from level 60, and their gear offers "Skip".
 - The 8 cooking recipes and Formula: Enchant Bracer - Agility are no longer bind-on-pickup.
+- Item scan for 1.60.1.71619 (4985 items): the 10 newly listed items are in the game; the same 280 as before aren't.
 
-Waiting:
-- The item scan for 10 newly listed items. Only Scarlet Judge's Mace has a source, so only that one can be suggested before the scan.
+Decided:
+- Item 227813, a material of Darkclaw Bisque, needs Honored with the Argent Dawn and has no name or price in our sources. The recipe is learned at 300, so no plan uses it, and the Crafting page shows the material without a price: nothing to do.
 
 ## Up to 2026-12-17
 
