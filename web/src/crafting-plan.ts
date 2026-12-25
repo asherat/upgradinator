@@ -95,6 +95,7 @@ export interface Holding {
   place: string;
   count: number;
   usedFirst?: boolean;
+  keptForAlt?: boolean;
   madeInStep?: number;
 }
 
@@ -146,7 +147,7 @@ export interface PlanOptions {
   restChoices: Record<string, PlanMode>;
   ignoredCharacters: string[];
   stockValue?: (itemId: number) => number;
-  keptForAlts?: Set<string>;
+  keptForAlts?: Map<string, number>;
 }
 
 function defaultPlanOptions(crafterName: string): PlanOptions {
@@ -844,11 +845,11 @@ export function holdingKey(itemId: number, character: string): string {
 }
 
 function stockFor(itemId: number, owner: string | null, planning: Planning): StockPool {
-  const { crafterName, keptForAlts } = planning.options;
+  const crafterName = planning.options.crafterName;
   const holdings = planning.pool.get(itemId) || [];
   return new Map([[itemId, holdings.filter(function canTake(holding) {
     if (owner === null) {
-      return keptForAlts === undefined || !keptForAlts.has(holdingKey(itemId, holding.character));
+      return holding.keptForAlt !== true;
     }
     return owner !== crafterName || holding.character === owner || takingRank(holding) < 2;
   })]]);

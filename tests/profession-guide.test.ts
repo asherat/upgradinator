@@ -1860,8 +1860,8 @@ test("an alt's mail and the crafter's collecting are one line each, done once ev
 });
 
 test("an alt's tally summed over ranks adds its mail, crafts and collecting item by item without changing the ranks' own", function sumsAltTally() {
-  const first: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 3, parts: { bags: 3 } }]]), crafts: new Map([["2996", { crafts: 2, made: 2, uses: new Map([["", 2]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 5, parts: { bags: 5 } }]])]]), bank: new Map(), bags: new Map() };
-  const second: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 2, parts: { bank: 2 } }]]), crafts: new Map([["2996", { crafts: 1, made: 1, uses: new Map([["", 1]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 2, parts: { bank: 2 } }]])]]), bank: new Map(), bags: new Map() };
+  const first: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 3, parts: { bags: 3 } }]]), crafts: new Map([["2996", { crafts: 2, made: 2, uses: new Map([["", 2]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 5, parts: { bags: 5 } }]])]]), bank: new Map(), bankForAlts: new Map(), bags: new Map() };
+  const second: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 2, parts: { bank: 2 } }]]), crafts: new Map([["2996", { crafts: 1, made: 1, uses: new Map([["", 1]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 2, parts: { bank: 2 } }]])]]), bank: new Map(), bankForAlts: new Map(), bags: new Map() };
   const summed = summedTally([first, second]);
   assert.deepEqual(summed.sends.get("Hero")?.get(String(LINEN)), { count: 7, parts: { bags: 5, bank: 2 } });
   assert.deepEqual(summed.receives.get("Cy|2589"), { count: 5, parts: { bags: 3, bank: 2 } });
@@ -1871,7 +1871,7 @@ test("an alt's tally summed over ranks adds its mail, crafts and collecting item
 
 function senderTally(name: string, recipient: string): CharacterTally {
   const sends = new Map([[recipient, new Map([[String(LINEN), { count: 1, parts: { bags: 1 } }]])]]);
-  return { name: name, receives: new Map(), crafts: new Map(), sends: sends, bank: new Map(), bags: new Map() };
+  return { name: name, receives: new Map(), crafts: new Map(), sends: sends, bank: new Map(), bankForAlts: new Map(), bags: new Map() };
 }
 
 test("an alt that mails another alt comes no later than the alt it mails, and every part keeps its own stage's name", function altMailsBeforeItsRecipient() {
@@ -2701,6 +2701,35 @@ test("your crafter leaves a part it mailed to an alt there, and its first craft 
   const mailed = stageRows(saved, null, character)[0];
   assert.deepEqual(mailed.groups[0].name, "Alt Smith", "the part is there, so nothing is mailed again");
   assert.deepEqual(firstCraftsOf(mailed.steps[0]), [["First craft", "4×", DUST]]);
+});
+
+test("an alt keeps only what it needs of a part it holds, and mails your crafter the rest", function mailsSpareParts() {
+  const data = boltsWithDustOnlyYouMake({});
+  data.recipes.push({ id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[DUST, 1]] });
+  data.levels[2] = [1, 100, 120, 140];
+  const character = setUp(data);
+  addMiner("Horde", [6]);
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1, 2] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Smith", { bags: { [DUST]: 5 } })]);
+  const steps = [
+    guideStep({ recipeId: 2, itemId: 101, from: 1, to: 7, crafts: 6, makes: 1, cost: 6, reagents: [[DUST, 1]] }),
+    guideStep({ recipeId: 1, itemId: 100, from: 7, to: 11, crafts: 4, makes: 1, cost: 400, reagents: [[BOLT, 1]] })
+  ];
+  const stage = stageRows(savedPlan(guideOf({ from: 1, to: 11, steps: steps })), null, character)[0];
+  assert.deepEqual(linesOf(stage.groups[0].lines[stage.groups[0].lines.length - 1].items), [["3×", DUST, "in bags"], ["4×", BOLT, "4 crafted"]]);
+  assert.deepEqual(stage.steps.map(firstCraftsOf), [[["First craft", "3×", DUST]], []]);
+});
+
+test("what your crafter makes for an alt from its bank is taken from the bank on the same card", function takesForAltsFirst() {
+  const character = setUp(shirtsFromBoltsAndDust());
+  addMiner("Horde", [6]);
+  state.tsm = auctionHouse({ [LINEN]: auction(1), [WOOL]: auction(1), [BOLT]: auction(100) });
+  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [WOOL]: 20 } })]);
+  const groups = stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: SHIRTS_FROM_BOLTS_AND_DUST })), null, character)[0].groups;
+  const takes = groups.map(function takenOn(group) { return group.lines.filter(function isTake(line) { return line.label === "Take"; }).map(function itemsOf(line) { return linesOf(line.items); }); });
+  assert.deepEqual(groups[0].lines.map(function labelOf(line) { return line.label; }), ["Take", "Craft", "Mail to Alt Smith"]);
+  assert.deepEqual([takes[0], takes[takes.length - 1]], [[[["2×", WOOL, "in bank"]]], [[["4×", WOOL, "in bank"]]]]);
 });
 
 test("one alt makes all of a part, also what another alt that knows it crafts with, so its mail is never used up by the other", function oneMakerPerPart() {

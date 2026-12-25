@@ -319,8 +319,24 @@ function noPlans(): Plan[] {
   return [];
 }
 
+function keepForAlts(pool: StockPool, keptForAlts: Map<string, number>): void {
+  const toKeep = new Map(keptForAlts);
+  for (const [itemId, holdings] of pool) {
+    pool.set(itemId, holdings.flatMap(function keptAndSpare(holding) {
+      const key = holdingKey(itemId, holding.character);
+      const needed = toKeep.get(key) || 0;
+      const kept = Math.min(needed, holding.count);
+      toKeep.set(key, needed - kept);
+      return [Object.assign({}, holding, { count: kept, keptForAlt: true }), Object.assign({}, holding, { count: holding.count - kept })];
+    }));
+  }
+}
+
 function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
   const pool = createStockPool(options.crafterName, options.ignoredCharacters, supply);
+  if (options.keptForAlts !== undefined) {
+    keepForAlts(pool, options.keptForAlts);
+  }
   const products: StockPool = new Map();
   const ticked = progress.made.map(tickedHolding);
   const planned: StepPlans = { plans: [], doneParts: [], laterParts: steps.map(noPlans) };
@@ -451,12 +467,22 @@ function planWith(options: PlanOptions, steps: GuideStep[], canCraft: StepCraftC
 }
 
 interface AltParts {
-  mailed: Set<string>;
+  mailed: Map<string, number>;
   makers: Map<number, string>;
 }
 
+function addNeedsOfAlts(mailed: Map<string, number>, nodes: PlanNode[]): void {
+  for (const node of nodes) {
+    const key = holdingKey(node.itemId, node.stockOwner || "");
+    const needed = mailed.get(key);
+    if (needed !== undefined) {
+      mailed.set(key, needed + node.quantity);
+    }
+  }
+}
+
 function altPartsIn(nodes: PlanNode[], crafterName: string): AltParts {
-  const parts: AltParts = { mailed: new Set(), makers: new Map() };
+  const parts: AltParts = { mailed: new Map(), makers: new Map() };
   for (const node of nodes) {
     if (node.recipe === null || node.crafter === null || node.craftCount === 0) {
       continue;
@@ -464,9 +490,10 @@ function altPartsIn(nodes: PlanNode[], crafterName: string): AltParts {
     if (node.stockOwner === null) {
       parts.makers.set(node.recipe.id, node.crafter);
     } else if (node.crafter === crafterName) {
-      parts.mailed.add(holdingKey(node.itemId, node.stockOwner));
+      parts.mailed.set(holdingKey(node.itemId, node.stockOwner), 0);
     }
   }
+  addNeedsOfAlts(parts.mailed, nodes);
   return parts;
 }
 
