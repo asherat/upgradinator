@@ -354,12 +354,16 @@ function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
   return itemsCraftedForSkill(step).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
 }
 
-export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
-  if (saved.boughtMaterials.indexOf(key) === -1) {
+export function isTickCounted(ticked: string[], times: Record<string, number> | undefined, key: string, savedAt: number): boolean {
+  if (ticked.indexOf(key) === -1) {
     return false;
   }
-  const tickedAt = (saved.boughtAt || {})[key];
+  const tickedAt = (times || {})[key];
   return tickedAt === undefined || isAfterInventory(tickedAt, savedAt);
+}
+
+export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
+  return isTickCounted(saved.boughtMaterials, saved.boughtAt, key, savedAt);
 }
 
 export function boughtKeyOf(rankName: string, itemId: number): string {

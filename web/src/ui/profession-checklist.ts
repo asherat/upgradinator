@@ -1,5 +1,6 @@
 import { craftingItem } from "../crafting-plan.ts";
 import type { Holding } from "../crafting-plan.ts";
+import { isTickCounted } from "../profession-plan.ts";
 import { craftsPartsFirst, mailPostage, summedTally } from "../profession-tallies.ts";
 import type { CharacterTally, CountedItem, CraftedItem, Postage } from "../profession-tallies.ts";
 import type { VendorTip } from "../profession-stages.ts";
@@ -150,10 +151,8 @@ export function taskKeysOf(key: string): string[] {
 }
 
 export function isTaskDone(saved: SavedGuide, key: string, savedAt: number = 0): boolean {
-  const done = saved.doneTasks || [];
-  const tickedAt = saved.doneTasksAt || {};
   return taskKeysOf(key).every(function isTicked(part) {
-    return done.indexOf(part) !== -1 && (tickedAt[part] === undefined || tickedAt[part] > savedAt);
+    return isTickCounted(saved.doneTasks || [], saved.doneTasksAt, part, savedAt);
   });
 }
 
