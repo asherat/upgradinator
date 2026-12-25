@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { toRaw } from "vue";
 import { resetPlanner } from "./helpers/realm.ts";
 import { auction, guideOf, guideStep, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
@@ -1799,6 +1800,19 @@ test("the comparison follows the open tab and says how it counts the money back"
   hideComparison();
   assert.deepEqual(comparisonRows(null), []);
   choosePlanPath("easy");
+});
+
+test("the comparison is planned again only when what it reads changed", function keepsComparedRows() {
+  setUp(LINEN_FROM_70_TO_80);
+  state.tsm = auctionHouse({ [LINEN]: auction(10) }, { scope: "Normal-Horde" });
+  choosePlanPath("easy");
+  compareProfessions();
+  const planned = toRaw(comparison.rows);
+  refreshComparison();
+  assert.equal(toRaw(comparison.rows), planned);
+  state.tsm = auctionHouse({ [LINEN]: auction(20) }, { scope: "Normal-Horde" });
+  refreshComparison();
+  assert.notEqual(toRaw(comparison.rows), planned);
 });
 
 test("the plan's header line says when it was made and the character's skill", function saysWhenPlanned() {

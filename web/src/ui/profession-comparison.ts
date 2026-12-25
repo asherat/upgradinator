@@ -1,4 +1,6 @@
 import { reactive } from "vue";
+import { supplyInputs } from "../crafting-plan.ts";
+import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { COMPARED_SKILLS, levelingCosts } from "../profession-guide.ts";
 import type { CraftCheck } from "../profession-recipes.ts";
 import { anyPlayerSupply, currentPriceScope } from "./price-scope.ts";
@@ -61,13 +63,25 @@ export function compareRowsByCost(first: ComparisonRow, second: ComparisonRow): 
   return fullCost(first) - fullCost(second);
 }
 
+const comparedRows = keyedCache<ComparisonRow[], PlanPath>();
+
+function rowsOnPath(path: PlanPath): ComparisonRow[] {
+  const entries = entriesFor(comparedRows, supplyInputs(anyPlayerSupply()));
+  let rows = entries.get(path);
+  if (rows === undefined) {
+    rows = COMPARED_PROFESSIONS.map(comparisonRow).sort(compareRowsByCost);
+    entries.set(path, rows);
+  }
+  return rows;
+}
+
 export function compareProfessions(): void {
   if (state.tsm === null || state.tsm.scope === null) {
     return;
   }
   const scope = currentPriceScope();
   comparison.path = openPlanPath();
-  comparison.rows = COMPARED_PROFESSIONS.map(comparisonRow).sort(compareRowsByCost);
+  comparison.rows = rowsOnPath(comparison.path);
   comparison.scope = state.tsm.scope;
   comparison.place = scope.ruleset + " · " + scope.faction;
 }
