@@ -19,7 +19,6 @@ export interface CharacterTally {
   crafts: Map<string, CraftedItem>;
   sends: Map<string, Map<string, CountedItem>>;
   bank: Map<string, CountedItem>;
-  bankForAlts: Map<string, CountedItem>;
   bags: Map<string, CountedItem>;
 }
 
@@ -48,7 +47,7 @@ function tallyOf(tallies: Map<string, CharacterTally>, name: string): CharacterT
   if (known !== undefined) {
     return known;
   }
-  const tally: CharacterTally = { name: name, receives: new Map(), crafts: new Map(), sends: new Map(), bank: new Map(), bankForAlts: new Map(), bags: new Map() };
+  const tally: CharacterTally = { name: name, receives: new Map(), crafts: new Map(), sends: new Map(), bank: new Map(), bags: new Map() };
   tallies.set(name, tally);
   return tally;
 }
@@ -73,8 +72,6 @@ function tallyTaken(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
       addSend(tallies, holding.character, consumer, node.itemId, holding.count, holding.place, ownName);
     } else if (consumer === ownName && holding.place === "bags") {
       addCounted(tallyOf(tallies, ownName).bags, String(node.itemId), holding.count, holding.place);
-    } else if (node.stockOwner === ownName) {
-      addCounted(tallyOf(tallies, ownName).bankForAlts, String(node.itemId), holding.count, holding.place);
     } else if (consumer === ownName) {
       addCounted(tallyOf(tallies, ownName).bank, String(node.itemId), holding.count, holding.place);
     }
@@ -89,7 +86,7 @@ function tallyCraftedItems(tallies: Map<string, CharacterTally>, node: PlanNode,
   for (const child of node.children) {
     tallyCraftedItems(tallies, child, node, ownName);
   }
-  if (node.crafter === null || node.craftCount === 0) {
+  if (node.crafter === null || !isCraftedByAlt(node, ownName)) {
     return;
   }
   const crafts = tallyOf(tallies, node.crafter).crafts;
@@ -106,10 +103,12 @@ function tallyCraftedItems(tallies: Map<string, CharacterTally>, node: PlanNode,
 }
 
 function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownName: string): void {
-  const maker = node.crafter || ownName;
+  if (node.crafter === null || !isCraftedByAlt(node, ownName)) {
+    return;
+  }
   const consumer = node.stockOwner || ownName;
-  if (node.craftCount > 0 && maker !== consumer) {
-    addSend(tallies, maker, consumer, node.itemId, madeBy(node), "crafted", ownName);
+  if (consumer !== node.crafter) {
+    addSend(tallies, node.crafter, consumer, node.itemId, madeBy(node), "crafted", ownName);
   }
 }
 
@@ -289,11 +288,10 @@ function addCraftedItems(total: Map<string, CraftedItem>, added: Map<string, Cra
 }
 
 export function summedTally(tallies: CharacterTally[]): CharacterTally {
-  const summed: CharacterTally = { name: tallies[0].name, receives: new Map(), crafts: new Map(), sends: new Map(), bank: new Map(), bankForAlts: new Map(), bags: new Map() };
+  const summed: CharacterTally = { name: tallies[0].name, receives: new Map(), crafts: new Map(), sends: new Map(), bank: new Map(), bags: new Map() };
   for (const tally of tallies) {
     addCountedItems(summed.receives, tally.receives);
     addCountedItems(summed.bank, tally.bank);
-    addCountedItems(summed.bankForAlts, tally.bankForAlts);
     addCountedItems(summed.bags, tally.bags);
     addCraftedItems(summed.crafts, tally.crafts);
     for (const [recipient, items] of tally.sends) {

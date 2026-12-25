@@ -1,4 +1,4 @@
-import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, holdingKey, isOnAnUnusedCooldown, keepSpareParts, planEntries, stockAvailable } from "./crafting-plan.ts";
+import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, isOnAnUnusedCooldown, keepSpareParts, planEntries, stockAvailable } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import { recipeLevels } from "./profession-recipes.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
@@ -319,24 +319,8 @@ function noPlans(): Plan[] {
   return [];
 }
 
-function keepForAlts(pool: StockPool, keptForAlts: Map<string, number>): void {
-  const toKeep = new Map(keptForAlts);
-  for (const [itemId, holdings] of pool) {
-    pool.set(itemId, holdings.flatMap(function keptAndSpare(holding) {
-      const key = holdingKey(itemId, holding.character);
-      const needed = toKeep.get(key) || 0;
-      const kept = Math.min(needed, holding.count);
-      toKeep.set(key, needed - kept);
-      return [Object.assign({}, holding, { count: kept, keptForAlt: true }), Object.assign({}, holding, { count: holding.count - kept })];
-    }));
-  }
-}
-
 function planSteps(steps: GuideStep[], overrides: Record<string, PlanMode>[], options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
   const pool = createStockPool(options.crafterName, options.ignoredCharacters, supply);
-  if (options.keptForAlts !== undefined) {
-    keepForAlts(pool, options.keptForAlts);
-  }
   const products: StockPool = new Map();
   const ticked = progress.made.map(tickedHolding);
   const planned: StepPlans = { plans: [], doneParts: [], laterParts: steps.map(noPlans) };
@@ -466,52 +450,27 @@ function planWith(options: PlanOptions, steps: GuideStep[], canCraft: StepCraftC
   return planned;
 }
 
-interface AltParts {
-  mailed: Map<string, number>;
-  makers: Map<number, string>;
-}
-
-function addNeedsOfAlts(mailed: Map<string, number>, nodes: PlanNode[]): void {
+function makersForYourCrafter(nodes: PlanNode[]): Map<number, string> {
+  const makers = new Map<number, string>();
   for (const node of nodes) {
-    const key = holdingKey(node.itemId, node.stockOwner || "");
-    const needed = mailed.get(key);
-    if (needed !== undefined) {
-      mailed.set(key, needed + node.quantity);
+    if (node.stockOwner === null && node.recipe !== null && node.crafter !== null && node.craftCount > 0) {
+      makers.set(node.recipe.id, node.crafter);
     }
   }
+  return makers;
 }
 
-function altPartsIn(nodes: PlanNode[], crafterName: string): AltParts {
-  const parts: AltParts = { mailed: new Map(), makers: new Map() };
-  for (const node of nodes) {
-    if (node.recipe === null || node.crafter === null || node.craftCount === 0) {
-      continue;
-    }
-    if (node.stockOwner === null) {
-      parts.makers.set(node.recipe.id, node.crafter);
-    } else if (node.crafter === crafterName) {
-      parts.mailed.set(holdingKey(node.itemId, node.stockOwner), 0);
-    }
-  }
-  addNeedsOfAlts(parts.mailed, nodes);
-  return parts;
-}
-
-function undoesAltPart(node: PlanNode, parts: AltParts): boolean {
-  const maker = node.recipe !== null && node.craftCount > 0 && parts.makers.get(node.recipe.id);
-  if (maker && maker !== node.crafter) {
-    return true;
-  }
-  return node.stockOwner === null && node.taken.some(function isMailed(holding) {
-    return parts.mailed.has(holdingKey(node.itemId, holding.character));
+function hasSecondMaker(nodes: PlanNode[], makers: Map<number, string>): boolean {
+  return nodes.some(function isMadeByAnother(node) {
+    return node.recipe !== null && node.craftCount > 0 && makers.has(node.recipe.id) && makers.get(node.recipe.id) !== node.crafter;
   });
 }
 
-function withOneMaker(options: PlanOptions, parts: AltParts): PlanOptions {
+function withOneMaker(options: PlanOptions, makers: Map<number, string>): PlanOptions {
   function crafterOf(recipe: Recipe, consumer: string | null): string | null {
-    return parts.makers.get(recipe.id) || options.crafters(recipe, consumer);
+    return makers.get(recipe.id) || options.crafters(recipe, consumer);
   }
-  return Object.assign({}, options, { crafters: crafterOf, keptForAlts: parts.mailed });
+  return Object.assign({}, options, { crafters: crafterOf });
 }
 
 export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, routes: StepRoutes, progress: StepProgress, supply: Supply): StepPlans {
@@ -519,9 +478,9 @@ export function planStepMaterials(steps: GuideStep[], canCraft: StepCraftCheck, 
   const nodes = planned.plans.concat(planned.laterParts).flat().flatMap(function nodesOf(plan) {
     return collectNodes(plan.root, []);
   });
-  const parts = altPartsIn(nodes, options.crafterName);
-  if (!nodes.some(function isUndone(node) { return undoesAltPart(node, parts); })) {
+  const makers = makersForYourCrafter(nodes);
+  if (!hasSecondMaker(nodes, makers)) {
     return planned;
   }
-  return planWith(withOneMaker(options, parts), steps, canCraft, routes, progress, supply);
+  return planWith(withOneMaker(options, makers), steps, canCraft, routes, progress, supply);
 }

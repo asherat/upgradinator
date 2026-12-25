@@ -26,7 +26,7 @@ import { canUndoNewPlan, choosePlanPath, discardGuide, guideForm, guideWithoutSm
 import { compareProfessions, compareRowsByCost, comparison, comparisonNote, comparisonRows, hideComparison, refreshComparison } from "../web/src/ui/profession-comparison.ts";
 import type { ComparisonRow } from "../web/src/ui/profession-comparison.ts";
 import { altPartsByStage, altStageIndexes, groupSummary, taskKey } from "../web/src/ui/profession-checklist.ts";
-import type { ChecklistGroup, ChecklistItem, ChecklistLine, MaterialRow, StageAlts } from "../web/src/ui/profession-checklist.ts";
+import type { ChecklistGroup, ChecklistItem, ChecklistLine, StageAlts } from "../web/src/ui/profession-checklist.ts";
 import { bankTaking, buyGroups, costStillToBuy, guideSummary, otherCharacterTaking, planRouteSwitch, planTabs, planTotals, routeSavingOf, shoppingRows, skipNote, stageRows, toggleStageBought } from "../web/src/ui/profession-stage-rows.ts";
 import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-rows.ts";
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
@@ -1860,8 +1860,8 @@ test("an alt's mail and the crafter's collecting are one line each, done once ev
 });
 
 test("an alt's tally summed over ranks adds its mail, crafts and collecting item by item without changing the ranks' own", function sumsAltTally() {
-  const first: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 3, parts: { bags: 3 } }]]), crafts: new Map([["2996", { crafts: 2, made: 2, uses: new Map([["", 2]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 5, parts: { bags: 5 } }]])]]), bank: new Map(), bankForAlts: new Map(), bags: new Map() };
-  const second: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 2, parts: { bank: 2 } }]]), crafts: new Map([["2996", { crafts: 1, made: 1, uses: new Map([["", 1]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 2, parts: { bank: 2 } }]])]]), bank: new Map(), bankForAlts: new Map(), bags: new Map() };
+  const first: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 3, parts: { bags: 3 } }]]), crafts: new Map([["2996", { crafts: 2, made: 2, uses: new Map([["", 2]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 5, parts: { bags: 5 } }]])]]), bank: new Map(), bags: new Map() };
+  const second: CharacterTally = { name: "Bea", receives: new Map([["Cy|2589", { count: 2, parts: { bank: 2 } }]]), crafts: new Map([["2996", { crafts: 1, made: 1, uses: new Map([["", 1]]) }]]), sends: new Map([["Hero", new Map([[String(LINEN), { count: 2, parts: { bank: 2 } }]])]]), bank: new Map(), bags: new Map() };
   const summed = summedTally([first, second]);
   assert.deepEqual(summed.sends.get("Hero")?.get(String(LINEN)), { count: 7, parts: { bags: 5, bank: 2 } });
   assert.deepEqual(summed.receives.get("Cy|2589"), { count: 5, parts: { bags: 3, bank: 2 } });
@@ -1871,7 +1871,7 @@ test("an alt's tally summed over ranks adds its mail, crafts and collecting item
 
 function senderTally(name: string, recipient: string): CharacterTally {
   const sends = new Map([[recipient, new Map([[String(LINEN), { count: 1, parts: { bags: 1 } }]])]]);
-  return { name: name, receives: new Map(), crafts: new Map(), sends: sends, bank: new Map(), bankForAlts: new Map(), bags: new Map() };
+  return { name: name, receives: new Map(), crafts: new Map(), sends: sends, bank: new Map(), bags: new Map() };
 }
 
 test("an alt that mails another alt comes no later than the alt it mails, and every part keeps its own stage's name", function altMailsBeforeItsRecipient() {
@@ -1881,19 +1881,6 @@ test("an alt that mails another alt comes no later than the alt it mails, and ev
   ];
   assert.deepEqual(Array.from(altStageIndexes(stages, "Hero").entries()), [["Bea", 0], ["Abe", 0], ["Cy", 1]]);
   assert.deepEqual(altPartsByStage(stages, "Hero").map(function partsOf(parts) { return parts.map(function described(part) { return part.tally.name + "@" + part.rankName; }); }), [["Hero@Apprentice", "Bea@Apprentice", "Abe@Journeyman"], ["Hero@Journeyman", "Cy@Journeyman"]], "your crafter's mail comes in the stage of the alt it goes to");
-});
-
-test("what your crafter buys and makes for alts is listed once, with its first mail, when the alts' work is in different stages", function listsCrafterWorkOnce() {
-  const own = senderTally("Hero", "Abe");
-  own.sends.set("Cy", new Map([[String(BOLT), { count: 1, parts: { crafted: 1 } }]]));
-  own.crafts.set(String(BOLT), { crafts: 1, made: 1, uses: new Map([["", 1]]) });
-  const wool: MaterialRow = { key: "Journeyman:" + WOOL, itemId: WOOL, count: 1, quantity: "1×", cost: 1, hasPrice: true, fromVendor: false, bought: false, moreLater: false, buyer: "Hero" };
-  const stages: StageAlts[] = [
-    { rankName: "Apprentice", stepsDone: false, tallies: [senderTally("Abe", "Hero")], materials: [], vendorTips: [] },
-    { rankName: "Journeyman", stepsDone: false, tallies: [own, senderTally("Cy", "Hero")], materials: [wool], vendorTips: [] }
-  ];
-  const cards = altPartsByStage(stages, "Hero").flat().filter(function isYours(part) { return part.tally.name === "Hero"; });
-  assert.deepEqual(cards.map(function workOf(part) { return [Array.from(part.tally.sends.keys()), part.tally.crafts.size, part.materials.length]; }), [[["Abe"], 1, 1], [["Cy"], 0, 0]]);
 });
 
 test("an alt's group goes to the first stage that needs it and still has a step to do, so a finished stage keeps no later work", function altSkipsFinishedStages() {
@@ -2626,23 +2613,21 @@ function boltsWithDustOnlyYouMake(dustPrices: TsmPrices["prices"]): ProfessionDa
   });
 }
 
-test("an alt that crafts with a part only your crafter can make buys that part, or gets it by mail when nothing sells it", function buysPartOnlyYouMake() {
+test("an alt that crafts with a part only your crafter can make buys that part, also when nothing sells it now", function buysPartOnlyYouMake() {
   const steps = [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })];
-  function groupsWith(dustPrices: TsmPrices["prices"]): unknown[][] {
+  function groupsWith(dustPrices: TsmPrices["prices"]): ChecklistGroup[] {
     const character = setUp(boltsWithDustOnlyYouMake(dustPrices));
     addMiner("Horde", [6]);
     state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
-    return describeGroups(stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: steps })), null, character)[0].groups);
+    return stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: steps })), null, character)[0].groups;
   }
-  assert.deepEqual(groupsWith({ [DUST]: auction(40) }), [
+  assert.deepEqual(describeGroups(groupsWith({ [DUST]: auction(40) })), [
     [1, "Alt Smith", "log in, buy, craft, mail", [["Buy", "on the auction house", [["2×", DUST]]], ["Buy", "on the auction house", [["2×", LINEN]]], ["Craft", "makes 4, 2 per craft", [["2×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
     [2, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
   ]);
-  assert.deepEqual(groupsWith({}), [
-    [1, "Test Hero", "log in, buy, craft, mail", [["Buy", "on the auction house", [["2×", WOOL]]], ["Craft", "", [["2×", DUST]]], ["Mail to Alt Smith", "postage for 1 stack", [["2×", DUST, "2 crafted"]]]], []],
-    [2, "Alt Smith", "log in, collect the mail, buy, craft, mail", [["Collect the mail from Test Hero", "", [["2×", DUST]]], ["Buy", "on the auction house", [["2×", LINEN]]], ["Craft", "makes 4, 2 per craft", [["2×", BOLT]]], ["Mail to Test Hero (your crafter)", "postage for 1 stack", [["4×", BOLT, "4 crafted"]]]], []],
-    [3, "Test Hero · bank and mailbox", "", [["Collect the mail from Alt Smith", "", [["4×", BOLT]]]], []]
-  ]);
+  const unsold = groupsWith({});
+  assert.deepEqual(unsold.map(function nameOfGroup(group) { return group.name + group.place; }), ["Alt Smith", "Test Hero· bank and mailbox"]);
+  assert.deepEqual(unsold[0].lines.map(function buyOf(line) { return [line.label, line.items[0].itemId, line.hasPrice]; }).slice(0, 2), [["Buy", LINEN, true], ["Buy", DUST, false]]);
 });
 
 const SHIRTS_FROM_BOLTS_AND_DUST = [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1], [DUST, 1]] })];
@@ -2675,6 +2660,7 @@ test("a part an alt makes for its own craft isn't on your crafter's list too", f
   const stage = stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: SHIRTS_FROM_BOLTS_AND_DUST })), null, character)[0];
   assert.deepEqual(stage.groups[0].lines.filter(function isCraft(line) { return line.label === "Craft"; }).map(function lineOf(line) { return [line.items[0].quantity, line.items[0].itemId]; }), [["2×", DUST], ["2×", BOLT]]);
   assert.deepEqual(firstCraftsOf(stage.steps[0]), [["First craft", "4×", DUST]]);
+  assert.deepEqual(stage.steps[0].firstCrafts[0].materialTree.map(function countOf(row) { return [row.itemId, row.count]; }), [[WOOL, "0 / 4 ×"]]);
 });
 
 test("an alt that knows a part makes it itself, also when an alt before it knows it too", function makesItsOwnPart() {
@@ -2686,50 +2672,6 @@ test("an alt that knows a part makes it itself, also when an alt before it knows
   const steps = [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })];
   const groups = stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: steps })), null, character)[0].groups;
   assert.deepEqual(groups.map(function nameOfGroup(group) { return group.name; }).filter(function isAlt(name) { return name.startsWith("Alt"); }), ["Alt Smith"]);
-});
-
-test("your crafter leaves a part it mailed to an alt there, and its first craft lists only its own materials", function leavesMailedPart() {
-  const character = setUp(shirtsFromBoltsAndDust());
-  addMiner("Horde", [6]);
-  state.tsm = auctionHouse({ [LINEN]: auction(1), [WOOL]: auction(1), [BOLT]: auction(100) });
-  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
-  const saved = savedPlan(guideOf({ from: 1, to: 5, steps: SHIRTS_FROM_BOLTS_AND_DUST }));
-  const before = stageRows(saved, null, character)[0];
-  assert.deepEqual(before.groups[0].lines.filter(function isCraft(line) { return line.label === "Craft"; }).map(function countOf(line) { return line.items[0].quantity; }), ["2×"]);
-  assert.deepEqual(before.steps[0].firstCrafts[0].materialTree.map(function countOf(row) { return [row.itemId, row.count]; }), [[WOOL, "0 / 4 ×"]]);
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Smith", { mail: { [DUST]: 2 } })]);
-  const mailed = stageRows(saved, null, character)[0];
-  assert.deepEqual(mailed.groups[0].name, "Alt Smith", "the part is there, so nothing is mailed again");
-  assert.deepEqual(firstCraftsOf(mailed.steps[0]), [["First craft", "4×", DUST]]);
-});
-
-test("an alt keeps only what it needs of a part it holds, and mails your crafter the rest", function mailsSpareParts() {
-  const data = boltsWithDustOnlyYouMake({});
-  data.recipes.push({ id: 2, profession: "Tailoring", itemId: 101, quantity: 1, reagents: [[DUST, 1]] });
-  data.levels[2] = [1, 100, 120, 140];
-  const character = setUp(data);
-  addMiner("Horde", [6]);
-  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1, 2] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Smith", { bags: { [DUST]: 5 } })]);
-  const steps = [
-    guideStep({ recipeId: 2, itemId: 101, from: 1, to: 7, crafts: 6, makes: 1, cost: 6, reagents: [[DUST, 1]] }),
-    guideStep({ recipeId: 1, itemId: 100, from: 7, to: 11, crafts: 4, makes: 1, cost: 400, reagents: [[BOLT, 1]] })
-  ];
-  const stage = stageRows(savedPlan(guideOf({ from: 1, to: 11, steps: steps })), null, character)[0];
-  assert.deepEqual(linesOf(stage.groups[0].lines[stage.groups[0].lines.length - 1].items), [["3×", DUST, "in bags"], ["4×", BOLT, "4 crafted"]]);
-  assert.deepEqual(stage.steps.map(firstCraftsOf), [[["First craft", "3×", DUST]], []]);
-});
-
-test("what your crafter makes for an alt from its bank is taken from the bank on the same card", function takesForAltsFirst() {
-  const character = setUp(shirtsFromBoltsAndDust());
-  addMiner("Horde", [6]);
-  state.tsm = auctionHouse({ [LINEN]: auction(1), [WOOL]: auction(1), [BOLT]: auction(100) });
-  state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { [WOOL]: 20 } })]);
-  const groups = stageRows(savedPlan(guideOf({ from: 1, to: 5, steps: SHIRTS_FROM_BOLTS_AND_DUST })), null, character)[0].groups;
-  const takes = groups.map(function takenOn(group) { return group.lines.filter(function isTake(line) { return line.label === "Take"; }).map(function itemsOf(line) { return linesOf(line.items); }); });
-  assert.deepEqual(groups[0].lines.map(function labelOf(line) { return line.label; }), ["Take", "Craft", "Mail to Alt Smith"]);
-  assert.deepEqual([takes[0], takes[takes.length - 1]], [[[["2×", WOOL, "in bank"]]], [[["4×", WOOL, "in bank"]]]]);
 });
 
 test("one alt makes all of a part, also what another alt that knows it crafts with, so its mail is never used up by the other", function oneMakerPerPart() {
