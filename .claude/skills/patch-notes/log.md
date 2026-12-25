@@ -2,6 +2,17 @@
 
 What the `patch-notes` skill has processed, newest first. A run starts after the newest date here, and doesn't ask again what an entry decided.
 
+## Data refresh of 2026-12-25 (v0.176.1)
+
+No new patch notes. Game build 1.60.1.71619, which changed nothing the planner uses; our recipes match the game files.
+
+Done:
+- Hyjal Summit, The Barrow Deeps, Naxxramas and Scarlet Enclave are in our dungeon list from level 60, and their gear offers "Skip".
+- The 8 cooking recipes and Formula: Enchant Bracer - Agility are no longer bind-on-pickup.
+
+Waiting:
+- The item scan for 10 newly listed items. Only Scarlet Judge's Mace has a source, so only that one can be suggested before the scan.
+
 ## Up to 2026-12-17
 
 Sources: [WoW: Forever Hotfixes](https://worldofwarcraft.blizzard.com/news/24315281), entries of 14 to 17 December 2026. Game builds 1.60.1.71427 (14 December) and 1.60.1.71542 (18 December).
@@ -17,9 +28,7 @@ Decided:
 - Not modelled, so nothing to do: twice the herbs per node and the bonus Black Lotus (prices follow through TSM), potion and food drop rates, raid and boss tuning, class fixes, Winter Veil hats and Revelers, snowballs, mounts, set bonuses, Darkmoon Card: Heroism, Tarnished Undermine Reals from the Shaper's Terrace, the Pants of Conviction requirement, quest and NPC fixes. Hyjal Berries from Hyjal bears and Deadwood furbolgs come through QuestieDB.
 
 Waiting:
-- 8 cooking recipes (Soaring Pamplona, Bat Hachee, Savory Turtle Stew, Flank au Poivre, Bear Bruscitti, Swiftstrike Steak, Prehistoric Pulled Raptor, Clam Linguine) and Formula: Enchant Bracer - Agility are no longer bind-on-pickup in the game files. The next refresh takes that from there (`bound_on_pickup_ids` in `build.py`); Battle.net still has their old vendor prices.
 - The reward of "The Wild King Must Die" (15 December) isn't in Battle.net's data yet.
-- The Barrow Deeps and Hyjal Summit are still not in the game's dungeon finder table. Since 24 December `data/build.py` takes them from the group finder: check that they offer "Skip" after the next refresh.
 
 ## Up to 2026-12-11
 

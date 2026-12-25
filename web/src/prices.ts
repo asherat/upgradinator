@@ -4,7 +4,6 @@ import type { Item, ItemSource } from "./types.ts";
 
 const BARTERING_DISCOUNT_PER_RANK = 0.05;
 const VENDOR_PREFERENCE_MARGIN = 0.15;
-const NUMBERED_ICON_PREFIX = "unknown_";
 const ICON_HOST = "https://render.worldofwarcraft.com/forever-eu/icons/56/";
 
 export const WOWHEAD_URL = "https://www.wowhead.com/forever/";
@@ -16,8 +15,6 @@ export interface PriceInfo {
 }
 
 interface IconSource {
-  iconUrl?: string | null;
-  iconName?: string;
   icon?: number | null;
 }
 
@@ -44,24 +41,11 @@ export function classIconUrl(classKey: string): string {
   return blizzardIconUrl("classicon_" + classKey.toLowerCase());
 }
 
-function blizzardIconName(iconName: string): string {
-  if (iconName.startsWith(NUMBERED_ICON_PREFIX)) {
-    return iconName.slice(NUMBERED_ICON_PREFIX.length);
-  }
-  return iconName;
-}
-
 export function unknownIconUrl(): string {
   return blizzardIconUrl(window.GAME_RULES.unknownIconId);
 }
 
 export function iconUrlForItem(item: IconSource): string {
-  if (item.iconUrl) {
-    return item.iconUrl;
-  }
-  if (item.iconName) {
-    return blizzardIconUrl(blizzardIconName(item.iconName));
-  }
   if (item.icon) {
     return blizzardIconUrl(item.icon);
   }
