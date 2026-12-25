@@ -80,12 +80,20 @@ export function setStatus(message: string, kind: StatusKind): void {
   statusLine.dataset.kind = kind;
 }
 
-export function readStorage<Value>(key: string, fallback: Value): Value {
+function storedText(key: string): string | null {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) {
-      return fallback;
-    }
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function readStorage<Value>(key: string, fallback: Value): Value {
+  const raw = storedText(key);
+  if (raw === null) {
+    return fallback;
+  }
+  try {
     return JSON.parse(raw);
   } catch {
     return fallback;
@@ -115,11 +123,15 @@ export function forgetStorage(key: string): void {
   }
 }
 
+let knownSettingsText: string | null = null;
+
 export function saveSettings(): void {
   writeStorage(STORAGE_KEYS.settings, state.settings);
+  knownSettingsText = storedText(STORAGE_KEYS.settings);
 }
 
 function storedSettings(): Settings {
+  knownSettingsText = storedText(STORAGE_KEYS.settings);
   return Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
 }
 
@@ -137,6 +149,12 @@ export function reloadSettings(): void {
   const selected = state.settings.selectedCharacterSlug;
   adoptSettings(storedSettings());
   state.settings.selectedCharacterSlug = selected;
+}
+
+export function takeUnseenSettings(): void {
+  if (storedText(STORAGE_KEYS.settings) !== knownSettingsText) {
+    reloadSettings();
+  }
 }
 
 export function characterSlug(name: string, surname: string): string {

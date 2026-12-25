@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { saveSettings, state } from "../state.ts";
+import { saveSettings, state, takeUnseenSettings } from "../state.ts";
 import type { Settings } from "../types.ts";
 
 export const MAKING_PLAN_LABEL = "Making the plan…";
@@ -26,6 +26,7 @@ const OTHER_TAB_SAVES_MS = 50;
 function leavesWhileWaiting(): Promise<boolean> {
   return new Promise(function waitForSaves(resolve) {
     function leave(): void {
+      takeUnseenSettings();
       resolve(true);
     }
     window.addEventListener("pagehide", leave, { once: true });

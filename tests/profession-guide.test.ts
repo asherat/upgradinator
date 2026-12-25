@@ -32,7 +32,7 @@ import type { CharacterTaking, StageRow } from "../web/src/ui/profession-stage-r
 import { learnRows } from "../web/src/ui/profession-step-rows.ts";
 import type { MaterialTreeRow, SkillBar, StepRow } from "../web/src/ui/profession-step-rows.ts";
 import { currentSupply, planSupply } from "../web/src/ui/price-scope.ts";
-import { STORAGE_KEYS, selectedCharacter, state } from "../web/src/state.ts";
+import { STORAGE_KEYS, saveSettings, selectedCharacter, state } from "../web/src/state.ts";
 import { takeChangeFromOtherTab } from "../web/src/ui/other-tabs.ts";
 import { otherTabsSaved, planning } from "../web/src/ui/planning.ts";
 import { validatedSettings } from "../web/src/settings.ts";
@@ -1435,6 +1435,20 @@ test("leaving the page right after a plan is worked out saves it, and what was c
   assert.notEqual(storedGuide().createdAt, 1);
   assert.deepEqual(storedGuide().ignoredCharacters, ["Alt Smith"]);
   await making;
+  localStorage.clear();
+});
+
+test("leaving the page while a plan is saved keeps what another tab saved meanwhile", async function keepsOtherTabWhenLeaving() {
+  startTailoringAt70(setUp(LINEN_OR_WOOL));
+  saveSettings();
+  const making = makeGuide(planAsked(), "easy");
+  const savedByOtherTab = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}");
+  savedByOtherTab.lookaheadLevels = 7;
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(savedByOtherTab));
+  window.dispatchEvent(new Event("pagehide"));
+  await making;
+  const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}");
+  assert.deepEqual([stored.lookaheadLevels, Object.keys(stored.characters[0].professionGuides)], [7, ["Tailoring"]]);
   localStorage.clear();
 });
 
