@@ -1,19 +1,12 @@
-import test, { after } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { isolatedGitEnvironment, temporaryFolder } from "./helpers/git.ts";
 
 const ACTION = path.resolve(import.meta.dirname, "../.github/actions/hotfix-release/action.yml");
 const SCRIPT_INDENT = "        ";
-const TEMPORARY_FOLDERS: string[] = [];
-
-after(function removeTemporaryFolders() {
-  for (const folder of TEMPORARY_FOLDERS) {
-    fs.rmSync(folder, { recursive: true, force: true });
-  }
-});
 
 function actionScripts(): string[] {
   const scripts: string[] = [];
@@ -39,24 +32,9 @@ function bashCommand(): string {
   return path.resolve(gitCore, "..", "..", "..", "bin", "bash.exe");
 }
 
-function isolatedEnvironment(root: string): NodeJS.ProcessEnv {
-  const emptyConfig = path.join(root, "empty.gitconfig");
-  fs.writeFileSync(emptyConfig, "");
-  return {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: emptyConfig,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com"
-  };
-}
-
 test("a hotfix lands on develop when a feature was merged there after the job checked out", function hotfixAfterAFeature() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hotfix-release-"));
-  TEMPORARY_FOLDERS.push(root);
-  const environment = isolatedEnvironment(root);
+  const root = temporaryFolder("hotfix-release-");
+  const environment = isolatedGitEnvironment(root);
   const remote = path.join(root, "remote.git");
   function git(folder: string, ...args: string[]): string {
     const result = spawnSync("git", args, { cwd: path.join(root, folder), env: environment, encoding: "utf8" });
@@ -88,9 +66,8 @@ test("a hotfix lands on develop when a feature was merged there after the job ch
 });
 
 test("a hotfix stops when a release was pushed to main after the job checked out, since its version and checks were for the older main", function hotfixAfterARelease() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hotfix-release-"));
-  TEMPORARY_FOLDERS.push(root);
-  const environment = isolatedEnvironment(root);
+  const root = temporaryFolder("hotfix-release-");
+  const environment = isolatedGitEnvironment(root);
   const remote = path.join(root, "remote.git");
   function git(folder: string, ...args: string[]): string {
     const result = spawnSync("git", args, { cwd: path.join(root, folder), env: environment, encoding: "utf8" });
@@ -121,8 +98,7 @@ test("a hotfix stops when a release was pushed to main after the job checked out
 });
 
 function publishWith(answersAfter: number): { status: number | null; output: string } {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hotfix-release-"));
-  TEMPORARY_FOLDERS.push(root);
+  const root = temporaryFolder("hotfix-release-");
   const fakes = "sleep() { :; }\ngh() { echo \"gh $*\"; echo call >> calls; [ \"$(wc -l < calls)\" -ge " + answersAfter + " ]; }\n";
   const publish = spawnSync(bashCommand(), ["--noprofile", "--norc", "-eo", "pipefail", "-c", fakes + PUBLISH_SCRIPT], { cwd: root, encoding: "utf8" });
   return { status: publish.status, output: publish.stdout };

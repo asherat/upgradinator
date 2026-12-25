@@ -1,8 +1,9 @@
 import "./legacy.ts";
-import { QUESTIE } from "./questie.ts";
+import { dungeonEntranceIn } from "./dungeon-places.ts";
+import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonByName, dungeonPartsForArea, questParts } from "./route.ts";
-import { canTakeQuest, chainProgress, characterChainSteps, completedQuests, questPickUpLevel, takeableStepsAfter } from "./sources.ts";
+import { canTakeQuest, chainProgress, characterChainSteps, completedQuests, questPickUpLevel, takeableStepsAfter } from "./quest-access.ts";
 import type { GuideDungeon, QuestieQuest, Snapshot } from "./types.ts";
 
 const MOST_STEPS_LEFT = 3;
@@ -23,6 +24,13 @@ interface StepOutside {
   zone: string;
 }
 
+function isInOtherSidesCapital(zone: string, factionType: string): boolean {
+  const capitals = window.GAME_RULES.capitals;
+  return Object.keys(capitals).some(function holdsZone(side) {
+    return side !== factionType && capitals[side].indexOf(zone) !== -1;
+  });
+}
+
 function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Snapshot, dungeon: GuideDungeon, progress: QuestProgress): StepOutside | null {
   const steps = characterChainSteps(questie, questId, snapshot);
   const chain = chainProgress(steps, progress.completed);
@@ -35,6 +43,9 @@ function nextStepOutside(questie: QuestieDetails, questId: number, snapshot: Sna
   if (next === undefined || next.starter === null || !next.starter.zone || dungeon.areas.indexOf(next.starter.zone) !== -1) {
     return null;
   }
+  if (isInOtherSidesCapital(next.starter.zone, snapshot.factionType) && dungeonEntranceIn(questie, dungeon.name)?.zone !== next.starter.zone) {
+    return null;
+  }
   return { stepId: next.id, zone: next.starter.zone };
 }
 
@@ -42,7 +53,7 @@ function isPickedUpBeforePart(questie: QuestieDetails, questId: number, dungeon:
   if (parts.length < 2) {
     return true;
   }
-  return questParts(parts, QUESTIE.questSpawnSets(questie, questId)).pickUpBefore.name === dungeon.name;
+  return questParts(parts, questSpawnSets(questie, questId)).pickUpBefore.name === dungeon.name;
 }
 
 function placesByCount(counts: Map<string, number>): string[] {

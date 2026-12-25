@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, guideOf, guideStep, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { defaultCraftingList, planList } from "../web/src/crafting-plan.ts";
 import type { CraftingEntry, OfferPlace, PlanMode, ShoppingLine, TakingLine } from "../web/src/crafting-plan.ts";
 import { buildGuide } from "../web/src/profession-guide.ts";
@@ -366,11 +366,6 @@ test("a pattern's skip note hides while skipping that pattern makes the plan aga
   }
 });
 
-function guideStep(fields: Partial<GuideStep>): GuideStep {
-  const step: GuideStep = { recipeId: 0, itemId: null, from: 0, to: 0, crafts: 0, unitCost: 0, cost: 0, color: "orange", reagents: [] };
-  return Object.assign(step, fields);
-}
-
 interface ShownStep {
   step: GuideStep;
   from: number;
@@ -414,11 +409,6 @@ test("a material's expand button turns its chevron and says whether it shows or 
   assert.equal(materialExpandLabel(false), "Show what it's made from");
 });
 
-function guideOf(fields: Partial<Guide>): Guide {
-  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], total: 0, stuckAt: null };
-  return Object.assign(guide, fields);
-}
-
 function savedPlan(guide: Guide): SavedGuide {
   return { createdAt: 0, guide: guide, doneSteps: [], boughtMaterials: [] };
 }
@@ -440,6 +430,15 @@ test("the plan button offers new plans once the profession has one, and says so 
   } finally {
     planning.key = "";
   }
+});
+
+test("making a plan waits until the whole folder is read, so it never misses the vendors", function waitsForFirstRead() {
+  resetPlanner();
+  state.tsm = tsmPrices({ scope: "Normal-Horde" });
+  state.wowFolderConnected = true;
+  assert.deepEqual([professionFormView().hasNoPrices, professionFormView().makeDisabled], [true, true]);
+  state.folderRead = true;
+  assert.deepEqual([professionFormView().hasNoPrices, professionFormView().makeDisabled], [false, false]);
 });
 
 test("making a plan waits for auction house prices and for the plan being made", function makePlansDisabled() {

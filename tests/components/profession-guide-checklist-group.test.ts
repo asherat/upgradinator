@@ -28,6 +28,14 @@ test("the auction house group stays open with a chevron until everything in it i
   expect(folded.find("summary .guide-group-chevron").exists()).toBe(true);
 });
 
+test("a click on a line says whether it was shown done, so one whose tick a newer save ended is ticked again", function linesSayTheirState() {
+  const view = mounted(group("Alt", true, [Object.assign(line("mail", false), { tick: "task" }), Object.assign(line("craft", true), { tick: "task" })]));
+  for (const shown of view.findAllComponents({ name: "ProfessionGuideChecklistLine" })) {
+    shown.vm.$emit("toggle");
+  }
+  expect(view.emitted("toggleTask")).toEqual([["mail", false], ["craft", true]]);
+});
+
 test("the bank and mailbox group is always open and has no chevron", function bankGroupOpen() {
   const bank = mounted(group("bank", false, [line("a", true)]));
   expect(bank.find("details").exists()).toBe(false);

@@ -1,4 +1,5 @@
 import type { Inventory, InventoryCharacter, Recipe } from "../../web/src/crafting-plan.ts";
+import type { Guide, GuideStep } from "../../web/src/profession-guide.ts";
 import type { QuestieDetails } from "../../web/src/questie.ts";
 import { slotDefinitionByKey } from "../../web/src/scoring.ts";
 import type { TsmPrices } from "../../web/src/tsm.ts";
@@ -52,7 +53,17 @@ export function inventoryOf(characters: InventoryCharacter[]): Inventory {
   for (const character of characters) {
     byName[character.name] = character;
   }
-  return { characters: byName, modifiedAt: 0 };
+  return { characters: byName };
+}
+
+export function guideStep(fields: Partial<GuideStep>): GuideStep {
+  const step: GuideStep = { recipeId: 0, itemId: null, from: 0, to: 0, crafts: 0, unitCost: 0, cost: 0, color: "orange", reagents: [] };
+  return Object.assign(step, fields);
+}
+
+export function guideOf(fields: Partial<Guide>): Guide {
+  const guide: Guide = { profession: "Tailoring", from: 1, to: 1, steps: [], lessons: [], total: 0, stuckAt: null };
+  return Object.assign(guide, fields);
 }
 
 export function abbeyParts(questIds: number[]): GuideDungeon[] {

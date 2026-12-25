@@ -33,6 +33,7 @@ function supplyWith(options: SupplyOptions): Supply {
     questie: null,
     factionLetter: "H",
     barteringRank: 0,
+    reputations: {},
     stock: [],
     disenchant: TABLE,
     hasEnchanter: options.hasEnchanter !== false,

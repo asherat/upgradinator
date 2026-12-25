@@ -29,7 +29,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Quest rewards, elite quests | Battle.net (`items.js` sources, `quests.js`) | Refresh |
 | Quests, drops, spawns | The player's Questie | Nothing: players update QuestieDB |
 | Reputation requirements, factions | Battle.net and the scanner (`reputations.js`, `vendor-reputations.js`) | Refresh; the scan for hidden items; the Alterac Valley officers' gear by hand (`ALTERAC_VALLEY_ITEMS` in `tools/build-vendor-reputations.ts`) |
-| Dungeons, raids and their minimum levels | Dungeon finder table, levels from the group finder (`dungeons.js`); a new part the builder refuses goes into `DUNGEON_PARTS` by hand | Refresh |
+| Dungeons, raids and their minimum levels | Dungeon finder table, raids it lacks and levels from the group finder (`dungeons.js`); a new part the builder refuses goes into `DUNGEON_PARTS` by hand | Refresh |
 | A raid or other content opening | wowsims' phases (`later-items.js`) | First compare `CURRENT_PHASE` in wowsims' `ui/sim/constants/other.ts` with `SIMULATOR_CURRENT_PHASE` in `data/build.py`, and raise ours when theirs is higher. Then Refresh, and check that an item from it is no longer in the list; if it is, wowsims hasn't opened it yet: mark it "waiting" |
 | Zone level ranges, tiers, notes | `web/public/zone-guide.js` | Edit by hand |
 | Map art | `web/public/maps/` | By hand: `node tools/build-maps.ts` |
@@ -88,5 +88,5 @@ Show the user one table: change, where it lives, what to do (refresh, a by-hand 
 
 Ours are `specPresets` in `web/public/game-rules.js`, from wowsims/forever at the commit `docs/decisions/gear-page.md` names (stat weights, with how they're scaled).
 
-- What wowsims changed since: `https://api.github.com/repos/wowsims/forever/compare/<commit>...master`, files `ui/specs/<class>/<spec>/presets.ts` (`makePresetEpWeights`), and for ferals `ui/specs/druid/feral_ep.ts` (Cat) and `ui/specs/druid/feralbear/ep.ts` (Bear). When the weights of a spec we use changed, copy and scale them (stats no item has, such as armor penetration, stay out), and put the new commit in `docs/decisions/gear-page.md`.
+- What wowsims changed since: `https://api.github.com/repos/wowsims/forever/compare/<commit>...master`, files `ui/specs/<class>/<spec>/presets.ts` (`makePresetEpWeights`), and for ferals `ui/specs/druid/feral_ep.ts` (Cat) and `ui/specs/druid/feralbear/ep.ts` (Bear). When the weights of a spec we use changed, copy and scale them (stats no item has, such as armor penetration, stay out), and put the new commit in `docs/decisions/gear-page.md`, which also names the preset each spec uses and the changes not taken over (the hunters' weapon weights since 415a757).
 - When wowsims hasn't changed: never make up numbers. Tell the user what the note means for the planner and that the only knob is the Questing playstyle (`playstyles` in `game-rules.js`); otherwise wait for wowsims.

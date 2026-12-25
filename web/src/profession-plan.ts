@@ -1,14 +1,14 @@
-import { MADE_EARLIER, collectNodes } from "./crafting-plan.ts";
+import { MADE_EARLIER, buyOffer, cheapestRecipeFor, collectNodes } from "./crafting-plan.ts";
 import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import { heldValueOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillRankAt, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
-import { isToolItem } from "./profession-tools.ts";
+import { isToolItem, toolsFirst } from "./profession-tools.ts";
 import type { GuideStep } from "./profession-guide.ts";
 import { WHOLE_TOLERANCE } from "./profession-bundles.ts";
-import { TICKED_PREP, planStepMaterials, stepCraftCheck, wholeStep, wholeStepPlans } from "./profession-step-materials.ts";
+import { TICKED_PREP, itemsCraftedForSkill, planStepMaterials, stepCraftCheck, wholeStep, wholeStepPlans } from "./profession-step-materials.ts";
 import { firstBatch } from "./profession-batches.ts";
 import type { MadeForStep, StepPlans, StepProgress, StepRoutes } from "./profession-step-materials.ts";
 import { altsWithSmallMails, craftingAlts } from "./profession-tallies.ts";
@@ -23,6 +23,7 @@ export interface CrafterContext {
   crafterElsewhere: CrafterLookup;
   ignoredCharacters: string[];
   inventoryAt?: number;
+  mailboxAt?: number;
 }
 
 export interface PrepPart {
@@ -157,12 +158,16 @@ function tickedComponents(saved: SavedGuide, stepIndex: number, madeAfter: numbe
   return components;
 }
 
+function plannedItemId(plan: Plan): number {
+  return plan.entry.itemId;
+}
+
 function craftedComponents(plans: Plan[], profession: string): CraftedComponent[] {
   const components = new Map<number, CraftedComponent>();
-  for (const plan of plans) {
+  for (const plan of toolsFirst(plans, plannedItemId)) {
     const isForATool = isToolItem(plan.entry.itemId);
     for (const node of collectNodes(plan.root, []).reverse()) {
-      if (node.recipe !== null && node.craftCount > 0) {
+      if (node.recipe !== null && node.craftCount > 0 && node.crafter === null) {
         const component = components.get(node.itemId) || { itemId: node.itemId, recipe: node.recipe, count: 0, givesSkill: false, ticked: false, madeBeforeSave: false };
         component.count += node.craftCount;
         component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool);
@@ -231,7 +236,7 @@ function prepTickOf(planned: PlannedStep, component: CraftedComponent): PrepTick
   return { step: planned.index, itemId: component.itemId, recipeId: component.recipe.id, count: component.count };
 }
 
-function splitOffComponents(planned: PlannedStep, components: CraftedComponent[], chanceBonus: number, context: CrafterContext): void {
+function splitOffComponents(planned: PlannedStep, components: CraftedComponent[], chanceBonus: number): void {
   let skill = planned.step.from;
   for (const component of components) {
     if (component.madeBeforeSave) {
@@ -244,9 +249,7 @@ function splitOffComponents(planned: PlannedStep, components: CraftedComponent[]
       skill = reached;
       continue;
     }
-    if (component.ticked || context.crafterElsewhere(component.recipe) === null) {
-      planned.firstCrafts.push({ itemId: component.itemId, crafts: component.count, made: component.count * component.recipe.quantity, mayGivePoints: componentChance(component, skill, chanceBonus) > 0, ticked: component.ticked, tick: prepTickOf(planned, component) });
-    }
+    planned.firstCrafts.push({ itemId: component.itemId, crafts: component.count, made: component.count * component.recipe.quantity, mayGivePoints: componentChance(component, skill, chanceBonus) > 0, ticked: component.ticked, tick: prepTickOf(planned, component) });
   }
   planned.from = skill;
 }
@@ -347,8 +350,8 @@ function expectedCrafts(recipeId: number, from: number, to: number, chanceBonus:
   return crafts;
 }
 
-export function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
-  return (step.craftedForPoints || []).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
+function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
+  return itemsCraftedForSkill(step).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
 }
 
 export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
@@ -363,17 +366,25 @@ export function boughtKeyOf(rankName: string, itemId: number): string {
   return rankName + ":" + itemId;
 }
 
-function hasBuyTick(saved: SavedGuide, key: string): boolean {
-  return saved.boughtMaterials.some(function isItsTick(ticked) {
-    return ticked === key || ticked.indexOf(key + ":") === 0;
+function buysSeenAt(itemId: number, context: CrafterContext, supply: Supply): number {
+  const offer = buyOffer(itemId, supply);
+  if (offer !== null && offer.where === "vendor") {
+    return context.inventoryAt || 0;
+  }
+  return context.mailboxAt || 0;
+}
+
+function wasBoughtBefore(saved: SavedGuide, key: string, savedAt: number): boolean {
+  return saved.boughtMaterials.some(function isItsOldTick(ticked) {
+    return (ticked === key || ticked.indexOf(key + ":") === 0) && !isBoughtTick(saved, ticked, savedAt);
   });
 }
 
-function withoutBoughtKept(saved: SavedGuide, step: GuideStep): GuideStep {
+function withoutBoughtKept(saved: SavedGuide, step: GuideStep, context: CrafterContext, supply: Supply): GuideStep {
   const kept = step.keptToSell || [];
   const rankName = skillRankAt(step.from).name;
   const stillKept = kept.filter(function isNotBought(itemId) {
-    return !hasBuyTick(saved, boughtKeyOf(rankName, itemId));
+    return !wasBoughtBefore(saved, boughtKeyOf(rankName, itemId), buysSeenAt(itemId, context, supply));
   });
   if (stillKept.length === kept.length) {
     return step;
@@ -381,13 +392,28 @@ function withoutBoughtKept(saved: SavedGuide, step: GuideStep): GuideStep {
   return Object.assign({}, step, { keptToSell: stillKept });
 }
 
-export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number): GuideStep {
-  if (skill === null || skill <= step.from || skill >= step.to || partsGivePoints(step, chanceBonus)) {
+function partsMadeBy(step: GuideStep, skill: number, chanceBonus: number, supply: Supply): [number, number][] {
+  const made: [number, number][] = [];
+  for (const itemId of itemsCraftedForSkill(step)) {
+    const recipe = cheapestRecipeFor(itemId, supply);
+    if (recipe !== null) {
+      made.push([itemId, Math.ceil(expectedCrafts(recipe.id, step.from, skill, chanceBonus) - WHOLE_TOLERANCE) * recipe.quantity]);
+    }
+  }
+  return made;
+}
+
+export function partLeft(step: GuideStep, skill: number | null, chanceBonus: number, supply: Supply): GuideStep {
+  if (skill === null || skill <= step.from || skill >= step.to) {
     return step;
   }
-  const share = expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
+  let wholeCrafts = expectedCrafts(step.recipeId, step.from, step.to, chanceBonus);
+  if (partsGivePoints(step, chanceBonus)) {
+    wholeCrafts = step.crafts;
+  }
+  const share = Math.min(1, expectedCrafts(step.recipeId, skill, step.to, chanceBonus) / wholeCrafts);
   const crafts = Math.min(step.crafts, Math.max(1, Math.ceil(step.crafts * share - WHOLE_TOLERANCE)));
-  return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share });
+  return Object.assign({}, step, { from: skill, crafts: crafts, cost: step.cost * share, partsMade: partsMadeBy(step, skill, chanceBonus, supply) });
 }
 
 function partDone(step: GuideStep, left: GuideStep): GuideStep | null {
@@ -498,7 +524,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
   const profession = saved.guide.profession;
   const chanceBonus = workingOvertimeBonus(saved.guide.workingOvertimeRank);
   const lefts = saved.guide.steps.map(function leftOf(step) {
-    return partLeft(step, context.skill, chanceBonus);
+    return partLeft(step, context.skill, chanceBonus, supply);
   });
   const steps = saved.guide.steps.map(function stepOf(step, index) {
     return unplannedStep(saved, step, index, context.skill, lefts[index]);
@@ -522,14 +548,14 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     if (first === null) {
       return null;
     }
-    return withoutBoughtKept(saved, laterBatchPart(planning[index], first));
+    return withoutBoughtKept(saved, laterBatchPart(planning[index], first), context, supply);
   });
   const batched = planning.map(function firstPartOf(step, index) {
     const first = batches[index];
     if (first === null) {
-      return withoutBoughtKept(saved, step);
+      return withoutBoughtKept(saved, step, context, supply);
     }
-    return withoutBoughtKept(saved, batchPart(step, first));
+    return withoutBoughtKept(saved, batchPart(step, first), context, supply);
   });
   const planned = planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts, laterParts: laterParts });
   steps.forEach(function attach(entry, index) {
@@ -537,7 +563,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
       return;
     }
     const plans = planned.plans[index];
-    splitOffComponents(entry, tickedComponents(saved, entry.index, prepTicksCountedAfter(saved, entry, context)).concat(craftedComponents(plans, profession)), chanceBonus, context);
+    splitOffComponents(entry, tickedComponents(saved, entry.index, prepTicksCountedAfter(saved, entry, context)).concat(craftedComponents(plans, profession)), chanceBonus);
     entry.plans = plans;
     entry.laterPlans = planned.laterParts[index];
     entry.parts[0].cooldowns = stepCooldowns(profession, entry.step, wholeStepPlans(entry));
@@ -562,21 +588,17 @@ function addedKept(kept: KeptFor[], entry: KeptFor): KeptFor[] {
   return kept;
 }
 
-function addedCount(counts: CraftCount[], entry: CraftCount): CraftCount[] {
-  const same = counts.findIndex(function isSameItem(other) {
-    return other.itemId === entry.itemId;
-  });
-  if (same === -1) {
-    return counts.concat([Object.assign({}, entry)]);
+function withCounts(total: CraftCount[], added: CraftCount[]): CraftCount[] {
+  for (const entry of added) {
+    addCount(total, entry.itemId, entry.count);
   }
-  counts[same] = { itemId: entry.itemId, count: counts[same].count + entry.count };
-  return counts;
+  return total;
 }
 
 function addedPart(total: StepPart, part: StepPart): StepPart {
   return {
     kept: part.kept.reduce(addedKept, total.kept),
-    used: part.used.reduce(addedCount, total.used),
+    used: withCounts(total.used, part.used),
     cooldowns: { crafts: total.cooldowns.crafts + part.cooldowns.crafts, waiting: total.cooldowns.waiting + part.cooldowns.waiting, longest: Math.max(total.cooldowns.longest, part.cooldowns.longest) }
   };
 }

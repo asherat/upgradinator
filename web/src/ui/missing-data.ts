@@ -126,6 +126,10 @@ export function isAwaitingFirstRead(): boolean {
   return state.wowFolderConnected && !state.folderRead;
 }
 
+export function canPricePlans(): boolean {
+  return sourceStatus("tsm") === "found" && !isAwaitingFirstRead();
+}
+
 function noCharacterNotice(): MissingDataNotice | null {
   if (listedCharacters().length > 0 || isAwaitingFirstRead()) {
     return null;

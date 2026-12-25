@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, sampleItem } from "./helpers/fixtures.ts";
-import { resetSourceCaches } from "../web/src/sources.ts";
+import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
 import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
@@ -124,7 +124,7 @@ test("Refresh drops hidden items that are no longer upgrades or no longer exist,
   const boots = sampleItem({ id: 101, name: "Swift Boots", slot: "FEET", stats: { AGILITY: 15 }, sources: questSource(981, "Tanaris") });
   const { character, snapshot } = resetPlanner([helm, boots], { hiddenItemIds: [100, 101, 999] });
   snapshot.equipment.FEET = sampleItem({ id: 102, name: "Better Boots", slot: "FEET", stats: { AGILITY: 20 } });
-  resetSourceCaches();
+  forgetAllEntries();
   const removed = pruneNotInterested(character, snapshot);
   assert.deepEqual(removed, { items: ["Swift Boots", "item 999"], dungeons: [] });
   assert.deepEqual(character.hiddenItemIds, [100]);

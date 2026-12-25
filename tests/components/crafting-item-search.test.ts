@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import type { VueWrapper } from "@vue/test-utils";
 
 const calls = vi.hoisted(function sharedCalls() {
@@ -78,6 +78,20 @@ test("arrow down and Enter add the highlighted item with the quantity", async fu
   expect(searchField(view).value).toBe("");
 });
 
+test("the list scrolls along with the highlight, only as far as needed, also when an arrow key opens it again", async function followsHighlight() {
+  const scrolled: string[] = [];
+  const scrolling = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function record(this: Element, options) { scrolled.push(this.id + " " + JSON.stringify(options)); });
+  const view = mount(CraftingItemSearch, { attachTo: document.body, global: { stubs: { ItemIcon: true } } });
+  await view.find("#crafting-search").setValue("bla");
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp", "Escape", "ArrowDown"]) {
+    await view.find("#crafting-search").trigger("keydown", { key: key });
+  }
+  await flushPromises();
+  expect(scrolled).toEqual([0, 1, 0, 1].map(function optionAt(index) { return "crafting-search-option-" + index + " {\"block\":\"nearest\"}"; }));
+  view.unmount();
+  scrolling.mockRestore();
+});
+
 test("clicking a suggestion fills the field and shows its icon, and Add adds it", async function clicking() {
   const view = search();
   await view.find("#crafting-search").setValue("bla");
@@ -93,10 +107,24 @@ test("pointing at a suggestion, or picking it with the arrow keys, shows its sta
   const view = search();
   await view.find("#crafting-search").setValue("bla");
   expect(view.find(".item-search-tooltip").exists()).toBe(false);
-  await view.findAll(".item-search-option")[1].trigger("mouseenter");
+  await view.findAll(".item-search-option")[1].trigger("mousemove");
   expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7002");
   expect(calls.loads).toBe(1);
   await view.find("#crafting-search").trigger("keydown", { key: "ArrowDown" });
+  expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7001");
+});
+
+test("scrolling the list with the wheel shows the row that comes under the mouse, scrolling it with the arrow keys doesn't", async function scrolledUnderMouse() {
+  const view = search();
+  await view.find("#crafting-search").setValue("bla");
+  await view.find("#crafting-search").trigger("keydown", { key: "ArrowDown" });
+  await view.findAll(".item-search-option")[1].trigger("mouseenter");
+  expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7001");
+  await view.find(".item-search-list").trigger("wheel");
+  await view.findAll(".item-search-option")[1].trigger("mouseenter");
+  expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7002");
+  await view.find("#crafting-search").trigger("keydown", { key: "ArrowUp" });
+  await view.findAll(".item-search-option")[1].trigger("mouseenter");
   expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7001");
 });
 

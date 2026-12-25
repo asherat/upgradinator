@@ -132,13 +132,15 @@ const GEAR_ONLY_DATA: Record<string, string> = {
   FOREVER_BOSS_DROPS: "it names the bosses of gear drops",
   FOREVER_ELITE_QUEST_IDS: "only gear quests check it",
   FOREVER_FAVOR_ITEMS: "only gear crafts check whether their pattern costs Merchant's Favor",
-  FOREVER_ITEM_EFFECTS: "only gear scores count effects",
-  FOREVER_REPUTATIONS: "only gear rows name factions",
-  FOREVER_VENDOR_REPUTATIONS: "only vendor gear needs it"
+  FOREVER_ITEM_EFFECTS: "only gear scores count effects"
+};
+const STANDINGS_DATA: Record<string, string> = {
+  FOREVER_REPUTATIONS: "only gear rows and a plan's patterns name factions",
+  FOREVER_VENDOR_REPUTATIONS: "only vendor gear and a plan's patterns need it"
 };
 const UNREAD_DATA: Record<string, Record<string, string>> = {
   "index.html": { FOREVER_STACK_SIZES: "only profession plans pay postage" },
-  "crafting.html": Object.assign({ FOREVER_STACK_SIZES: "only profession plans pay postage" }, GEAR_ONLY_DATA),
+  "crafting.html": Object.assign({ FOREVER_STACK_SIZES: "only profession plans pay postage" }, STANDINGS_DATA, GEAR_ONLY_DATA),
   "professions.html": Object.assign({ FOREVER_ITEMS: "worn gear details matter only on the gear page" }, GEAR_ONLY_DATA)
 };
 
@@ -209,6 +211,14 @@ test("each page loads every data script its code reads, apart from data only ano
     for (const name of Object.keys(unread)) {
       assert.ok(read.has(name) && !defined.has(name), fileName + " lists window." + name + " as unread (" + unread[name] + "), but its code no longer reads it or the page loads it");
     }
+  }
+});
+
+test("every page has a top bar and keeps its height for the styles that need it", function pagesFollowTopBar() {
+  for (const fileName of PAGES) {
+    assert.match(pageText(fileName), /<header class="topbar">/, fileName);
+    const code = Array.from(pageModules(PAGE_ENTRIES[fileName]).values()).join("\n");
+    assert.match(code, /^ *followTopBarHeight\(\);/m, fileName);
   }
 });
 

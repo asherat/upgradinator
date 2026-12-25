@@ -16,13 +16,14 @@ import type { StepRoutes } from "../profession-step-materials.ts";
 import type { CrafterContext } from "../profession-plan.ts";
 import { sourceStatus } from "../folder-data.ts";
 import { dropPricesOfAnotherScope } from "./folder-actions.ts";
-import { barteringRankOf, classKeyOf, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
+import { barteringRankOf, classKeyOf, findCharacter, knowsRecipe, professionOf, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state, workingOvertimeRankOf } from "../state.ts";
 import type { Character, PlanPath, PrepTick, SavedGuide } from "../types.ts";
 import { classIconUrl, COPPER_PER_SILVER, formatMoney } from "../prices.ts";
-import { toggledTaskKeys } from "./profession-checklist.ts";
+import { taskKeysOf } from "./profession-checklist.ts";
 import type { CharacterLook } from "./profession-checklist.ts";
 import { planSupply } from "./price-scope.ts";
-import { planning, planningLabel } from "./planning.ts";
+import { canPricePlans } from "./missing-data.ts";
+import { otherTabsSaved, planning, planningLabel, saveAfterPlanning } from "./planning.ts";
 import { characterOptions, nameClassOf, nameOf } from "./character-choice.ts";
 import type { CharacterOption } from "./character-choice.ts";
 
@@ -46,7 +47,7 @@ export function openPlanPath(): PlanPath {
 
 export function choosePlanPath(path: PlanPath): void {
   state.settings.professionPlanPath = path;
-  saveSettings();
+  saveAfterPlanning();
 }
 
 export function otherPlanPath(path: PlanPath): PlanPath {
@@ -170,7 +171,7 @@ export function boughtKey(rank: SkillRank, itemId: number): string {
 
 export function chooseCharacter(slug: string): void {
   state.settings.selectedCharacterSlug = slug;
-  saveSettings();
+  saveAfterPlanning();
   dropPricesOfAnotherScope();
   chooseProfession(professionChoices(selectedCharacter())[0].name);
   keepMaterialRoutes();
@@ -254,14 +255,27 @@ function altsLeftOut(character: Character, guide: Guide, ignored: string[], choi
   return planSteps(saved, crafterContext(character, profession, characterSkill(character, profession), ignored), supply).leftOut;
 }
 
-function guideWithoutSmallMails(character: Character, request: GuideRequest, previous: SavedGuide | null, supply: Supply, build: GuideBuilder): Guide {
+export function guideWithoutSmallMails(character: Character, request: GuideRequest, previous: SavedGuide | null, supply: Supply, build: GuideBuilder): Guide {
   const ignored = ignoredCharactersOf(previous);
-  const guide = build(request.profession, request.from, request.to, guideOptions(character, request, ignored, [], supply), supply);
-  const leftOut = altsLeftOut(character, guide, ignored, materialChoicesOf(previous), supply);
-  if (leftOut.length === 0) {
+  function builtWithout(alts: string[], builder: GuideBuilder): Guide {
+    return builder(request.profession, request.from, request.to, guideOptions(character, request, ignored, alts, supply), supply);
+  }
+  function leftOutOf(guide: Guide): string[] {
+    return altsLeftOut(character, guide, ignored, materialChoicesOf(previous), supply);
+  }
+  const plain = builtWithout([], buildGuide);
+  const leftOut = leftOutOf(plain);
+  if (leftOut.length === 0 && build === buildGuide) {
+    return plain;
+  }
+  const guide = builtWithout(leftOut, build);
+  const others = leftOutOf(guide).filter(function isStillCounted(name) {
+    return !leftOut.includes(name);
+  });
+  if (others.length === 0) {
     return guide;
   }
-  return build(request.profession, request.from, request.to, guideOptions(character, request, ignored, leftOut, supply), supply);
+  return builtWithout(leftOut.concat(others), build);
 }
 
 function materialChoicesOf(saved: SavedGuide | null): MaterialChoices {
@@ -288,20 +302,35 @@ const replacedPlan = ref<ReplacedPlan | null>(null);
 
 function savePlanChange(): void {
   replacedPlan.value = null;
-  saveSettings();
+  saveAfterPlanning();
 }
 
-function saveNewGuide(character: Character, request: GuideRequest): PlanPath {
+interface PlanBefore {
+  path: PlanPath;
+  previous: SavedGuide | null;
+  earlier: ReplacedPlan | null;
+}
+
+async function saveNewGuide(character: Character, request: GuideRequest): Promise<PlanBefore | null> {
   const path = pathOfGuide(request.countsAuctionSales);
   const previous = previousGuide(character, request.profession, path);
-  const ignored = ignoredCharactersOf(previous);
   const supply = planSupply(request);
   const guide = guideWithoutSmallMails(character, request, previous, supply, buildGuideCheckingPatterns);
-  const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignored };
+  const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignoredCharactersOf(previous) };
   saved.stepRoutes = routesOf(character, saved, supply);
-  writableGuidesOf(character, path)[request.profession] = saved;
-  savePlanChange();
-  return path;
+  await otherTabsSaved();
+  const owner = findCharacter(character.slug);
+  if (owner === null) {
+    return null;
+  }
+  const latest = previousGuide(owner, request.profession, path);
+  saved.materialChoices = materialChoicesOf(latest);
+  saved.ignoredCharacters = ignoredCharactersOf(latest);
+  const before: PlanBefore = { path: path, previous: savedGuide(owner, request.profession, path), earlier: replacedPlan.value };
+  writableGuidesOf(owner, path)[request.profession] = saved;
+  replacedPlan.value = null;
+  saveSettings();
+  return before;
 }
 
 function routesOf(character: Character, saved: SavedGuide, supply: Supply): StepRoutes {
@@ -327,7 +356,7 @@ export function keepMaterialRoutes(): void {
     }
   }
   if (kept) {
-    saveSettings();
+    saveAfterPlanning();
   }
 }
 
@@ -355,29 +384,55 @@ function noteReplaced(character: Character, profession: string, kind: ReplacedKi
   replacedPlan.value = { slug: character.slug, profession: profession, kind: kind, before: before };
 }
 
-export function makeGuide(path: PlanPath, alongside?: boolean): void {
-  const character = selectedCharacter();
-  if (character === null) {
-    return;
-  }
-  const from = Math.max(1, Math.min(MAX_SKILL - 1, Math.floor(guideForm.from)));
-  const to = Math.max(from + 1, Math.min(MAX_SKILL, Math.floor(guideForm.to)));
-  const previous = savedGuide(character, guideForm.profession, path);
-  let earlier: ReplacedPlan | null = null;
-  if (alongside === true) {
-    earlier = replacedPlan.value;
-  }
-  saveNewGuide(character, { profession: guideForm.profession, from: from, to: to, usesCooldowns: guideForm.usesCooldowns, countsAuctionSales: countsSalesOn(path), workingOvertimeRank: workingOvertimeRankOf(character), skippedRecipeIds: skippedRecipesOf(previous) });
-  noteReplaced(character, guideForm.profession, "made", path, previous, earlier);
+export interface AskedPlan {
+  slug: string | null;
+  profession: string;
+  from: number;
+  to: number;
+  usesCooldowns: boolean;
 }
 
-function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): void {
+export function planAsked(): AskedPlan {
+  guideForm.from = Math.max(1, Math.min(MAX_SKILL - 1, Math.floor(guideForm.from)));
+  guideForm.to = Math.max(guideForm.from + 1, Math.min(MAX_SKILL, Math.floor(guideForm.to)));
+  return { slug: state.settings.selectedCharacterSlug, profession: guideForm.profession, from: guideForm.from, to: guideForm.to, usesCooldowns: guideForm.usesCooldowns };
+}
+
+export async function makeGuide(asked: AskedPlan, path: PlanPath, alongside?: boolean): Promise<void> {
   const character = selectedCharacter();
+  if (character === null || character.slug !== asked.slug) {
+    return;
+  }
+  const skipped = skippedRecipesOf(savedGuide(character, asked.profession, path));
+  const before = await saveNewGuide(character, { profession: asked.profession, from: asked.from, to: asked.to, usesCooldowns: asked.usesCooldowns, countsAuctionSales: countsSalesOn(path), workingOvertimeRank: workingOvertimeRankOf(character), skippedRecipeIds: skipped });
+  if (before === null) {
+    return;
+  }
+  let earlier: ReplacedPlan | null = null;
+  if (alongside === true) {
+    earlier = before.earlier;
+  }
+  noteReplaced(character, asked.profession, "made", before.path, before.previous, earlier);
+}
+
+function ownerOf(saved: SavedGuide): Character | null {
+  const character = selectedCharacter();
+  function isSavedOn(path: PlanPath): boolean {
+    return savedGuide(character, saved.guide.profession, path)?.createdAt === saved.createdAt;
+  }
+  if (PLAN_PATHS.some(isSavedOn)) {
+    return character;
+  }
+  return null;
+}
+
+async function remakeWithSkipped(saved: SavedGuide, skippedRecipeIds: number[]): Promise<void> {
+  const character = ownerOf(saved);
   if (character === null) {
     return;
   }
   const from = planStartAt(saved, characterSkill(character, saved.guide.profession) || 0) ?? saved.guide.from;
-  saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipeIds));
+  await saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipeIds));
 }
 
 export interface NewPlanHint {
@@ -426,7 +481,7 @@ function crafterInputs(): unknown[] {
 }
 
 export function newPlanHint(saved: SavedGuide | null, character: Character | null, skill: number | null): NewPlanHint | null {
-  if (saved === null || character === null || skill === null || sourceStatus("tsm") !== "found") {
+  if (saved === null || character === null || skill === null || !canPricePlans()) {
     return null;
   }
   const planInputs: unknown[] = [saved, saved.guide, snapshotOf(character), skill, ignoredCharactersOf(saved).join("|"), JSON.stringify(saved.materialChoices || {})];
@@ -438,13 +493,15 @@ export function newPlanHint(saved: SavedGuide | null, character: Character | nul
   return entries.get(0) || null;
 }
 
-export function remakeFromSkill(saved: SavedGuide, from: number): void {
-  const character = selectedCharacter();
+export async function remakeFromSkill(saved: SavedGuide, from: number): Promise<void> {
+  const character = ownerOf(saved);
   if (character === null) {
     return;
   }
-  const path = saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)));
-  noteReplaced(character, saved.guide.profession, "made", path, saved, null);
+  const before = await saveNewGuide(character, requestFromSkill(saved, character, from, skippedRecipesOf(saved)));
+  if (before !== null) {
+    noteReplaced(character, saved.guide.profession, "made", before.path, before.previous, null);
+  }
 }
 
 function isReplacedHere(replaced: ReplacedPlan | null, character: Character | null, kind: ReplacedKind): replaced is ReplacedPlan {
@@ -477,12 +534,12 @@ export function undoNewPlan(): void {
   savePlanChange();
 }
 
-export function skipRecipe(saved: SavedGuide, recipeId: number): void {
-  remakeWithSkipped(saved, skippedRecipesOf(saved).concat([recipeId]));
+export function skipRecipe(saved: SavedGuide, recipeId: number): Promise<void> {
+  return remakeWithSkipped(saved, skippedRecipesOf(saved).concat([recipeId]));
 }
 
-export function unskipRecipe(saved: SavedGuide, recipeId: number): void {
-  remakeWithSkipped(saved, skippedRecipesOf(saved).filter(function isOther(skippedId) {
+export function unskipRecipe(saved: SavedGuide, recipeId: number): Promise<void> {
+  return remakeWithSkipped(saved, skippedRecipesOf(saved).filter(function isOther(skippedId) {
     return skippedId !== recipeId;
   }));
 }
@@ -535,48 +592,42 @@ function toggled<Value>(list: Value[], value: Value): Value[] {
   });
 }
 
+interface TimedTicks<Key> {
+  ticked: Key[];
+  at: Record<string, number>;
+}
+
+function changedTicks<Key extends string | number>(ticked: Key[], at: Record<string, number> | undefined, keys: Key[], done: boolean): TimedTicks<Key> {
+  const times = Object.assign({}, at);
+  const others = ticked.filter(function isOther(key) {
+    return keys.indexOf(key) === -1;
+  });
+  for (const key of keys) {
+    delete times[String(key)];
+  }
+  if (!done) {
+    return { ticked: others, at: times };
+  }
+  for (const key of keys) {
+    times[String(key)] = Date.now();
+  }
+  return { ticked: others.concat(keys), at: times };
+}
+
 export function toggleSteps(saved: SavedGuide, indexes: number[]): void {
-  function isTicked(index: number): boolean {
+  const allTicked = indexes.every(function isTicked(index) {
     return saved.doneSteps.indexOf(index) !== -1;
-  }
-  function isNotOneOfThem(index: number): boolean {
-    return indexes.indexOf(index) === -1;
-  }
-  const others = saved.doneSteps.filter(isNotOneOfThem);
-  const tickedAt = Object.assign({}, saved.doneStepsAt || {});
-  if (indexes.every(isTicked)) {
-    saved.doneSteps = others;
-    for (const index of indexes) {
-      delete tickedAt[String(index)];
-    }
-  } else {
-    saved.doneSteps = others.concat(indexes);
-    for (const index of indexes) {
-      tickedAt[String(index)] = Date.now();
-    }
-  }
-  saved.doneStepsAt = tickedAt;
+  });
+  const steps = changedTicks(saved.doneSteps, saved.doneStepsAt, indexes, !allTicked);
+  saved.doneSteps = steps.ticked;
+  saved.doneStepsAt = steps.at;
   savePlanChange();
 }
 
 export function setBoughtTicks(saved: SavedGuide, keys: string[], bought: boolean): void {
-  const tickedAt = Object.assign({}, saved.boughtAt || {});
-  const others = saved.boughtMaterials.filter(function isOtherKey(key) {
-    return keys.indexOf(key) === -1;
-  });
-  for (const key of keys) {
-    if (bought) {
-      tickedAt[key] = Date.now();
-    } else {
-      delete tickedAt[key];
-    }
-  }
-  if (bought) {
-    saved.boughtMaterials = others.concat(keys);
-  } else {
-    saved.boughtMaterials = others;
-  }
-  saved.boughtAt = tickedAt;
+  const buys = changedTicks(saved.boughtMaterials, saved.boughtAt, keys, bought);
+  saved.boughtMaterials = buys.ticked;
+  saved.boughtAt = buys.at;
   savePlanChange();
 }
 
@@ -682,8 +733,17 @@ function crafterElsewhere(character: Character | null, profession: string, recip
   return otherCrafter(character, recipe);
 }
 
+function isKnownBy(name: string, recipe: Recipe): boolean {
+  return state.settings.characters.some(function isTheirs(character) {
+    return character.displayName === name && knowsRecipe(snapshotOf(character), recipe.profession, recipe.id);
+  });
+}
+
 function craftersFor(character: Character | null, profession: string): CrafterLookup {
-  return function crafterOf(recipe: Recipe): string | null {
+  return function crafterOf(recipe: Recipe, consumer: string | null): string | null {
+    if (consumer !== null && isKnownBy(consumer, recipe)) {
+      return consumer;
+    }
     const crafter = crafterElsewhere(character, profession, recipe);
     if (crafter === null) {
       return null;
@@ -705,7 +765,7 @@ function savedCharacter(name: string): InventoryCharacter | null {
   return state.inventory.characters[name] || null;
 }
 
-function saveWrittenAt(name: string): number {
+export function saveWrittenAt(name: string): number {
   const own = savedCharacter(name);
   if (own === null) {
     return 0;
@@ -725,7 +785,7 @@ export function boughtSeenAt(name: string, byMail: boolean): number {
 }
 
 export function crafterContext(character: Character | null, profession: string, skill: number | null, ignored: string[]): CrafterContext {
-  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)) };
+  return { name: nameOf(character), skill: skill, trainedTo: trainedSkillCap(character, profession), knownRecipeIds: knownRecipeIds(character, profession), canCraft: canCraftFor(character, profession), crafterElsewhere: craftersFor(character, profession), ignoredCharacters: ignored, inventoryAt: saveWrittenAt(nameOf(character)), mailboxAt: boughtSeenAt(nameOf(character), true) };
 }
 
 export function characterLook(name: string): CharacterLook {
@@ -733,8 +793,10 @@ export function characterLook(name: string): CharacterLook {
   return { icon: classIconUrl(classKey), nameClass: nameClassOf(classKey) };
 }
 
-export function toggleTask(saved: SavedGuide, key: string): void {
-  saved.doneTasks = toggledTaskKeys(saved.doneTasks || [], key);
+export function toggleTask(saved: SavedGuide, key: string, done: boolean): void {
+  const tasks = changedTicks(saved.doneTasks || [], saved.doneTasksAt, taskKeysOf(key), !done);
+  saved.doneTasks = tasks.ticked;
+  saved.doneTasksAt = tasks.at;
   savePlanChange();
 }
 
@@ -768,7 +830,7 @@ interface ProfessionFormView {
 export function professionFormView(): ProfessionFormView {
   const character = selectedCharacter();
   const path = openPlanPath();
-  const hasNoPrices = sourceStatus("tsm") !== "found";
+  const hasNoPrices = !canPricePlans();
   return {
     characters: characterOptions(),
     selectedSlug: state.settings.selectedCharacterSlug || "",

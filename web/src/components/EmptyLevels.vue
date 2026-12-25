@@ -9,7 +9,7 @@ import TierBadge from "./TierBadge.vue";
 const props = defineProps<{ leg: RouteLeg; index: number; nextZone: string; snapshot: Snapshot; dungeons: boolean }>();
 
 const view = computed(function emptyView() {
-  return emptyLevelsView(props.leg, props.nextZone, props.snapshot.factionType, props.dungeons);
+  return emptyLevelsView(props.leg, props.nextZone, props.snapshot.factionType, props.dungeons, props.snapshot.raceId);
 });
 
 function fillWithZone(filler: ZoneFiller): void {

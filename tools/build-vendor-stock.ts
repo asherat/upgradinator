@@ -131,8 +131,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  main().catch(function reportFailure(error) {
-    console.error(error);
-    process.exit(1);
-  });
+  await main();
 }

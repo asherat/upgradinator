@@ -1,47 +1,25 @@
-import test, { after } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { isolatedGitEnvironment, temporaryFolder } from "./helpers/git.ts";
 import { lockPath, pushProblems, pushedRefsOf } from "../tools/git-guard.ts";
 import type { Commit, PushFacts } from "../tools/git-guard.ts";
 
 const HOOKS = path.resolve(import.meta.dirname, "../.githooks");
 const GUARD = path.resolve(import.meta.dirname, "../tools/git-guard.ts");
 const NO_OBJECT = "0000000000000000000000000000000000000000";
-const TEMPORARY_FOLDERS: string[] = [];
-
-after(function removeTemporaryFolders() {
-  for (const folder of TEMPORARY_FOLDERS) {
-    fs.rmSync(folder, { recursive: true, force: true });
-  }
-});
 
 interface Outcome {
   status: number | null;
   output: string;
 }
 
-function isolatedEnvironment(root: string): NodeJS.ProcessEnv {
-  const emptyConfig = path.join(root, "empty.gitconfig");
-  fs.writeFileSync(emptyConfig, "");
-  return {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: emptyConfig,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com"
-  };
-}
-
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "git-guard-"));
-  TEMPORARY_FOLDERS.push(root);
+  const root = temporaryFolder("git-guard-");
   const work = path.join(root, "work");
-  const environment = isolatedEnvironment(root);
+  const environment = isolatedGitEnvironment(root);
   function run(command: string, args: string[]): Outcome {
     const result = spawnSync(command, args, { cwd: work, env: environment, encoding: "utf8" });
     return { status: result.status, output: result.stdout + result.stderr };

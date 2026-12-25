@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { runPublicScript } from "./helpers/globals.ts";
 import { resetPlanner } from "./helpers/realm.ts";
 import { abbeyParts } from "./helpers/fixtures.ts";
-import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
+import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, pathSuggestions, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
 import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, QuestSpawns, Snapshot } from "../web/src/types.ts";
 
 const REAL_GUIDE = window.ZONE_GUIDE;
@@ -54,6 +54,18 @@ test("suggests zones for the level and faction, best tier first", function sugge
   assert.ok(!ready.includes("Duskwood"), "Alliance-only zones are left out for Horde");
   assert.equal(suggestions.ready[0].tier, "S");
   assert.ok(zoneNames(suggestions.later).includes("Searing Gorge"));
+});
+
+test("a race with its own starting zone gets that one first of the three, every other race the usual list", function suggestsOwnStartingZone() {
+  const { character, snapshot } = freshRoute();
+  function firstThree(factionType: string, raceId: number | undefined): string[] {
+    const player = Object.assign({}, snapshot, { level: 1, factionType: factionType, raceId: raceId });
+    return zoneNames(shownZoneSuggestions(pathSuggestions(character, player, false), false).ready);
+  }
+  assert.deepEqual(firstThree("HORDE", 96), ["Zephras Isle", "Tirisfal Glades", "Durotar"]);
+  assert.deepEqual(firstThree("ALLIANCE", 95), ["Zephras Isle", "Elwynn Forest", "Dun Morogh"]);
+  assert.deepEqual(firstThree("HORDE", 2), ["Tirisfal Glades", "Durotar", "Mulgore"]);
+  assert.deepEqual(firstThree("HORDE", undefined), ["Tirisfal Glades", "Durotar", "Mulgore"]);
 });
 
 test("three zone suggestions show at first, ready zones before later ones, the rest behind Show all", function showsThreeSuggestions() {

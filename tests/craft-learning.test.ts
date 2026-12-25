@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
-import { hasKnownSource, obtainableSources, resetSourceCaches, sourceCost } from "../web/src/sources.ts";
+import { forgetAllEntries } from "../web/src/keyed-cache.ts";
+import { sourceCost } from "../web/src/source-costs.ts";
+import { hasKnownSource, obtainableSources } from "../web/src/sources.ts";
 import { state } from "../web/src/state.ts";
 import { reachProblem } from "../web/src/upgrades.ts";
 import { describeSource, patternReputationText, reachNote, rowPrices } from "../web/src/ui/upgrade-card.ts";
@@ -60,7 +62,7 @@ function wayOf(craft: CraftSource | null): string | null {
 
 function withLeatherworking(snapshot: Snapshot, recipeIds: number[]): void {
   snapshot.professions = [{ name: "Leatherworking", skillPoints: 150, recipeIds: recipeIds }];
-  resetSourceCaches();
+  forgetAllEntries();
 }
 
 test("a craft counts only when its pattern can be had, so a tradable item whose pattern is a rare drop needs a listing to be suggested", function unlearnableCraft() {
@@ -98,19 +100,19 @@ test("a pattern a reputation vendor sells counts only within one standing of wha
   window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, patterns: { [PATTERN]: [576, 5] } };
   window.FOREVER_REPUTATIONS = Object.assign({}, window.FOREVER_REPUTATIONS, { "Timbermaw Hold": { id: 576, side: null } });
   try {
-    resetSourceCaches();
+    forgetAllEntries();
     assert.equal(craftOf(boots, snapshot, character), null);
     assert.deepEqual(reachProblem(boots, snapshot, character, state), { kind: "source-reputation", factionId: 576, tier: 5 });
     state.tsm = tsmPrices({ prices: { [PATTERN]: listed(3000) } });
     assert.equal(wayOf(craftOf(boots, snapshot, character)), "auction", "a pattern listed on the auction house still counts");
     state.tsm = tsmPrices({});
     snapshot.reputations = { 576: 4 };
-    resetSourceCaches();
+    forgetAllEntries();
     assert.equal(wayOf(craftOf(boots, snapshot, character)), "vendor");
     assert.equal(patternReputationText(craftOf(boots, snapshot, character), snapshot), "Pattern: Requires Timbermaw Hold - Honored (you're Friendly)");
   } finally {
     window.FOREVER_VENDOR_REPUTATIONS = undefined;
-    resetSourceCaches();
+    forgetAllEntries();
   }
 });
 
@@ -137,11 +139,11 @@ test("a Favor pattern that needs Honored counts within one standing and says so;
   assert.deepEqual(problem, { kind: "source-reputation", factionId: 2587, tier: 5 });
   assert.equal(reachNote(problem, boots, snapshot), "Requires Durotar Supply and Logistics - Honored (you're Neutral)");
   snapshot.reputations = { 2587: 4 };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(wayOf(craftOf(boots, snapshot, character)), "favor");
   assert.equal(patternReputationText(craftOf(boots, snapshot, character), snapshot), "Pattern: Requires Durotar Supply and Logistics - Honored (you're Friendly)");
   snapshot.reputations = { 2587: 5 };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(patternReputationText(craftOf(boots, snapshot, character), snapshot), "");
 });
 
@@ -151,27 +153,27 @@ test("an Alliance character's Favor pattern needs its standing with the Alliance
   window.FOREVER_FAVOR_ITEMS = { [PATTERN]: { favor: 90, tier: 5 } };
   snapshot.factionType = "ALLIANCE";
   snapshot.reputations = { 2587: 5 };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(craftOf(boots, snapshot, character), null);
   snapshot.reputations = { 2586: 4 };
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(wayOf(craftOf(boots, snapshot, character)), "favor");
 });
 
 test("a recipe you or an alt already know counts whatever its pattern takes, but a bind-on-pickup craft only when you know it yourself", function knownRecipes() {
   const tradable = tradeBoots("ON_EQUIP");
   const { character, snapshot } = setUpPattern(tradable);
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", level: 200, maxLevel: 225, recipeIds: [RECIPE] }] })]);
-  resetSourceCaches();
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", recipeIds: [RECIPE] }] })]);
+  forgetAllEntries();
   const craft = craftOf(tradable, snapshot, character);
   assert.equal(wayOf(craft), "known");
   assert.equal(describeSource(craft as CraftSource), "Crafted: Leatherworking");
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { ruleset: "PvP", professions: [{ name: "Leatherworking", level: 200, maxLevel: 225, recipeIds: [RECIPE] }] })]);
-  resetSourceCaches();
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { ruleset: "PvP", professions: [{ name: "Leatherworking", recipeIds: [RECIPE] }] })]);
+  forgetAllEntries();
   assert.equal(craftOf(tradable, snapshot, character), null, "an alt on another auction house can't craft for you");
   const bound = tradeBoots("ON_ACQUIRE");
   window.FOREVER_ITEMS = [bound];
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", level: 200, maxLevel: 225, recipeIds: [RECIPE] }] })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Alt Tanner", { professions: [{ name: "Leatherworking", recipeIds: [RECIPE] }] })]);
   withLeatherworking(snapshot, []);
   assert.equal(craftOf(bound, snapshot, character), null);
   const problem = reachProblem(bound, snapshot, character, state);
@@ -199,14 +201,14 @@ test("a pattern a quest gives counts for a quest the character can take, and for
   withLeatherworking(snapshot, []);
   assert.equal(craftOf(bound, snapshot, character), null, "the quest asks for Leatherworking 225");
   snapshot.professions = [{ name: "Leatherworking", skillPoints: 230, recipeIds: [] }];
-  resetSourceCaches();
+  forgetAllEntries();
   const craft = craftOf(bound, snapshot, character);
   assert.equal(wayOf(craft), "quest");
   assert.equal(describeSource(craft as CraftSource), "Crafted: Leatherworking, pattern from the quest Master of the Wild Leather");
   const tradable = tradeBoots("ON_EQUIP");
   window.FOREVER_ITEMS = [tradable];
   snapshot.professions = [];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(wayOf(craftOf(tradable, snapshot, character)), "quest");
   state.questie = questieDetails({ items: { [PATTERN]: questieItem([], { quests: [patternQuest({ faction: "ALLIANCE" })] }) } });
   assert.equal(craftOf(tradable, snapshot, character), null);
@@ -225,10 +227,10 @@ test("a pattern you hold counts as learnable; on an alt only when it can be mail
   assert.equal(craftOf(bound, snapshot, character), null, "a bind-on-pickup pattern on an alt can't reach you, and the alt can't make bound gear for you");
   const tradable = tradeBoots("ON_EQUIP");
   window.FOREVER_ITEMS = [tradable];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(wayOf(craftOf(tradable, snapshot, character)), "held", "the alt can learn it and craft tradable gear for you");
   window.FOREVER_CRAFTING_ITEMS = { [PATTERN]: { name: "Pattern: Trade Boots", quality: "UNCOMMON", icon: null, vendorPrice: 2000 } };
   window.FOREVER_ITEMS = [bound];
-  resetSourceCaches();
+  forgetAllEntries();
   assert.equal(wayOf(craftOf(bound, snapshot, character)), "held", "a pattern that doesn't bind can be mailed to you");
 });

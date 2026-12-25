@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { activeSpec, slotDefinitionByKey } from "../scoring.ts";
-import { sourceCost } from "../sources.ts";
+import { sourceCost } from "../source-costs.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
@@ -123,7 +123,7 @@ interface EmptiedPlan {
 
 export const emptiedPlan = ref<EmptiedPlan | null>(null);
 
-function isPaired(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
+export function isPaired(options: UpgradeOptions | PairedUpgradeOptions): options is PairedUpgradeOptions {
   return "group" in options;
 }
 
@@ -311,7 +311,7 @@ function craftedItemIds(groups: PlanGroup[]): number[] {
   return itemIds;
 }
 
-export function craftAllHref(itemIds: number[]): string {
+function craftAllHref(itemIds: number[]): string {
   return "crafting.html#items=" + itemIds.map(function withQuantity(itemId) {
     return itemId + ":1";
   }).join(",");

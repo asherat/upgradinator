@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { candidateOf, questieDetails, sampleItem, slotOf } from "./helpers/fixtures.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import type { Place, QuestieDetails } from "../web/src/questie.ts";
 import { chooseZone } from "../web/src/route.ts";
 import type { PendingGap } from "../web/src/route.ts";
@@ -91,7 +91,7 @@ function prerequisitesLine(questId: number, prerequisites: number[]): string {
 
 function questDatabase(lines: string[]): QuestieDetails {
   const toc = buildToc(lines);
-  return QUESTIE.buildDetails(toc, [], { 17: "The Barrens" }, []);
+  return buildQuestieDetails(toc, [], { 17: "The Barrens" }, []);
 }
 
 function withCompletedQuests(snapshot: Snapshot, questIds: number[]): Snapshot {
@@ -422,6 +422,15 @@ test("empty levels name the removed zones and offer up to three other zones that
     { zone: EMBERPEAK, classes: "route-gap-option tier-green", text: " Emberpeak from 42 to 46" },
     { zone: GREYWOOD, classes: "route-gap-option tier-grey", text: " Greywood from 42 to 46" }
   ]);
+});
+
+test("a race's own starting zone is the first to fill a gap or empty levels with", function fillsWithOwnStartingZone() {
+  useTestGuide();
+  window.ZONE_GUIDE = { tierOrder: ["S", "A", "B", "C", "D"], zones: [SUNFIELD, EMBERPEAK, Object.assign({}, GREYWOOD, { races: [96] })] };
+  const gap: PendingGap = { zone: "Frostcliff", fromLevel: 46, startLevel: 50 };
+  assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", false, 96).fillers), ["Greywood", "Sunfield", "Emberpeak"]);
+  assert.deepEqual(zoneNames(gapResolverView(gap, [], "HORDE", false, 2).fillers), ["Sunfield", "Emberpeak", "Greywood"]);
+  assert.deepEqual(zoneNames(emptyLevelsView(leg(null, 42, 46), "Frostcliff", "HORDE", false, 96).fillers), ["Greywood", "Sunfield", "Emberpeak"]);
 });
 
 test("starting the next zone earlier warns only when it starts above the empty levels", function startsNextZoneEarlier() {

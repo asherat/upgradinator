@@ -174,10 +174,14 @@ export function dungeonEntrance(dungeonName: string | undefined): DungeonEntranc
   return dungeonEntranceIn(state.questie, dungeonName);
 }
 
+export function coordinatesText(x: number, y: number): string {
+  return "(" + x.toFixed(1) + ", " + y.toFixed(1) + ")";
+}
+
 export function placeForSource(source: PlaceSource): Place {
   const entrance = dungeonEntrance(source.zone);
   if (entrance !== null) {
-    return { zone: entrance.zone, x: entrance.x, y: entrance.y, caption: source.zone + " entrance, " + entrance.zone + " (" + entrance.x.toFixed(1) + ", " + entrance.y.toFixed(1) + ")" };
+    return { zone: entrance.zone, x: entrance.x, y: entrance.y, caption: source.zone + " entrance, " + entrance.zone + " " + coordinatesText(entrance.x, entrance.y) };
   }
   const parentZone = guideZoneOfDungeon(source.zone);
   if (parentZone !== null) {
@@ -191,5 +195,5 @@ export function placeForSource(source: PlaceSource): Place {
     return { zone: source.zone, x: null, y: null, caption: who + source.zone };
   }
   const y = source.y as number;
-  return { zone: source.zone, x: source.x, y: y, caption: who + source.zone + " (" + source.x.toFixed(1) + ", " + y.toFixed(1) + ")" };
+  return { zone: source.zone, x: source.x, y: y, caption: who + source.zone + " " + coordinatesText(source.x, y) };
 }

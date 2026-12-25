@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import "../legacy.ts";
 import { addByName, addItem, searchSuggestions } from "../ui/crafting-page.ts";
 import type { SearchSuggestion } from "../ui/crafting-page.ts";
@@ -15,6 +15,7 @@ const chosen = ref<SearchSuggestion | null>(null);
 const highlighted = ref(-1);
 const isOpen = ref(false);
 const pointed = ref(-1);
+const mouseLeads = ref(false);
 
 const suggestions = computed(function suggestionList() {
   return searchSuggestions(text.value);
@@ -35,6 +36,16 @@ function typed(event: Event): void {
 function pointAt(index: number): void {
   pointed.value = index;
   loadItemData();
+}
+
+function leadWithMouse(): void {
+  mouseLeads.value = true;
+}
+
+function entered(index: number): void {
+  if (mouseLeads.value) {
+    pointAt(index);
+  }
 }
 
 function choose(suggestion: SearchSuggestion): void {
@@ -61,13 +72,19 @@ function add(): void {
   }
 }
 
+function showHighlighted(): void {
+  document.getElementById(view.value.activeOption || "")?.scrollIntoView({ block: "nearest" });
+}
+
 function moveHighlight(step: number): void {
   if (suggestions.value.length === 0) {
     return;
   }
   isOpen.value = true;
+  mouseLeads.value = false;
   highlighted.value = Math.min(suggestions.value.length - 1, Math.max(0, highlighted.value + step));
   pointAt(highlighted.value);
+  nextTick(showHighlighted);
 }
 
 function keyPressed(event: KeyboardEvent): void {
@@ -98,8 +115,8 @@ function closed(): void {
     <span :class="view.iconClasses"><ItemIcon v-if="view.chosenItem" :item="view.chosenItem" size="icon-small" /><AppIcon v-else name="search" /></span>
     <div class="item-search-field">
       <input id="crafting-search" :value="text" type="text" role="combobox" aria-autocomplete="list" aria-controls="crafting-search-list" :aria-expanded="view.showsList" :aria-activedescendant="view.activeOption" placeholder="Type an item name" autocomplete="off" @input="typed" @keydown="keyPressed" @blur="closed">
-      <ul v-if="view.showsList" id="crafting-search-list" class="item-search-list" role="listbox" aria-label="Craftable items">
-        <li v-for="(option, index) in view.options" :id="option.id" :key="option.key" :class="option.classes" role="option" :aria-selected="option.selected" @mouseenter="pointAt(index)" @mousedown.prevent="choose(option.suggestion)">
+      <ul v-if="view.showsList" id="crafting-search-list" class="item-search-list" role="listbox" aria-label="Craftable items" @mousemove="leadWithMouse" @wheel.passive="leadWithMouse">
+        <li v-for="(option, index) in view.options" :id="option.id" :key="option.key" :class="option.classes" role="option" :aria-selected="option.selected" @mouseenter="entered(index)" @mousemove="pointAt(index)" @mousedown.prevent="choose(option.suggestion)">
           <ItemIcon :item="option.icon" size="icon-tiny" />
           <span :class="option.suggestion.qualityClass">{{ option.suggestion.before }}<b>{{ option.suggestion.match }}</b>{{ option.suggestion.after }}</span>
           <span class="item-search-profession">{{ option.suggestion.professions }}</span>

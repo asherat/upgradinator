@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { itemById, itemName } from "../sources.ts";
+import { itemById, itemName } from "../item-catalog.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
 import { dungeonsWithUpgrades, upgradesForAnySpec } from "../upgrades.ts";
 import { findCharacter, saveSettings, selectedCharacter, state } from "../state.ts";

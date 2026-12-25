@@ -3,7 +3,7 @@ import { useFolderScope } from "./folder-data.ts";
 import { enableMapPopovers } from "./ui/map-popover.ts";
 import { readFolderQuietly } from "./ui/folder-actions.ts";
 import { dropFinishedZones } from "./route.ts";
-import { gearQuestieItemIds, gearQuestieQuestIds, itemsInGame } from "./sources.ts";
+import { gearQuestieItemIds, gearQuestieQuestIds, itemsInGame } from "./item-catalog.ts";
 import { restoreAddonCharacters } from "./addon.ts";
 import { loadState, saveSettings, selectedPlayer, selectedPlayerScope, setStatus, state } from "./state.ts";
 import { rankEverySlot, suggestionUpgradeCounts } from "./upgrades.ts";

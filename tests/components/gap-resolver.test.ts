@@ -25,8 +25,8 @@ const calls = vi.hoisted(function sharedCalls() {
 
 vi.mock("../../web/src/ui/route-views.ts", function routeViewsMock() {
   return {
-    gapResolverView: function gapView(gap: PendingGap, legs: RouteLeg[], factionType: string, dungeons: boolean) {
-      calls.viewArguments.push([gap, legs, factionType, dungeons]);
+    gapResolverView: function gapView(gap: PendingGap, legs: RouteLeg[], factionType: string, dungeons: boolean, raceId?: number) {
+      calls.viewArguments.push([gap, legs, factionType, dungeons, raceId]);
       return calls.view;
     }
   };
@@ -40,7 +40,7 @@ vi.mock("../../web/src/ui/route-actions.ts", function routeActionsMock() {
 
 const GapResolver = (await import("../../web/src/components/GapResolver.vue")).default;
 
-const SNAPSHOT: Snapshot = { level: 36, className: "Shaman", factionType: "HORDE", ruleset: "Normal", equipment: {}, professions: [], reputations: {} };
+const SNAPSHOT: Snapshot = { level: 36, className: "Shaman", factionType: "HORDE", raceId: 96, ruleset: "Normal", equipment: {}, professions: [], reputations: {} };
 const GAP: PendingGap = { zone: "Tanaris", fromLevel: 38, startLevel: 40 };
 const LEGS: RouteLeg[] = [{ zone: "Stranglethorn Vale", fromLevel: 30, toLevel: 38 }];
 const DESOLACE: GuideZone = { name: "Desolace", tier: "B", minLevel: 33, maxLevel: 40, faction: "", note: "" };
@@ -79,12 +79,12 @@ test("a gap asks how to close it and offers staying, filler zones, starting earl
     "Start Tanaris early at 38 (quests will be harder)",
     "Cancel"
   ]);
-  expect(calls.viewArguments[0]).toEqual([GAP, LEGS, "HORDE", false]);
+  expect(calls.viewArguments[0]).toEqual([GAP, LEGS, "HORDE", false, 96]);
 });
 
 test("the options are worked out for dungeons when you level in dungeons", function dungeonGap() {
   resolver(true);
-  expect(calls.viewArguments[0]).toEqual([GAP, LEGS, "HORDE", true]);
+  expect(calls.viewArguments[0]).toEqual([GAP, LEGS, "HORDE", true, 96]);
 });
 
 test("staying in the last zone closes the gap without a filler zone", async function stays() {

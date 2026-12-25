@@ -330,10 +330,10 @@ function emptyLevelsQuestion(leg: RouteLeg): string {
   return "Levels " + leg.fromLevel + "–" + leg.toLevel + " are empty (you removed " + removedZonesOf(leg).join(" and ") + "). Where do you want to level instead?";
 }
 
-function emptyLevelsFillers(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean): ZoneFiller[] {
+function emptyLevelsFillers(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean, raceId?: number): ZoneFiller[] {
   const removedZones = removedZonesOf(leg);
   const fillers: ZoneFiller[] = [];
-  for (const zone of nextZoneSuggestions(leg.fromLevel, factionType, nextZone, dungeons).ready) {
+  for (const zone of nextZoneSuggestions(leg.fromLevel, factionType, nextZone, dungeons, raceId).ready) {
     if (removedZones.indexOf(zone.name) === -1 && fillers.length < FILLER_ZONES_SHOWN) {
       fillers.push(zoneFiller(zone, " " + zone.name + " from " + leg.fromLevel + " to " + leg.toLevel));
     }
@@ -350,10 +350,10 @@ function emptyLevelsEarlyText(leg: RouteLeg, nextZone: string, factionType: stri
   return text;
 }
 
-export function emptyLevelsView(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean): EmptyLevelsView {
+export function emptyLevelsView(leg: RouteLeg, nextZone: string, factionType: string, dungeons: boolean, raceId?: number): EmptyLevelsView {
   return {
     question: emptyLevelsQuestion(leg),
-    fillers: emptyLevelsFillers(leg, nextZone, factionType, dungeons),
+    fillers: emptyLevelsFillers(leg, nextZone, factionType, dungeons, raceId),
     startEarlyText: emptyLevelsEarlyText(leg, nextZone, factionType)
   };
 }
@@ -365,9 +365,9 @@ function stayInZoneText(gap: PendingGap, lastZone: string | null): string {
   return "Stay in " + lastZone + " until " + gap.startLevel;
 }
 
-function gapFillerChoices(gap: PendingGap, lastZone: string | null, factionType: string, dungeons: boolean): ZoneFiller[] {
+function gapFillerChoices(gap: PendingGap, lastZone: string | null, factionType: string, dungeons: boolean, raceId?: number): ZoneFiller[] {
   const fillers: ZoneFiller[] = [];
-  for (const zone of nextZoneSuggestions(gap.fromLevel, factionType, lastZone, dungeons).ready.slice(0, FILLER_ZONES_SHOWN)) {
+  for (const zone of nextZoneSuggestions(gap.fromLevel, factionType, lastZone, dungeons, raceId).ready.slice(0, FILLER_ZONES_SHOWN)) {
     fillers.push(zoneFiller(zone, " Fill " + gap.fromLevel + "–" + gap.startLevel + " in " + zone.name));
   }
   return fillers;
@@ -381,12 +381,12 @@ function gapEarlyText(gap: PendingGap, factionType: string): string {
   return "Start " + gap.zone + " early at " + gap.fromLevel + " (quests will be harder)";
 }
 
-export function gapResolverView(gap: PendingGap, legs: RouteLeg[], factionType: string, dungeons: boolean): GapResolverView {
+export function gapResolverView(gap: PendingGap, legs: RouteLeg[], factionType: string, dungeons: boolean, raceId?: number): GapResolverView {
   const lastZone = lastZoneOf(legs);
   return {
     question: gap.zone + " starts at level " + gap.startLevel + ", but your path reaches " + gap.fromLevel + ". How do you want to close the gap?",
     stayText: stayInZoneText(gap, lastZone),
-    fillers: gapFillerChoices(gap, lastZone, factionType, dungeons),
+    fillers: gapFillerChoices(gap, lastZone, factionType, dungeons, raceId),
     earlyText: gapEarlyText(gap, factionType)
   };
 }

@@ -4,7 +4,12 @@ import { activeSpec, bestOwnedSuffixVariant, canUseItem, characterSpecs, charact
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
-import { cheapestCost, dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isFreeSource, isGroupQuest, isQuestOrDrop, isReputationWithinReach, isWithinGoldLimit, itemDungeons, itemUsableLevel, meetsReputation, obtainableSources, onlySkippedDungeons, ownedSuffixes, questLogQuests, sourceCost, sourcesForCharacter, unmetNeed } from "./sources.ts";
+import { itemUsableLevel } from "./item-levels.ts";
+import { ownedSuffixes } from "./owned-gear.ts";
+import { questLogQuests } from "./quest-access.ts";
+import { isReputationWithinReach, meetsReputation } from "./reputations.ts";
+import { cheapestCost, isFreeSource, sourceCost } from "./source-costs.ts";
+import { dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isQuestOrDrop, isWithinGoldLimit, itemDungeons, obtainableSources, onlySkippedDungeons, sourcesForCharacter, unmetNeed } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, SourceType, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
@@ -696,7 +701,7 @@ function isUsableNow(candidate: Candidate, snapshot: Snapshot): boolean {
 }
 
 function isEasyQuest(source: ItemSource, usableLevel: number, context: PathContext): boolean {
-  if (!levelsInDungeons(context.character) && isGroupQuest(source)) {
+  if (!levelsInDungeons(context.character) && isGroupQuest(source, context.snapshot, context.folder)) {
     return false;
   }
   if (!countsOnlyPathSources(context.character)) {

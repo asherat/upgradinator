@@ -2,7 +2,10 @@ import "../legacy.ts";
 import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
 import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, shareBaseline, slotShare, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
-import { averageMaterialCost, cheapestCost, isBuyableOnAuctionHouse, isLevelEstimated, itemUsableLevel, learningPrice, meetsReputation, obtainableSources, questsThenDrops, reputationNeedText, reputationRequirementText, unmetLearningReputation } from "../sources.ts";
+import { isLevelEstimated, itemUsableLevel } from "../item-levels.ts";
+import { meetsReputation, reputationNeedText, reputationRequirementText, unmetLearningReputation } from "../reputations.ts";
+import { averageMaterialCost, cheapestCost, learningPrice } from "../source-costs.ts";
+import { isBuyableOnAuctionHouse, obtainableSources, questsThenDrops } from "../sources.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import type { CraftLearning } from "../craft-learning.ts";
 import { favorNote, learningTitle, patternText } from "./craft-pattern.ts";
@@ -13,7 +16,7 @@ import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
 import { factionLetterOf, formatMoney, isListed, priceFor, qualityClass, unitCost } from "../prices.ts";
-import { CREATURE_RANK, QUESTIE } from "../questie.ts";
+import { CREATURE_RANK, questStarterFor } from "../questie.ts";
 import { selectedPlayer, snapshotOf, state } from "../state.ts";
 import { itemTypeText, statLabel, withItemType } from "./tooltip.ts";
 import type { Tooltip, TooltipLine } from "./tooltip.ts";
@@ -460,7 +463,7 @@ export function sourcePlace(source: ItemSource): PlaceOnMap | null {
     if (state.questie === null || !state.questie.reader || source.questId === undefined) {
       return null;
     }
-    const starter = QUESTIE.questStarterFor(state.questie, source.questId, selectedSideLetter());
+    const starter = questStarterFor(state.questie, source.questId, selectedSideLetter());
     if (starter === null || !starter.zone) {
       return null;
     }

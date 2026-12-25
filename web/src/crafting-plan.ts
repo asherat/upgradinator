@@ -8,6 +8,8 @@ import { entriesFor, keyedCache } from "./keyed-cache.ts";
 export const MAX_RECIPE_DEPTH = 6;
 export const INVENTORY_PLACES: ("bags" | "bank" | "mail")[] = ["bags", "bank", "mail"];
 
+export const PLACE_NAMES: Record<string, string> = { bags: "bags", bank: "bank", mail: "mailbox" };
+
 export interface Recipe {
   id: number;
   profession: string;
@@ -43,8 +45,6 @@ export interface Offer {
 
 interface InventoryProfession {
   name: string;
-  level: number;
-  maxLevel: number;
   recipeIds: number[];
 }
 
@@ -71,7 +71,6 @@ export interface UnboundGear {
 
 export interface Inventory {
   characters: Record<string, InventoryCharacter>;
-  modifiedAt: number;
 }
 
 export interface Supply {
@@ -79,6 +78,7 @@ export interface Supply {
   questie: QuestieDetails | null;
   factionLetter: string;
   barteringRank: number;
+  reputations: Record<string, number>;
   stock: InventoryCharacter[];
   disenchant: DisenchantTable | null;
   hasEnchanter: boolean;
@@ -86,7 +86,7 @@ export interface Supply {
 }
 
 export function supplyInputs(supply: Supply): unknown[] {
-  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.disenchant, supply.hasEnchanter, supply.usesCooldowns];
+  const inputs: unknown[] = [supply.tsm, supply.questie, supply.factionLetter, supply.barteringRank, supply.reputations, supply.disenchant, supply.hasEnchanter, supply.usesCooldowns];
   return inputs.concat(supply.stock);
 }
 
@@ -134,7 +134,7 @@ export interface PlanNode {
   stockOwner: string | null;
 }
 
-export type CrafterLookup = (recipe: Recipe) => string | null;
+export type CrafterLookup = (recipe: Recipe, consumer: string | null) => string | null;
 
 function noOtherCrafter(): string | null {
   return null;
@@ -440,7 +440,7 @@ function isBetterRecipe(option: CheapestRecipe, best: CheapestRecipe | null, sup
 
 function cheapestRecipe(itemId: number, depth: number, path: number[], supply: Supply): CheapestRecipe | null {
   const recipes = recipesByItem().get(itemId);
-  if (!recipes || depth >= MAX_RECIPE_DEPTH || path.indexOf(itemId) !== -1) {
+  if (!recipes || !canStillCraft(itemId, depth, path)) {
     return null;
   }
   const nextPath = path.concat([itemId]);
@@ -649,7 +649,7 @@ interface Planning {
 function craftRemainder(node: PlanNode, remaining: number, recipe: Recipe, depth: number, path: number[], planning: Planning): void {
   node.recipe = recipe;
   node.craftCount = Math.ceil(remaining / recipe.quantity);
-  node.crafter = planning.options.crafters(recipe) || node.stockOwner;
+  node.crafter = planning.options.crafters(recipe, node.stockOwner);
   const nextPath = path.concat([node.itemId]);
   for (const reagent of recipe.reagents) {
     const market = materialMarket(reagent[0], depth + 1, nextPath, planning.supply);
@@ -826,6 +826,10 @@ function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity
   return "craft";
 }
 
+function isBoughtForOwner(recipe: Recipe, owner: string | null, options: PlanOptions): boolean {
+  return owner !== null && options.crafters(recipe, owner) === null;
+}
+
 function planNode(itemId: number, quantity: number, market: ItemMarket, depth: number, path: number[], owner: string | null, planning: Planning): PlanNode {
   const available = stockAvailable(planning.pool, itemId);
   const known = nodeRecipe(itemId, market, depth, path, planning.supply);
@@ -844,7 +848,7 @@ function planNode(itemId: number, quantity: number, market: ItemMarket, depth: n
   if (remaining === 0) {
     return node;
   }
-  if (howToGetRest === "craft") {
+  if (howToGetRest === "craft" && !isBoughtForOwner(known.recipe as Recipe, owner, planning.options)) {
     craftRemainder(node, remaining, known.recipe as Recipe, depth, path, planning);
     return node;
   }

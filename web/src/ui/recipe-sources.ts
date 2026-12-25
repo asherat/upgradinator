@@ -2,11 +2,12 @@ import { toRaw } from "vue";
 import "../legacy.ts";
 import { craftingItem } from "../crafting-plan.ts";
 import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
-import { ownFactionLetter } from "./price-scope.ts";
+import { patternReputation, reputationNeedText, unmetReputation } from "../reputations.ts";
+import { crafterReputations, ownFactionLetter } from "./price-scope.ts";
 import type { Holding, Recipe } from "../crafting-plan.ts";
 import type { MailedPattern } from "../profession-tallies.ts";
 import { placeLabel } from "./inventory-text.ts";
-import { placeForSource } from "./map-popover.ts";
+import { coordinatesText, placeForSource } from "./map-popover.ts";
 import { WOWHEAD_URL, isVendorSourceFor } from "../prices.ts";
 import { isDropOfOwnSide } from "../sources.ts";
 import { state } from "../state.ts";
@@ -52,7 +53,7 @@ function placedOnMap(line: RecipeSourceLine, attributes: MapAttributes): RecipeS
 function lineAt(line: RecipeSourceLine, source: { zone: string; x: number | null; y: number | null; npc?: string }): RecipeSourceLine {
   const place = placeForSource(source);
   if (place.x !== null && place.y !== null) {
-    line.coordinates = " (" + place.x.toFixed(1) + ", " + place.y.toFixed(1) + ")";
+    line.coordinates = " " + coordinatesText(place.x, place.y);
   }
   return placedOnMap(line, mapTargetAttributes(place.zone, place.x, place.y, place.caption));
 }
@@ -133,6 +134,16 @@ export function recipeSource(recipe: Recipe, namesThePattern: boolean): RecipeSo
     label = craftingItem(pattern).name;
   }
   return teachingItemSource(pattern, label);
+}
+
+export function vendorPatternSource(recipe: Recipe, patternId: number): RecipeSourceView {
+  const source = recipeSource(recipe, false);
+  const standings = { reputations: crafterReputations() };
+  const unmet = unmetReputation(patternReputation(patternId), standings);
+  if (unmet === null) {
+    return source;
+  }
+  return { text: reputationNeedText(unmet.factionId, unmet.tier, standings), lines: source.lines };
 }
 
 function teachingItemSource(itemId: number, label: string): RecipeSourceView {

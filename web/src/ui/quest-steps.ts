@@ -1,10 +1,10 @@
 import "../legacy.ts";
-import { chainProgress, characterChainSteps, completedQuests, isQuestieConnected, takeableSteps } from "../sources.ts";
+import { chainProgress, characterChainSteps, completedQuests, isQuestieConnected, takeableSteps } from "../quest-access.ts";
 import type { Snapshot } from "../types.ts";
 import type { ChainStep, Place, QuestieDetails } from "../questie.ts";
 import { hasMap, mapTargetAttributes } from "./map-target.ts";
 import type { MapAttributes } from "./map-target.ts";
-import { placeForSource } from "./map-popover.ts";
+import { coordinatesText, placeForSource } from "./map-popover.ts";
 import { WOWHEAD_URL } from "../prices.ts";
 import { setStatus } from "../state.ts";
 
@@ -98,7 +98,7 @@ function questPlaceCoordinates(place: Place | null): string {
   if (place === null || place.x === null || place.y === null) {
     return "";
   }
-  return "(" + place.x.toFixed(1) + ", " + place.y.toFixed(1) + ")";
+  return coordinatesText(place.x, place.y);
 }
 
 export function questPlaceView(place: Place | null): QuestPlaceView {

@@ -2,7 +2,7 @@ import "../legacy.ts";
 import { craftingItem, isBindOnPickup, recipesByItem } from "../crafting-plan.ts";
 import { formatMoney, qualityClass } from "../prices.ts";
 import { recipeLevels } from "../profession-recipes.ts";
-import { itemById } from "../sources.ts";
+import { itemById } from "../item-catalog.ts";
 import type { Item } from "../types.ts";
 import { hasItemData, itemData } from "./item-data.ts";
 import { statLabel, withItemType } from "./tooltip.ts";

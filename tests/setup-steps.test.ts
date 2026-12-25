@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
+import { asHandle, fakeFolder, notFound } from "./helpers/fake-folder.ts";
 import { checkSetupAgain, connectSetupFolder, recheckSetupOnReturn, setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import { connectFolder, disconnectFolder, refreshFolderData } from "../web/src/ui/folder-actions.ts";
@@ -124,40 +125,6 @@ test("coming back to the tab or clicking into the browser reads the folder again
   Reflect.deleteProperty(window, "addEventListener");
 });
 
-interface FakeFolder {
-  kind: "directory";
-  name: string;
-  queryPermission(): Promise<string>;
-  requestPermission?(): Promise<string>;
-  getDirectoryHandle(childName: string): Promise<FakeFolder>;
-  getFileHandle(): Promise<never>;
-  values(): AsyncGenerator<FakeFolder>;
-}
-
-function fakeFolder(name: string, children: FakeFolder[]): FakeFolder {
-  return {
-    kind: "directory",
-    name: name,
-    queryPermission: async function granted() {
-      return "granted";
-    },
-    getDirectoryHandle: async function child(childName: string) {
-      for (const candidate of children) {
-        if (candidate.name === childName) {
-          return candidate;
-        }
-      }
-      throw Object.assign(new Error("not found"), { name: "NotFoundError" });
-    },
-    getFileHandle: async function noFile(): Promise<never> {
-      throw Object.assign(new Error("not found"), { name: "NotFoundError" });
-    },
-    values: async function* none() {
-      yield* [];
-    }
-  };
-}
-
 test("the folder step uses the folder already chosen when the game is in it, and opens the picker otherwise", async function connectsStoredFolder() {
   setUp();
   let pickerOpened = 0;
@@ -168,13 +135,13 @@ test("the folder step uses the folder already chosen when the game is in it, and
     throw cancelled;
   };
   WOW_FOLDER.loadHandle = async function storedGameFolder() {
-    return fakeFolder("World of Warcraft", [fakeFolder("WTF", [])]) as unknown as FileSystemDirectoryHandle;
+    return asHandle(fakeFolder("World of Warcraft", { WTF: fakeFolder("WTF", {}) }));
   };
   await connectSetupFolder();
   assert.equal(pickerOpened, 0);
   assert.equal(setupStepsView().steps[0].isDone, true);
   WOW_FOLDER.loadHandle = async function storedOtherFolder() {
-    return fakeFolder("Documents", []) as unknown as FileSystemDirectoryHandle;
+    return asHandle(fakeFolder("Documents", {}));
   };
   await connectSetupFolder();
   assert.equal(pickerOpened, 1);
@@ -189,7 +156,7 @@ test("a tool page's Connect asks Chrome again for the folder it knows, instead o
   };
   const statusLine = { textContent: "", dataset: {} };
   globalThis.document = { getElementById: function findStatusLine() { return statusLine; } } as unknown as Document;
-  const stored = fakeFolder("World of Warcraft", [fakeFolder("WTF", [])]);
+  const stored = fakeFolder("World of Warcraft", { WTF: fakeFolder("WTF", {}) });
   let asked = 0;
   stored.queryPermission = async function askAgain() {
     return "prompt";
@@ -199,7 +166,7 @@ test("a tool page's Connect asks Chrome again for the folder it knows, instead o
     return "granted";
   };
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return stored as unknown as FileSystemDirectoryHandle;
+    return asHandle(stored);
   };
   let answer = "denied";
   stored.requestPermission = async function answered() {
@@ -228,13 +195,13 @@ test("a tool page's Connect asks Chrome again for the folder it knows, instead o
 
 test("after the game moved, setup asks for the folder again, and a tool page's Refresh never says prices were updated", async function movedGameFolder() {
   const state = setUp();
-  const moved = fakeFolder("_forever_", []);
+  const moved = fakeFolder("_forever_", {});
   moved.values = async function* gone() {
     yield* [];
-    throw Object.assign(new Error("not found"), { name: "NotFoundError" });
+    throw notFound();
   };
   WOW_FOLDER.loadHandle = async function storedFolder() {
-    return moved as unknown as FileSystemDirectoryHandle;
+    return asHandle(moved);
   };
   const statusLine = { textContent: "", dataset: {} as Record<string, string> };
   globalThis.document = { getElementById: function findStatusLine() { return statusLine; } } as unknown as Document;
@@ -250,7 +217,7 @@ test("a refused folder is said once: in the status bar on a page without setup, 
   const state = setUp();
   state.snapshots = {};
   window.showDirectoryPicker = async function wrongFolder(): Promise<FileSystemDirectoryHandle> {
-    return fakeFolder("Documents", []) as unknown as FileSystemDirectoryHandle;
+    return asHandle(fakeFolder("Documents", {}));
   };
   WOW_FOLDER.loadHandle = async function noFolder() {
     return null;

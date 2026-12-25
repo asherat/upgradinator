@@ -113,7 +113,7 @@ SIMULATOR_STAT_NAMES = {
     "17": "HIT_RATING", "18": "CRIT_RATING", "19": "HASTE_RATING", "21": "EXPERTISE_RATING", "22": "DEFENSE_SKILL_RATING",
     "23": "BLOCK_RATING", "24": "BLOCK_VALUE", "25": "DODGE_RATING", "26": "PARRY_RATING", "28": "EXTRA_ARMOR",
     "31": "MANA_REGENERATION", "32": "ARCANE_RESISTANCE", "33": "FIRE_RESISTANCE", "34": "FROST_RESISTANCE",
-    "35": "NATURE_RESISTANCE", "36": "SHADOW_RESISTANCE",
+    "35": "NATURE_RESISTANCE", "36": "SHADOW_RESISTANCE", "37": "BONUS_STAT_PHYSICAL_DAMAGE_DONE", "39": "HEALTH_REGEN",
 }
 SIMULATOR_QUALITIES = {1: "COMMON", 2: "UNCOMMON", 3: "RARE", 4: "EPIC", 5: "LEGENDARY"}
 SIMULATOR_BINDINGS = {1: "ON_ACQUIRE", 2: "ON_EQUIP", 3: "ON_USE", 4: "QUEST"}
@@ -1291,15 +1291,18 @@ def instance_dungeons(instance, tuning_level, part_levels):
     return [{"name": instance, "minLevel": min(part_levels.values(), default=tuning_level)}]
 
 
-def build_dungeons(hidden_gear):
-    area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
-    area_ids = {}
-    for area in area_index.get("areas", []):
-        area_ids.setdefault(area["name"], []).append(area["id"])
+def raids_only_the_group_finder_lists(group_finder_rows, listed, area_ids):
+    raids = []
+    for name, rows in group_finder_rows.items():
+        if name not in listed and name in area_ids and rows[0]["GroupFinderCategoryID"] == GROUP_FINDER_RAID_CATEGORY:
+            raids.append(name)
+    return raids
+
+
+def dungeon_instances(group_finder_rows, area_ids):
     tuning_levels = {}
     for row in wago_table("ContentTuning"):
         tuning_levels[row["ID"]] = int(row["MinLevelSquish"])
-    group_finder_rows = group_finder_rows_by_instance()
     instances = {}
     for row in wago_table("LFGDungeons"):
         if row["TypeID"] != DUNGEON_FINDER_INSTANCE_TYPE:
@@ -1309,9 +1312,20 @@ def build_dungeons(hidden_gear):
         if name not in instances:
             instances[name] = {"level": level, "faction": DUNGEON_FACTIONS.get(row["Faction"])}
         instances[name]["level"] = min(instances[name]["level"], level)
+    for name in raids_only_the_group_finder_lists(group_finder_rows, instances, area_ids):
+        instances[name] = {"level": MAX_REQUIRED_LEVEL, "faction": None}
+    return instances
+
+
+def build_dungeons(hidden_gear):
+    area_index = cached_get("quest-area-index", "/data/wow/quest/area/index")
+    area_ids = {}
+    for area in area_index.get("areas", []):
+        area_ids.setdefault(area["name"], []).append(area["id"])
+    group_finder_rows = group_finder_rows_by_instance()
     dungeons = []
     dungeon_areas = []
-    for name, instance in instances.items():
+    for name, instance in dungeon_instances(group_finder_rows, area_ids).items():
         areas = [name] + DUNGEON_EXTRA_AREAS.get(name, [])
         dungeon_areas.extend(areas)
         quest_ids = sorted(set(area_quest_ids(areas, area_ids) + hidden_quest_ids(hidden_gear, areas)))

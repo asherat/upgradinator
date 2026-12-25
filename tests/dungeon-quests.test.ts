@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { abbeyParts } from "./helpers/fixtures.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import { questsBeforeDungeon } from "../web/src/dungeon-quests.ts";
 
@@ -38,7 +38,7 @@ function questDatabase(): QuestieDetails {
     ...quest(9, { 1: "Alliance Only", 4: 40, 5: 44, 6: ALLIANCE_RACES, 17: 1176 }, 10)
   ];
   const toc = buildToc(lines);
-  return QUESTIE.buildDetails(toc, [], ZONES, [1, 2, 3, 4, 5, 9]);
+  return buildQuestieDetails(toc, [], ZONES, [1, 2, 3, 4, 5, 9]);
 }
 
 test("a dungeon on the path counts the quests to pick up outside before going, and where", function countsQuestsFirst() {
@@ -58,9 +58,28 @@ test("a quest with a giver per side is picked up at the character's own side's",
     tocLine("Quest-1-S", encodeBase64({ 1: "Library Errand", 4: 40, 5: 44, 17: 1176 })),
     tocLine("Quest-1-2", encodeBase64([[10, 11]]))
   ];
-  const database = QUESTIE.buildDetails(buildToc(lines), [], Object.assign({ 440: "Tanaris" }, ZONES), [1]);
+  const database = buildQuestieDetails(buildToc(lines), [], Object.assign({ 440: "Tanaris" }, ZONES), [1]);
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database), { count: 1, places: ["The Barrens"] });
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, Object.assign({}, snapshot, { factionType: "ALLIANCE" }), database), { count: 1, places: ["Tanaris"] });
+});
+
+test("a quest given in the other side's capital isn't counted, unless the dungeon's entrance is in that city", function skipsOtherSidesCapital() {
+  const { snapshot } = resetPlanner();
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1, 2] }];
+  const lines = [
+    ...giver(10, "City Giver", 1657),
+    ...giver(11, "Outside Giver", 17),
+    ...quest(1, { 1: "City Quest", 4: 40, 5: 44, 17: 1176 }, 10),
+    ...quest(2, { 1: "Outside Quest", 4: 40, 5: 44, 17: 1176 }, 11)
+  ];
+  const database = buildQuestieDetails(buildToc(lines), [], Object.assign({ 1657: "Darnassus" }, ZONES), [1, 2]);
+  const alliance = Object.assign({}, snapshot, { factionType: "ALLIANCE" });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database), { count: 1, places: ["The Barrens"] });
+  assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, alliance, database), { count: 2, places: ["Darnassus", "The Barrens"] });
+  database.dungeonEntrances = { "Zul'Farrak": { zone: "Tanaris", x: 38, y: 20 } };
+  assert.equal(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database).count, 1);
+  database.dungeonEntrances = { "Zul'Farrak": { zone: "Darnassus", x: 38, y: 20 } };
+  assert.equal(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database).count, 2);
 });
 
 function carrying(questIds: number[]): { questId: number; complete: boolean }[] {
@@ -103,7 +122,7 @@ test("a carried step counts as taken: the next of several needed steps counts, a
     ...quest(4, { 1: "Needs Either", 4: 40, 5: 44, 17: 1176 }, 10),
     tocLine("Quest-4-13", encodeBase64([5, 6]))
   ];
-  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [1, 4]);
+  const database = buildQuestieDetails(buildToc(lines), [], ZONES, [1, 4]);
   const state = Object.assign({}, snapshot, { completedQuestIds: [6], questLog: carrying([2, 4]) });
   window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, state, database), { count: 1, places: ["The Barrens"] });
@@ -120,7 +139,7 @@ test("a carried quest done inside the dungeon unlocks the next step only once it
     ...quest(2, { 1: "Follow-up", 4: 40, 5: 44, 17: 1176 }, 10),
     tocLine("Quest-2-12", encodeBase64([1]))
   ];
-  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [1, 2]);
+  const database = buildQuestieDetails(buildToc(lines), [], ZONES, [1, 2]);
   const unfinished = Object.assign({}, snapshot, { questLog: [{ questId: 1, complete: false }] });
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, unfinished, database), { count: 0, places: [] });
   const finished = Object.assign({}, snapshot, { questLog: [{ questId: 1, complete: true }] });
@@ -138,7 +157,7 @@ test("a carried quest done in another dungeon opens nothing until complete", fun
     tocLine("Quest-22-12", encodeBase64([21])),
     ...quest(30, { 1: "Main Quest", 4: 40, 5: 44, 17: 1176 }, 10)
   ];
-  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [20, 22, 30]);
+  const database = buildQuestieDetails(buildToc(lines), [], ZONES, [20, 22, 30]);
   window.FOREVER_DUNGEONS = [
     { name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [22, 30] },
     { name: "Maraudon", minLevel: 42, areas: ["Maraudon"], questIds: [20] }
@@ -158,7 +177,7 @@ test("a carried breadcrumb doesn't hide the dungeon quest it leads to", function
     ...quest(40, { 1: "Main Quest", 4: 40, 5: 44, 17: 1176 }, 10),
     tocLine("Quest-40-16", encodeBase64([41]))
   ];
-  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [40]);
+  const database = buildQuestieDetails(buildToc(lines), [], ZONES, [40]);
   const state = Object.assign({}, snapshot, { questLog: carrying([41]) });
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, state, database), { count: 1, places: ["The Barrens"] });
 });
@@ -167,7 +186,7 @@ test("a dungeon quest the character can't take yet, for want of reputation, isn'
   const { snapshot } = resetPlanner();
   window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [1] }];
   const lines = [...giver(10, "Outside Giver", 17), ...quest(1, { 1: "Revered Quest", 4: 40, 5: 44, 17: 1176 }, 10), tocLine("Quest-1-19", encodeBase64([87, 21000]))];
-  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [1]);
+  const database = buildQuestieDetails(buildToc(lines), [], ZONES, [1]);
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database), { count: 0, places: [] });
   const honored = Object.assign({}, snapshot, { reputations: { 87: 5 } });
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, honored, database), { count: 1, places: ["The Barrens"] });
@@ -184,7 +203,7 @@ test("a dungeon quest with an either-or first step counts the step the character
     ...quest(1, { 1: "Dungeon Quest", 4: 40, 5: 44, 17: 1176 }, 10),
     tocLine("Quest-1-13", encodeBase64([2, 3]))
   ];
-  const database = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [1]);
+  const database = buildQuestieDetails(buildToc(lines), [], ZONES, [1]);
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, database), { count: 1, places: ["The Barrens"] });
 });
 
@@ -216,7 +235,7 @@ function abbeyDatabase(): QuestieDetails {
     ...abbeyQuest(25, [201], [24])
   ];
   const toc = buildToc(lines);
-  return QUESTIE.buildDetails(toc, [], ABBEY_ZONES, [21, 22, 23, 24, 25]);
+  return buildQuestieDetails(toc, [], ABBEY_ZONES, [21, 22, 23, 24, 25]);
 }
 
 function useAbbey(): void {
@@ -247,6 +266,6 @@ test("either-or first steps count as one step, so a dungeon quest with three way
     ...quest(23, { 1: "Way Three", 4: 40, 5: 44, 17: 17 }, 10),
     tocLine("Quest-23-16", encodeBase64([21, 22]))
   ];
-  const questie = QUESTIE.buildDetails(buildToc(lines), [], ZONES, [20]);
+  const questie = buildQuestieDetails(buildToc(lines), [], ZONES, [20]);
   assert.deepEqual(questsBeforeDungeon("Zul'Farrak", 46, snapshot, questie), { count: 1, places: ["The Barrens"] });
 });

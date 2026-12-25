@@ -1,4 +1,4 @@
-function toBase32(value: number): string {
+export function toBase32(value: number): string {
   return value.toString(32).toUpperCase();
 }
 

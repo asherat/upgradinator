@@ -1,6 +1,9 @@
 import "../legacy.ts";
 import { activeSpec, specPreset } from "../scoring.ts";
-import { firstCraftSource, isOwnedSource, questLogQuests, questMaterialsPrice, skippableDungeons, unskippedSources } from "../sources.ts";
+import { firstCraftSource } from "../craft-access.ts";
+import { questLogQuests } from "../quest-access.ts";
+import { questMaterialsPrice } from "../source-costs.ts";
+import { isOwnedSource, skippableDungeons, unskippedSources } from "../sources.ts";
 import { formatMoney } from "../prices.ts";
 import { state } from "../state.ts";
 import type { Candidate, Character, Item, ItemSource, SlotDefinition, Snapshot } from "../types.ts";

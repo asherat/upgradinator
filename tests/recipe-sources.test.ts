@@ -5,12 +5,12 @@ import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { questieDetails, questieItem } from "./helpers/fixtures.ts";
 import { defaultCraftingList } from "../web/src/crafting-plan.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
-import { QUESTIE } from "../web/src/questie.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import type { ItemSource } from "../web/src/types.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
-import { recipeSource, recipeTrainerSource, trainerSource, visitableTrainerIds } from "../web/src/ui/recipe-sources.ts";
+import { recipeSource, recipeTrainerSource, trainerSource, vendorPatternSource, visitableTrainerIds } from "../web/src/ui/recipe-sources.ts";
 import type { RecipeSourceView } from "../web/src/ui/recipe-sources.ts";
 
 const PATTERN = 5577;
@@ -56,7 +56,7 @@ function prefixes(view: RecipeSourceView): string[] {
 
 function questieFromToc(lines: string[], itemIds: number[]): QuestieDetails {
   const toc = buildToc(lines);
-  return QUESTIE.buildDetails(toc, itemIds, ZONES, []);
+  return buildQuestieDetails(toc, itemIds, ZONES, []);
 }
 
 test("a pattern sold by a vendor names the pattern, the vendor with a Wowhead link, the zone and the spot on the map", function patternFromVendor() {
@@ -108,6 +108,27 @@ test("a vendor of your own side sells a pattern but never drops it", function ow
   const lines = prefixes(recipeSource(PATTERN_RECIPE, true));
   assert.equal(lines.length, 1);
   assert.match(lines[0], /sold by Torvan Ashgrip/);
+});
+
+test("a vendor's pattern that needs a standing you don't have yet says so", function vendorPatternStanding() {
+  const state = setUp();
+  window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: {}, patterns: { [PATTERN]: [576, 5] } };
+  window.FOREVER_REPUTATIONS = { "Timbermaw Hold": { id: 576, side: null } };
+  try {
+    patternSoldBy(state, [vendor(1, "Quartermaster", "Tanaris", "AH")]);
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Timbermaw Hold - Honored (you're Neutral)");
+    window.FOREVER_VENDOR_REPUTATIONS = { items: {}, templates: { 1254: [749, "Hydraxian Waterlords"] }, patterns: { [PATTERN]: [749, 6] } };
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Hydraxian Waterlords - Revered (you're Neutral)");
+    window.FOREVER_VENDOR_REPUTATIONS.patterns = { [PATTERN]: [576, 5] };
+    state.snapshots["test-hero"].reputations = { 576: 4 };
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "Requires Timbermaw Hold - Honored (you're Friendly)");
+    assert.deepEqual(prefixes(vendorPatternSource(PATTERN_RECIPE, PATTERN)), ["Sold by Quartermaster in Tanaris (45.0, 58.0)"]);
+    state.snapshots["test-hero"].reputations = { 576: 5 };
+    assert.equal(vendorPatternSource(PATTERN_RECIPE, PATTERN).text, "");
+  } finally {
+    window.FOREVER_VENDOR_REPUTATIONS = undefined;
+    window.FOREVER_REPUTATIONS = undefined;
+  }
 });
 
 test("only the first two places that teach a recipe are listed, numbered from 0", function twoPlacesAtMost() {

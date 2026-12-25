@@ -64,7 +64,8 @@ test("sources without a link are described in words", function describesSources(
 
 test("a stat without a label of its own is spelled out from its key", function statLabels() {
   assert.equal(statLabel("AGILITY"), "Agility");
-  assert.equal(statLabel("BONUS_STAT_ARCANE_DAMAGE_DONE"), "Bonus stat arcane damage done");
+  assert.equal(statLabel("BONUS_STAT_ARCANE_DAMAGE_DONE"), "Arcane damage");
+  assert.equal(statLabel("BONUS_STAT_ATTACK_POWER_VS_BEAST"), "Attack power vs beast");
 });
 
 test("the comparison tooltip shows each stat of the upgrade with its difference to what you wear, and what you'd lose", function comparesStats() {
