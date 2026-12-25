@@ -23,16 +23,12 @@ function iconOf(fields: Partial<Item>) {
   return mount(ItemIcon, { props: { item: item, size: "large" } });
 }
 
-test("an item from the simulator gets its icon from Blizzard by name", function iconByName() {
-  expect(iconOf({ iconName: "inv_axe_02" }).find("img").attributes("src")).toBe(ICONS + "inv_axe_02.jpg");
-});
-
-test("a numbered simulator icon is asked for by its number", function iconByNumber() {
-  expect(iconOf({ iconName: "unknown_8382581" }).find("img").attributes("src")).toBe(ICONS + "8382581.jpg");
+test("an item's icon is asked from Blizzard by its number", function iconByNumber() {
+  expect(iconOf({ icon: 8382581 }).find("img").attributes("src")).toBe(ICONS + "8382581.jpg");
 });
 
 test("an icon Blizzard doesn't have turns into the question mark", async function iconFallsBack() {
-  const icon = iconOf({ iconName: "trade_archaeology_insect-in-amber" });
+  const icon = iconOf({ icon: 8382581 });
   await icon.find("img").trigger("error");
   expect(icon.find("img").attributes("src")).toBe(ICONS + "134400.jpg");
 });

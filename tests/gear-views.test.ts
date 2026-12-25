@@ -234,10 +234,10 @@ test("not interested is empty without a selected character", function hiddenEntr
 });
 
 test("an item icon falls back to the question mark once its own icon failed to load", function iconFallback() {
-  const axe = sampleItem({ iconName: "inv_axe_02" });
-  assert.equal(itemIconUrl(axe, ""), ICONS + "inv_axe_02.jpg");
-  assert.equal(itemIconUrl(axe, ICONS + "inv_axe_02.jpg"), ICONS + "134400.jpg");
-  assert.equal(itemIconUrl(axe, ICONS + "other.jpg"), ICONS + "inv_axe_02.jpg");
+  const axe = sampleItem({ icon: 132392 });
+  assert.equal(itemIconUrl(axe, ""), ICONS + "132392.jpg");
+  assert.equal(itemIconUrl(axe, ICONS + "132392.jpg"), ICONS + "134400.jpg");
+  assert.equal(itemIconUrl(axe, ICONS + "other.jpg"), ICONS + "132392.jpg");
 });
 
 test("money is shown exact, or rounded when short", function shownMoney() {
