@@ -2686,7 +2686,15 @@ test("one alt makes all of a part, also what another alt that knows it crafts wi
       return group.lines.filter(function isDust(line) { return line.label === "Craft" && line.items[0].itemId === DUST; }).map(function lineOf(line) { return [group.name, line.items[0].quantity]; });
     });
   }
+  function dustMakers(rows: MaterialTreeRow[]): string[] {
+    return rows.flatMap(function makersOf(row) {
+      const pressed = row.options.filter(function isDust(option) { return row.itemId === DUST && option.pressed; }).map(function labelOf(option) { return option.label; });
+      return pressed.concat(dustMakers(row.children));
+    });
+  }
   assert.deepEqual(dustCrafts(), [["Alt Forger", "6×"]]);
+  const makers = stageRows(saved, null, character)[0].steps.flatMap(function makersOf(step) { return dustMakers(step.materialTree); });
+  assert.deepEqual(makers, ["Craft · Alt Forger ", "Craft · Alt Forger "], "also under a part another alt makes");
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { mail: { [DUST]: 4 } }), inventoryCharacter("Alt Smith", { mail: { [DUST]: 2 } }), inventoryCharacter("Alt Forger", {})]);
   assert.deepEqual(dustCrafts(), [], "nothing is asked for again once it is mailed");
 });

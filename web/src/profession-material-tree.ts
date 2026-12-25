@@ -1,5 +1,5 @@
 import { chosenSource, collectNodes, craftRecipeOf, recommendedSource, restTotal } from "./crafting-plan.ts";
-import type { MaterialSource, Plan, PlanNode, Supply } from "./crafting-plan.ts";
+import type { MaterialSource, Plan, PlanNode, Recipe, Supply } from "./crafting-plan.ts";
 import { tickedPrepCount, wholeStepPlans } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
 import type { StepRoutes } from "./profession-step-materials.ts";
@@ -165,6 +165,13 @@ interface SourceCandidate {
   total: number;
 }
 
+function makerOf(node: PlanNode, recipe: Recipe, context: CrafterContext): string | null {
+  if (node.craftCount > 0) {
+    return node.crafter;
+  }
+  return context.crafterElsewhere(recipe, node.stockOwner);
+}
+
 function sourceCandidates(node: PlanNode, context: CrafterContext, profession: string, supply: Supply): SourceCandidate[] {
   const candidates: SourceCandidate[] = [];
   if (node.vendorTotal !== null) {
@@ -174,7 +181,7 @@ function sourceCandidates(node: PlanNode, context: CrafterContext, profession: s
   }
   const recipe = craftRecipeOf(node, supply);
   if (recipe !== null && recipe.profession !== profession && node.craftTotal !== null && node.canCraft && context.canCraft(recipe)) {
-    candidates.push({ source: "craft", crafter: context.crafterElsewhere(recipe, node.stockOwner), total: node.craftTotal });
+    candidates.push({ source: "craft", crafter: makerOf(node, recipe, context), total: node.craftTotal });
   }
   return candidates;
 }
