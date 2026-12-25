@@ -826,7 +826,7 @@ function withHeldMaterials(known: NodeRecipe, heldTotal: number | null, quantity
   return "craft";
 }
 
-function isBoughtForOwner(recipe: Recipe, owner: string | null, options: PlanOptions): boolean {
+export function isBoughtForOwner(recipe: Recipe, owner: string | null, options: PlanOptions): boolean {
   return owner !== null && options.crafters(recipe, owner) === null;
 }
 
@@ -1027,6 +1027,10 @@ export function planListForTotals(list: CraftingList, plans: Plan[], crafterName
     return plans;
   }
   return planList(Object.assign({}, list, { sharesMaterials: true }), crafterName, supply);
+}
+
+export function isMadeByYourCrafter(node: PlanNode): boolean {
+  return node.craftCount > 0 && node.crafter === null;
 }
 
 export function collectNodes(node: PlanNode, collected: PlanNode[]): PlanNode[] {

@@ -78,7 +78,7 @@ function tallyTaken(tallies: Map<string, CharacterTally>, node: PlanNode, ownNam
   }
 }
 
-function isCraftedByAlt(node: PlanNode, ownName: string): boolean {
+function isCraftedByAlt(node: PlanNode, ownName: string): node is PlanNode & { crafter: string } {
   return node.crafter !== null && node.crafter !== ownName && node.craftCount > 0;
 }
 
@@ -86,7 +86,7 @@ function tallyCraftedItems(tallies: Map<string, CharacterTally>, node: PlanNode,
   for (const child of node.children) {
     tallyCraftedItems(tallies, child, node, ownName);
   }
-  if (node.crafter === null || !isCraftedByAlt(node, ownName)) {
+  if (!isCraftedByAlt(node, ownName)) {
     return;
   }
   const crafts = tallyOf(tallies, node.crafter).crafts;
@@ -103,7 +103,7 @@ function tallyCraftedItems(tallies: Map<string, CharacterTally>, node: PlanNode,
 }
 
 function tallyCraft(tallies: Map<string, CharacterTally>, node: PlanNode, ownName: string): void {
-  if (node.crafter === null || !isCraftedByAlt(node, ownName)) {
+  if (!isCraftedByAlt(node, ownName)) {
     return;
   }
   const consumer = node.stockOwner || ownName;
@@ -166,7 +166,7 @@ export function altCraftsOf(plans: Plan[], ownName: string): AltCraft[] {
   const crafts = new Map<string, AltCraft>();
   for (const plan of plans) {
     for (const node of partsFirst(plan.root, [])) {
-      if (node.crafter === null || node.crafter === ownName || node.craftCount === 0) {
+      if (!isCraftedByAlt(node, ownName)) {
         continue;
       }
       const key = node.crafter + "|" + node.itemId;
@@ -243,7 +243,7 @@ export function craftingAlts(plans: Plan[], ownName: string): Set<string> {
   const names = new Set<string>();
   for (const plan of plans) {
     for (const node of collectNodes(plan.root, [])) {
-      if (isCraftedByAlt(node, ownName) && node.crafter !== null) {
+      if (isCraftedByAlt(node, ownName)) {
         names.add(node.crafter);
       }
     }

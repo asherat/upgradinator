@@ -49,11 +49,7 @@ function itemReputationRequirement(item: Item, snapshot: Snapshot, folder: Folde
 }
 
 export function meetsReputation(item: Item, snapshot: Snapshot, folder: FolderData): boolean {
-  const requirement = itemReputationRequirement(item, snapshot, folder);
-  if (requirement === null) {
-    return true;
-  }
-  return reputationTier(snapshot, requirement.factionId) >= requirement.tier;
+  return unmetReputation(itemReputationRequirement(item, snapshot, folder), snapshot) === null;
 }
 
 export function isTierWithinReach(standings: Standings, factionId: number, tier: number): boolean {

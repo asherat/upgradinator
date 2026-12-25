@@ -1,4 +1,4 @@
-import { MADE_EARLIER, buyOffer, cheapestRecipeFor, collectNodes } from "./crafting-plan.ts";
+import { MADE_EARLIER, buyOffer, cheapestRecipeFor, collectNodes, isMadeByYourCrafter } from "./crafting-plan.ts";
 import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import { heldValueOf } from "./money-back.ts";
@@ -167,7 +167,7 @@ function craftedComponents(plans: Plan[], profession: string): CraftedComponent[
   for (const plan of toolsFirst(plans, plannedItemId)) {
     const isForATool = isToolItem(plan.entry.itemId);
     for (const node of collectNodes(plan.root, []).reverse()) {
-      if (node.recipe !== null && node.craftCount > 0 && node.crafter === null) {
+      if (node.recipe !== null && isMadeByYourCrafter(node)) {
         const component = components.get(node.itemId) || { itemId: node.itemId, recipe: node.recipe, count: 0, givesSkill: false, ticked: false, madeBeforeSave: false };
         component.count += node.craftCount;
         component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool);

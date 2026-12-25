@@ -1,4 +1,4 @@
-import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, isOnAnUnusedCooldown, keepSpareParts, planEntries, stockAvailable } from "./crafting-plan.ts";
+import { MADE_EARLIER, MAX_RECIPE_DEPTH, aggregatePlans, buyOffer, cheapestRecipeFor, collectNodes, createStockPool, isBoughtForOwner, isOnAnUnusedCooldown, keepSpareParts, planEntries, stockAvailable } from "./crafting-plan.ts";
 import type { CraftingEntry, Holding, MaterialSource, Plan, PlanMode, PlanNode, PlanOptions, Recipe, StockPool, Supply } from "./crafting-plan.ts";
 import { recipeLevels } from "./profession-recipes.ts";
 import type { CraftCheck } from "./profession-recipes.ts";
@@ -391,7 +391,7 @@ function buyInstead(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCh
 }
 
 function canMakeFor(node: PlanNode, recipe: Recipe, step: GuideStep, canCraft: StepCraftCheck, options: PlanOptions): boolean {
-  return canCraft(recipe, step) && (node.stockOwner === null || options.crafters(recipe, node.stockOwner) !== null);
+  return canCraft(recipe, step) && !isBoughtForOwner(recipe, node.stockOwner, options);
 }
 
 function markUncraftable(planned: Plan[][], steps: GuideStep[], canCraft: StepCraftCheck, options: PlanOptions, supply: Supply): void {
