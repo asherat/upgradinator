@@ -114,6 +114,20 @@ test("pointing at a suggestion, or picking it with the arrow keys, shows its sta
   expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7001");
 });
 
+test("scrolling the list with the wheel shows the row that comes under the mouse, scrolling it with the arrow keys doesn't", async function scrolledUnderMouse() {
+  const view = search();
+  await view.find("#crafting-search").setValue("bla");
+  await view.find("#crafting-search").trigger("keydown", { key: "ArrowDown" });
+  await view.findAll(".item-search-option")[1].trigger("mouseenter");
+  expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7001");
+  await view.find(".item-search-list").trigger("wheel");
+  await view.findAll(".item-search-option")[1].trigger("mouseenter");
+  expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7002");
+  await view.find("#crafting-search").trigger("keydown", { key: "ArrowUp" });
+  await view.findAll(".item-search-option")[1].trigger("mouseenter");
+  expect(view.find(".item-search-tooltip .tooltip-title").text()).toBe("Item 7001");
+});
+
 test("pressing Add while suggestions show closes the list and adds what was typed", async function addWhileListed() {
   const view = search();
   await view.find("#crafting-search-quantity").setValue("2");
