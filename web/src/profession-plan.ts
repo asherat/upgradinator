@@ -1,4 +1,4 @@
-import { MADE_EARLIER, buyOffer, cheapestRecipeFor, collectNodes } from "./crafting-plan.ts";
+import { MADE_EARLIER, buyOffer, cheapestRecipeFor, collectNodes, isMadeByYourCrafter } from "./crafting-plan.ts";
 import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import { heldValueOf } from "./money-back.ts";
@@ -167,7 +167,7 @@ function craftedComponents(plans: Plan[], profession: string): CraftedComponent[
   for (const plan of toolsFirst(plans, plannedItemId)) {
     const isForATool = isToolItem(plan.entry.itemId);
     for (const node of collectNodes(plan.root, []).reverse()) {
-      if (node.recipe !== null && node.craftCount > 0 && node.crafter === null) {
+      if (node.recipe !== null && isMadeByYourCrafter(node)) {
         const component = components.get(node.itemId) || { itemId: node.itemId, recipe: node.recipe, count: 0, givesSkill: false, ticked: false, madeBeforeSave: false };
         component.count += node.craftCount;
         component.givesSkill = component.givesSkill || (node.recipe.profession === profession && !isForATool);
@@ -354,12 +354,16 @@ function partsGivePoints(step: GuideStep, chanceBonus: number): boolean {
   return itemsCraftedForSkill(step).length > 0 || step.crafts < Math.floor(expectedCrafts(step.recipeId, step.from, step.to, chanceBonus) + WHOLE_TOLERANCE);
 }
 
-export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
-  if (saved.boughtMaterials.indexOf(key) === -1) {
+export function isTickCounted(ticked: string[], times: Record<string, number> | undefined, key: string, savedAt: number): boolean {
+  if (ticked.indexOf(key) === -1) {
     return false;
   }
-  const tickedAt = (saved.boughtAt || {})[key];
+  const tickedAt = (times || {})[key];
   return tickedAt === undefined || isAfterInventory(tickedAt, savedAt);
+}
+
+export function isBoughtTick(saved: SavedGuide, key: string, savedAt: number): boolean {
+  return isTickCounted(saved.boughtMaterials, saved.boughtAt, key, savedAt);
 }
 
 export function boughtKeyOf(rankName: string, itemId: number): string {

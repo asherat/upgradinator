@@ -1,19 +1,15 @@
-import test, { after } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { failureText, isRefreshDue } from "../tools/check-refresh-due.ts";
 import type { WorkflowRun } from "../tools/check-refresh-due.ts";
+import { temporaryFolder } from "./helpers/git.ts";
 
 const NOW = new Date("2027-01-20T05:17:00Z");
 const TOOL = path.resolve(import.meta.dirname, "../tools/check-refresh-due.ts");
-const FOLDER = fs.mkdtempSync(path.join(os.tmpdir(), "refresh-due-"));
-
-after(function removeTemporaryFolder() {
-  fs.rmSync(FOLDER, { recursive: true, force: true });
-});
+const FOLDER = temporaryFolder("refresh-due-");
 
 function lastRun(fields: Partial<WorkflowRun>): WorkflowRun {
   return Object.assign({ name: "Refresh game data", status: "completed", conclusion: "success", created_at: "2027-01-10T05:17:00Z", html_url: "https://github.test/runs/7" }, fields);

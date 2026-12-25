@@ -1,4 +1,4 @@
-import { chosenSource, collectNodes, craftRecipeOf, recommendedSource, restTotal } from "./crafting-plan.ts";
+import { chosenSource, collectNodes, craftRecipeOf, isMadeByYourCrafter, recommendedSource, restTotal } from "./crafting-plan.ts";
 import type { MaterialSource, Plan, PlanNode, Recipe, Supply } from "./crafting-plan.ts";
 import { tickedPrepCount, wholeStepPlans } from "./profession-step-materials.ts";
 import type { CrafterContext, PlannedStep } from "./profession-plan.ts";
@@ -129,7 +129,7 @@ function prepNodes(planned: PlannedStep, itemId: number): PlanNode[] {
   const children: PlanNode[] = [];
   for (const plan of planned.plans) {
     for (const node of collectNodes(plan.root, [])) {
-      if (node.itemId === itemId && node.craftCount > 0 && node.crafter === null) {
+      if (node.itemId === itemId && isMadeByYourCrafter(node)) {
         children.push(...node.children);
       }
     }
