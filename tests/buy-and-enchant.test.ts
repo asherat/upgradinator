@@ -448,11 +448,7 @@ test("an item within the gold limit ends the levels of another, also when one ab
 test("a pair stays a pair when only an off hand above the gold limit would replace yours", function pairsWithinTheLimit() {
   const player = playerAt(20, [forSale(1, 22, 40, SILVER, ONE_HANDER), forSale(2, 20, 20, SILVER, OFF_HAND_ITEM), forSale(3, 22, 80, 8 * GOLD, OFF_HAND_ITEM)]);
   player.character.maxGoldPerUpgrade = 1;
-  const ranking = rankEverySlot(player.snapshot, player.character, LOOKAHEAD, player.state, rankedBuys);
-  assert.deepEqual(["MAIN_HAND", "OFF_HAND"].map(function rowIn(slotKey) {
-    const option = ranking.optionsBySlot[slotKey];
-    return option && option.best && rowText(option.best);
-  }), ["Item 1 22 to 60", "Item 2 20 to 22"]);
+  assert.deepEqual(weaponRows(player), ["Item 1 22 to 60, +40", "Item 2 20 to 22, +20"]);
 });
 
 test("a planned item above the gold limit still replaces another within it", function countsPlannedPastTheLimit() {
@@ -892,6 +888,18 @@ test("other gear counts without the enchant your own piece carries when its pric
   assert.equal(rowOf(player, 1), null, "1g for both is within the limit");
   offerOneEnchant(player, 40, 51);
   assert.equal(rowOf(player, 1), "Item 1 20 to 60");
+});
+
+test("the levels count on an enchant your characters can't pay for yet", function looksPastSavings() {
+  const player = setUpEnchantedOwn([forSale(2, 30, 95, 50 * SILVER)], 50);
+  function holdGold(money: number): void {
+    const [own] = Object.values(player.state.inventory!.characters);
+    player.state.inventory = inventoryOf([Object.assign({}, own, { money: money })]);
+  }
+  holdGold(20 * SILVER);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 30"]);
+  holdGold(10 * GOLD);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 30"]);
 });
 
 test("the item you wear counts without the enchant your own piece carries when it can't get it", function keepsEnchantAgainstWorn() {
