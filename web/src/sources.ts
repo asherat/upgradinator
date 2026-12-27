@@ -357,7 +357,7 @@ export function onlySkippedDungeons(item: Item, snapshot: Snapshot, character: C
   return Array.from(new Set(gettableSources(item, snapshot, character, folder).map(skippedDungeonOf)));
 }
 
-export function goldLimitInCopper(character: Character): number | null {
+function goldLimitInCopper(character: Character): number | null {
   if (character.maxGoldPerUpgrade === undefined || character.maxGoldPerUpgrade === null) {
     return null;
   }

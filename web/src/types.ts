@@ -446,7 +446,6 @@ export interface BuyDetails {
   replacedAt: number | null;
   anySuffix: boolean;
   worn: boolean;
-  worth: number;
 }
 
 export interface EnchantEffect {

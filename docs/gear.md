@@ -21,13 +21,15 @@
 
 ## Buy and enchant
 
-- The switch above the upgrades changes the list to gear you can buy on the auction house within your gold limit, and gear you already have in your bags, bank or mail or on another character of yours, each with the best enchant, armor kit or scope for it. An enchant shows only when all your characters' gold together can pay for the item and the enchant. When a vendor sells the item to you for less, or you can craft it for less, the row says so and shows that price.
-- **Wear** shows the levels you'd wear it: "22 to 27" means that from 27 you can wear something at least 10% better: for sale and worth its price, in your bags or in your plan. Something above your gold limit counts too, since you'll have more to spend by then; other quest rewards and drops don't. The price of a new enchant for it isn't counted. "22 to 60" means to 60 if nothing better comes. The more a piece costs with its enchant, the longer it has to last, counting only what's within your gold limit: under 1g any time will do, up to 10g at least 3 levels, up to 20g at least 6, and 3 more for every 10g after that. A piece that nothing better replaces before 60 shows at any price.
-- Price counts: every gold you'd spend must add at least a point, and each item or enchant you pay for one more. So a 5g item adds at least 6. Each slot shows what adds most after that, even when a pricier piece adds a bit more.
+- The switch above the upgrades changes the list to what to buy on the auction house and enchant, and to gear you already have in your bags, bank or mail or on another character of yours. When a vendor sells an item to you for less, or you can craft it for less, the row says so and shows that price.
+- The list plans each slot up to level 60, so you spend little and don't change gear every level. **Now** is what to put on today. **Wait for level 35** is a good item close by, up to 5 levels ahead: save your gold for it. Something for now shows only when it's worth its price until then.
+- Gear to buy lasts at least 3 levels, and a new enchant at least 5. A piece worn for only a few levels shows without an enchant.
+- **Wear** shows the levels you'd wear it: "22 to 27" means that something better for its price comes at 27, on the auction house, in your bags or in your plan. Other quest rewards and drops don't count. The list is worked out again at every Refresh, so it follows the prices.
+- Price counts: every gold you'd spend must add at least a point, and over a few levels more. Rows stay within your gold limit and within the gold all your characters have together.
 - Enchants your own characters make, and kits on the auction house, come first. Another enchanter's shows only when it's a lot better for its price.
 - The line under the name says who can make the enchant: you, one of your characters, or another enchanter. Its materials' price is under the item's price; hover it to see them. Gear you have says where it is, and which enchant it has when there's no better one to get. Have it enchanted before you wear the item: once worn, an item can't be mailed to your enchanter.
 - Gear with a random ending, such as "of the Tiger", shows its price as "from": that's the cheapest version's, so search for the full name.
-- When enchanting the item you wear is the best value, the list shows that item with its new enchant.
+- When a new enchant on the item you wear is the best value, the list shows that item with it.
 - Enchants on your gear count in both lists. Hover an item to see its enchant.
 
 ## Leveling path
