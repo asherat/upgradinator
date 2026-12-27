@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
-import { enchantOffers, enchantOptions, offersForSlot } from "../web/src/enchant-options.ts";
+import { enchantOffers, enchantOptions, offersForSlot, savedGold } from "../web/src/enchant-options.ts";
 import type { EnchantablePiece, EnchantOffer, EnchantOption } from "../web/src/enchant-options.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { characterWeights } from "../web/src/scoring.ts";
@@ -259,38 +259,19 @@ test("a kit goes only on gear of the item level it asks for, and on gear whose i
   assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves({ itemLevel: undefined })))), ["Sturdy Kit by auction"]);
 });
 
-function suggestedNames(player: Player): string[] {
-  return offersForSlot(slotOf("HANDS"), offersFor(player), WEIGHTS).offers.map(function nameOf(offer) {
-    return offer.choice.name;
-  });
+function goldOf(player: Player): number | null {
+  return savedGold(player.snapshot, player.character, player.state);
 }
 
-test("an enchant is suggested only while your characters on that auction house have the gold for it together", function needsGoldTogether() {
+test("the gold to spend is what all your characters on that auction house have, and unknown while none was read", function addsUpGold() {
   const player = setUp();
-  const hero = inventoryCharacter("Test Hero", { money: 400 });
-  player.state.inventory = inventoryOf([hero, inventoryCharacter("Bank Alt", { money: 299 }), inventoryCharacter("Ally Alt", { money: 90000, faction: "Alliance" })]);
-  assert.deepEqual(suggestedNames(player), []);
-  assert.equal(offersForSlot(slotOf("HANDS"), offersFor(player), WEIGHTS).mostAdded, 0);
-  player.state.inventory = inventoryOf([hero, inventoryCharacter("Bank Alt", { money: 300 })]);
-  assert.deepEqual(suggestedNames(player), ["Agility +10"]);
-});
-
-test("a save without bags still says what gold the character has", function countsOwnGoldWithoutBags() {
-  const player = setUp();
+  assert.equal(goldOf(player), null);
   player.snapshot.money = 699;
-  assert.deepEqual(suggestedNames(player), []);
+  assert.equal(goldOf(player), 699, "a save without bags says it too");
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: 400 }), inventoryCharacter("Bank Alt", { money: 300 }), inventoryCharacter("Ally Alt", { money: 90000, faction: "Alliance" })]);
+  assert.equal(goldOf(player), 700);
   player.state.inventory = inventoryOf([inventoryCharacter("Bank Alt", { money: 1 })]);
-  assert.deepEqual(suggestedNames(player), ["Agility +10"]);
-});
-
-test("a kit costs gold too, and without any saved gold nothing is held back", function needsGoldForKits() {
-  const player = setUpKit(900);
-  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: 899 })]);
-  assert.deepEqual(suggestedNames(player), []);
-  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero")]);
-  assert.deepEqual(suggestedNames(player), ["Sturdy Kit"]);
-  player.state.inventory = null;
-  assert.deepEqual(suggestedNames(player), ["Sturdy Kit"]);
+  assert.equal(goldOf(player), 700);
 });
 
 test("an enchant must add at least 5% to the item's own score", function needsFivePercent() {
@@ -303,23 +284,15 @@ test("an enchant must add at least 5% to the item's own score", function needsFi
   assert.deepEqual(enchantOptions(pieceOf(gloves({ stats: {} })), offersFor(player), { STAMINA: 1 }, player.snapshot), [], "an enchant that does nothing for the spec");
 });
 
-function gainsOnStamina(stamina: number, agilityWeight: number): number[] {
-  const player = setUp();
-  const piece = pieceOf(gloves({ stats: { STAMINA: stamina } }));
-  return enchantOptions(piece, offersFor(player), { STAMINA: 1, AGILITY: agilityWeight }, player.snapshot).map(function gainOf(option) {
-    return option.gain;
-  });
-}
-
 test("exactly 5% counts and 4.8% doesn't, also where the gain would round up to 5%", function countsExactShare() {
+  const player = setUp();
+  function countOn(stamina: number, agilityWeight: number): number {
+    return enchantOptions(pieceOf(gloves({ stats: { STAMINA: stamina } })), offersFor(player), { STAMINA: 1, AGILITY: agilityWeight }, player.snapshot).length;
+  }
   assert.ok((25.2 - 24) / 24 < 0.05);
-  assert.deepEqual(gainsOnStamina(24, 0.12), [1.2]);
-  assert.deepEqual(gainsOnStamina(24, 0.116), []);
-});
-
-test("an enchant must add at least 1 point, however weak the item", function needsOnePoint() {
-  assert.deepEqual(gainsOnStamina(2, 0.1), [1]);
-  assert.deepEqual(gainsOnStamina(2, 0.096), []);
+  assert.equal(countOn(24, 0.12), 1);
+  assert.equal(countOn(24, 0.116), 0);
+  assert.equal(countOn(24.04, 0.12), 0, "the item's own score isn't rounded either");
 });
 
 function setUpPriced(amounts: { small: number; big: number }, silver: { small: number; big: number }): Player {
@@ -333,23 +306,47 @@ function firstNameAt(amounts: { small: number; big: number }, silver: { small: n
   return optionsFor(setUpPriced(amounts, silver), pieceOf(gloves()))[0].choice.name;
 }
 
-test("ten times the price must add half as much again: from 1g, from 10g and from 100g", function weighsEnchantPrices() {
-  assert.equal(firstNameAt({ small: 10, big: 11 }, { small: 1, big: 99 }), "Agility +11", "both under 1g");
-  assert.equal(firstNameAt({ small: 10, big: 14.9 }, { small: 99, big: 100 }), "Agility +10");
-  assert.equal(firstNameAt({ small: 10, big: 15 }, { small: 99, big: 100 }), "Agility +15", "worth the same, so the bigger gain");
-  assert.equal(firstNameAt({ small: 10, big: 14.9 }, { small: 999, big: 1000 }), "Agility +10");
-  assert.equal(firstNameAt({ small: 10, big: 22.4 }, { small: 99, big: 1000 }), "Agility +10", "two steps dearer: 2.25 times");
-  assert.equal(firstNameAt({ small: 10, big: 22.5 }, { small: 99, big: 1000 }), "Agility +22.5");
-  assert.equal(firstNameAt({ small: 10, big: 33.7 }, { small: 1, big: 10000 }), "Agility +10");
-  assert.equal(firstNameAt({ small: 10, big: 33.8 }, { small: 1, big: 10000 }), "Agility +33.8");
+test("an enchant must add what is paid for it: 1 point, and 1 for every gold", function needsItsPrice() {
+  function namesAt(added: number, silver: number): string[] {
+    return namesOf(optionsFor(setUpPriced({ small: added, big: 1 }, { small: silver, big: 1 }), pieceOf(gloves())));
+  }
+  assert.deepEqual(namesAt(4.5, 350), ["Agility +4.5 by other"], "4.5 for 3g 50s");
+  assert.deepEqual(namesAt(4.5, 351), []);
+  assert.deepEqual(namesAt(4.4, 350), []);
+  assert.ok(40 + 3.3 - 40 < 3.3);
+  assert.deepEqual(namesAt(3.3, 230), ["Agility +3.3 by other"], "also with decimals");
 });
 
-test("your own dearer enchant comes before another player's cheaper one when it adds as much", function weighsPriceAgainstMaker() {
-  const player = setUpPriced({ small: 10, big: 10 }, { small: 50, big: 100 });
-  learnEnchanting(player, [BIG_RECIPE]);
-  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves()))), ["Agility +10 by other", "Agility +10 by self"], "worth the same, so the cheaper one");
-  player.state.tsm = tsmPrices({ prices: { [DUST]: listed(50) } });
-  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves()))), ["Agility +10 by self", "Agility +10 by other"]);
+test("the enchant that adds most after its price comes first; of equal ones the bigger, then the cheaper", function weighsEnchantPrices() {
+  assert.equal(firstNameAt({ small: 10, big: 15 }, { small: 1, big: 499 }), "Agility +15", "9.01 against 8.99");
+  assert.equal(firstNameAt({ small: 10, big: 15 }, { small: 1, big: 502 }), "Agility +10", "8.98 against 8.99");
+  assert.equal(firstNameAt({ small: 12, big: 10 }, { small: 300, big: 100 }), "Agility +12", "8 each");
+  assert.equal(firstNameAt({ small: 10, big: 12 }, { small: 100, big: 300 }), "Agility +12", "8 each");
+  const player = setUpPriced({ small: 10, big: 10 }, { small: 340, big: 60 });
+  learnEnchanting(player, [SMALL_RECIPE]);
+  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves()))), ["Agility +10 by other", "Agility +10 by self"], "8.4 against 5.6 times 1.5");
+});
+
+test("what your own characters make or the auction house sells counts half as much again, after its price", function prefersOwnWays() {
+  function firstAgainstOther(prepare: (player: Player) => void, othersAdd: number): string {
+    const player = setUpPriced({ small: 10, big: othersAdd }, { small: 1, big: 1 });
+    prepare(player);
+    return makerOf(optionsFor(player, pieceOf(gloves()))[0]);
+  }
+  function knowIt(player: Player): void {
+    learnEnchanting(player, [SMALL_RECIPE]);
+  }
+  function giveToAlt(player: Player): void {
+    player.state.inventory = inventoryOf([enchanter("Rune Alt", [SMALL_RECIPE])]);
+  }
+  function sellKit(player: Player): void {
+    const data = window.FOREVER_ENCHANTS as EnchantData;
+    window.FOREVER_ENCHANTS = Object.assign({}, data, { recipes: { [BIG_RECIPE]: data.recipes[BIG_RECIPE] }, items: { [KIT]: { enchant: SMALL_AGILITY, fits: ARMOR, requiredLevel: 0 } } });
+    player.state.tsm = tsmPrices({ prices: { [DUST]: listed(100), [KIT]: listed(100) } });
+  }
+  assert.deepEqual([firstAgainstOther(knowIt, 14.4), firstAgainstOther(knowIt, 14.6)], ["self", "other"], "13.485 against 13.39 and 13.59");
+  assert.deepEqual([firstAgainstOther(giveToAlt, 14.4), firstAgainstOther(giveToAlt, 14.6)], ["Rune Alt", "other"]);
+  assert.deepEqual([firstAgainstOther(sellKit, 14.4), firstAgainstOther(sellKit, 14.6)], ["auction", "other"]);
 });
 
 function setUpChoice(otherEnchant: number): Player {
@@ -361,23 +358,9 @@ function setUpChoice(otherEnchant: number): Player {
   return player;
 }
 
-test("your own characters come first: another player's enchant leads only when it adds half as much again as the best one you can make or buy", function prefersOwnEnchants() {
+test("your own characters come first: another player's enchant leads only when it leaves half as much again", function prefersOwnEnchants() {
   assert.deepEqual(namesOf(optionsFor(setUpChoice(BIG_AGILITY), pieceOf(gloves()))), ["Agility +10 by self", "Agility +14 by other", "Sturdy Kit by auction"]);
   assert.deepEqual(namesOf(optionsFor(setUpChoice(HUGE_AGILITY), pieceOf(gloves()))), ["Agility +15 by other", "Agility +10 by self", "Sturdy Kit by auction"]);
-});
-
-function firstWithin(options: EnchantOption[], limit: number): string[] {
-  return namesOf(options.filter(function isWithin(option) {
-    return option.choice.cost <= limit;
-  }).slice(0, 1));
-}
-
-test("the first option a price rule lets through is the one the own-characters-first rule picks among those it lets through", function walksInOrder() {
-  const options = optionsFor(setUpChoice(HUGE_AGILITY), pieceOf(gloves()));
-  assert.deepEqual(firstWithin(options, 500), ["Agility +15 by other"]);
-  assert.deepEqual(firstWithin(options, 499), ["Agility +10 by self"]);
-  assert.deepEqual(firstWithin(options, 99), ["Sturdy Kit by auction"]);
-  assert.deepEqual(firstWithin(options, 49), []);
 });
 
 test("of two enchants that add the same, the cheaper one comes first", function prefersCheaper() {
@@ -413,18 +396,15 @@ test("hit from an enchant counts only until the hit cap", function capsEnchantHi
   assert.deepEqual(enchantOptions(piece, offers, weights, player.snapshot), []);
 });
 
-test("a slot keeps only the enchants that add something for the spec, and knows the most one can add", function keepsUsefulOffers() {
-  const player = setUpChoice(HUGE_AGILITY);
-  const offers = offersFor(player);
-  const useful = offersForSlot(slotOf("HANDS"), offers, WEIGHTS);
-  assert.equal(useful.offers.length, offers.length);
-  assert.ok(useful.mostAdded >= 15 && useful.mostAdded < 15.2);
-  assert.deepEqual(offersForSlot(slotOf("HANDS"), offers, { STAMINA: 1 }), { offers: [], mostAdded: 0 });
+test("a slot keeps only the enchants that add something for the spec", function keepsUsefulOffers() {
+  const offers = offersFor(setUpChoice(HUGE_AGILITY));
+  assert.deepEqual(offersForSlot(slotOf("HANDS"), offers, WEIGHTS), offers);
+  assert.deepEqual(offersForSlot(slotOf("HANDS"), offers, { STAMINA: 1 }), []);
 });
 
 test("a scope is offered only to a spec whose ranged damage counts", function keepsScopesFromMelee() {
   const player = setUpKit(900);
   const offers = offersFor(player);
-  assert.equal(offersForSlot(slotOf("RANGED"), offers, { AGILITY: 1, RANGED_DPS: 5 }).offers.length, 1);
-  assert.deepEqual(offersForSlot(slotOf("RANGED"), offers, WEIGHTS), { offers: [], mostAdded: 0 });
+  assert.equal(offersForSlot(slotOf("RANGED"), offers, { AGILITY: 1, RANGED_DPS: 5 }).length, 1);
+  assert.deepEqual(offersForSlot(slotOf("RANGED"), offers, WEIGHTS), []);
 });

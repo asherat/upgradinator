@@ -131,6 +131,7 @@ test("the text of an equip spell with one stat says what the spell gives; one wi
   assert.equal(textOf("Attack Speed +1%", equip, [aura(342, 1)]), "Attack Speed +1%");
   assert.equal(textOf("Beastslaying +2", equip, []), "Beastslaying +2");
   assert.equal(textOf("Agility +$k2", equip.concat([[STAT, AGILITY, 4]]), []), "Agility +4");
+  assert.equal(textOf("Swiftness +5", [[STAT, AGILITY, 4]], []), "Swiftness +5");
 });
 
 test("equal spell damage and healing are spell power, and equal melee and ranged attack power are attack power", function mergesEqualStats() {

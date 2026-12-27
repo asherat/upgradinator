@@ -7,9 +7,9 @@ import { isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { itemUsableLevel } from "./item-levels.ts";
 import { inventoryInScope, sourceOfEachCopy } from "./owned-gear.ts";
 import { isSamePick, pickedItem, slotPicks } from "./plan-pruning.ts";
-import { unitCost } from "./prices.ts";
 import { bestSuffixVariant, gainOverBaseline, itemScore, pairKeys } from "./scoring.ts";
-import { isBuyableOnAuctionHouse, withAnySuffix } from "./sources.ts";
+import { cheapestBuy } from "./source-costs.ts";
+import { withAnySuffix } from "./sources.ts";
 import type { FolderData, Item, ItemSource, PlanPick, Snapshot } from "./types.ts";
 import { reachProblem, wearRejection, whenAvailable } from "./upgrades.ts";
 import type { SlotSearch } from "./upgrades.ts";
@@ -24,7 +24,7 @@ export interface Piece {
   isPlanned: boolean;
   isBound: boolean;
   itemCost: number | null;
-  heldAt: ItemSource | null;
+  source: ItemSource | null;
   wornFrom: number;
   value: number;
   bareValue: number;
@@ -40,7 +40,7 @@ interface Holds {
   holding: Holding;
   isBound: boolean;
   itemCost: number | null;
-  heldAt: ItemSource | null;
+  source: ItemSource | null;
   level: number;
 }
 
@@ -79,10 +79,10 @@ function pieceOf(search: SlotSearch, item: Item, holds: Holds): Piece {
   return {
     item: item,
     holding: holds.holding,
-    isPlanned: holds.holding === "planned",
+    isPlanned: false,
     isBound: holds.isBound,
     itemCost: holds.itemCost,
-    heldAt: holds.heldAt,
+    source: holds.source,
     wornFrom: Math.max(search.snapshot.level, holds.level),
     value: value,
     bareValue: bareValueOf(search, item, value),
@@ -149,31 +149,28 @@ function versionOf(search: SlotSearch, copy: OwnedVariant): Item {
 
 function ownedPieces(search: SlotSearch, copies: OwnedVariant[]): Piece[] {
   return wornCopies(search, copies).map(function ownedPiece(copy): Piece {
-    return pieceOf(search, versionOf(search, copy), { holding: "owned", isBound: copy.isBound, itemCost: null, heldAt: copy.source, level: itemUsableLevel(copy.item, search.snapshot, search.folder) });
+    return pieceOf(search, versionOf(search, copy), { holding: "owned", isBound: copy.isBound, itemCost: null, source: copy.source, level: itemUsableLevel(copy.item, search.snapshot, search.folder) });
   });
 }
 
-function auctionPiece(search: SlotSearch, item: Item): Piece {
-  return pieceOf(search, bestSuffixVariant(item, search.weights, search.slotDefinition.key), { holding: "auction", isBound: false, itemCost: unitCost(search.folder.tsm, item.id), heldAt: null, level: itemUsableLevel(item, search.snapshot, search.folder) });
+function auctionPieces(search: SlotSearch, item: Item): Piece[] {
+  const buy = cheapestBuy(item, search.snapshot, search.character, search.folder);
+  if (buy === null) {
+    return [];
+  }
+  return [pieceOf(search, bestSuffixVariant(item, search.weights, search.slotDefinition.key), { holding: "auction", isBound: false, itemCost: buy.cost, source: buy.source, level: itemUsableLevel(item, search.snapshot, search.folder) })];
 }
 
 function gettablePieces(search: SlotSearch, stock: Stock): Piece[] {
-  const pieces: Piece[] = [];
-  for (const item of window.FOREVER_ITEMS) {
-    if (search.itemTypes.indexOf(item.slot) === -1) {
-      continue;
-    }
+  return window.FOREVER_ITEMS.filter(function canBeWorn(item) {
+    return wearRejection(search, item) === null;
+  }).flatMap(function piecesOf(item) {
     const copies = copiesOf(search, item, stock);
-    if ((copies.length === 0 && !isBuyableOnAuctionHouse(item, search.character, search.folder)) || wearRejection(search, item) !== null) {
-      continue;
-    }
     if (copies.length > 0) {
-      pieces.push(...ownedPieces(search, copies));
-    } else {
-      pieces.push(auctionPiece(search, item));
+      return ownedPieces(search, copies);
     }
-  }
-  return pieces;
+    return auctionPieces(search, item);
+  });
 }
 
 function levelOfPick(search: SlotSearch, pick: Item): number | null {
@@ -212,7 +209,7 @@ function addPlannedPiece(search: SlotSearch, pieces: Piece[], pick: PlanPick): v
   const item = withoutEnchant(picked);
   const level = levelOfPick(search, item);
   if (level !== null) {
-    pieces.push(pieceOf(search, item, { holding: "planned", isBound: false, itemCost: null, heldAt: null, level: level }));
+    pieces.push(pieceOf(search, item, { holding: "planned", isBound: false, itemCost: null, source: null, level: level }));
   }
 }
 
@@ -221,7 +218,7 @@ function wornPiece(search: SlotSearch, slotKey: string, holding: Holding): Piece
   if (!item) {
     return [];
   }
-  return [pieceOf(search, item, { holding: holding, isBound: true, itemCost: null, heldAt: null, level: search.snapshot.level })];
+  return [pieceOf(search, item, { holding: holding, isBound: true, itemCost: null, source: null, level: search.snapshot.level })];
 }
 
 function wornPieces(search: SlotSearch): Piece[] {

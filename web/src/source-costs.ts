@@ -5,7 +5,9 @@ import { isListed, unitCost } from "./prices.ts";
 import { isQuestieConnected } from "./quest-access.ts";
 import { questRequiredItems } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
-import { obtainableSources } from "./sources.ts";
+import { meetsReputation } from "./reputations.ts";
+import { isOnAuctionHouse, isWithinGoldLimit, obtainableSources } from "./sources.ts";
+import { knowsRecipe } from "./state.ts";
 import type { Character, CraftSource, FolderData, Item, ItemSource, QuestItem, Snapshot } from "./types.ts";
 
 const questItemIndex = keyedCache<QuestItem[]>();
@@ -98,6 +100,45 @@ export function cheapestCost(item: Item, snapshot: Snapshot, character: Characte
     cheapest = unitCost(folder.tsm, item.id);
   }
   return cheapestSourceCost(obtainableSources(item, snapshot, character, folder), snapshot, folder, cheapest);
+}
+
+interface Buy {
+  source: ItemSource | null;
+  cost: number;
+}
+
+function canBuyFrom(source: ItemSource, item: Item, snapshot: Snapshot, folder: FolderData): boolean {
+  if (isCraftSource(source)) {
+    return knowsRecipe(snapshot, source.profession, source.recipeId);
+  }
+  return source.type === "vendor" && meetsReputation(item, snapshot, folder);
+}
+
+function otherWaysToBuy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
+  if (item.randomSuffixes) {
+    return [];
+  }
+  return obtainableSources(item, snapshot, character, folder).filter(function canBuyThere(source) {
+    return canBuyFrom(source, item, snapshot, folder);
+  });
+}
+
+export function cheapestBuy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Buy | null {
+  const auctionPrice = unitCost(folder.tsm, item.id);
+  if (auctionPrice === null || !isOnAuctionHouse(item, folder)) {
+    return null;
+  }
+  let cheapest: Buy = { source: null, cost: auctionPrice };
+  for (const source of otherWaysToBuy(item, snapshot, character, folder)) {
+    const cost = sourceCost(source, snapshot, folder);
+    if (cost !== null && cost < cheapest.cost) {
+      cheapest = { source: source, cost: cost };
+    }
+  }
+  if (!isWithinGoldLimit(cheapest.cost, character)) {
+    return null;
+  }
+  return cheapest;
 }
 
 export function averageMaterialCost(source: CraftSource, snapshot: Snapshot, folder: FolderData): { total: number; missing: number } {

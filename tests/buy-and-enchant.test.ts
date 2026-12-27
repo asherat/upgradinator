@@ -177,12 +177,25 @@ test("exactly 10% better replaces an item, and exactly 5% better than the worn o
   assert.deepEqual(rowsFor(listedOne), ["Item 1 20 to 60"]);
 });
 
-test("an item to buy must add at least 1 point; one you have needn't", function needsOnePoint() {
-  const player = playerAt(20, [forSale(1, 20, 2.9, SILVER), forSale(2, 20, 3, SILVER)]);
+test("an item to buy must add what is paid for it: 1 point, and 1 for every gold; one you have needn't", function needsItsPrice() {
+  const player = playerAt(20, [forSale(1, 20, 4.4, 150 * SILVER), forSale(2, 20, 4.5, 150 * SILVER)]);
   player.snapshot.equipment.FEET = gear(9, 10, 2);
-  assert.deepEqual(rowsFor(player), ["Item 2 20 to 60"]);
+  assert.deepEqual(rowsFor(player), ["Item 2 20 to 60"], "2.5 more for 1g 50s");
+  assert.equal(detailsOf(buysFor(player, "FEET")[0]).worth, 0);
   holdInBags(player, [1]);
-  assert.deepEqual(rowsFor(player), ["Item 2 20 to 60", "Item 1 20 to 60"]);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60", "Item 2 20 to 60"]);
+  assert.equal(detailsOf(buysFor(player, "FEET")[0]).worth, 2.4000000000000004);
+});
+
+test("paid at exactly the gain counts, also with decimals, and a copper more doesn't", function countsExactPrice() {
+  function isListedAt(price: number): boolean {
+    const player = playerAt(20, [forSale(1, 20, 25.2, price)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 24);
+    return rowOf(player, 1) !== null;
+  }
+  assert.ok(25.2 - 24 < 1.2);
+  assert.equal(isListedAt(20 * SILVER), true);
+  assert.equal(isListedAt(20 * SILVER + 1), false);
 });
 
 test("an item with nothing better up to 60 lasts for good", function lastsForGood() {
@@ -193,13 +206,13 @@ test("an item with nothing better up to 60 lasts for good", function lastsForGoo
 });
 
 test("at level 60 an item lasts for good and the best one leads", function ranksAtSixty() {
-  const player = playerAt(60, [forSale(1, 50, 100, SILVER), forSale(2, 60, 130, 20 * GOLD), forSale(3, 58, 128, SILVER)]);
+  const player = playerAt(60, [forSale(1, 50, 100, SILVER), forSale(2, 60, 130, SILVER), forSale(3, 58, 128, SILVER)]);
   assert.deepEqual(rowsFor(player), ["Item 2 60 to 60", "Item 3 60 to 60"]);
   assert.equal(detailsOf(buysFor(player, "FEET")[0]).replacedAt, null);
 });
 
 function isListedFor(price: number, levels: number): boolean {
-  const player = playerAt(20, [forSale(1, 20, 100, price), forSale(2, 20 + levels, 200, SILVER)]);
+  const player = playerAt(20, [forSale(1, 20, 1000, price), forSale(2, 20 + levels, 2000, SILVER)]);
   return rowOf(player, 1) !== null;
 }
 
@@ -219,44 +232,58 @@ test("the more an item costs, the more levels it must last: any below 1g, then 3
   assert.equal(isListedFor(100 * GOLD, 30), true);
 });
 
-test("something nothing replaces up to 60 is listed at any price", function listsLastingAtAnyPrice() {
-  assert.deepEqual(rowsFor(playerAt(20, [forSale(1, 20, 100, 900 * GOLD)])), ["Item 1 20 to 60"]);
+test("something nothing replaces up to 60 is listed at any price it is worth", function listsLastingAtAnyPrice() {
+  assert.deepEqual(rowsFor(playerAt(20, [forSale(1, 20, 901, 900 * GOLD)])), ["Item 1 20 to 60"]);
+  assert.deepEqual(rowsFor(playerAt(20, [forSale(1, 20, 900.9, 900 * GOLD)])), []);
+});
+
+test("an item isn't listed when something better was there before it", function leavesOutLateItem() {
+  assert.deepEqual(rowsFor(playerAt(20, [forSale(1, 23, 100, SILVER), forSale(2, 20, 110, SILVER)])), ["Item 2 20 to 60"]);
 });
 
 function bestFeetOf(goods: Good[]): number | undefined {
   return bestItemIn(playerAt(20, goods), "FEET");
 }
 
-test("ten times the price must add half as much again, or the cheaper item takes the row", function weighsItemPrices() {
-  assert.equal(bestFeetOf([forSale(1, 23, 150, GOLD), forSale(2, 20, 100, GOLD - 1)]), 2, "150 at 1g is worth 100");
-  assert.equal(bestFeetOf([forSale(1, 23, 150.1, GOLD), forSale(2, 20, 100, GOLD - 1)]), 1);
-  assert.equal(bestFeetOf([forSale(1, 23, 101, 9 * GOLD), forSale(2, 20, 100, GOLD)]), 1, "the same price step");
-  assert.equal(bestFeetOf([forSale(1, 23, 225, 10 * GOLD), forSale(2, 20, 100, SILVER)]), 2, "two steps");
-  assert.equal(bestFeetOf([forSale(1, 23, 225.1, 10 * GOLD), forSale(2, 20, 100, SILVER)]), 1);
-  assert.equal(bestFeetOf([forSale(1, 23, 337.5, 100 * GOLD), forSale(2, 20, 100, SILVER)]), 2, "three steps");
-  assert.equal(bestFeetOf([forSale(1, 23, 337.6, 100 * GOLD), forSale(2, 20, 100, SILVER)]), 1);
+test("the item that leaves most of its gain after its price takes the row", function weighsItemPrices() {
+  assert.equal(bestFeetOf([forSale(1, 23, 150, 10 * GOLD), forSale(2, 20, 140, SILVER)]), 1, "139 against 138.99");
+  assert.equal(bestFeetOf([forSale(1, 23, 149.9, 10 * GOLD), forSale(2, 20, 140, SILVER)]), 2);
+  assert.equal(bestFeetOf([forSale(1, 20, 120, 100 * GOLD), forSale(2, 20, 21, SILVER)]), 2, "19 against 19.99");
 });
 
-test("a dearer item gives way to gear you have, and to the item you wear with a cheap enchant", function weighsOwnGear() {
-  const player = playerAt(20, [forSale(1, 20, 129, GOLD), notForSale(2, 20, 120)]);
-  player.snapshot.equipment.FEET = gear(9, 10, 100);
+test("a dear rival neither takes the row of a cheap item nor replaces it", function looksThroughDearRival() {
+  const player = playerAt(20, [forSale(1, 20, 116, 212 * GOLD), forSale(2, 20, 52, 3 * GOLD)]);
+  assert.deepEqual(rowsFor(player), ["Item 2 20 to 60"]);
+});
+
+function replacedBy(attackPowerAmount: number, price: number): boolean {
+  const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 30, attackPowerAmount, price)]);
+  return rowOf(player, 1) === "Item 1 20 to 30";
+}
+
+test("an item to buy only replaces another when what it adds pays for it", function weighsRivalPrice() {
+  assert.equal(replacedBy(120, 19 * GOLD), true, "20 more for 20");
+  assert.equal(replacedBy(120, 19 * GOLD + 1), false);
+  assert.equal(replacedBy(119.9, 19 * GOLD), false);
+});
+
+test("a purchase that adds hardly more than gear you have doesn't take its row", function weighsOwnGear() {
+  const player = playerAt(20, [forSale(1, 20, 104, 5 * GOLD), notForSale(2, 20, 100)]);
   assert.equal(bestItemIn(player, "FEET"), 1);
   holdInBags(player, [2]);
-  assert.equal(bestItemIn(player, "FEET"), 2, "29 more for 1g is worth 19.3, 20 more for nothing 20");
-  const enchanted = playerAt(20, [forSale(1, 20, 109, GOLD)]);
-  enchanted.snapshot.equipment.FEET = gear(9, 10, 100);
-  offerOneEnchant(enchanted, 18, 1);
-  assert.equal(bestItemIn(enchanted, "FEET"), 9, "27 more for 1g is worth 18, as much as the enchant alone");
-  window.FOREVER_ITEMS = [gear(1, 20, 110)];
-  assert.equal(bestItemIn(enchanted, "FEET"), 1);
+  assert.equal(bestItemIn(player, "FEET"), 2, "98 against 100");
+  window.FOREVER_ITEMS = [gear(1, 20, 106.1), gear(2, 20, 100)];
+  assert.equal(bestItemIn(player, "FEET"), 1);
 });
 
-test("the price of the enchant counts with the item's", function weighsWholePrice() {
-  const player = playerAt(20, [forSale(1, 23, 100, 60 * SILVER), forSale(2, 20, 80, SILVER)]);
-  offerOneEnchant(player, 10, 50);
-  assert.equal(bestItemIn(player, "FEET"), 2, "110 for 1.10g is worth 73.3");
-  offerOneEnchant(player, 10, 39);
-  assert.equal(bestItemIn(player, "FEET"), 1, "110 for 99s against 90");
+test("a cheap item takes the row from a dear enchant on the one you wear", function prefersCheapItem() {
+  const player = playerAt(20, [forSale(1, 20, 108, SILVER)]);
+  player.snapshot.equipment.FEET = gear(9, 10, 100);
+  offerOneEnchant(player, 10, 800);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: 8 * GOLD })]);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60", "Item 9 20 to 60 + Attack Power +10"], "6.99 for a silver against 1 for 8g");
+  window.FOREVER_ITEMS = [gear(1, 20, 107.5)];
+  assert.deepEqual(rowsFor(player), ["Item 9 20 to 60 + Attack Power +10"], "6.49 isn't 5.5 more, 5% of the 110 it has with the enchant");
 });
 
 test("a two-hander is never left out for a cheap one-hander", function weighsHandsApart() {
@@ -264,18 +291,27 @@ test("a two-hander is never left out for a cheap one-hander", function weighsHan
   assert.equal(bestItemIn(player, "MAIN_HAND"), 1);
 });
 
-test("the ring in the other row doesn't push a dearer one out of this row, a third one does", function weighsRingsPerRow() {
+test("each ring slot takes the best value of the rings the other one leaves", function weighsRingsPerRow() {
   const dear = forSale(1, 20, 50, 5 * GOLD, RING);
-  const cheap = forSale(2, 20, 43, SILVER, RING);
-  const pair = playerAt(20, [dear, cheap]);
-  assert.deepEqual([bestItemIn(pair, "FINGER_1"), bestItemIn(pair, "FINGER_2")], [2, 1]);
-  const three = playerAt(20, [dear, cheap, forSale(3, 20, 42, SILVER, RING)]);
-  assert.deepEqual([bestItemIn(three, "FINGER_1"), bestItemIn(three, "FINGER_2")], [2, 3]);
+  const pair = playerAt(20, [dear, forSale(2, 20, 43, SILVER, RING)]);
+  assert.deepEqual([bestItemIn(pair, "FINGER_1"), bestItemIn(pair, "FINGER_2")], [1, 2]);
+  const three = playerAt(20, [dear, forSale(2, 20, 46, SILVER, RING), forSale(3, 20, 45.1, SILVER, RING)]);
+  assert.deepEqual([bestItemIn(three, "FINGER_1"), bestItemIn(three, "FINGER_2")], [2, 3], "44.99 and 44.09 against 44");
 });
 
-test("of equal gains the one you can wear first leads, then the cheaper one, then the usual order", function ordersEqualGains() {
-  const player = playerAt(20, [forSale(1, 21, 100, 2 * GOLD), forSale(2, 20, 100, 9 * GOLD), forSale(3, 20, 100, 5 * GOLD), forSale(4, 20, 100, 5 * GOLD)]);
+test("of equal worth the one you can wear first leads, then the cheaper one, then the usual order", function ordersEqualWorth() {
+  const player = playerAt(20, [forSale(1, 21, 102, 2 * GOLD), forSale(2, 20, 109, 9 * GOLD), forSale(3, 20, 105, 5 * GOLD), forSale(4, 20, 105, 5 * GOLD)]);
   assert.deepEqual(rowsFor(player), ["Item 3 20 to 60", "Item 4 20 to 60", "Item 2 20 to 60", "Item 1 21 to 60"]);
+  const owned = playerAt(20, [notForSale(1, 20, 100), notForSale(2, 20, 90)]);
+  offerOneEnchant(owned, 20, 900);
+  holdInBags(owned, [1, 2], { gearCopies: { bags: { 1: [{ bonusIds: [], enchantId: 0 }], 2: [{ bonusIds: [], enchantId: BIG_ENCHANT }] } } });
+  assert.deepEqual(rowsFor(owned), ["Item 2 20 to 60", "Item 1 20 to 60 + Attack Power +20"], "the enchant's price counts too");
+});
+
+test("the list of all slots goes by gain, whatever the prices", function ordersListByGain() {
+  const player = playerAt(20, [forSale(1, 20, 50, 30 * GOLD), forSale(2, 20, 30, SILVER, RING)]);
+  const options = rankEverySlot(player.snapshot, player.character, LOOKAHEAD, player.state, rankedBuys).allOptions;
+  assert.deepEqual(options.map(function gainOf(option) { return option.priority; }), [50, 30]);
 });
 
 function shortLivedBetween(price: number): Player {
@@ -283,7 +319,7 @@ function shortLivedBetween(price: number): Player {
 }
 
 test("an item too expensive for the levels it lasts is neither listed nor counted as better than another", function ignoresPoorBuys() {
-  assert.deepEqual(rowsFor(shortLivedBetween(10 * GOLD)), ["Item 2 22 to 26", "Item 1 20 to 22"]);
+  assert.deepEqual(rowsFor(shortLivedBetween(10 * GOLD)), ["Item 2 22 to 26", "Item 1 20 to 22"], "109 against 98.5");
   assert.deepEqual(rowsFor(shortLivedBetween(10 * GOLD + 1)), ["Item 1 20 to 26"]);
 });
 
@@ -301,6 +337,7 @@ test("the 10% is counted with the enchant on both items", function enchantsBoth(
 
 test("an item that only lasts long enough with its enchant still replaces another", function countsEnchantedRival() {
   const player = playerAt(20, [forSale(1, 20, 80, SILVER), forSale(2, 21, 100, 5 * GOLD), forSale(3, 22, 111, SILVER), forSale(4, 24, 150, SILVER)]);
+  assert.equal(rowOf(player, 2), null);
   assert.equal(rowOf(player, 1), "Item 1 20 to 22");
   offerOneEnchant(player, 20, 1);
   assert.equal(rowOf(player, 2), "Item 2 21 to 24 + Attack Power +20");
@@ -319,7 +356,7 @@ test("an item you own with a better enchant counts as it is", function countsBet
   assert.equal(rowOf(player, 1), "Item 1 20 to 60 + Attack Power +20", "125 against 120");
 });
 
-test("a cheaper enchant is chosen when the best one makes the item too expensive for its levels, and none when none fits", function choosesEnchantByPriceRule() {
+test("the first enchant, by what it adds after its price, that lasts for item and enchant together is chosen, else the plain item", function choosesEnchantByLevels() {
   const lasting = playerAt(20, [forSale(1, 20, 100, 50 * SILVER), forSale(2, 23, 200, SILVER)]);
   offerEnchants(lasting, { small: 10, big: 20 }, { small: 10, big: 60 });
   assert.equal(rowOf(lasting, 1), "Item 1 20 to 23 + Attack Power +20");
@@ -328,6 +365,40 @@ test("a cheaper enchant is chosen when the best one makes the item too expensive
   assert.equal(rowOf(shorter, 1), "Item 1 20 to 22 + Attack Power +10");
   offerEnchants(shorter, { small: 10, big: 20 }, { small: 50, big: 60 });
   assert.equal(rowOf(shorter, 1), "Item 1 20 to 22");
+});
+
+test("an enchant that adds less than it costs leaves the plain item", function leavesPoorEnchant() {
+  const player = playerAt(20, [forSale(1, 20, 100, SILVER)]);
+  offerOneEnchant(player, 10, 900);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 60 + Attack Power +10", "10 more for 10");
+  assert.equal(detailsOf(buysFor(player, "FEET")[0]).worth.toFixed(2), "98.99");
+  offerOneEnchant(player, 10, 901);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 60");
+});
+
+test("a dear enchant never buys an item its levels", function countsLevelsWithFirstEnchant() {
+  const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 22, 111, SILVER)]);
+  offerEnchants(player, { small: 10, big: 30 }, { small: 1, big: 2500 });
+  assert.equal(rowOf(player, 1), "Item 1 20 to 22 + Attack Power +10", "against 130, 141 isn't 10% more");
+  offerEnchants(player, { small: 10, big: 30 }, { small: 120, big: 2500 });
+  assert.equal(rowOf(player, 1), "Item 1 20 to 22");
+});
+
+test("an item gets no enchant when both together cost more than all your characters' gold, but stays listed", function limitsToAllGold() {
+  const player = playerAt(20, [forSale(1, 20, 100, 6 * GOLD)]);
+  offerOneEnchant(player, 20, 200);
+  function holdGold(ownMoney: number, altMoney: number): void {
+    player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: ownMoney }), inventoryCharacter("Rune Alt", { money: altMoney })]);
+  }
+  holdGold(5 * GOLD, 3 * GOLD);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60 + Attack Power +20"]);
+  holdGold(5 * GOLD, 3 * GOLD - 1);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60"]);
+  offerOneEnchant(player, 20, 1);
+  holdGold(5 * GOLD, 0);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60"], "too expensive without an enchant already");
+  holdGold(0, 0);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60 + Attack Power +20"], "no gold read at all");
 });
 
 test("the gold limit holds for the item and its enchant together", function limitsGold() {
@@ -420,6 +491,10 @@ test("a weapon you can have only one of fills one hand, so the off hand waits fo
     window.FOREVER_ITEM_LIMITS = { categories: {}, unique: [2] };
     assert.equal(rowOf(player, 1, "OFF_HAND"), "Item 1 20 to 26");
     assert.equal(rowOf(player, 1, "MAIN_HAND"), "Item 1 20 to 22");
+    window.FOREVER_ITEM_LIMITS = { categories: { 2: 7, 3: 7 }, unique: [] };
+    assert.equal(rowOf(player, 1, "OFF_HAND"), "Item 1 20 to 60", "one of the two");
+    player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 2: 1, 3: 1 } })]);
+    assert.equal(rowOf(player, 1, "OFF_HAND"), "Item 1 20 to 60");
   } finally {
     window.FOREVER_ITEM_LIMITS = saved;
   }
@@ -479,6 +554,8 @@ test("an off hand to buy beside a one-hander you have must beat the two-hander y
 test("a one-hander and an off hand to buy must beat the enchanted two-hander together, and a pair you have needn't", function comparesBoughtPair() {
   const player = setUpStaffWearer([forSale(1, 20, 60, SILVER, ONE_HANDER), forSale(2, 20, 40, SILVER, OFF_HAND_ITEM)]);
   assert.deepEqual(weaponRows(player), ["Item 9 20 to 60 + Attack Power +18, +18", null]);
+  holdInBags(player, [2]);
+  assert.deepEqual(weaponRows(player), ["Item 9 20 to 60 + Attack Power +18, +18", null], "one of them to buy");
   holdInBags(player, [1, 2]);
   assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +20", "Item 2 20 to 60, +20"]);
 });
@@ -490,13 +567,113 @@ test("an off hand that isn't worth buying leaves its row to the one you have", f
 });
 
 test("the pair behind a two-hander counts with the off hand that gives most for its price", function pairsWithBestValue() {
-  const player = setUpStaffWearer([forSale(1, 20, 80, SILVER, ONE_HANDER), forSale(2, 23, 60, 5 * GOLD, OFF_HAND_ITEM), forSale(3, 20, 45, SILVER, OFF_HAND_ITEM)]);
-  assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +45", "Item 3 20 to 23, +45"], "60 for 5g is worth 40");
+  const player = setUpStaffWearer([forSale(1, 20, 80, SILVER, ONE_HANDER), forSale(2, 23, 60, 20 * GOLD, OFF_HAND_ITEM), forSale(3, 20, 45, SILVER, OFF_HAND_ITEM)]);
+  assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +45", "Item 3 20 to 60, +45"], "39 against 43.99");
 });
 
 test("the pair behind a two-hander counts with the main hand its row shows", function pairsWithShownMainHand() {
-  const player = setUpStaffWearer([forSale(1, 23, 100, 5 * GOLD, ONE_HANDER), forSale(3, 20, 90, SILVER, ONE_HANDER), forSale(2, 20, 40, SILVER, OFF_HAND_ITEM)]);
-  assert.deepEqual(weaponRows(player), ["Item 3 20 to 23, +50", "Item 2 20 to 60, +50"], "60 for 5g is worth 40");
+  const player = setUpStaffWearer([forSale(1, 23, 100, 15 * GOLD, ONE_HANDER), forSale(3, 20, 90, SILVER, ONE_HANDER), forSale(2, 20, 40, SILVER, OFF_HAND_ITEM)]);
+  assert.deepEqual(weaponRows(player), ["Item 3 20 to 60, +50", "Item 2 20 to 60, +50"], "84 against 88.99");
+});
+
+test("the off hand beside a main hand is chosen by its own numbers, and left out when it isn't worth its price", function weighsOffHandAlone() {
+  const player = setUpStaffWearer([forSale(1, 20, 110, SILVER, ONE_HANDER), forSale(2, 20, 5.9, 5 * GOLD, OFF_HAND_ITEM)]);
+  assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +30", null]);
+  window.FOREVER_ITEMS = [gear(1, 20, 110, ONE_HANDER), gear(2, 20, 6.1, OFF_HAND_ITEM)];
+  assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +36.1", "Item 2 20 to 60, +36.1"]);
+});
+
+test("a dear pair doesn't take the rows from the two-hander you wear with a cheap enchant", function weighsDearPair() {
+  const goods = [forSale(1, 20, 120, 60 * GOLD, ONE_HANDER), forSale(2, 20, 60, 30 * GOLD, OFF_HAND_ITEM)];
+  assert.deepEqual(weaponRows(setUpStaffWearer(goods)), ["Item 9 20 to 60 + Attack Power +18, +18", null], "100 more for 92 against 18 for 1.01");
+  const cheap = [forSale(1, 20, 120, 20 * GOLD, ONE_HANDER), forSale(2, 20, 60, 30 * GOLD, OFF_HAND_ITEM)];
+  assert.deepEqual(weaponRows(setUpStaffWearer(cheap)), ["Item 1 20 to 60, +100", "Item 2 20 to 60, +100"]);
+});
+
+test("a pair must pay for itself and be 5% better than the two-hander you wear, also without a new enchant for it", function weighsPairAlone() {
+  function rowsOfPair(mainHandPrice: number, offHandAttackPower: number): (string | null)[] {
+    const player = playerAt(20, [forSale(1, 20, 60, mainHandPrice, ONE_HANDER), forSale(2, 20, offHandAttackPower, SILVER, OFF_HAND_ITEM)]);
+    player.snapshot.equipment.MAIN_HAND = gear(9, 10, 80, TWO_HANDER);
+    return weaponRows(player);
+  }
+  assert.deepEqual(rowsOfPair(17 * GOLD, 40), ["Item 1 20 to 60, +20", "Item 2 20 to 60, +20"]);
+  assert.deepEqual(rowsOfPair(18 * GOLD, 40), [null, null], "20 more for 20.01");
+  assert.deepEqual(rowsOfPair(SILVER, 24), ["Item 1 20 to 60, +4", "Item 2 20 to 60, +4"]);
+  assert.deepEqual(rowsOfPair(SILVER, 23.9), [null, null]);
+});
+
+test("a two-hander and a pair compare what they leave after their prices, behind a two-hander and behind a pair", function weighsTwoHanderAgainstPair() {
+  function pairAgainst(price: number): Good[] {
+    return [forSale(1, 20, 60, SILVER, ONE_HANDER), forSale(2, 20, 60, SILVER, OFF_HAND_ITEM), forSale(3, 20, 200, price, TWO_HANDER)];
+  }
+  const pair = ["Item 1 20 to 60, +40", "Item 2 20 to 60, +40"];
+  const behindStaff = playerAt(20, pairAgainst(81 * GOLD));
+  behindStaff.snapshot.equipment.MAIN_HAND = gear(9, 10, 80, TWO_HANDER);
+  assert.deepEqual(weaponRows(behindStaff), ["Item 3 20 to 60, +120", null], "38 against 37.98");
+  behindStaff.state.tsm = playerAt(20, pairAgainst(82 * GOLD)).state.tsm;
+  assert.deepEqual(weaponRows(behindStaff), pair, "37 against 37.98");
+  function wearPair(player: Player): Player {
+    player.snapshot.equipment.MAIN_HAND = gear(8, 10, 40, ONE_HANDER);
+    player.snapshot.equipment.OFF_HAND = gear(9, 10, 40, OFF_HAND_ITEM);
+    return player;
+  }
+  assert.deepEqual(weaponRows(wearPair(playerAt(20, pairAgainst(81 * GOLD)))), ["Item 3 20 to 60, +120", null]);
+  assert.deepEqual(weaponRows(wearPair(playerAt(20, pairAgainst(82 * GOLD)))), ["Item 1 20 to 60, +20", "Item 2 20 to 60, +20"], "each hand with its own gain");
+});
+
+test("a two-hander to buy must be worth 5% more than both hands you wear with their new enchants", function comparesTwoHanderWithBothHands() {
+  const player = playerAt(20, [forSale(1, 20, 109, SILVER, TWO_HANDER)]);
+  player.snapshot.equipment.MAIN_HAND = gear(8, 10, 50, ONE_HANDER);
+  player.snapshot.equipment.OFF_HAND = gear(9, 10, 50, OFF_HAND_ITEM);
+  assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +9", null]);
+  offerOneEnchant(player, 4, 1, "WEAPON");
+  assert.deepEqual(weaponRows(player), ["Item 8 20 to 60 + Attack Power +4, +4", null], "7.99 isn't 5.2 more than 2.99");
+  window.FOREVER_ITEMS = [gear(1, 20, 109.3, TWO_HANDER)];
+  assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +9.3", null]);
+  window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["WEAPON"] }, { slots: ["HOLDABLE"] }]] });
+  window.FOREVER_ITEMS = [gear(1, 20, 112.3, TWO_HANDER)];
+  assert.deepEqual(weaponRows(player), ["Item 8 20 to 60 + Attack Power +4, +4", "Item 9 20 to 60 + Attack Power +4, +4"], "11.29 isn't 5.4 more than 5.98");
+  window.FOREVER_ITEMS = [gear(1, 20, 112.4, TWO_HANDER)];
+  assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +12.4", null]);
+});
+
+function weaponVendorPick(id: number, level: number, attackPowerAmount: number, fields: Partial<Item>): Good {
+  return notForSale(id, level, attackPowerAmount, Object.assign({ binding: "ON_ACQUIRE", vendorPrice: SILVER }, fields));
+}
+
+test("a main hand and an off hand that are never worn at the same level aren't shown together", function needsSharedLevels() {
+  const lateOffHand = playerAt(20, [forSale(1, 20, 100, SILVER, ONE_HANDER), weaponVendorPick(2, 23, 130, ONE_HANDER), forSale(3, 23, 50, SILVER, OFF_HAND_ITEM), forSale(4, 20, 30, SILVER, OFF_HAND_ITEM)]);
+  assert.deepEqual(weaponRows(lateOffHand), ["Item 1 20 to 60, +100", "Item 3 23 to 60, +50"]);
+  sellAtVendor(lateOffHand, [2]);
+  planPicks(lateOffHand, "MAIN_HAND", [{ itemId: 2 }]);
+  assert.deepEqual(weaponRows(lateOffHand), ["Item 1 20 to 23, +100", "Item 4 20 to 23, +30"], "the planned one takes the main hand at 23");
+  const lateMainHand = playerAt(20, [forSale(1, 23, 100, SILVER, ONE_HANDER), weaponVendorPick(2, 23, 60, OFF_HAND_ITEM), forSale(3, 20, 50, SILVER, OFF_HAND_ITEM)]);
+  assert.deepEqual(weaponRows(lateMainHand), ["Item 1 23 to 60, +100", "Item 3 20 to 60, +50"]);
+  sellAtVendor(lateMainHand, [2]);
+  planPicks(lateMainHand, "OFF_HAND", [{ itemId: 2 }]);
+  assert.deepEqual(weaponRows(lateMainHand), ["Item 1 23 to 60, +100", null]);
+});
+
+test("a weapon you can wear only one of goes in one hand, and one a vendor sells for less in both", function wearsUniqueWeaponOnce() {
+  const player = dualWielder([weaponForSale(mace(1, 20, 20)), weaponForSale(mace(2, 20, 19))]);
+  window.FOREVER_ITEMS[0].vendorPrice = 50;
+  sellAtVendor(player, [1]);
+  assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 1]);
+  const saved = window.FOREVER_ITEM_LIMITS;
+  try {
+    window.FOREVER_ITEM_LIMITS = { categories: {}, unique: [1] };
+    assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 2]);
+  } finally {
+    window.FOREVER_ITEM_LIMITS = saved;
+  }
+});
+
+test("two copies you have fill both hands, one fills one", function countsOwnCopiesApart() {
+  const player = dualWielder([weaponForSale(mace(1, 20, 20)), Object.assign(weaponForSale(mace(2, 22, 40)), { price: null })]);
+  holdInBags(player, [2]);
+  assert.equal(rowOf(player, 1, "OFF_HAND"), "Item 1 20 to 60");
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 2: 2 } })]);
+  assert.equal(rowOf(player, 1, "OFF_HAND"), "Item 1 20 to 22");
 });
 
 const TIGER: RandomSuffix = { bonusId: 71, name: "of the Tiger", stats: { ATTACK_POWER: 20 } };
@@ -515,6 +692,13 @@ test("of two copies that differ in enchant, the off hand shows the plain one wit
   assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +55", "Item 1 20 to 60, +40"]);
   player.snapshot.equipment.MAIN_HAND = gear(9, 10, 50, TWO_HANDER);
   assert.deepEqual(weaponRows(player), ["Item 1 20 to 60, +45", "Item 1 20 to 60, +45"], "55 and 40 against 50");
+});
+
+test("two copies of a ring that differ in suffix fill both slots", function wearsBothRings() {
+  const player = playerAt(20, [notForSale(1, 20, 40, Object.assign({ randomSuffixes: [TIGER, BEAR] }, RING))]);
+  holdTwoCopies(player, [{ bonusIds: [BEAR.bonusId], enchantId: 0 }, { bonusIds: [TIGER.bonusId], enchantId: 0 }]);
+  const options = rankEverySlot(player.snapshot, player.character, LOOKAHEAD, player.state, rankedBuys).optionsBySlot;
+  assert.deepEqual([options.FINGER_1?.best.gain, options.FINGER_2?.best.gain], [60, 45]);
 });
 
 test("of two copies that differ in suffix, the off hand shows the other one, unless something better takes it", function wearsBothSuffixes() {
@@ -552,18 +736,21 @@ test("a pick of another spec, one you hid, or one nothing gives any more replace
 });
 
 test("a pick for sale stays in the list and counts as better, whatever its price", function keepsPlannedBuy() {
-  const player = shortLivedBetween(10 * GOLD + 1);
+  const player = shortLivedBetween(30 * GOLD);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 26"]);
   planPicks(player, "FEET", [{ itemId: 2 }]);
-  assert.deepEqual(rowsFor(player), ["Item 2 22 to 26", "Item 1 20 to 22"]);
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 22", "Item 2 22 to 26"]);
 });
 
 test("a pick's planned enchant doesn't make it better than the same item unplanned, for sale or not", function ignoresPlannedEnchant() {
   const player = setUpVendorPick();
   window.FOREVER_ITEMS = [gear(1, 20, 100), gear(2, 23, 105, { vendorPrice: SILVER })];
-  window.FOREVER_ENCHANTS = { effects: { [BIG_ENCHANT]: attackPower(20) }, recipes: {}, items: {}, fits: [] };
+  const unmakable = { effects: { [BIG_ENCHANT]: attackPower(20) }, recipes: {}, items: {}, fits: [] };
+  window.FOREVER_ENCHANTS = unmakable;
   planPicks(player, "FEET", [{ itemId: 2, enchantId: BIG_ENCHANT }]);
   assert.equal(rowOf(player, 1), "Item 1 20 to 60");
   const buyable = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 23, 105, SILVER)]);
+  window.FOREVER_ENCHANTS = unmakable;
   planPicks(buyable, "FEET", [{ itemId: 2, enchantId: BIG_ENCHANT }]);
   assert.deepEqual(rowsFor(buyable), ["Item 2 23 to 60", "Item 1 20 to 60"]);
 });
@@ -649,11 +836,11 @@ const SNAIL: RandomSuffix = { bonusId: 12, name: "of the Snail", stats: { ATTACK
 
 function placesFor(player: Player): (string | null)[] {
   return buysFor(player, "FEET").map(function placeOf(candidate) {
-    const heldAt = detailsOf(candidate).heldAt;
-    if (heldAt === null) {
+    const source = detailsOf(candidate).source;
+    if (source === null) {
       return null;
     }
-    return [heldAt.holder, heldAt.place].filter(Boolean).join(": ");
+    return [source.type, source.holder, source.place].filter(Boolean).join(": ");
   });
 }
 
@@ -667,11 +854,22 @@ test("gear you have names the place of the copy it's about, and gear to buy or t
   assert.deepEqual(placesFor(player), [null, null]);
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 2: 1 }, bank: { 2: 1 }, gearCopies: { bags: { 2: [plain] }, bank: { 2: [enchanted] } } })]);
   const [best] = buysFor(player, "FEET");
-  assert.deepEqual([rowText(best), best.item.enchantId, detailsOf(best).heldAt], ["Item 2 20 to 60", BIG_ENCHANT, { type: "owned", place: "bank" }]);
+  assert.deepEqual([rowText(best), best.item.enchantId, detailsOf(best).source], ["Item 2 20 to 60", BIG_ENCHANT, { type: "owned", place: "bank" }]);
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { 2: 1 } })]);
-  assert.equal(placesFor(player)[0], "bank", "without the copy's own data too");
+  assert.equal(placesFor(player)[0], "owned: bank", "without the copy's own data too");
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Rune Alt", { bags: { 2: 1 }, unboundGear: { bags: { 2: [plain] } } })]);
-  assert.equal(placesFor(player)[0], "Rune Alt: bags");
+  assert.equal(placesFor(player)[0], "owned: Rune Alt: bags");
+});
+
+test("an item to buy costs what the cheapest place asks, and names it when that isn't the auction house", function buysWhereCheapest() {
+  const player = playerAt(20, [forSale(1, 20, 100, 3 * GOLD, { vendorPrice: GOLD })]);
+  assert.deepEqual(placesFor(player), [null]);
+  sellAtVendor(player, [1]);
+  assert.deepEqual(placesFor(player), ["vendor"]);
+  const buy = detailsOf(buysFor(player, "FEET")[0]);
+  assert.deepEqual([buy.itemCost, buy.worth], [GOLD, 98]);
+  player.state.tsm = tsmPrices({ prices: {} });
+  assert.deepEqual(rowsFor(player), [], "the auction house has none");
 });
 
 test("a random-suffix item for sale counts as its best suffix and says so", function buysAnySuffix() {
@@ -733,14 +931,23 @@ test("a hidden one-hander counts beside a partner only this list has: an off han
   assert.deepEqual(Array.from(upgradesForAnySpec(window.FOREVER_ITEMS.slice(0, 1), player.character, player.snapshot, LOOKAHEAD, player.state)), []);
 });
 
+test("a hidden off hand counts beside the best one-hander behind a two-hander", function countsMainHandForHidden() {
+  const player = playerAt(20, [forSale(1, 20, 24, SILVER, OFF_HAND_ITEM), forSale(2, 20, 40, SILVER, ONE_HANDER), forSale(3, 20, 100, SILVER, TWO_HANDER)]);
+  player.snapshot.equipment.MAIN_HAND = gear(9, 10, 80, TWO_HANDER);
+  player.character.hiddenItemIds = [1];
+  assert.deepEqual(buyIds(player, [1]), [], "64 against 80");
+  window.FOREVER_ITEMS = [window.FOREVER_ITEMS[0], gear(2, 20, 57, ONE_HANDER), gear(3, 20, 60, ONE_HANDER)];
+  assert.deepEqual(buyIds(player, [1]), [1], "84 against 80");
+});
+
 test("a hidden item no spec of the character can use isn't worth hiding, and one that adds less than 1 point isn't either", function dropsUselessHidden() {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 20, 100, SILVER, { itemSubclass: "Plate" }), forSale(3, 20, 0, SILVER, { stats: { DEFENSE_SKILL_RATING: 90 } })]);
   assert.deepEqual(buyIds(player, [1, 2, 3]), [1]);
   player.snapshot.equipment.FEET = gear(9, 10, 5);
   window.FOREVER_ITEMS = [gear(1, 20, 5.9)];
   assert.deepEqual(buyIds(player, [1]), []);
-  holdInBags(player, [1]);
-  assert.deepEqual(buyIds(player, [1]), [1], "you have it");
+  window.FOREVER_ITEMS = [gear(1, 20, 6)];
+  assert.deepEqual(buyIds(player, [1]), [1]);
 });
 
 test("hidden items, items you wear and items of another class are left out and replace nothing", function leavesOutUnwearable() {
@@ -810,17 +1017,18 @@ test("an enchant for the item you wear must last long enough for its price", fun
   assert.equal(rowOf(player, 9), null);
 });
 
-test("an item to buy must be 5% better than the worn one with its own new enchant; one you have needn't", function beatsEnchantedWorn() {
-  const player = playerAt(20, [forSale(1, 20, 105, 5 * GOLD)]);
+test("an item to buy must be worth 5% more than the worn one with its own new enchant; one you have just more", function beatsEnchantedWorn() {
+  const player = playerAt(20, [forSale(1, 20, 106.5, SILVER)]);
   player.snapshot.equipment.FEET = gear(9, 10, 100);
   offerOneEnchant(player, 10, 10);
-  assert.deepEqual(rowsFor(player), ["Item 9 20 to 60 + Attack Power +10"]);
-  holdInBags(player, [1]);
+  assert.deepEqual(rowsFor(player), ["Item 9 20 to 60 + Attack Power +10"], "5.49 more, not 5.5");
+  window.FOREVER_ITEMS = [gear(1, 20, 106.6)];
   assert.deepEqual(rowsFor(player), ["Item 1 20 to 60 + Attack Power +10", "Item 9 20 to 60 + Attack Power +10"]);
-  const better = playerAt(20, [forSale(1, 20, 106, 5 * GOLD)]);
-  better.snapshot.equipment.FEET = gear(9, 10, 100);
-  offerOneEnchant(better, 10, 10);
-  assert.deepEqual(rowsFor(better), ["Item 1 20 to 60 + Attack Power +10", "Item 9 20 to 60 + Attack Power +10"]);
+  window.FOREVER_ITEMS = [gear(1, 20, 98.9)];
+  holdInBags(player, [1], { gearCopies: { bags: { 1: [{ bonusIds: [], enchantId: BIG_ENCHANT }] } } });
+  assert.deepEqual(rowsFor(player), ["Item 9 20 to 60 + Attack Power +10"], "8.9 each");
+  window.FOREVER_ITEMS = [gear(1, 20, 99)];
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60", "Item 9 20 to 60 + Attack Power +10"]);
 });
 
 function setUpWholeRanking(): Player {

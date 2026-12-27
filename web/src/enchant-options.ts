@@ -4,18 +4,17 @@ import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
 import { inventoryInScope } from "./owned-gear.ts";
-import { isWorthMoney, worthAtPrice } from "./price-worth.ts";
+import { comparePoints, paidPoints } from "./price-worth.ts";
 import { unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
-import { exactItemScore, gainOverVersion, isWorthwhileGain, itemScore, oneDecimal } from "./scoring.ts";
+import { exactItemScore, gainOverVersion, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
 import { sourceCost } from "./source-costs.ts";
 import { knowsRecipe } from "./state.ts";
 import type { Character, CraftSource, EnchantChoice, EnchantFit, EnchantItem, EnchantMaker, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
 
 const ENCHANTING = "Enchanting";
 const OWN_ENCHANT_PREFERENCE = 1.5;
-const SCORE_ROUNDING = 0.1;
 const BARE_PIECE: Item = { id: 0, name: "", quality: "COMMON", slot: "", itemSubclass: "", armor: 0, stats: {}, effects: [], weapon: { minimumDamage: 0, maximumDamage: 0, speed: 1, damagePerSecond: 0 } };
 
 export interface EnchantOffer {
@@ -24,12 +23,6 @@ export interface EnchantOffer {
   requiredLevel: number;
   itemLevel: number;
   onlyUnbound: boolean;
-  isAffordable: boolean;
-}
-
-export interface SlotOffers {
-  offers: EnchantOffer[];
-  mostAdded: number;
 }
 
 export interface EnchantablePiece {
@@ -48,7 +41,6 @@ export interface EnchantOption {
 interface Workshop {
   snapshot: Snapshot;
   alts: InventoryCharacter[];
-  gold: number | null;
   folder: FolderData;
   supply: Supply;
 }
@@ -60,28 +52,25 @@ interface RecipeMaker {
 
 type KitWay = Pick<EnchantChoice, "maker" | "cost" | "materials">;
 
-function savedGold(ownGold: number, alts: InventoryCharacter[]): number | null {
-  let gold = ownGold;
-  for (const alt of alts) {
+function altsOf(snapshot: Snapshot, character: Character, folder: FolderData): InventoryCharacter[] {
+  return inventoryInScope(snapshot, folder).filter(function isAlt(holder) {
+    return holder.name !== character.displayName;
+  });
+}
+
+export function savedGold(snapshot: Snapshot, character: Character, folder: FolderData): number | null {
+  const own = inventoryInScope(snapshot, folder).find(function isOwn(holder) {
+    return holder.name === character.displayName;
+  });
+  let gold = own?.money || snapshot.money || 0;
+  for (const alt of altsOf(snapshot, character, folder)) {
     gold += alt.money;
   }
   return gold || null;
 }
 
 function workshopOf(snapshot: Snapshot, character: Character, folder: FolderData): Workshop {
-  const holders = inventoryInScope(snapshot, folder);
-  const alts = holders.filter(function isAlt(holder) {
-    return holder.name !== character.displayName;
-  });
-  const own = holders.find(function isOwn(holder) {
-    return holder.name === character.displayName;
-  });
-  const ownGold = own?.money || snapshot.money || 0;
-  return { snapshot: snapshot, alts: alts, gold: savedGold(ownGold, alts), folder: folder, supply: materialSupply(snapshot, folder) };
-}
-
-function isAffordable(cost: number, workshop: Workshop): boolean {
-  return workshop.gold === null || cost <= workshop.gold;
+  return { snapshot: snapshot, alts: altsOf(snapshot, character, folder), folder: folder, supply: materialSupply(snapshot, folder) };
 }
 
 function materialsOf(recipe: Recipe): EnchantChoice["materials"] {
@@ -150,7 +139,7 @@ function recipeOffers(recipeId: number, enchantId: number, fits: EnchantFit[], w
   }
   return recipeMakers(recipe, workshop).map(function offerOf(made): EnchantOffer {
     const choice: EnchantChoice = { enchantId: enchantId, name: enchantText(enchantId), maker: made.maker, cost: cost, materials: materialsOf(recipe) };
-    return { choice: choice, fits: fits, requiredLevel: 0, itemLevel: 0, onlyUnbound: made.onlyUnbound, isAffordable: isAffordable(cost, workshop) };
+    return { choice: choice, fits: fits, requiredLevel: 0, itemLevel: 0, onlyUnbound: made.onlyUnbound };
   });
 }
 
@@ -192,7 +181,7 @@ function kitOffers(itemId: number, kit: EnchantItem, fits: EnchantFit[], worksho
     return [];
   }
   const choice: EnchantChoice = Object.assign({ enchantId: kit.enchant, name: craftingItem(itemId).name }, way);
-  return [{ choice: choice, fits: fits, requiredLevel: kit.requiredLevel, itemLevel: kit.itemLevel || 0, onlyUnbound: false, isAffordable: isAffordable(way.cost, workshop) }];
+  return [{ choice: choice, fits: fits, requiredLevel: kit.requiredLevel, itemLevel: kit.itemLevel || 0, onlyUnbound: false }];
 }
 
 export function enchantOffers(snapshot: Snapshot, character: Character, folder: FolderData): EnchantOffer[] {
@@ -211,20 +200,14 @@ export function enchantOffers(snapshot: Snapshot, character: Character, folder: 
   return offers;
 }
 
-export function offersForSlot(slotDefinition: SlotDefinition, offers: EnchantOffer[], weights: Weights): SlotOffers {
-  const found: SlotOffers = { offers: [], mostAdded: 0 };
+export function offersForSlot(slotDefinition: SlotDefinition, offers: EnchantOffer[], weights: Weights): EnchantOffer[] {
   if (slotDefinition.key === "RANGED" && !weights.RANGED_DPS) {
-    return found;
+    return [];
   }
   const piece = Object.assign({}, BARE_PIECE, { slot: slotDefinition.itemSlots[0] });
-  for (const offer of offers) {
-    const added = itemScore(withEnchant(piece, offer.choice.enchantId), weights, slotDefinition.key);
-    if (added > 0 && offer.isAffordable) {
-      found.offers.push(offer);
-      found.mostAdded = Math.max(found.mostAdded, added + SCORE_ROUNDING);
-    }
-  }
-  return found;
+  return offers.filter(function addsSomething(offer) {
+    return itemScore(withEnchant(piece, offer.choice.enchantId), weights, slotDefinition.key) > 0;
+  });
 }
 
 function isHighEnough(item: Item, itemLevel: number): boolean {
@@ -239,7 +222,7 @@ export function canGoOn(offer: EnchantOffer, piece: EnchantablePiece): boolean {
 }
 
 function preference(option: EnchantOption): number {
-  const worth = worthAtPrice(option.gain, option.choice.cost);
+  const worth = option.gain - paidPoints(option.choice.cost);
   if (option.choice.maker.kind === "other") {
     return worth;
   }
@@ -247,7 +230,7 @@ function preference(option: EnchantOption): number {
 }
 
 function comparePreference(first: EnchantOption, second: EnchantOption): number {
-  return preference(second) - preference(first) || second.gain - first.gain || first.choice.cost - second.choice.cost;
+  return comparePoints(preference(first), preference(second)) || comparePoints(first.gain, second.gain) || first.choice.cost - second.choice.cost;
 }
 
 export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], weights: Weights, snapshot: Snapshot): EnchantOption[] {
@@ -258,9 +241,9 @@ export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], 
       continue;
     }
     const item = withEnchant(piece.item, offer.choice.enchantId);
-    const added = gainOverVersion(piece.slotDefinition, snapshot, item, piece.item, weights);
-    if (isWorthwhileGain(added, score) && isWorthMoney(added)) {
-      options.push({ choice: offer.choice, item: item, gain: oneDecimal(added) });
+    const gain = gainOverVersion(piece.slotDefinition, snapshot, item, piece.item, weights);
+    if (isWorthwhileGain(gain, score) && isAtLeast(gain, paidPoints(offer.choice.cost))) {
+      options.push({ choice: offer.choice, item: item, gain: gain });
     }
   }
   return options.sort(comparePreference);

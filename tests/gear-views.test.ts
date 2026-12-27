@@ -560,7 +560,7 @@ function scopeBy(maker: EnchantMaker): EnchantChoice {
 }
 
 function buyOf(item: Item, buy: Partial<BuyDetails>, fields?: Partial<Candidate>): BuyCandidate {
-  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, replacedAt: null, anySuffix: false, worn: false, heldAt: null }, buy);
+  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, replacedAt: null, anySuffix: false, worn: false, source: null, worth: 0 }, buy);
   return Object.assign(candidateOf(item, fields), { buy: details });
 }
 
@@ -674,13 +674,27 @@ test("gear you have says where it is and that it's yours", function ownedBuyRows
   const back = slotOf("BACK");
   const enchanted = withEnchant(cloak, AGILITY_ENCHANT);
   const inBank: ItemSource = { type: "owned", place: "bank" };
-  const owned = buyRowView(buyOf(enchanted, { itemCost: null, heldAt: inBank, enchant: agilityBy({ kind: "self" }) }), character, snapshot, back);
+  const owned = buyRowView(buyOf(enchanted, { itemCost: null, source: inBank, enchant: agilityBy({ kind: "self" }) }), character, snapshot, back);
   assert.deepEqual(owned.lines, ["+ Agility +7, you can make it", "You have it, in your bank"]);
   assert.deepEqual([owned.cost.text, owned.cost.copper, owned.cost.enchantCopper], ["Yours", null, 700]);
-  const onMira = buyOf(enchanted, { itemCost: null, heldAt: { type: "owned", place: "bank", holder: "Mira" }, enchant: agilityBy({ kind: "self" }) });
+  const onMira = buyOf(enchanted, { itemCost: null, source: { type: "owned", place: "bank", holder: "Mira" }, enchant: agilityBy({ kind: "self" }) });
   assert.deepEqual(buyRowView(onMira, character, snapshot, back).lines, ["+ Agility +7, you can make it", "On Mira, in the bank: mail it"]);
-  assert.deepEqual(buyRowView(buyOf(enchanted, { itemCost: null, heldAt: inBank }), character, snapshot, back).lines, ["Has Agility +7", "You have it, in your bank"], "it carries the enchant already");
-  assert.deepEqual(buyRowView(buyOf(cloak, { itemCost: null, heldAt: inBank }), character, snapshot, back).lines, ["You have it, in your bank"]);
+  assert.deepEqual(buyRowView(buyOf(enchanted, { itemCost: null, source: inBank }), character, snapshot, back).lines, ["Has Agility +7", "You have it, in your bank"], "it carries the enchant already");
+  assert.deepEqual(buyRowView(buyOf(cloak, { itemCost: null, source: inBank }), character, snapshot, back).lines, ["You have it, in your bank"]);
+});
+
+test("an item a vendor sells or you can craft for less says where, with that price", function otherWaysToBuyRows() {
+  const cloak = testCloak();
+  const { character, snapshot } = resetPlanner([cloak]);
+  useEnchants();
+  snapshot.money = 5000;
+  function rowFrom(source: ItemSource) {
+    return buyRowView(buyOf(withEnchant(cloak, AGILITY_ENCHANT), { itemCost: 4400, source: source, enchant: agilityBy({ kind: "self" }) }), character, snapshot, slotOf("BACK"));
+  }
+  const atVendor = rowFrom({ type: "vendor", npcId: 8, npc: "Tailor", title: "Cloth Merchant", zone: "Orgrimmar", price: 4400 });
+  assert.deepEqual(atVendor.lines, ["+ Agility +7, you can make it", "Vendor: Tailor, Cloth Merchant (Orgrimmar)"]);
+  assert.deepEqual(atVendor.cost, { text: "", copper: 4400, enchantCopper: 700, materials: "2 Strange Dust, 1 Lesser Magic Essence", goldShortText: "More than the 50s you have" });
+  assert.deepEqual(rowFrom({ type: "craft", profession: "Tailoring", recipeId: 34, reagents: [], learning: { way: "known", price: 0 } }).lines, ["+ Agility +7, you can make it", "Crafted: Tailoring"]);
 });
 
 test("gear you wear shows only its better enchant: no price of its own, no button and no notes", function wornBuyRow() {
@@ -750,7 +764,7 @@ test("of two copies, one with the enchant already, a pick planned with that ench
   useEnchants();
   snapshot.faction = "Horde";
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 60: 2 }, gearCopies: { bags: { 60: [{ bonusIds: [], enchantId: AGILITY_ENCHANT }, { bonusIds: [], enchantId: 0 }] } } })]);
-  const other = buyOf(withEnchant(cloak, AGILITY_ENCHANT), { itemCost: null, heldAt: { type: "owned", place: "bags" }, enchant: agilityBy({ kind: "self" }) });
+  const other = buyOf(withEnchant(cloak, AGILITY_ENCHANT), { itemCost: null, source: { type: "owned", place: "bags" }, enchant: agilityBy({ kind: "self" }) });
   toggleBuy("BACK", other);
   assert.equal(buyRowPickView(other, character, "BACK").picked, true);
   toggleBuy("BACK", other);

@@ -2,13 +2,15 @@ import "../legacy.ts";
 import { canBeEnchanted, enchantText, isKitEnchant } from "../enchants.ts";
 import { moneyWhenShort } from "../prices.ts";
 import { MAX_CHARACTER_LEVEL } from "../route.ts";
+import { isOwnedSource } from "../sources.ts";
 import { selectedPlayer, state } from "../state.ts";
 import type { BuyDetails, Candidate, Character, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { enchantLineText, materialsText } from "./enchant-line.ts";
 import { lacksEnchant, optionParts } from "./gear-plan.ts";
 import { isAwaitingFirstRead } from "./missing-data.ts";
+import { sourceText } from "./source-line.ts";
 import type { Tooltip } from "./tooltip.ts";
-import { comparisonTooltip, describeSource, gainView, missingReputationText, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
+import { comparisonTooltip, gainView, missingReputationText, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
 import type { GainView } from "./upgrade-card.ts";
 import { goldShortText, upgradeOptionPickView } from "./upgrade-option.ts";
 import type { PickButton } from "./upgrade-option.ts";
@@ -108,10 +110,10 @@ function placeText(buy: BuyDetails): string {
   if (buy.worn) {
     return "You wear it";
   }
-  if (buy.heldAt === null) {
+  if (buy.source === null) {
     return "";
   }
-  return describeSource(buy.heldAt);
+  return sourceText(buy.source);
 }
 
 function rowLines(candidate: BuyCandidate): string[] {
@@ -135,7 +137,7 @@ function wearText(candidate: BuyCandidate, snapshot: Snapshot): string {
 }
 
 function costText(buy: BuyDetails): string {
-  if (buy.heldAt !== null) {
+  if (buy.source !== null && isOwnedSource(buy.source)) {
     return "Yours";
   }
   if (buy.anySuffix) {

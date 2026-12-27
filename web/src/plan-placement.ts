@@ -2,12 +2,12 @@ import "./legacy.ts";
 import { dungeonZoneIn } from "./dungeon-places.ts";
 import { isAuctionPreferred, unitCost } from "./prices.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "./route.ts";
-import { firstCraftSource, isCraftSource } from "./craft-access.ts";
+import { firstCraftSource } from "./craft-access.ts";
 import { ownedVariants } from "./enchants.ts";
 import { itemById } from "./item-catalog.ts";
 import { isSamePick } from "./plan-pruning.ts";
 import { questLogQuests } from "./quest-access.ts";
-import { isFreeSource, sourceCost } from "./source-costs.ts";
+import { cheapestBuy, isFreeSource, sourceCost } from "./source-costs.ts";
 import { isBuyableOnAuctionHouse, obtainableSources, questsThenDrops, withAnySuffix } from "./sources.ts";
 import type { Character, FolderData, Item, ItemSource, PlanPick, RouteLeg, Snapshot } from "./types.ts";
 import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, sourceOnPath } from "./upgrades.ts";
@@ -166,21 +166,18 @@ function ownedSourceOf(pick: PlanPick, sources: ItemSource[], snapshot: Snapshot
   return picked.source;
 }
 
-function givesWhatYouBuy(source: ItemSource, pick: PlanPick, snapshot: Snapshot, folder: FolderData): boolean {
-  if (isCraftSource(source)) {
-    return !pick.suffixName && sourceCost(source, snapshot, folder) !== null;
-  }
-  return source.type === "vendor";
-}
-
-function boughtPlacement(pick: PlanPick, item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
-  if (!pick.toBuy || !isBuyableOnAuctionHouse(item, character, folder)) {
+function boughtPlacement(pick: PlanPick, item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  if (!pick.toBuy) {
     return null;
   }
-  const otherWays = sources.filter(function isOtherWay(source) {
-    return givesWhatYouBuy(source, pick, snapshot, folder);
-  });
-  return otherWayPlacement(item, otherWays, snapshot, character, folder);
+  const buy = cheapestBuy(item, snapshot, character, folder);
+  if (buy === null) {
+    return null;
+  }
+  if (buy.source === null) {
+    return auctionPlacement();
+  }
+  return vendorOrCraftPlacement(buy.source, snapshot, character);
 }
 
 export function placement(pick: PlanPick, pickedItem: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
@@ -190,7 +187,7 @@ export function placement(pick: PlanPick, pickedItem: Item, snapshot: Snapshot, 
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
-  return boughtPlacement(pick, item, sources, snapshot, character, folder) || usualPlacement(item, sources, snapshot, character, folder);
+  return boughtPlacement(pick, item, snapshot, character, folder) || usualPlacement(item, sources, snapshot, character, folder);
 }
 
 function usualPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement {

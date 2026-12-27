@@ -730,7 +730,7 @@ export function isAtLeast(amount: number, bar: number): boolean {
 }
 
 export function hasSlotShare(gain: number, baseline: number, share: number): boolean {
-  return gain > 0 && (baseline <= 0 || isAtLeast(gain, baseline * share));
+  return gain > 0 && isAtLeast(gain, baseline * share);
 }
 
 export function isWorthwhileGain(gain: number, baseline: number): boolean {
