@@ -702,7 +702,7 @@ function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot
 }
 
 export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
-  return oneDecimal(exactItemScore(item, weights, slotDefinition.key) + hitPastCapCorrection(slotDefinition, snapshot, item, weights)) - baseline;
+  return oneDecimal(exactItemScore(item, weights, slotDefinition.key) + hitPastCapCorrection(slotDefinition, snapshot, item, weights) - baseline);
 }
 
 export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, version: Item, weights: Weights): number {
@@ -712,10 +712,6 @@ export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapsh
 
 export function exactSlotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
   return gainOverBaseline(slotDefinition, snapshot, item, weights, slotBaseline(slotDefinition, snapshot, isTwoHanded(item), weights));
-}
-
-export function slotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
-  return oneDecimal(exactSlotGain(slotDefinition, snapshot, item, weights));
 }
 
 export function slotDefinitionByKey(slotKey: string): SlotDefinition | null {
