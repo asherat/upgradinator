@@ -74,6 +74,10 @@ function usefulChoices<T extends Choice>(choices: T[]): T[] {
   return useful;
 }
 
+export function startsAt(choice: Choice, level: number): boolean {
+  return choice.wornFrom === level;
+}
+
 export function stretchesAtAnyLevel<T extends Choice>(choices: T[]): SpanFinder<Stretch<T>> {
   const useful = usefulChoices(choices);
   const found = new Map<number, Stretch<T> | null>();
@@ -98,7 +102,7 @@ export function stretchesOf<T extends Choice>(choices: T[]): SpanFinder<Stretch<
     }
     let onTime = startingAt.get(from);
     if (onTime === undefined) {
-      onTime = stretchesAtAnyLevel(choices.filter(function isNew(choice) { return choice.wornFrom === from; }));
+      onTime = stretchesAtAnyLevel(choices.filter(function isNew(choice) { return startsAt(choice, from); }));
       startingAt.set(from, onTime);
     }
     return onTime(from, until);
@@ -109,6 +113,9 @@ export function bestStart<S extends Span>(plan: LevelPlan<S>, from: number, span
   let best: S | null = null;
   let bestWorth = -Infinity;
   for (let until = plan.end; until > from; until--) {
+    if (plan.worthFrom[until] === -Infinity) {
+      continue;
+    }
     const span = spanOver(from, until);
     if (span !== null && span.worth + plan.worthFrom[until] > bestWorth + ROUNDING_ERROR) {
       best = span;

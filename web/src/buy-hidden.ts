@@ -1,15 +1,15 @@
-import { LEVELS_TO_WAIT, outfitsFor } from "./buy-outfits.ts";
+import { buySearch, isSoon, outfitsFor } from "./buy-outfits.ts";
 import type { Outfit, Purse } from "./buy-outfits.ts";
 import { stockOf } from "./buy-pieces.ts";
 import type { Stock } from "./buy-pieces.ts";
 import { enchantOffers, enchantOptions, offersForSlot } from "./enchant-options.ts";
 import { ownedItems } from "./enchants.ts";
 import { levelWorn } from "./item-levels.ts";
-import { POINTS_PER_PURCHASE } from "./price-worth.ts";
+import { fewestPoints } from "./price-worth.ts";
 import { bestOwnedVariant, characterSpecs, gainsInEverySlot, isAtLeast, isTwoHanded, isWorthwhileGain, itemScore, NO_WEAPON_PARTNERS, slotDefinitionByKey, slotsForItem, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import type { Character, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
-import { isPairPart, slotSearch } from "./upgrades.ts";
+import { isPairPart } from "./upgrades.ts";
 
 interface SpecCheck {
   snapshot: Snapshot;
@@ -49,9 +49,9 @@ function bestValue(outfits: Outfit[]): number | null {
 }
 
 function outfitsSoonIn(check: SpecCheck, slotKey: string): Outfit[] {
-  const search = slotSearch(slotDefinitionByKey(slotKey) as SlotDefinition, check.snapshot, check.character, check.specKey, LEVELS_TO_WAIT, check.folder);
+  const search = buySearch(slotDefinitionByKey(slotKey) as SlotDefinition, check.snapshot, check.character, check.specKey, check.folder);
   return outfitsFor(search, check.purse, check.stock).filter(function isSoonWorn(outfit) {
-    return outfit.wornFrom <= search.maximumLevel;
+    return isSoon(outfit.wornFrom, check.snapshot);
   });
 }
 
@@ -85,7 +85,7 @@ function isBuyForSpec(item: Item, check: SpecCheck): boolean {
     return versionsForSlot(item, slotDefinition, owned, check);
   });
   return gainsInEverySlot(item, check.snapshot, check.weights, versions, partnersOf(item, check)).some(function isWorthSlot(slot: SlotGain) {
-    return isWorthwhileGain(slot.gain, slot.baseline) && isAtLeast(slot.gain, POINTS_PER_PURCHASE);
+    return isWorthwhileGain(slot.gain, slot.baseline) && isAtLeast(slot.gain, fewestPoints(check.weights));
   });
 }
 

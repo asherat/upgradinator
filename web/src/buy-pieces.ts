@@ -6,14 +6,14 @@ import type { OwnedVariant } from "./enchants.ts";
 import { itemUsableLevel } from "./item-levels.ts";
 import { inventoryInScope, sourceOfEachCopy } from "./owned-gear.ts";
 import { isSamePick, pickedItem, slotPicks } from "./plan-pruning.ts";
-import { bestSuffixVariant, gainOverBaseline, pairKeys, slotDefinitionByKey } from "./scoring.ts";
+import { bestSuffixVariant, gainOverBaseline, pairedSlotOf, pairKeys } from "./scoring.ts";
 import { cheapestAtAnyPrice } from "./source-costs.ts";
 import { isWithinGoldLimit, withAnySuffix } from "./sources.ts";
 import type { FolderData, Item, ItemSource, PlanPick, Snapshot } from "./types.ts";
 import { reachProblem, wearRejection, whenAvailable } from "./upgrades.ts";
 import type { SlotSearch } from "./upgrades.ts";
 
-type Holding = "auction" | "owned" | "planned" | "worn" | "worn-beside";
+type Holding = "auction" | "owned" | "planned" | "worn";
 
 export interface Piece {
   item: Item;
@@ -22,6 +22,7 @@ export interface Piece {
   isBound: boolean;
   itemCost: number | null;
   source: ItemSource | null;
+  copy: OwnedVariant | null;
   wornFrom: number;
   value: number;
 }
@@ -36,11 +37,8 @@ interface Holds {
   isBound: boolean;
   itemCost: number | null;
   source: ItemSource | null;
+  copy?: OwnedVariant;
   level: number;
-}
-
-export function valueOf(search: SlotSearch, item: Item): number {
-  return gainOverBaseline(search.slotDefinition, search.snapshot, item, search.weights, 0);
 }
 
 function pieceOf(search: SlotSearch, item: Item, holds: Holds): Piece {
@@ -51,8 +49,9 @@ function pieceOf(search: SlotSearch, item: Item, holds: Holds): Piece {
     isBound: holds.isBound,
     itemCost: holds.itemCost,
     source: holds.source,
+    copy: holds.copy || null,
     wornFrom: Math.max(search.snapshot.level, holds.level),
-    value: valueOf(search, item)
+    value: gainOverBaseline(search.slotDefinition, search.snapshot, item, search.weights, 0)
   };
 }
 
@@ -99,7 +98,7 @@ function versionOf(search: SlotSearch, copy: OwnedVariant): Item {
 
 function ownedPieces(search: SlotSearch, copies: OwnedVariant[]): Piece[] {
   return copies.map(function ownedPiece(copy): Piece {
-    return pieceOf(search, versionOf(search, copy), { holding: "owned", isBound: copy.isBound, itemCost: null, source: copy.source, level: itemUsableLevel(copy.item, search.snapshot, search.folder) });
+    return pieceOf(search, versionOf(search, copy), { holding: "owned", isBound: copy.isBound, itemCost: null, source: copy.source, copy: copy, level: itemUsableLevel(copy.item, search.snapshot, search.folder) });
   });
 }
 
@@ -111,22 +110,24 @@ function auctionPieces(search: SlotSearch, item: Item): Piece[] {
   return [pieceOf(search, bestSuffixVariant(item, search.weights, search.slotDefinition.key), { holding: "auction", isBound: false, itemCost: buy.cost, source: buy.source, level: itemUsableLevel(item, search.snapshot, search.folder) })];
 }
 
-function searchBeside(search: SlotSearch): SlotSearch | null {
-  const beside = slotDefinitionByKey(search.slotDefinition.pairedWith || "");
+function searchesOf(search: SlotSearch): SlotSearch[] {
+  const beside = pairedSlotOf(search.slotDefinition);
   if (beside === null) {
-    return null;
+    return [search];
   }
-  return Object.assign({}, search, { slotDefinition: beside });
+  return [search, Object.assign({}, search, { slotDefinition: beside })];
 }
 
-function canBeWorn(search: SlotSearch, item: Item): boolean {
-  const beside = searchBeside(search);
-  return wearRejection(search, item) === null || (beside !== null && wearRejection(beside, item) === null);
+function canBeWorn(searches: SlotSearch[], item: Item): boolean {
+  return searches.some(function fitsSlot(search) {
+    return wearRejection(search, item) === null;
+  });
 }
 
 function gettablePieces(search: SlotSearch, stock: Stock): Piece[] {
+  const searches = searchesOf(search);
   return window.FOREVER_ITEMS.filter(function isWearable(item) {
-    return canBeWorn(search, item);
+    return canBeWorn(searches, item);
   }).flatMap(function piecesOf(item) {
     const copies = copiesOf(search, item, stock);
     if (copies.length > 0) {
@@ -157,7 +158,7 @@ function plannedPicks(search: SlotSearch): PlanPick[] {
 
 function addPlannedPiece(search: SlotSearch, pieces: Piece[], pick: PlanPick): void {
   const picked = pickedItem(pick);
-  if (picked === null || !canBeWorn(search, picked)) {
+  if (picked === null || !canBeWorn(searchesOf(search), picked)) {
     return;
   }
   const gettable = pieces.filter(function isThisPick(piece) {
@@ -176,20 +177,18 @@ function addPlannedPiece(search: SlotSearch, pieces: Piece[], pick: PlanPick): v
   }
 }
 
-function wornPiece(search: SlotSearch, slotKey: string, holding: Holding): Piece[] {
+function wornPiece(search: SlotSearch, slotKey: string): Piece[] {
   const item = search.snapshot.equipment[slotKey];
   if (!item) {
     return [];
   }
-  return [pieceOf(search, item, { holding: holding, isBound: true, itemCost: null, source: null, level: search.snapshot.level })];
+  return [pieceOf(search, item, { holding: "worn", isBound: true, itemCost: null, source: null, level: search.snapshot.level })];
 }
 
 function wornPieces(search: SlotSearch): Piece[] {
-  const pieces = wornPiece(search, search.slotDefinition.key, "worn");
-  if (search.slotDefinition.pairedWith) {
-    return pieces.concat(wornPiece(search, search.slotDefinition.pairedWith, "worn-beside"));
-  }
-  return pieces;
+  return pairKeys(search.slotDefinition.key).flatMap(function wornIn(slotKey) {
+    return wornPiece(search, slotKey);
+  });
 }
 
 export function piecesFor(search: SlotSearch, stock: Stock): Piece[] {

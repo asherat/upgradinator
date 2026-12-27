@@ -1,21 +1,24 @@
 import { COPPER_PER_GOLD } from "./prices.ts";
-import type { BuyDetails } from "./types.ts";
+import type { BuyDetails, Weights } from "./types.ts";
 
-export const POINTS_PER_PURCHASE = 1;
-const POINTS_PER_GOLD = 1;
+const MAIN_STAT_PER_GOLD = 1.5;
 const LEVELS_TO_EARN_IT_BACK = 10;
 
-export function paidPoints(cost: number | null): number {
+export function fewestPoints(weights: Weights): number {
+  return MAIN_STAT_PER_GOLD * weights.MAIN_STAT_POINTS;
+}
+
+export function paidPoints(cost: number | null, weights: Weights): number {
   if (!cost) {
     return 0;
   }
-  return POINTS_PER_PURCHASE + POINTS_PER_GOLD * cost / COPPER_PER_GOLD;
+  return fewestPoints(weights) * (1 + cost / COPPER_PER_GOLD);
 }
 
-export function paidOverLevels(cost: number | null): number {
-  return paidPoints(cost) * LEVELS_TO_EARN_IT_BACK;
+export function paidOverLevels(cost: number | null, weights: Weights): number {
+  return paidPoints(cost, weights) * LEVELS_TO_EARN_IT_BACK;
 }
 
-export function costOf(buy: BuyDetails): number {
+export function costOf(buy: Pick<BuyDetails, "itemCost" | "enchant">): number {
   return (buy.itemCost || 0) + (buy.enchant?.cost || 0);
 }

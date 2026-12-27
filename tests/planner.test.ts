@@ -91,6 +91,27 @@ test("a random-suffix item you own is scored as the best suffix you own, else as
   assert.equal(bestOwnedVariant(helmet, [], weights, "HEAD").name, "Sample of the Tiger");
 });
 
+test("the suffix versions of an item follow a new item list", function suffixesFollowItems() {
+  resetPlanner();
+  const helmet = sampleItem({ randomSuffixes: [{ bonusId: 1, name: "of the Owl", stats: { AGILITY: 5 } }] });
+  assert.equal(bestSuffixVariant(helmet, { AGILITY: 1 }, "HEAD").name, "Sample of the Owl");
+  helmet.randomSuffixes = [{ bonusId: 2, name: "of the Tiger", stats: { AGILITY: 5 } }];
+  window.FOREVER_ITEMS = [helmet];
+  assert.equal(bestSuffixVariant(helmet, { AGILITY: 1 }, "HEAD").name, "Sample of the Tiger");
+});
+
+test("a point of main stat scores as the spec's strongest one, and twice for healers and tanks", function scoresMainStat() {
+  const { character, snapshot } = resetPlanner();
+  function pointsOf(specKey: string): number {
+    return weightsForSpec(character, snapshot, specKey).MAIN_STAT_POINTS;
+  }
+  const presets = window.GAME_RULES.specPresets;
+  assert.equal(pointsOf("druid-feral-cat"), presets["feral-cat"].weights.AGILITY);
+  assert.equal(pointsOf("paladin-retribution"), presets["paladin-retribution"].weights.STRENGTH);
+  assert.deepEqual([pointsOf("druid-balance"), pointsOf("mage-frost")], [1, 1]);
+  assert.deepEqual([pointsOf("druid-restoration"), pointsOf("druid-feral-bear"), pointsOf("warrior-protection")], [2, 2, 2]);
+});
+
 test("every spec preset weighs the stat its gain badge counts in at exactly 1", function everyPresetWeighsItsUnit() {
   const unitStats: Record<string, string[]> = { "attack power": ["ATTACK_POWER", "RANGED_ATTACK_POWER"], "spell power": ["SPELL_POWER"], healing: ["SPELL_HEALING_DONE"], stamina: ["STAMINA"] };
   for (const [name, preset] of Object.entries(window.GAME_RULES.specPresets)) {

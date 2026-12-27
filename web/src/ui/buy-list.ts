@@ -2,7 +2,6 @@ import "../legacy.ts";
 import { canBeEnchanted, enchantText, isKitEnchant } from "../enchants.ts";
 import { costOf } from "../price-worth.ts";
 import { moneyWhenShort } from "../prices.ts";
-import { MAX_CHARACTER_LEVEL } from "../route.ts";
 import { isOwnedSource } from "../sources.ts";
 import { selectedPlayer, state } from "../state.ts";
 import type { BuyDetails, Candidate, Character, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
@@ -86,11 +85,11 @@ function buyEntries(part: UpgradeOptions): BuyListEntry[] {
   return [{ key: part.slotDefinition.key + ":" + part.best.availableLevel, anchor: anchorOf(part), slotDefinition: part.slotDefinition, candidate: part.best }];
 }
 
-function levelTitle(level: number, snapshot: Snapshot): string {
+function startText(level: number, snapshot: Snapshot, later: string): string {
   if (level <= snapshot.level) {
     return "Now";
   }
-  return "Wait for level " + level;
+  return later;
 }
 
 function byLevel(entries: BuyListEntry[], snapshot: Snapshot): BuyLevel[] {
@@ -101,7 +100,7 @@ function byLevel(entries: BuyListEntry[], snapshot: Snapshot): BuyLevel[] {
       return known.level === level;
     });
     if (group === undefined) {
-      group = { level: level, title: levelTitle(level, snapshot), entries: [] };
+      group = { level: level, title: startText(level, snapshot, "Wait for level " + level), entries: [] };
       levels.push(group);
     }
     group.entries.push(entry);
@@ -156,16 +155,9 @@ function rowLines(candidate: BuyCandidate): string[] {
   return [enchantLine(candidate), placeText(candidate.buy)].filter(Boolean);
 }
 
-function wearStart(level: number, snapshot: Snapshot): string {
-  if (level <= snapshot.level) {
-    return "Now";
-  }
-  return String(level);
-}
-
 function wearText(candidate: BuyCandidate, snapshot: Snapshot): string {
-  const start = wearStart(candidate.availableLevel, snapshot);
-  const end = candidate.buy.replacedAt || MAX_CHARACTER_LEVEL;
+  const start = startText(candidate.availableLevel, snapshot, String(candidate.availableLevel));
+  const end = candidate.buy.wornUntil;
   if (end <= Math.max(candidate.availableLevel, snapshot.level)) {
     return start;
   }

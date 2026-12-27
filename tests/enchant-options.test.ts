@@ -26,7 +26,8 @@ const HIT_RECIPE = 105;
 const KIT_RECIPE = 130;
 const GLOVES_ONLY = 0;
 const ARMOR = 1;
-const WEIGHTS: Weights = { AGILITY: 1 };
+const ONE_POINT_PER_GOLD = 2 / 3;
+const WEIGHTS: Weights = { AGILITY: 1, MAIN_STAT_POINTS: ONE_POINT_PER_GOLD };
 
 interface Player {
   character: Character;
@@ -282,13 +283,13 @@ test("an enchant must add at least 5% to the item's own score", function needsFi
   assert.equal(option.item.enchantId, SMALL_AGILITY);
   assert.deepEqual(option.item.stats, { AGILITY: 210 });
   assert.deepEqual(optionsFor(player, pieceOf(gloves({ stats: { AGILITY: 201 } }))), []);
-  assert.deepEqual(enchantOptions(pieceOf(gloves({ stats: {} })), offersFor(player), { STAMINA: 1 }, player.snapshot), [], "an enchant that does nothing for the spec");
+  assert.deepEqual(enchantOptions(pieceOf(gloves({ stats: {} })), offersFor(player), { STAMINA: 1, MAIN_STAT_POINTS: ONE_POINT_PER_GOLD }, player.snapshot), [], "an enchant that does nothing for the spec");
 });
 
 test("exactly 5% counts and 4.8% doesn't, also where the gain would round up to 5%", function countsExactShare() {
   const player = setUp();
   function countOn(stamina: number, agilityWeight: number): number {
-    return enchantOptions(pieceOf(gloves({ stats: { STAMINA: stamina } })), offersFor(player), { STAMINA: 1, AGILITY: agilityWeight }, player.snapshot).length;
+    return enchantOptions(pieceOf(gloves({ stats: { STAMINA: stamina } })), offersFor(player), { STAMINA: 1, AGILITY: agilityWeight, MAIN_STAT_POINTS: ONE_POINT_PER_GOLD }, player.snapshot).length;
   }
   assert.ok((25.2 - 24) / 24 < 0.05);
   assert.equal(countOn(24, 0.12), 1);

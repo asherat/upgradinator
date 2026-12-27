@@ -401,7 +401,7 @@ const FOR_SALE: Partial<BuyDetails> = { itemCost: 4500 };
 const YOURS: Partial<BuyDetails> = { itemCost: null, source: { type: "owned", place: "bags" } };
 
 function buyCandidate(item: Item, details: Partial<BuyDetails>): Candidate {
-  const buy: BuyDetails = Object.assign({ enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: false, source: null, worth: 0 }, details);
+  const buy: BuyDetails = Object.assign({ enchant: null, itemCost: null, wornUntil: 60, anySuffix: false, worn: false, source: null }, details);
   return candidateOf(item, { gain: 1, buy: buy });
 }
 

@@ -1,12 +1,11 @@
 import { isWorthWearing } from "./buy-outfits.ts";
 import type { Outfit } from "./buy-outfits.ts";
-import { dressedAmong, isChange, orBare } from "./buy-steps.ts";
+import { dressedAmong, isChange, orBare, stepOf } from "./buy-steps.ts";
 import type { BuyStep, Dressed } from "./buy-steps.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
-import { bestStart, PLAN_END, planTo, spansStartingWith, stretchesAtAnyLevel, stretchesOf, worthOfStart } from "./level-plan.ts";
+import { bestStart, PLAN_END, planTo, spansStartingWith, startsAt, stretchesAtAnyLevel, stretchesOf, worthOfStart } from "./level-plan.ts";
 import type { Choice, LevelPlan, Span, SpanFinder, Stretch } from "./level-plan.ts";
-import { exactSlotGain, isTwoHanded, oneDecimal, wearsTwoHander } from "./scoring.ts";
-import { isOwnedSource } from "./sources.ts";
+import { isTwoHanded, isWeaponPairPart, oneDecimal, wearsTwoHander } from "./scoring.ts";
 import type { SlotSearch } from "./upgrades.ts";
 
 type AnyStretch = Stretch<Choice>;
@@ -46,16 +45,16 @@ function handOf(outfits: Outfit[], level: number): Hand {
   return { onTime: stretchesOf(choices), atAnyLevel: stretchesAtAnyLevel(choices) };
 }
 
-function canStartPair(search: SlotSearch, from: number, firsts: Dressed[]): boolean {
-  const startsOnTime = from === search.snapshot.level || firsts.some(function isNew(first) {
-    return first.choice.wornFrom === from;
+function canStartPair(search: SlotSearch, from: number, firsts: AnyStretch[]): boolean {
+  const startsOnTime = firsts.some(function isNew(first) {
+    return startsAt(first.choice, from);
   });
   if (!startsOnTime || !wearsTwoHander(search.snapshot)) {
     return startsOnTime;
   }
   let value = 0;
   let leastGain = 0;
-  for (const first of firsts) {
+  for (const first of dressedAmong(firsts)) {
     value += first.choice.value;
     leastGain += first.choice.leastGain;
   }
@@ -79,17 +78,11 @@ function pairSpans(search: SlotSearch, mainHand: Hand, offHand: Hand): SpanFinde
     const offStart = bestStart(offPlan, from, offHand.atAnyLevel);
     const main = spansStartingWith(mainPlan, mainStart);
     const off = spansStartingWith(offPlan, offStart);
-    if (!canStartPair(search, from, dressedAmong([...main.slice(0, 1), ...off.slice(0, 1)]))) {
+    if (!canStartPair(search, from, [...main.slice(0, 1), ...off.slice(0, 1)])) {
       return null;
     }
     return { isPair: true, from: from, until: until, worth: worthOfStart(mainPlan, mainStart) + worthOfStart(offPlan, offStart), main: main, off: off };
   };
-}
-
-function emptyPlan(): LevelPlan<HandsSpan> {
-  const plan: LevelPlan<HandsSpan> = { end: PLAN_END, worthFrom: [], spans: [] };
-  plan.worthFrom[PLAN_END] = 0;
-  return plan;
 }
 
 function startAt(plan: LevelPlan<HandsSpan>, from: number, start: HandsSpan | null, worth: number): void {
@@ -98,8 +91,8 @@ function startAt(plan: LevelPlan<HandsSpan>, from: number, start: HandsSpan | nu
 }
 
 function handsWornFrom(level: number, twoHanders: SpanFinder<HandsSpan>, pairs: SpanFinder<HandsSpan>): HandsSpan[] {
-  const anyHands = emptyPlan();
-  const afterPair = emptyPlan();
+  const anyHands = planTo(PLAN_END, PLAN_END, twoHanders);
+  const afterPair = planTo(PLAN_END, PLAN_END, twoHanders);
   for (let from = PLAN_END - 1; from >= level; from--) {
     const twoHander = bestStart(anyHands, from, twoHanders);
     const twoHanderWorth = worthOfStart(anyHands, twoHander);
@@ -140,16 +133,12 @@ function planHands(search: SlotSearch, mains: Outfit[], offs: Outfit[]): HandsPl
   };
 }
 
-function isOnlyCopy(main: Outfit, off: Outfit): boolean {
-  const source = main.piece.source;
-  if (source !== null && isOwnedSource(source)) {
-    return source === off.piece.source;
-  }
-  return false;
+function isSameCopy(main: Outfit, off: Outfit): boolean {
+  return main.piece.copy !== null && main.piece.copy === off.piece.copy;
 }
 
 function cannotBoth(main: Outfit, off: Outfit): boolean {
-  return isOnlyCopy(main, off) || (isWornOnce(main.item) && pairKeyOf(main.item) === pairKeyOf(off.item));
+  return isSameCopy(main, off) || (isWornOnce(main.item) && pairKeyOf(main.item) === pairKeyOf(off.item));
 }
 
 function clashIn(plan: HandsPlan): Clash | null {
@@ -203,15 +192,16 @@ function valueWornAt(dressed: Dressed[], level: number): number {
 
 export function stepsInHands(mainHand: SlotSearch, offHand: SlotSearch, mains: Outfit[], offs: Outfit[]): BuyStep[] {
   const plan = planWithoutClash(mainHand, mains, offs);
-  function gainOf(search: SlotSearch, dressed: Dressed): number {
-    if (isTwoHanded(dressed.choice.item) || !wearsTwoHander(search.snapshot)) {
-      return exactSlotGain(search.slotDefinition, search.snapshot, dressed.choice.item, search.weights);
+  function stepIn(search: SlotSearch, dressed: Dressed): BuyStep {
+    const step = stepOf(search, dressed);
+    if (isWeaponPairPart(search.slotDefinition, search.snapshot, dressed.choice.item)) {
+      step.gain = oneDecimal(valueWornAt(plan.main, dressed.from) + valueWornAt(plan.off, dressed.from) - mainHand.twoHandedBaseline);
     }
-    return oneDecimal(valueWornAt(plan.main, dressed.from) + valueWornAt(plan.off, dressed.from) - mainHand.twoHandedBaseline);
+    return step;
   }
   function stepsIn(search: SlotSearch, dressedInHand: Dressed[]): BuyStep[] {
-    return dressedInHand.filter(isChange).map(function stepOf(dressed): BuyStep {
-      return { slotDefinition: search.slotDefinition, outfit: dressed.choice, from: dressed.from, until: dressed.until, gain: gainOf(search, dressed) };
+    return dressedInHand.filter(isChange).map(function changeIn(dressed) {
+      return stepIn(search, dressed);
     });
   }
   return stepsIn(mainHand, plan.main).concat(stepsIn(offHand, plan.off));
