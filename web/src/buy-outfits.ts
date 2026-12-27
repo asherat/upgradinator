@@ -131,9 +131,16 @@ function lastingOf(market: Market, piece: Piece): Lasting {
   return lasting;
 }
 
+function earlierLevel(first: number | null, second: number | null): number | null {
+  if (first === null || second === null) {
+    return first || second;
+  }
+  return Math.min(first, second);
+}
+
 export function outfitOf(market: SlotMarket, piece: Piece): Outfit | null {
   const lasting = lastingOf(market, piece);
-  const replacedAtAnyPrice = levelReplaced(market.atAnyPrice, piece, lasting.options[0], piece.wornFrom + 1);
+  const replacedAtAnyPrice = earlierLevel(lasting.replacedAt, levelReplaced(market.atAnyPrice, piece, lasting.options[0], piece.wornFrom + 1));
   const enchanted = lasting.options.find(function lastsForItsPrice(option) {
     return lastsLongEnough(piece, lasting.replacedAt, (piece.itemCost || 0) + option.choice.cost);
   });

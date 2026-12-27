@@ -438,6 +438,13 @@ test("an item above the gold limit takes no row from one within it, however soon
   assert.deepEqual(rowsFor(better), ["Item 1 20 to 40"], "worn from the same level, it doesn't count");
 });
 
+test("an item within the gold limit ends the levels of another, also when one above the limit soon replaces it", function endsAtTheFirstRival() {
+  const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 30, 200, 4 * GOLD), forSale(3, 32, 400, 8 * GOLD)]);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 32", "2 levels are too few for 4g");
+  player.character.maxGoldPerUpgrade = 5;
+  assert.equal(rowOf(player, 1), "Item 1 20 to 30");
+});
+
 test("a pair stays a pair when only an off hand above the gold limit would replace yours", function pairsWithinTheLimit() {
   const player = playerAt(20, [forSale(1, 22, 40, SILVER, ONE_HANDER), forSale(2, 20, 20, SILVER, OFF_HAND_ITEM), forSale(3, 22, 80, 8 * GOLD, OFF_HAND_ITEM)]);
   player.character.maxGoldPerUpgrade = 1;
