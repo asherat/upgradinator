@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { activeRouteLegs, defaultLegEnd, dungeonByName, earliestStart, isRouteActive, legsForSource, LEVELS_PAST_LEG_END, MAX_CHARACTER_LEVEL, pathSuggestions, routeEndLevel } from "./route.ts";
-import { activeSpec, bestOwnedVariant, canUseItem, characterSpecs, characterWeights, gainOverBaseline, gainsInEverySlot, hasSlotShare, isClosedOffHand, isTwoHanded, isWeaponPairPart, isWeaponSlot, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotGain, slotItemTypes, slotsForItem, suitsSpec, wearsTwoHander, weightsForSpec } from "./scoring.ts";
+import { activeSpec, bestOwnedVariant, canUseItem, characterSpecs, characterWeights, exactSlotGain, gainOverBaseline, gainsInEverySlot, hasSlotShare, isClosedOffHand, isTwoHanded, isWeaponPairPart, isWeaponSlot, NO_WEAPON_PARTNERS, partnerGainOf, shareBaseline, isWorthwhileGain, isWorthwhileOnPath, itemScore, levelsInDungeons, lowestCountedShare, oneDecimal, slotBaseline, slotDefinitionByKey, slotItemTypes, slotsForItem, suitsSpec, wearsTwoHander, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
@@ -291,7 +291,7 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
   const candidates: Candidate[] = [];
   for (const item of plannedItems) {
     if (isOutOfReach(item, snapshot, character, folder)) {
-      candidates.push({ item: item, availableLevel: itemUsableLevel(item, snapshot, folder), routeLeg: null, gain: slotGain(slotDefinition, snapshot, item, weights) });
+      candidates.push({ item: item, availableLevel: itemUsableLevel(item, snapshot, folder), routeLeg: null, gain: exactSlotGain(slotDefinition, snapshot, item, weights) });
     }
   }
   return candidates.sort(compareCandidates);

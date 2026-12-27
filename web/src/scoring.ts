@@ -175,6 +175,9 @@ export function specPreset(specKey: string) {
 const HASTE_RATING_PER_PERCENT = 10;
 const HIT_RATING_PER_PERCENT = 10;
 const LEVEL_OF_WEIGHTS = 60;
+const LEVEL_POWERS: Record<string, number> = {
+  HIT_RATING: 2, CRIT_RATING: 2, HASTE_RATING: 2, EXPERTISE_RATING: 2, DEFENSE_SKILL_RATING: 2, DODGE_RATING: 2, PARRY_RATING: 2, SPELL_PENETRATION: 1
+};
 const DUAL_WIELD_HIT_PAST_CAP = 0.5;
 const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
@@ -190,13 +193,17 @@ export function isPercentStat(statKey: string): boolean {
   return PERCENT_STATS.indexOf(statKey) !== -1;
 }
 
-function percentSpeedShare(level: number): number {
-  return Math.pow(level / LEVEL_OF_WEIGHTS, 2);
+function weighStatsAtLevel(weights: Weights, level: number): void {
+  for (const statKey of Object.keys(LEVEL_POWERS)) {
+    if (weights[statKey]) {
+      weights[statKey] = weights[statKey] * Math.pow(level / LEVEL_OF_WEIGHTS, LEVEL_POWERS[statKey]);
+    }
+  }
 }
 
-function addSpeedWeights(weights: Weights, speed: AttackSpeed, level: number): void {
+function addSpeedWeights(weights: Weights, speed: AttackSpeed): void {
   for (const statKey of SPEED_STATS[speed] || []) {
-    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT * percentSpeedShare(level);
+    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT;
   }
 }
 
@@ -282,7 +289,8 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
     weights.STAMINA = Math.max(weights.STAMINA || 0, playstyle.pvpRulesetStaminaShare * mainStatWeight(weights));
   }
   weights.RANGED_DPS = weights.RANGED_DPS || wandDamageWeight(character, snapshot, specKey);
-  addSpeedWeights(weights, specPreset(specKey).speed, snapshot.level);
+  weighStatsAtLevel(weights, snapshot.level);
+  addSpeedWeights(weights, specPreset(specKey).speed);
   addRangedHitWeight(weights, specPreset(specKey).speed);
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
@@ -694,7 +702,7 @@ function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot
 }
 
 export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
-  return itemScore(item, weights, slotDefinition.key) - baseline + hitPastCapCorrection(slotDefinition, snapshot, item, weights);
+  return oneDecimal(exactItemScore(item, weights, slotDefinition.key) + hitPastCapCorrection(slotDefinition, snapshot, item, weights) - baseline);
 }
 
 export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, version: Item, weights: Weights): number {
@@ -704,10 +712,6 @@ export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapsh
 
 export function exactSlotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
   return gainOverBaseline(slotDefinition, snapshot, item, weights, slotBaseline(slotDefinition, snapshot, isTwoHanded(item), weights));
-}
-
-export function slotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
-  return oneDecimal(exactSlotGain(slotDefinition, snapshot, item, weights));
 }
 
 export function slotDefinitionByKey(slotKey: string): SlotDefinition | null {
