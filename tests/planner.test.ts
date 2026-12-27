@@ -137,6 +137,7 @@ function hitItem(id: number, slot: string, hitRating: number): Item {
 
 test("questing halves expertise and caps hit at mobs your level, and a PvP realm keeps stamina worth something", function questingCapsHit() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.level = 60;
   const cat = window.GAME_RULES.specPresets["feral-cat"].weights;
   const questing = characterWeights(character, snapshot);
   assert.equal(questing.HIT_RATING, cat.HIT_RATING);
@@ -167,8 +168,9 @@ test("a caster's wand damage counts up to level 20 when questing, so a weaker wa
   assert.ok(closeTo(weakWandGain(), 2));
 });
 
-test("dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
+test("at level 60 dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
+  snapshot.level = 60;
   const cat = window.GAME_RULES.specPresets["feral-cat"].weights;
   const dungeons = characterWeights(character, snapshot);
   assert.equal(dungeons.HIT_RATING, cat.HIT_RATING);
@@ -180,6 +182,7 @@ test("dungeons use the preset's hit and expertise as they are, capped at a boss'
 
 test("hit counts only until the cap, after what talents and the rest of your gear give", function hitCountsUntilTheCap() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.level = 60;
   snapshot.talentHit = [{ melee: 3, spell: 0 }];
   snapshot.equipment.HEAD = hitItem(2, "HEAD", 10);
   const weights = characterWeights(character, snapshot);
@@ -189,8 +192,20 @@ test("hit counts only until the cap, after what talents and the rest of your gea
   assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), characterWeights(character, snapshot)), 0));
 });
 
+test("hit past the cap gains nothing at any level, not even a rounding leftover", function hitPastTheCapGainsNothing() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.talentHit = [{ melee: 5, spell: 0 }];
+  for (let level = 1; level <= 60; level += 1) {
+    snapshot.level = level;
+    for (const rating of [5, 7, 10, 20]) {
+      assert.equal(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", rating), characterWeights(character, snapshot)) > 0, false, level + " " + rating);
+    }
+  }
+});
+
 test("a dual-wielder keeps half of hit past the cap, for the auto-attacks the off hand misses", function dualWieldersKeepHalf() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.level = 60;
   snapshot.talentHit = [{ melee: 5, spell: 0 }];
   snapshot.equipment.OFF_HAND = sampleItem({ id: 5, slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger" });
   const weights = characterWeights(character, snapshot);
@@ -213,6 +228,7 @@ test("the ranking leaves out hit past the cap", function rankingLeavesOutHitPast
 
 test("a spell spec counts spell hit from talents against the spell cap, and the off spec its own talents", function spellSpecsUseSpellHit() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.level = 60;
   snapshot.talentSpecs = ["druid-feral-cat", "druid-balance"];
   snapshot.talentHit = [{ melee: 5, spell: 0 }, { melee: 0, spell: 3 }];
   assert.equal(characterWeights(character, snapshot).HIT_ROOM_RATING, 0);
@@ -1813,16 +1829,41 @@ test("at level 60 attack and casting speed count as haste rating, 10 rating per 
   window.FOREVER_ITEM_EFFECTS = {};
 });
 
-test("percent speed counts by level: a quarter at 30, while haste rating counts in full", function countsSpeedByLevel() {
-  const { character, snapshot } = resetPlanner();
-  const catHaste = window.GAME_RULES.specPresets["feral-cat"].weights.HASTE_RATING;
-  const mageHaste = window.GAME_RULES.specPresets["mage-fire"].weights.HASTE_RATING;
-  snapshot.level = 30;
-  const cat = weightsForSpec(character, snapshot, "druid-feral-cat");
-  assert.deepEqual([cat.HASTE_RATING, cat.ATTACK_SPEED_PERCENT, cat.MELEE_SPEED_PERCENT], [catHaste, catHaste * 2.5, catHaste * 2.5]);
-  assert.equal(weightsForSpec(character, snapshot, "mage-fire").CASTING_SPEED_PERCENT, mageHaste * 2.5);
-  snapshot.level = 60;
-  assert.equal(weightsForSpec(character, snapshot, "mage-fire").CASTING_SPEED_PERCENT, mageHaste * 10);
+test("at 30 ratings and speed count a quarter and spell penetration half of what they do at 60, and every other stat the same", function countsStatsByLevel() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
+  for (const specKey of Object.keys(window.GAME_RULES.specs)) {
+    const preset = window.GAME_RULES.specPresets[window.GAME_RULES.specs[specKey].preset].weights;
+    snapshot.level = 60;
+    const atSixty = weightsForSpec(character, snapshot, specKey);
+    snapshot.level = 30;
+    const atThirty = weightsForSpec(character, snapshot, specKey);
+    for (const statKey of Object.keys(preset)) {
+      let share = 1;
+      if (statKey.endsWith("_RATING")) {
+        share = 0.25;
+      } else if (statKey === "SPELL_PENETRATION") {
+        share = 0.5;
+      }
+      assert.equal(atSixty[statKey], preset[statKey], specKey + " " + statKey);
+      assert.equal(atThirty[statKey], preset[statKey] * share, specKey + " " + statKey);
+    }
+    for (const statKey of ["RANGED_HIT_RATING", "ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT", "RANGED_SPEED_PERCENT", "CASTING_SPEED_PERCENT"]) {
+      assert.equal(atThirty[statKey] || 0, (atSixty[statKey] || 0) / 4, specKey + " " + statKey);
+    }
+  }
+});
+
+test("1% hit is worth less than 7 Intellect to a level 34 mage, and more to a level 60 one", function weighsHitByLevel() {
+  const hitGloves = sampleItem({ id: 72, slot: "HAND", stats: { INTELLECT: 9, HIT_RATING: 10 } });
+  const cleverGloves = sampleItem({ id: 73, slot: "HAND", stats: { INTELLECT: 16 } });
+  const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
+  function prefersHit(level: number): boolean {
+    snapshot.level = level;
+    const weights = weightsForSpec(character, snapshot, "mage-arcane");
+    return exactSlotGain(slotOf("HANDS"), snapshot, hitGloves, weights) > exactSlotGain(slotOf("HANDS"), snapshot, cleverGloves, weights);
+  }
+  assert.equal(prefersHit(34), false);
+  assert.equal(prefersHit(60), true);
 });
 
 test("a trinket's Use: buff counts as its share of the cooldown", function countsUseBuffShare() {
