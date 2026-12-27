@@ -1,9 +1,11 @@
 import "../legacy.ts";
 import { mainHandSwing } from "../scoring.ts";
-import type { Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
+import type { Candidate, Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { characterPlan } from "./gear-plan.ts";
+import { showsBuys } from "./gear-view.ts";
 import { pickedItem, slotPicks } from "../plan-pruning.ts";
 import { comparisonTooltip, itemTooltip, slotGainBadge } from "./upgrade-card.ts";
+import { hasOffPathRow } from "./upgrade-rows.ts";
 import type { Tooltip } from "./tooltip.ts";
 import { selectedPlayer, state } from "../state.ts";
 
@@ -39,12 +41,19 @@ function firstPickedItem(character: Character, slotKey: string): Item | null {
   return pickedItem(picks[0]);
 }
 
+function bestLabel(best: Candidate): string {
+  if (best.buy !== undefined && best.buy.worn) {
+    return "Best enchant";
+  }
+  return "Best upgrade";
+}
+
 function slotUpgradeTooltip(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, picked: Item | null, options: UpgradeOptions | null): SlotUpgradeTooltip | null {
   if (picked !== null) {
     return { label: "In your plan", tooltip: comparisonTooltip(slotDefinition, snapshot, character, { item: picked, availableLevel: 0, routeLeg: null, gain: 0 }) };
   }
   if (options !== null) {
-    return { label: "Best upgrade", tooltip: comparisonTooltip(slotDefinition, snapshot, character, options.best) };
+    return { label: bestLabel(options.best), tooltip: comparisonTooltip(slotDefinition, snapshot, character, options.best) };
   }
   return null;
 }
@@ -69,23 +78,35 @@ function slotBadgeText(options: UpgradeOptions | null, character: Character): st
   return slotGainBadge(options.best, character, options.slotDefinition);
 }
 
-function slotHref(slotKey: string, options: UpgradeOptions | null, picked: Item | null): string | undefined {
-  if (options === null && picked === null) {
+function hasRow(slotDefinition: SlotDefinition, options: UpgradeOptions | null, picked: Item | null, character: Character, snapshot: Snapshot): boolean {
+  if (options !== null) {
+    return true;
+  }
+  return picked !== null && !showsBuys() && hasOffPathRow(slotDefinition, character, snapshot);
+}
+
+function slotHref(slotKey: string, isListed: boolean): string | undefined {
+  if (!isListed) {
     return undefined;
   }
   return "#upgrade-" + slotKey;
 }
 
-function slotAriaLabel(slotLabel: string, equipped: Item | null, badge: string, picked: Item | null): string {
+function bestText(options: UpgradeOptions | null, badge: string): string {
+  if (options === null || !badge) {
+    return "";
+  }
+  return ". " + bestLabel(options.best) + " " + badge;
+}
+
+function slotAriaLabel(slotLabel: string, equipped: Item | null, best: string, picked: Item | null): string {
   let text = slotLabel + ": ";
   if (equipped === null) {
     text += "empty";
   } else {
     text += equipped.name;
   }
-  if (badge) {
-    text += ". Best upgrade " + badge;
-  }
+  text += best;
   if (picked !== null) {
     text += ". In your plan: " + picked.name;
   }
@@ -98,8 +119,8 @@ export function paperDollSlotView(slotDefinition: SlotDefinition, snapshot: Snap
   const badge = slotBadgeText(options, character);
   return {
     classes: "slot slot-" + slotDefinition.column,
-    href: slotHref(slotDefinition.key, options, picked),
-    label: slotAriaLabel(slotDefinition.label, equipped, badge, picked),
+    href: slotHref(slotDefinition.key, hasRow(slotDefinition, options, picked, character, snapshot)),
+    label: slotAriaLabel(slotDefinition.label, equipped, bestText(options, badge), picked),
     equipped: equipped,
     ghost: slotGhostItem(equipped, picked, options),
     isPicked: picked !== null,

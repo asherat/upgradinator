@@ -21,6 +21,17 @@ export interface SimulatorItem {
   itemEffects?: SimulatorItemEffect[];
 }
 
+export interface SimulatorProcRate {
+  kind: number;
+  rate: number;
+  icdMs?: number;
+}
+
+export interface SimulatorEnchant {
+  effectId: number;
+  procRate?: SimulatorProcRate;
+}
+
 interface SimulatorNpc {
   id: number;
   name?: string;
@@ -29,6 +40,7 @@ interface SimulatorNpc {
 
 export interface SimulatorDatabase {
   items: SimulatorItem[];
+  enchants?: SimulatorEnchant[];
   npcs?: SimulatorNpc[];
 }
 

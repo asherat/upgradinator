@@ -1,4 +1,5 @@
 import "./legacy.ts";
+import { withEnchant } from "./enchants.ts";
 import { isLimitWorn } from "./item-limits.ts";
 import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
@@ -42,7 +43,7 @@ export function setSlotPicks(plan: Record<string, PlanPick[]>, slotKey: string, 
   }
 }
 
-export function pickedItem(pick: PlanPick): Item | null {
+function pickedVariant(pick: PlanPick): Item | null {
   const item = itemById(pick.itemId);
   if (item === null || !pick.suffixName) {
     return item;
@@ -53,6 +54,14 @@ export function pickedItem(pick: PlanPick): Item | null {
     }
   }
   return null;
+}
+
+export function pickedItem(pick: PlanPick): Item | null {
+  const item = pickedVariant(pick);
+  if (item === null) {
+    return null;
+  }
+  return withEnchant(item, pick.enchantId || 0);
 }
 
 function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string, weights: Weights, snapshot: Snapshot): number | null {

@@ -102,7 +102,8 @@ export interface Item {
   armor?: number;
   stats: Stats;
   effects: string[];
-  enchantments?: string[];
+  enchantId?: number;
+  unenchanted?: Item;
   weapon?: WeaponStats;
   classes?: string[];
   faction?: string;
@@ -112,8 +113,6 @@ export interface Item {
   vendorPrice?: number;
   skill?: string;
   icon?: number;
-  iconName?: string;
-  iconUrl?: string | null;
   fromSimulator?: boolean;
   reputation?: string;
   reputationRequirement?: { factionId: number; tier: number };
@@ -176,6 +175,8 @@ export type PlanPath = "easy" | "profit";
 export interface PlanPick {
   itemId: number;
   suffixName?: string;
+  enchantId?: number;
+  toBuy?: true;
 }
 
 export interface PrepTick {
@@ -425,6 +426,55 @@ export interface Candidate {
   routeLeg: RouteLeg | null;
   gain: number;
   inQuestLog?: boolean;
+  buy?: BuyDetails;
+}
+
+export type EnchantMaker = { kind: "self" } | { kind: "alt"; name: string } | { kind: "other" } | { kind: "auction" };
+
+export interface EnchantChoice {
+  enchantId: number;
+  name: string;
+  maker: EnchantMaker;
+  cost: number;
+  materials: { id: number; quantity: number }[];
+}
+
+export interface BuyDetails {
+  enchant: EnchantChoice | null;
+  itemCost: number | null;
+  source: ItemSource | null;
+  replacedAt: number | null;
+  anySuffix: boolean;
+  worn: boolean;
+  worth: number;
+}
+
+export interface EnchantEffect {
+  text: string;
+  stats?: Stats;
+  armor?: number;
+  weaponDamage?: number;
+  proc?: CountedEffect;
+}
+
+export interface EnchantFit {
+  slots: string[];
+  subclasses?: string[];
+}
+
+export interface EnchantItem {
+  enchant: number;
+  fits: number;
+  requiredLevel: number;
+  itemLevel?: number;
+  skill?: [string, number];
+}
+
+export interface EnchantData {
+  effects: Record<string, EnchantEffect>;
+  recipes: Record<string, [number, number]>;
+  items: Record<string, EnchantItem>;
+  fits: EnchantFit[][];
 }
 
 export interface UpgradeOptions {

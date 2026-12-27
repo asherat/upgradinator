@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gameDataProblems, gameDataSummary } from "../tools/check-game-data.ts";
+import { gameDataProblems, gameDataSummary, otherData } from "../tools/check-game-data.ts";
 import type { GameData } from "../tools/check-game-data.ts";
 import { sampleItem } from "./helpers/fixtures.ts";
 
@@ -69,6 +69,22 @@ test("losing more than 5% of the quest rewards, or of another data file's record
   const noFile = withQuestRewards(40, 100);
   noFile.others = {};
   assert.deepEqual(gameDataProblems(noFile, before), ["Elite quests fell from 100 to 0."]);
+});
+
+test("enchants count three times: all of them, those with a value, and the recipes and kits that give one", function countsEnchants() {
+  const enchants = {
+    effects: { 247: { text: "Agility +3", stats: { AGILITY: 3 } }, 911: { text: "Minor Speed Increase" }, 8484: { text: "Stamina +3, Armor +24", stats: { STAMINA: 3 }, armor: 24 } },
+    recipes: { 4364: [247, 0], 7669: [911, 1] },
+    items: { 4265: { enchant: 8484, fits: 2, requiredLevel: 20 } },
+    fits: [[{ slots: ["WRIST"] }], [{ slots: ["FEET"] }], [{ slots: ["CHEST"] }]]
+  };
+  function onlyEnchants(fileName: string): string | null {
+    if (fileName !== "enchants.js") {
+      return null;
+    }
+    return "window.FOREVER_ENCHANTS = " + JSON.stringify(enchants) + ";";
+  }
+  assert.deepEqual(otherData(onlyEnchants), { "Enchants": 3, "Enchants with a value": 2, "Enchanting recipes and kits": 3 });
 });
 
 test("items that lost their stats or armor are a problem though the items stay", function findsEmptiedItems() {

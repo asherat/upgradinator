@@ -127,6 +127,10 @@ export function upgradeRows(options: (UpgradeOptions | PairedUpgradeOptions)[], 
   return list.rows.sort(compareUpgradeOptions);
 }
 
+export function hasOffPathRow(slotDefinition: SlotDefinition, character: Character, snapshot: Snapshot): boolean {
+  return offPathOf({ character: character, snapshot: snapshot, planned: plannedItemsBySlot(character) }, slotDefinition).length > 0;
+}
+
 interface PriorityListEntry {
   key: string;
   options: UpgradeRow;

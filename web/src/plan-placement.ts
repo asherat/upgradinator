@@ -3,10 +3,12 @@ import { dungeonZoneIn } from "./dungeon-places.ts";
 import { isAuctionPreferred, unitCost } from "./prices.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "./route.ts";
 import { firstCraftSource } from "./craft-access.ts";
+import { ownedVariants } from "./enchants.ts";
+import type { OwnedVariant } from "./enchants.ts";
 import { questLogQuests } from "./quest-access.ts";
-import { isFreeSource, sourceCost } from "./source-costs.ts";
-import { isBuyableOnAuctionHouse, obtainableSources, questsThenDrops } from "./sources.ts";
-import type { Character, FolderData, Item, ItemSource, RouteLeg, Snapshot } from "./types.ts";
+import { cheapestBuy, isFreeSource, sourceCost } from "./source-costs.ts";
+import { isBuyableOnAuctionHouse, obtainableSources, questsThenDrops, withAnySuffix } from "./sources.ts";
+import type { Character, FolderData, Item, ItemSource, PlanPick, RouteLeg, Snapshot } from "./types.ts";
 import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, sourceOnPath } from "./upgrades.ts";
 import type { PathSource } from "./upgrades.ts";
 
@@ -144,12 +146,41 @@ function auctionPlacement(): Placement {
   return { key: "buy", title: "Buy on the auction house", order: BUY_ORDER, sortName: "Buy", kind: "auction", source: null };
 }
 
-export function placement(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+function ownedSourceOf(item: Item, copy: OwnedVariant | null, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): ItemSource | null {
+  if (copy !== null) {
+    return copy.source;
+  }
+  if (ownedVariants(item, snapshot, character, folder).length > 0) {
+    return null;
+  }
+  return firstOfType(sources, "owned");
+}
+
+function boughtPlacement(pick: PlanPick, item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
+  if (!pick.toBuy) {
+    return null;
+  }
+  const buy = cheapestBuy(item, snapshot, character, folder);
+  if (buy === null) {
+    return null;
+  }
+  if (buy.source === null) {
+    return auctionPlacement();
+  }
+  return vendorOrCraftPlacement(buy.source, snapshot, character);
+}
+
+export function placement(pick: PlanPick, pickedItem: Item, copy: OwnedVariant | null, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+  const item = withAnySuffix(pickedItem);
   const sources = obtainableSources(item, snapshot, character, folder);
-  const owned = firstOfType(sources, "owned");
+  const owned = ownedSourceOf(item, copy, sources, snapshot, character, folder);
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }
+  return boughtPlacement(pick, item, snapshot, character, folder) || usualPlacement(item, sources, snapshot, character, folder);
+}
+
+function usualPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement {
   const ordered = questLogFirst(sources, snapshot);
   if (countsOnlyPathSources(character)) {
     return pathPlacement(item, snapshot, character, folder) || questLogPlacement(sources, snapshot, character, folder) || otherWayPlacement(item, sources, snapshot, character, folder) || classQuestPlacement(sources, snapshot, character) || paidPathPlacement(item, snapshot, character, folder) || questOrDropPlacement(ordered, snapshot, character, folder) || otherPlacement(ordered);

@@ -85,6 +85,14 @@ function plainSourceText(source: ItemSource, linked: LinkedSource | null): strin
   return describeSource(source);
 }
 
+export function sourceText(source: ItemSource): string {
+  const linked = linkedSourceOf(source);
+  if (linked === null) {
+    return describeSource(source);
+  }
+  return linked.prefix + linked.name + linked.suffix;
+}
+
 export function sourceLineView(source: ItemSource): SourceLineView {
   const linked = linkedSourceOf(source);
   const mapAttributes = sourceMapAttributes(source);

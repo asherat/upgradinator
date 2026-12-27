@@ -85,9 +85,9 @@ function worn(snapshot: Snapshot, slot: string): Item {
   return item;
 }
 
-test("reads item links with their random suffix bonus IDs and quality", function readsItemLinksWithTheir() {
-  assert.deepEqual(parseItemLink(SUFFIX_BOOTS_LINK), { itemId: 100, bonusIds: [12720], name: "Buccaneer's Boots", quality: "UNCOMMON" });
-  assert.deepEqual(parseItemLink("|cnIQ1:|Hitem:300::::::::44:1484::75:::::::|h[]|h|r"), { itemId: 300, bonusIds: [], name: "", quality: "COMMON" });
+test("reads item links with their enchant, random suffix bonus IDs and quality", function readsItemLinksWithTheir() {
+  assert.deepEqual(parseItemLink(SUFFIX_BOOTS_LINK), { itemId: 100, enchantId: 8204, bonusIds: [12720], name: "Buccaneer's Boots", quality: "UNCOMMON" });
+  assert.deepEqual(parseItemLink("|cnIQ1:|Hitem:300::::::::44:1484::75:::::::|h[]|h|r"), { itemId: 300, enchantId: 0, bonusIds: [], name: "", quality: "COMMON" });
   assert.equal(parseItemLink("not a link"), null);
 });
 
@@ -184,6 +184,7 @@ test("gear the planner's item data lacks gets the stats the addon read in game",
   assert.equal(cloak.requiredLevel, 30);
   const staff = worn(snapshot, "MAIN_HAND");
   assert.equal(staff.slot, "TWOHWEAPON");
+  assert.equal(staff.itemSubclass, "Staff", "the game says Staves");
   assert.deepEqual(staff.weapon, { damagePerSecond: 15.17 });
   assert.deepEqual(staff.stats, { BONUS_STAT_SHADOW_DAMAGE_DONE: 6, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 2, SPELL_POWER: 26 });
   assert.deepEqual(worn(snapshot, "SHIRT").stats, {});
@@ -197,6 +198,27 @@ function withLines(record: string[], afterPrefix: string, lines: string[]): stri
   return record.slice(0, index + 1).concat(lines, record.slice(index + 1));
 }
 
+test("worn gear counts its enchant, for items the planner knows and for those with only the stats read in game", function wornGearIsEnchanted() {
+  resetPlanner(CATALOG);
+  window.FOREVER_ENCHANTS = { effects: { 8204: { text: "Stamina +5", stats: { STAMINA: 5 } }, 15: { text: "Agility +2, Armor +8", stats: { AGILITY: 2 }, armor: 8 } }, recipes: {}, items: {}, fits: [] };
+  const enchantedCloak = CLOAK_LINK.replace("Hitem:200:", "Hitem:200:15");
+  const record = heroWithDetails().map(function withEnchantedCloak(line) {
+    return line.replace(CLOAK_LINK, enchantedCloak);
+  });
+  const snapshot = addonSnapshot(parseAddonSave(savedFile([record]))[0]);
+  const boots = worn(snapshot, "FEET");
+  assert.equal(boots.name, "Buccaneer's Boots of the Owl");
+  assert.equal(boots.icon, 132539);
+  assert.equal(boots.enchantId, 8204);
+  assert.deepEqual(boots.stats, { INTELLECT: 4, SPIRIT: 4, STAMINA: 5 });
+  const cloak = worn(snapshot, "BACK");
+  assert.equal(cloak.enchantId, 15);
+  assert.deepEqual(cloak.stats, { STRENGTH: 3, AGILITY: 9 });
+  assert.equal(cloak.armor, 31);
+  assert.equal(worn(snapshot, "SHIRT").enchantId, undefined);
+  assert.deepEqual(CATALOG[0].stats, {});
+});
+
 test("the saved race ID reaches the snapshot, and a save without one has none", function readsTheRaceId() {
   resetPlanner(CATALOG);
   const withRace = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"raceName\"]", ["[\"raceId\"] = 96,"])]))[0];
@@ -205,7 +227,7 @@ test("the saved race ID reaches the snapshot, and a save without one has none", 
   assert.equal(addonSnapshot(withoutRace).raceId, undefined);
 });
 
-test("gear links from the bags, bank and mailbox reach the inventory as each copy's bonus IDs", function readsGearLinks() {
+test("gear links from the bags, bank and mailbox reach the inventory as each copy's bonus IDs and enchant, by place", function readsGearLinks() {
   resetPlanner(CATALOG);
   const links = [
     "[\"bags\"] = {",
@@ -218,13 +240,24 @@ test("gear links from the bags, bank and mailbox reach the inventory as each cop
     "},",
     "[\"mailLinks\"] = {",
     "[7431] = {",
-    "\"|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12758:1:28:5253:::::|h[Twilight Pants of the Owl]|h|r\",",
+    "\"|cnIQ2:|Hitem:7431:15:::::::22:1490::1:1:12758:1:28:5253:::::|h[Twilight Pants of the Owl]|h|r\",",
     "},",
     "},"
   ];
   const character = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", links)]))[0];
   const inventory = addonInventory([character]);
-  assert.deepEqual(inventory?.characters["Test Hero"].gearBonusIds?.["7431"], [[12757], [12758]]);
+  assert.deepEqual(inventory?.characters["Test Hero"].gearCopies, { bags: { 7431: [{ bonusIds: [12757], enchantId: 0 }] }, mail: { 7431: [{ bonusIds: [12758], enchantId: 15 }] } });
+});
+
+test("two copies that differ only in their enchant stay two copies, and only the unbound one is listed as unbound", function keepsEnchantedCopyApart() {
+  resetPlanner(CATALOG);
+  const plain = "\"|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12757:1:28:5253:::::|h[Twilight Pants of Fiery Wrath]|h|r\",";
+  const enchanted = plain.replace("Hitem:7431:", "Hitem:7431:15");
+  const links = ["[\"bags\"] = {", "[7431] = 2,", "},", "[\"bagLinks\"] = {", "[7431] = {", enchanted, plain, "},", "},", "[\"bagUnboundLinks\"] = {", "[7431] = {", plain, "},", "},"];
+  const character = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", links)]))[0];
+  const holder = addonInventory([character])?.characters["Test Hero"];
+  assert.deepEqual(holder?.gearCopies, { bags: { 7431: [{ bonusIds: [12757], enchantId: 15 }, { bonusIds: [12757], enchantId: 0 }] } });
+  assert.deepEqual(holder?.unboundGear, { bags: { 7431: [{ bonusIds: [12757], enchantId: 0 }] } });
 });
 
 test("the bags' and bank's unbound gear links and the trained weapon spells are read from a 0.9.0 save; an older save has neither", function readsUnboundGearAndWeapons() {
@@ -244,10 +277,10 @@ test("the bags' and bank's unbound gear links and the trained weapon spells are 
     "},"
   ];
   const character = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", lines)]))[0];
-  assert.deepEqual(addonInventory([character])?.characters["Test Hero"].unboundGear, { bags: { 7431: [[12758]] }, bank: {} });
+  assert.deepEqual(addonInventory([character])?.characters["Test Hero"].unboundGear, { bags: { 7431: [{ bonusIds: [12758], enchantId: 0 }] } }, "a bank not opened since then says nothing about what is bound there");
   assert.deepEqual(addonSnapshot(character).weaponSpells, [198, 227]);
   const older = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", ["[\"bags\"] = {", "[7431] = 1,", "},"])]))[0];
-  assert.equal(addonInventory([older])?.characters["Test Hero"].unboundGear, undefined);
+  assert.deepEqual(addonInventory([older])?.characters["Test Hero"].unboundGear, {});
   assert.equal(addonSnapshot(older).weaponSpells, undefined);
 });
 

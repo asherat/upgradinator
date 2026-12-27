@@ -376,6 +376,13 @@ function canBeOnAuctionHouse(item: Item): boolean {
   return !item.suffix && !isBoundWhenGot(item);
 }
 
+export function withAnySuffix(item: Item): Item {
+  if (!item.suffix) {
+    return item;
+  }
+  return Object.assign({}, item, { suffix: undefined });
+}
+
 export function unmetNeed(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): UnmetNeed | null {
   for (const source of item.sources || []) {
     if (!isCraftSource(source)) {
@@ -389,8 +396,12 @@ export function unmetNeed(item: Item, snapshot: Snapshot, character: Character, 
   return unmetQuestNeed(item, snapshot, folder.questie);
 }
 
+export function isOnAuctionHouse(item: Item, folder: FolderData): boolean {
+  return canBeOnAuctionHouse(item) && isListed(folder.tsm, item.id);
+}
+
 export function isBuyableOnAuctionHouse(item: Item, character: Character, folder: FolderData): boolean {
-  return canBeOnAuctionHouse(item) && isListed(folder.tsm, item.id) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
+  return isOnAuctionHouse(item, folder) && isWithinGoldLimit(unitCost(folder.tsm, item.id), character);
 }
 
 export function hasNoSourceLeft(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): boolean {

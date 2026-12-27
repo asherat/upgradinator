@@ -1,6 +1,6 @@
 ---
 name: real-data-check
-description: Compares a base (develop, or main for a release) and a branch on the same real inputs before releasing anything that changes what the pages or profession plans show - every character's profession plan text from the real WoW folder, and nine page states captured as HTML from both builds in one run. Use on a release branch (the release skill calls it with base main, for the kinds of change the release holds), after a refactor that must change nothing players see, or when asked to check a change against real data.
+description: Compares a base (develop, or main for a release) and a branch on the same real inputs before releasing anything that changes what the pages or profession plans show - every character's profession plan text from the real WoW folder, and ten page states captured as HTML from both builds in one run. Use on a release branch (the release skill calls it with base main, for the kinds of change the release holds), after a refactor that must change nothing players see, or when asked to check a change against real data.
 argument-hint: "[base, default: develop]"
 ---
 
@@ -54,7 +54,7 @@ diff <(blank "$T/upgradinator-plans-base.txt") <(blank "$T/upgradinator-plans-br
 node tools/capture-pages.ts "$WOW" "$BASE/dist" dist "$T/upgradinator-captures"
 ```
 
-It serves both builds, seeds each browser's private file system with the made-up save `tools/capture-save.lua` (a level 30 Tauren druid, Leatherworking 140, Skinning 150) plus QuestieDB and TSM read from `$WOW` at run time (they're never copied into the repository: QuestieDB's licence is unclear and TSM is All Rights Reserved), freezes the clock at 2026-12-04T12:00:00Z, and captures nine states as HTML, one tag per line:
+It serves both builds, seeds each browser's private file system with the made-up save `tools/capture-save.lua` (a level 30 Tauren druid, Leatherworking 140, Skinning 150) plus QuestieDB and TSM read from `$WOW` at run time (they're never copied into the repository: QuestieDB's licence is unclear and TSM is All Rights Reserved), freezes the clock at 2026-12-04T12:00:00Z, and captures ten states as HTML, one tag per line:
 
 1. `01-gear-first-visit`: before any folder
 2. `02-gear-loaded`
@@ -65,6 +65,7 @@ It serves both builds, seeds each browser's private file system with the made-up
 7. `07-professions-plan`: the first plan made (Easy)
 8. `08-professions-profit`: its Profit tab
 9. `09-crafting-list`: Linen Bandage, Heavy Armor Kit and Light Leather added
+10. `10-gear-buy-and-enchant`: the Buy and enchant list, with a made-up enchanter on a second account (`tools/capture-save-enchanter.lua`, Enchanting 250) who holds a pair of boots. The save is added only now, so the other states don't change. A build without the list skips it, and the comparison says it's missing there
 
 It prints `same` or `differs` per state and exits with an error on page errors. For each that differs:
 
