@@ -2,11 +2,12 @@ import { piecesFor, valueOf } from "./buy-pieces.ts";
 import type { Piece, Stock } from "./buy-pieces.ts";
 import { enchantOptions, offersForSlot, troubleOf } from "./enchant-options.ts";
 import type { EnchantOffer, EnchantOption } from "./enchant-options.ts";
+import { pairKeyOf } from "./item-limits.ts";
 import { PLAN_END } from "./level-plan.ts";
 import type { Choice } from "./level-plan.ts";
 import { paidOverLevels, paidPoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
-import { isAtLeast, isWeaponPairPart, isWorthwhileGain } from "./scoring.ts";
+import { isAtLeast, isWeaponPairPart, isWorthwhileGain, slotBaseline, slotDefinitionByKey } from "./scoring.ts";
 import { isWithinGoldLimit } from "./sources.ts";
 import type { EnchantChoice, Item } from "./types.ts";
 import { wornBaseline } from "./upgrades.ts";
@@ -71,11 +72,20 @@ export function isWorthWearing(value: number, baseline: number, leastGain: numbe
   return isWorthwhileGain(value - baseline, baseline) && isAtLeast(value - baseline, leastGain);
 }
 
+function replacedValue(search: SlotSearch, item: Item): number {
+  const beside = slotDefinitionByKey(search.slotDefinition.pairedWith || "");
+  const wornBeside = beside && search.snapshot.equipment[beside.key];
+  if (beside && wornBeside && pairKeyOf(wornBeside) === pairKeyOf(item)) {
+    return slotBaseline(beside, search.snapshot, false, search.weights);
+  }
+  return wornBaseline(search, item);
+}
+
 function isBetterThanWorn(search: SlotSearch, outfit: Outfit): boolean {
   if (isWorn(outfit.piece) || isWeaponPairPart(search.slotDefinition, search.snapshot, outfit.item)) {
     return true;
   }
-  return isWorthWearing(outfit.value, wornBaseline(search, outfit.item), outfit.leastGain);
+  return isWorthWearing(outfit.value, replacedValue(search, outfit.item), outfit.leastGain);
 }
 
 function canPayFor(search: SlotSearch, outfit: Outfit, gold: number | null): boolean {

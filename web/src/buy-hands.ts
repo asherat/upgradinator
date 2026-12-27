@@ -17,6 +17,7 @@ interface Hand {
 }
 
 interface HandsSpan extends Span {
+  isPair: boolean;
   main: AnyStretch[];
   off: AnyStretch[];
 }
@@ -81,25 +82,59 @@ function pairSpans(search: SlotSearch, mainHand: Hand, offHand: Hand): SpanFinde
     if (!canStartPair(search, from, dressedAmong([...main.slice(0, 1), ...off.slice(0, 1)]))) {
       return null;
     }
-    return { from: from, until: until, worth: worthOfStart(mainPlan, mainStart) + worthOfStart(offPlan, offStart), main: main, off: off };
+    return { isPair: true, from: from, until: until, worth: worthOfStart(mainPlan, mainStart) + worthOfStart(offPlan, offStart), main: main, off: off };
   };
+}
+
+function emptyPlan(): LevelPlan<HandsSpan> {
+  const plan: LevelPlan<HandsSpan> = { end: PLAN_END, worthFrom: [], spans: [] };
+  plan.worthFrom[PLAN_END] = 0;
+  return plan;
+}
+
+function startAt(plan: LevelPlan<HandsSpan>, from: number, start: HandsSpan | null, worth: number): void {
+  plan.spans[from] = start;
+  plan.worthFrom[from] = worth;
+}
+
+function handsWornFrom(level: number, twoHanders: SpanFinder<HandsSpan>, pairs: SpanFinder<HandsSpan>): HandsSpan[] {
+  const anyHands = emptyPlan();
+  const afterPair = emptyPlan();
+  for (let from = PLAN_END - 1; from >= level; from--) {
+    const twoHander = bestStart(anyHands, from, twoHanders);
+    const twoHanderWorth = worthOfStart(anyHands, twoHander);
+    const pair = bestStart(afterPair, from, pairs);
+    const pairWorth = worthOfStart(afterPair, pair);
+    startAt(afterPair, from, twoHander, twoHanderWorth);
+    if (pairWorth > twoHanderWorth) {
+      startAt(anyHands, from, pair, pairWorth);
+    } else {
+      startAt(anyHands, from, twoHander, twoHanderWorth);
+    }
+  }
+  const spans: HandsSpan[] = [];
+  let span: HandsSpan | null | undefined = anyHands.spans[level];
+  while (span) {
+    spans.push(span);
+    if (span.isPair) {
+      span = afterPair.spans[span.until];
+    } else {
+      span = anyHands.spans[span.until];
+    }
+  }
+  return spans;
 }
 
 function planHands(search: SlotSearch, mains: Outfit[], offs: Outfit[]): HandsPlan {
   const level = search.snapshot.level;
   const twoHanders = stretchesOf<Choice>(mains.filter(isTwoHandedOutfit));
   const pairs = pairSpans(search, handOf(mains.filter(isOneHandedOutfit), level), handOf(offs, level));
-  const plan = planTo(PLAN_END, level, function handsOver(from, until): HandsSpan | null {
-    const pair = pairs(from, until);
+  const spans = handsWornFrom(level, function bothHandsOver(from, until): HandsSpan | null {
     const twoHander = twoHanders(from, until);
-    if (twoHander === null || (pair !== null && pair.worth > twoHander.worth)) {
-      return pair;
-    }
-    return { from: from, until: until, worth: twoHander.worth, main: [twoHander], off: [] };
-  });
-  const spans = spansStartingWith(plan, plan.spans[level]);
+    return twoHander && { isPair: false, from: from, until: until, worth: twoHander.worth, main: [twoHander], off: [] };
+  }, pairs);
   return {
-    worth: plan.worthFrom[level],
+    worth: spans.reduce(function addWorth(total, span) { return total + span.worth; }, 0),
     main: dressedAmong(spans.flatMap(function mainOf(span) { return span.main; })),
     off: dressedAmong(spans.flatMap(function offOf(span) { return span.off; }))
   };
@@ -128,24 +163,35 @@ function clashIn(plan: HandsPlan): Clash | null {
   return null;
 }
 
-function withoutPiece(outfits: Outfit[], left: Outfit): Outfit[] {
-  return outfits.filter(function isOther(outfit) {
-    return outfit.piece !== left.piece;
+function without(outfits: Outfit[], kept: Outfit): Outfit[] {
+  return outfits.filter(function goesWithKept(outfit) {
+    return !cannotBoth(kept, outfit);
   });
 }
 
+interface HandsLeft {
+  mains: Outfit[];
+  offs: Outfit[];
+  plan: HandsPlan;
+}
+
+function handsLeft(search: SlotSearch, mains: Outfit[], offs: Outfit[]): HandsLeft {
+  return { mains: mains, offs: offs, plan: planHands(search, mains, offs) };
+}
+
 function planWithoutClash(search: SlotSearch, mains: Outfit[], offs: Outfit[]): HandsPlan {
-  const plan = planHands(search, mains, offs);
-  const clash = clashIn(plan);
-  if (clash === null) {
-    return plan;
+  let left = handsLeft(search, mains, offs);
+  let clash = clashIn(left.plan);
+  while (clash !== null) {
+    const inMainHand = handsLeft(search, left.mains, without(left.offs, clash.main));
+    const inOffHand = handsLeft(search, without(left.mains, clash.off), left.offs);
+    left = inMainHand;
+    if (inOffHand.plan.worth > inMainHand.plan.worth) {
+      left = inOffHand;
+    }
+    clash = clashIn(left.plan);
   }
-  const inMainHand = planWithoutClash(search, mains, withoutPiece(offs, clash.off));
-  const inOffHand = planWithoutClash(search, withoutPiece(mains, clash.main), offs);
-  if (inOffHand.worth > inMainHand.worth) {
-    return inOffHand;
-  }
-  return inMainHand;
+  return left.plan;
 }
 
 function valueWornAt(dressed: Dressed[], level: number): number {

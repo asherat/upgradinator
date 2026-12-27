@@ -405,6 +405,44 @@ test("rings you can wear only one of never fill both fingers, and take the finge
   });
 });
 
+test("a ring that takes the finger of the one it excludes must be 5% better than that one", function measuresAgainstExcluded() {
+  const player = playerAt(20, [ring(104, 1, 20)]);
+  player.snapshot.equipment.FINGER_1 = wornRing(8, 50);
+  player.snapshot.equipment.FINGER_2 = wornRing(9, 100);
+  withLimits({ categories: { 1: 7, 9: 7 }, unique: [] }, function oneOfBoth() {
+    assert.deepEqual(rowsIn(player, FINGER_SLOTS), []);
+    window.FOREVER_ITEMS = [gear(1, 20, 105, RING)];
+    assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 20 to 60: Item 1, +5"]);
+  });
+});
+
+test("a planned ring that can only replace the stronger one ends the levels of a ring there", function countsPlannedExcluder() {
+  const player = playerAt(20, [ring(150, 1, 20), notForSale(2, 26, 300, Object.assign({ binding: "ON_ACQUIRE", vendorPrice: SILVER }, RING))]);
+  player.snapshot.equipment.FINGER_1 = wornRing(8, 50);
+  player.snapshot.equipment.FINGER_2 = wornRing(9, 100);
+  sellAtVendor(player, [2]);
+  planPicks(player, "FINGER_1", [{ itemId: 2 }]);
+  withLimits({ categories: { 1: 7, 2: 7, 9: 7 }, unique: [] }, function oneOfThree() {
+    assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 20 to 26: Item 1, +50"]);
+  });
+});
+
+test("a limited ring can take over from the one it excludes after that one moved to the second finger", function replacesHandedOverRing() {
+  const player = playerAt(20, [ring(100, 1, 22), ring(80, 2, 23)]);
+  player.snapshot.equipment.FINGER_1 = wornRing(8, 50);
+  player.snapshot.equipment.FINGER_2 = wornRing(9, 10);
+  withLimits({ categories: { 2: 7, 8: 7 }, unique: [] }, function oneOfBoth() {
+    assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 22 to 60: Item 1, +90", "FINGER_1 23 to 60: Item 2, +30"]);
+  });
+});
+
+test("a limited ring that is replaced by its rival leaves the second finger to weaker rings", function freesSecondFinger() {
+  const player = playerAt(20, [ring(80, 1, 20), ring(200, 2, 23), ring(60, 4, 21), ring(70, 5, 25)]);
+  withLimits({ categories: { 1: 7, 2: 7 }, unique: [] }, function oneOfBoth() {
+    assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_1 20 to 23: Item 1, +80", "FINGER_2 21 to 25: Item 4, +60", "FINGER_1 23 to 60: Item 2, +200", "FINGER_2 25 to 60: Item 5, +70"]);
+  });
+});
+
 test("a pick for either ring slot counts for both", function countsPicksOfBothSlots() {
   const vendorRing = Object.assign({ binding: "ON_ACQUIRE", vendorPrice: SILVER }, RING);
   const player = playerAt(20, [ring(100, 1, 20), notForSale(2, 22, 120, vendorRing), notForSale(4, 26, 130, vendorRing)]);
@@ -472,6 +510,15 @@ test("a pair can give way to a two-hander at a later level, and the other way ro
   assert.deepEqual(rowsIn(sooner, HAND_SLOTS), ["MAIN_HAND 20 to 25: Item 1, +100", "MAIN_HAND 25 to 60: Item 2, +80", "OFF_HAND 25 to 60: Item 3, +60"], "the main hand waits for its off hand");
 });
 
+test("a weapon you keep shows once while the off hand changes", function keepsMainHand() {
+  const player = playerAt(20, [notForSale(1, 20, 60, ONE_HANDER), forSale(2, 20, 20, SILVER, OFF_HAND_ITEM), forSale(3, 21, 21.5, SILVER, OFF_HAND_ITEM), forSale(4, 23, 100, SILVER, ONE_HANDER)]);
+  holdInBags(player, [1]);
+  assert.deepEqual(rowsFor(player, "MAIN_HAND"), ["20 to 23: Item 1", "23 to 60: Item 4"]);
+  for (const row of buysFor(player, "OFF_HAND")) {
+    assert.equal(row.availableLevel, row.item.requiredLevel, "nothing waits past the level it can be worn");
+  }
+});
+
 test("a two-hander to buy lasts 3 levels before a pair takes over, or isn't bought", function needsThreeLevelsForStaff() {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER, TWO_HANDER), forSale(2, 22, 180, SILVER, ONE_HANDER)]);
   assert.deepEqual(rowsIn(player, HAND_SLOTS), ["MAIN_HAND 22 to 60: Item 2, +180"]);
@@ -501,6 +548,17 @@ test("the one copy you have fits one hand, two copies fill both, and so do two o
   player.snapshot.equipment.MAIN_HAND = sampleItem(staff(9, 10, 5));
   holdInBags(player, [1]);
   assert.deepEqual(weaponsOf(player), ["20 to 60: Item 1", "20 to 60: Item 2"], "behind a two-hander too");
+});
+
+test("a dual wielder with one copy of many weapons is planned at once", function plansManyCopies() {
+  const ids = Array.from({ length: 16 }, function idAt(_unused, position) { return position + 1; });
+  const player = dualWielder(ids.map(function weaponAt(id) { return weaponForSale(mace(id, 20 + id, 10 * id)); }));
+  holdInBags(player, ids);
+  const started = performance.now();
+  const rows = plannedRows(player);
+  assert.ok(performance.now() - started < 5000);
+  const shown = rows.map(function idOf(options) { return options.best.item.id; });
+  assert.equal(new Set(shown).size, shown.length, "one copy goes in one hand");
 });
 
 test("a weapon you can wear only one of goes in one hand", function wearsUniqueWeaponOnce() {

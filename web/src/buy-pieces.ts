@@ -119,10 +119,14 @@ function searchBeside(search: SlotSearch): SlotSearch | null {
   return Object.assign({}, search, { slotDefinition: beside });
 }
 
-function gettablePieces(search: SlotSearch, stock: Stock): Piece[] {
+function canBeWorn(search: SlotSearch, item: Item): boolean {
   const beside = searchBeside(search);
-  return window.FOREVER_ITEMS.filter(function canBeWorn(item) {
-    return wearRejection(search, item) === null || (beside !== null && wearRejection(beside, item) === null);
+  return wearRejection(search, item) === null || (beside !== null && wearRejection(beside, item) === null);
+}
+
+function gettablePieces(search: SlotSearch, stock: Stock): Piece[] {
+  return window.FOREVER_ITEMS.filter(function isWearable(item) {
+    return canBeWorn(search, item);
   }).flatMap(function piecesOf(item) {
     const copies = copiesOf(search, item, stock);
     if (copies.length > 0) {
@@ -153,7 +157,7 @@ function plannedPicks(search: SlotSearch): PlanPick[] {
 
 function addPlannedPiece(search: SlotSearch, pieces: Piece[], pick: PlanPick): void {
   const picked = pickedItem(pick);
-  if (picked === null || wearRejection(search, picked) !== null) {
+  if (picked === null || !canBeWorn(search, picked)) {
     return;
   }
   const gettable = pieces.filter(function isThisPick(piece) {

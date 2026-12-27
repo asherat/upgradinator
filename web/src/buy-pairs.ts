@@ -15,48 +15,72 @@ interface Finger {
   step: BuyStep | null;
 }
 
-function excludesOther(first: Outfit, second: Outfit): boolean {
-  return first.piece === second.piece || pairKeyOf(first.item) === pairKeyOf(second.item);
+interface Levels {
+  from: number;
+  until: number;
 }
 
-function startOf(dressed: Dressed): number {
-  return dressed.from;
+function levelsOf(outfit: Outfit): Levels {
+  return { from: outfit.wornFrom, until: outfit.wornUntil };
 }
 
-function firstClash(outfit: Outfit, taken: Dressed[]): number {
-  return Math.min(PLAN_END, ...taken.filter(function clashes(dressed) {
-    return excludesOther(dressed.choice, outfit);
-  }).map(startOf));
+function compareLevels(first: Levels, second: Levels): number {
+  return first.from - second.from;
+}
+
+function firstFreeLevels(from: number, blocked: Levels[]): Levels {
+  const free: Levels = { from: from, until: PLAN_END };
+  for (const levels of blocked.sort(compareLevels)) {
+    if (levels.from > free.from) {
+      free.until = levels.from;
+      return free;
+    }
+    free.from = Math.max(free.from, levels.until);
+  }
+  return free;
+}
+
+function rivalsAmong(taken: Dressed[], outfit: Outfit): Levels[] {
+  return taken.filter(function isRival(dressed) {
+    return pairKeyOf(dressed.choice.item) === pairKeyOf(outfit.item);
+  });
+}
+
+function wornOver(outfit: Outfit, levels: Levels): Outfit {
+  return Object.assign({}, outfit, { wornFrom: levels.from, wornUntil: levels.until });
 }
 
 function handedOverBy(taken: Dressed[]): Outfit[] {
   return taken.map(function afterwards(dressed, position): Outfit {
-    return Object.assign({}, dressed.choice, { wornFrom: dressed.until, wornUntil: firstClash(dressed.choice, taken.slice(position + 1)), price: 0, shortestWear: 0 });
+    const free = firstFreeLevels(dressed.until, rivalsAmong(taken.slice(position + 1), dressed.choice));
+    return Object.assign(wornOver(dressed.choice, free), { price: 0, shortestWear: 0 });
+  }).filter(function isWornAgain(outfit) {
+    return outfit.wornFrom < outfit.wornUntil;
   });
 }
 
 function outfitsBeside(outfits: Outfit[], taken: Dressed[]): Outfit[] {
   const handedOver = handedOverBy(taken);
-  return outfits.map(function untilReplaced(outfit): Outfit {
-    const betterHandedOver = handedOver.filter(function isBetter(other) {
+  return outfits.filter(function isLeft(outfit) {
+    return !isAmong(taken, outfit);
+  }).map(function whenFree(outfit): Outfit {
+    const better = handedOver.filter(function isBetter(other) {
       return other.value > outfit.value;
-    }).map(function startOfOther(other) {
-      return other.wornFrom;
     });
-    return Object.assign({}, outfit, { wornUntil: Math.min(firstClash(outfit, taken), ...betterHandedOver) });
+    return wornOver(outfit, firstFreeLevels(outfit.wornFrom, rivalsAmong(taken, outfit).concat(better.map(levelsOf))));
   }).concat(handedOver);
 }
 
-function isHandedOver(dressed: Dressed, taken: Dressed[]): boolean {
-  return taken.some(function hadIt(earlier) {
-    return earlier.choice.piece === dressed.choice.piece;
+function isAmong(taken: Dressed[], outfit: Outfit): boolean {
+  return taken.some(function isSamePiece(dressed) {
+    return dressed.choice.piece === outfit.piece;
   });
 }
 
 function changesInPair(outfits: Outfit[], level: number): Dressed[] {
   const first = wornOverLevels(outfits, level);
   const second = wornOverLevels(outfitsBeside(outfits, first), level).filter(function isNew(dressed) {
-    return !isHandedOver(dressed, first);
+    return !isAmong(first, dressed.choice);
   });
   return first.concat(second).filter(isChange);
 }
