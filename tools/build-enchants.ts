@@ -4,7 +4,7 @@ import type { CountedEffect, EnchantData, EnchantEffect, EnchantFit, EnchantItem
 import { APPLY_AURA, MAGIC_SCHOOLS, MANA, MOD_ATTACK_POWER, MOD_DAMAGE_DONE, MOD_HEALING_DONE, MOD_RANGED_ATTACK_POWER, MOD_STAT, SPEED_AURAS, STAT_KEYS, gameEffectFiles, gameEffectsByItem, groupBy, procEntry, procRate, spellReader } from "./build-item-effects.ts";
 import type { GameEffectFiles } from "./build-item-effects.ts";
 import { publicData, writePublicData } from "./public-data.ts";
-import { latestBuild, wagoTable } from "./wago.ts";
+import { latestBuild, namesById, rowsById, wagoTable } from "./wago.ts";
 import type { WagoRow } from "./wago.ts";
 import { simulatorDatabase } from "./wowsims.ts";
 import type { SimulatorEnchant, SimulatorProc, SimulatorProcRate } from "./wowsims.ts";
@@ -415,12 +415,6 @@ function fitPosition(fits: EnchantFit[][], fit: EnchantFit[]): number {
   return fits.length - 1;
 }
 
-function rowsById(rows: WagoRow[], key: string): Map<string, WagoRow> {
-  return new Map(rows.map(function byId(row): [string, WagoRow] {
-    return [row[key], row];
-  }));
-}
-
 function placedEnchantReader(enchants: Map<string, string>, equippedItems: WagoRow[], fits: EnchantFit[][]): PlacedEnchantOf {
   const equippedBySpell = rowsById(equippedItems, "SpellID");
   return function placedEnchant(spellId) {
@@ -499,9 +493,7 @@ function enchantEffects(files: EnchantFiles, enchantIds: Set<string>, simulatorE
   const spellEffects = groupBy(files.spellEffects, "SpellID");
   const amountsOf = amountsReader(spellEffects, rangedOnlySpells(files.equippedItems));
   const procOf = procReader(files, simulatorEnchants);
-  const spellNames = new Map(files.spellNames.map(function byId(row): [string, string] {
-    return [row.ID, row.Name_lang];
-  }));
+  const spellNames = namesById(files.spellNames, "Name_lang");
   const effects: EnchantData["effects"] = {};
   for (const enchantment of files.enchantments) {
     if (enchantIds.has(enchantment.ID)) {

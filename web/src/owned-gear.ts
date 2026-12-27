@@ -22,10 +22,17 @@ export function suffixesOfBonusIds(item: Item, bonusIds: number[]): RandomSuffix
   });
 }
 
-function ownHolders(snapshot: Snapshot, character: Character, folder: FolderData) {
+export function ownHolders(snapshot: Snapshot, character: Character, folder: FolderData) {
   const ownName = character.displayName || "";
   return inventoryInScope(snapshot, folder).filter(function isOwn(holder) {
     return holder.name === ownName;
+  });
+}
+
+export function altHolders(snapshot: Snapshot, character: Character, folder: FolderData): InventoryCharacter[] {
+  const ownName = character.displayName || "";
+  return inventoryInScope(snapshot, folder).filter(function isAlt(holder) {
+    return holder.name !== ownName;
   });
 }
 
@@ -49,12 +56,8 @@ function altSource(found: AltCopies): ItemSource {
 }
 
 function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
-  const ownName = character.displayName || "";
   const found: AltCopies[] = [];
-  for (const holder of inventoryInScope(snapshot, folder)) {
-    if (holder.name === ownName) {
-      continue;
-    }
+  for (const holder of altHolders(snapshot, character, folder)) {
     for (const place of ALT_GEAR_PLACES) {
       const copies = copiesIn(holder.unboundGear, place, item.id);
       if (copies.length > 0) {

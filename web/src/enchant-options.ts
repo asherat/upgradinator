@@ -3,7 +3,7 @@ import { materialSupply } from "./craft-access.ts";
 import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem } from "./crafting-plan.ts";
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
-import { inventoryInScope } from "./owned-gear.ts";
+import { altHolders, ownHolders } from "./owned-gear.ts";
 import { comparePoints, paidPoints } from "./price-worth.ts";
 import { unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
@@ -52,18 +52,10 @@ interface RecipeMaker {
 
 type KitWay = Pick<EnchantChoice, "maker" | "cost" | "materials">;
 
-function altsOf(snapshot: Snapshot, character: Character, folder: FolderData): InventoryCharacter[] {
-  return inventoryInScope(snapshot, folder).filter(function isAlt(holder) {
-    return holder.name !== character.displayName;
-  });
-}
-
 export function savedGold(snapshot: Snapshot, character: Character, folder: FolderData): number | null {
-  const own = inventoryInScope(snapshot, folder).find(function isOwn(holder) {
-    return holder.name === character.displayName;
-  });
+  const [own] = ownHolders(snapshot, character, folder);
   let gold = own?.money || snapshot.money || 0;
-  for (const alt of altsOf(snapshot, character, folder)) {
+  for (const alt of altHolders(snapshot, character, folder)) {
     gold += alt.money;
   }
   if (gold === 0 && typeof snapshot.money !== "number") {
@@ -73,7 +65,7 @@ export function savedGold(snapshot: Snapshot, character: Character, folder: Fold
 }
 
 function workshopOf(snapshot: Snapshot, character: Character, folder: FolderData): Workshop {
-  return { snapshot: snapshot, alts: altsOf(snapshot, character, folder), folder: folder, supply: materialSupply(snapshot, folder) };
+  return { snapshot: snapshot, alts: altHolders(snapshot, character, folder), folder: folder, supply: materialSupply(snapshot, folder) };
 }
 
 function materialsOf(recipe: Recipe): EnchantChoice["materials"] {

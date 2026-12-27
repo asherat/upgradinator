@@ -114,6 +114,22 @@ export function parseCsv(text: string): WagoRow[] {
   return rows;
 }
 
+export function rowsById(rows: WagoRow[], key: string): Map<string, WagoRow> {
+  const byId = new Map<string, WagoRow>();
+  for (const row of rows) {
+    byId.set(row[key], row);
+  }
+  return byId;
+}
+
+export function namesById(rows: WagoRow[], nameField: string): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const row of rows) {
+    names.set(row.ID, row[nameField]);
+  }
+  return names;
+}
+
 export async function wagoTable(tableName: string, build: string): Promise<WagoRow[]> {
   const cacheFile = path.join(TABLE_DIRECTORY, build, tableName + ".csv");
   if (fs.existsSync(cacheFile)) {

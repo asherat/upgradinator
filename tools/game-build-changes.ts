@@ -2,7 +2,7 @@ import type { Recipe } from "../web/src/crafting-plan.ts";
 import { gameRecipeFiles } from "./build-recipe-levels.ts";
 import type { GameRecipeFiles } from "./build-recipe-levels.ts";
 import { publicData } from "./public-data.ts";
-import { wagoBuilds, wagoTable } from "./wago.ts";
+import { namesById, rowsById, wagoBuilds, wagoTable } from "./wago.ts";
 import type { WagoRow } from "./wago.ts";
 
 export interface GameFiles extends GameRecipeFiles {
@@ -23,22 +23,6 @@ const RECIPE_FIELD_NAMES: Record<string, string> = {
   TrivialSkillLineRankHigh: "grey",
   MinSkillLineRank: "learnable from"
 };
-
-function rowsById(rows: WagoRow[], key: string): Map<string, WagoRow> {
-  const byId = new Map<string, WagoRow>();
-  for (const row of rows) {
-    byId.set(row[key], row);
-  }
-  return byId;
-}
-
-function namesById(rows: WagoRow[], nameField: string): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const row of rows) {
-    names.set(row.ID, row[nameField]);
-  }
-  return names;
-}
 
 function fieldChanges(old: WagoRow, current: WagoRow, fieldNames: Record<string, string>): string[] {
   const changes: string[] = [];
