@@ -180,8 +180,11 @@ test("a switch between the heading and its line shows every upgrade or what to b
   expect(redraws).toBe(1);
   expect(view.find("#priority-list").exists()).toBe(false);
   expect(view.find("buy-list-stub").exists()).toBe(true);
+  expect(view.find("#lookahead-input").exists()).toBe(false);
+  expect(view.find("#priorities p").text()).toBe("Click + to add one to your plan.");
   await view.find("#gear-list-choices input[value='upgrades']").trigger("change");
   expect(redraws).toBe(2);
+  expect(view.find("#lookahead-input").exists()).toBe(true);
   expect(view.find("#priority-list").exists()).toBe(true);
   expect(view.find("buy-list-stub").exists()).toBe(false);
 });

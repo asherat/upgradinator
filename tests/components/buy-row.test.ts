@@ -44,7 +44,7 @@ beforeEach(function resetCalls() {
 function row() {
   return mount(BuyRow, {
     props: {
-      candidate: { item: SHOTGUN, availableLevel: 22, routeLeg: null, gain: 7.9, buy: { enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: false, source: null, worth: 0 } },
+      candidate: { item: SHOTGUN, availableLevel: 22, routeLeg: null, gain: 7.9, buy: { enchant: null, itemCost: null, wornUntil: 60, anySuffix: false, worn: false, source: null } },
       character: { slug: "test", displayName: "Test" },
       snapshot: { level: 20, className: "Hunter", factionType: "HORDE", ruleset: "Normal", equipment: {}, professions: [], reputations: {} },
       slotDefinition: { key: "RANGED", label: "Ranged", column: "bottom", itemSlots: [] }

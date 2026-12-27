@@ -2,7 +2,6 @@ import "../legacy.ts";
 import { canBeEnchanted, enchantText, isKitEnchant } from "../enchants.ts";
 import { costOf } from "../price-worth.ts";
 import { moneyWhenShort } from "../prices.ts";
-import { MAX_CHARACTER_LEVEL } from "../route.ts";
 import { isOwnedSource } from "../sources.ts";
 import { selectedPlayer, state } from "../state.ts";
 import type { BuyDetails, Candidate, Character, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
@@ -20,15 +19,21 @@ export type BuyCandidate = Candidate & { buy: BuyDetails };
 
 interface BuyListEntry {
   key: string;
-  anchor: string;
+  anchor: string | undefined;
   slotDefinition: SlotDefinition;
   candidate: BuyCandidate;
+}
+
+interface BuyLevel {
+  level: number;
+  title: string;
+  entries: BuyListEntry[];
 }
 
 interface BuyListView {
   character: Character;
   snapshot: Snapshot;
-  entries: BuyListEntry[];
+  levels: BuyLevel[];
   isEmpty: boolean;
   needsMailing: boolean;
 }
@@ -66,16 +71,41 @@ function isBuyCandidate(candidate: Candidate): candidate is BuyCandidate {
   return candidate.buy !== undefined;
 }
 
+function anchorOf(part: UpgradeOptions): string | undefined {
+  if (state.upgradesBySlot[part.slotDefinition.key] !== part) {
+    return undefined;
+  }
+  return "upgrade-" + part.slotDefinition.key;
+}
+
 function buyEntries(part: UpgradeOptions): BuyListEntry[] {
   if (!isBuyCandidate(part.best)) {
     return [];
   }
-  const slotKey = part.slotDefinition.key;
-  return [{ key: slotKey, anchor: "upgrade-" + slotKey, slotDefinition: part.slotDefinition, candidate: part.best }];
+  return [{ key: part.slotDefinition.key + ":" + part.best.availableLevel, anchor: anchorOf(part), slotDefinition: part.slotDefinition, candidate: part.best }];
 }
 
-function compareGains(first: BuyListEntry, second: BuyListEntry): number {
-  return second.candidate.gain - first.candidate.gain;
+function startText(level: number, snapshot: Snapshot, later: string): string {
+  if (level <= snapshot.level) {
+    return "Now";
+  }
+  return later;
+}
+
+function byLevel(entries: BuyListEntry[], snapshot: Snapshot): BuyLevel[] {
+  const levels: BuyLevel[] = [];
+  for (const entry of entries) {
+    const level = entry.candidate.availableLevel;
+    let group = levels.find(function isSameLevel(known) {
+      return known.level === level;
+    });
+    if (group === undefined) {
+      group = { level: level, title: startText(level, snapshot, "Wait for level " + level), entries: [] };
+      levels.push(group);
+    }
+    group.entries.push(entry);
+  }
+  return levels;
 }
 
 function isMailedToEnchanter(entry: BuyListEntry): boolean {
@@ -88,11 +118,11 @@ export function buyListView(): BuyListView | null {
   if (player === null) {
     return null;
   }
-  const entries = state.upgradeOptions.flatMap(optionParts).flatMap(buyEntries).sort(compareGains);
+  const entries = state.upgradeOptions.flatMap(optionParts).flatMap(buyEntries);
   return {
     character: player.character,
     snapshot: player.snapshot,
-    entries: entries,
+    levels: byLevel(entries, player.snapshot),
     isEmpty: entries.length === 0 && !isAwaitingFirstRead(),
     needsMailing: entries.some(isMailedToEnchanter)
   };
@@ -125,16 +155,9 @@ function rowLines(candidate: BuyCandidate): string[] {
   return [enchantLine(candidate), placeText(candidate.buy)].filter(Boolean);
 }
 
-function wearStart(level: number, snapshot: Snapshot): string {
-  if (level <= snapshot.level) {
-    return "Now";
-  }
-  return String(level);
-}
-
 function wearText(candidate: BuyCandidate, snapshot: Snapshot): string {
-  const start = wearStart(candidate.availableLevel, snapshot);
-  const end = candidate.buy.replacedAt || MAX_CHARACTER_LEVEL;
+  const start = startText(candidate.availableLevel, snapshot, String(candidate.availableLevel));
+  const end = candidate.buy.wornUntil;
   if (end <= Math.max(candidate.availableLevel, snapshot.level)) {
     return start;
   }

@@ -560,7 +560,7 @@ function scopeBy(maker: EnchantMaker): EnchantChoice {
 }
 
 function buyOf(item: Item, buy: Partial<BuyDetails>, fields?: Partial<Candidate>): BuyCandidate {
-  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, replacedAt: null, anySuffix: false, worn: false, source: null, worth: 0 }, buy);
+  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, wornUntil: 60, anySuffix: false, worn: false, source: null }, buy);
   return Object.assign(candidateOf(item, fields), { buy: details });
 }
 
@@ -572,20 +572,36 @@ function testCloak(): Item {
   return sampleItem({ id: 60, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", stats: { AGILITY: 5 } });
 }
 
-test("the buy list has a row for each slot, also of a pair, each by its own gain", function buyListRows() {
+function showBuys(rows: UpgradeOptions[]): void {
+  state.upgradeOptions = rows;
+  state.upgradesBySlot = {};
+  for (const row of rows) {
+    const slotKey = row.slotDefinition.key;
+    state.upgradesBySlot[slotKey] = state.upgradesBySlot[slotKey] || row;
+  }
+}
+
+test("the buy list groups its rows by the level to wear them from, and the character pane jumps to a slot's first row", function buyListRows() {
   const cloak = testCloak();
   const ring = sampleItem({ id: 61, name: "Plain Ring", slot: "FINGER" });
-  const { character } = resetPlanner([cloak, ring]);
-  state.upgradeOptions = [
-    { group: true, slotDefinition: slotOf("FINGER_1"), parts: [buyOptions("FINGER_2", buyOf(ring, {}, { gain: 9 })), buyOptions("FINGER_1", buyOf(ring, {}, { gain: 2 }))], priority: 9 },
-    buyOptions("BACK", buyOf(cloak, {}, { gain: 5 })),
+  const { character, snapshot } = resetPlanner([cloak, ring]);
+  snapshot.level = 20;
+  showBuys([
+    buyOptions("BACK", buyOf(cloak, {}, { availableLevel: 20, gain: 5 })),
+    buyOptions("FINGER_1", buyOf(ring, {}, { availableLevel: 20, gain: 2 })),
+    buyOptions("FINGER_2", buyOf(ring, {}, { availableLevel: 23, gain: 9 })),
+    buyOptions("BACK", buyOf(cloak, {}, { availableLevel: 25, gain: 8 })),
     buyOptions("HEAD", candidateOf(sampleItem({})))
-  ];
+  ]);
   const view = buyListView();
   assert.ok(view);
   assert.equal(view.character.slug, character.slug);
   assert.equal(view.snapshot, state.snapshots[character.slug]);
-  assert.deepEqual(view.entries.map(function anchorOf(entry) { return entry.anchor; }), ["upgrade-FINGER_2", "upgrade-BACK", "upgrade-FINGER_1"]);
+  assert.deepEqual(view.levels.map(function rowsOf(group) { return [group.title, group.entries.map(function anchorOf(entry) { return [entry.key, entry.anchor]; })]; }), [
+    ["Now", [["BACK:20", "upgrade-BACK"], ["FINGER_1:20", "upgrade-FINGER_1"]]],
+    ["Wait for level 23", [["FINGER_2:23", "upgrade-FINGER_2"]]],
+    ["Wait for level 25", [["BACK:25", undefined]]]
+  ]);
   assert.equal(view.isEmpty, false);
   state.upgradeOptions = [];
   assert.equal(buyListView()?.isEmpty, true);
@@ -661,17 +677,17 @@ test("a buy row says from which level to which you wear it", function wearLevels
   const cloak = testCloak();
   const { character, snapshot } = resetPlanner([cloak]);
   snapshot.level = 20;
-  function wearOf(availableLevel: number, replacedAt: number | null): string {
-    return buyRowView(buyOf(cloak, { replacedAt: replacedAt }, { availableLevel: availableLevel }), character, snapshot, slotOf("BACK")).wear;
+  function wearOf(availableLevel: number, wornUntil: number): string {
+    return buyRowView(buyOf(cloak, { wornUntil: wornUntil }, { availableLevel: availableLevel }), character, snapshot, slotOf("BACK")).wear;
   }
   assert.equal(wearOf(18, 28), "Now to 28");
   assert.equal(wearOf(20, 28), "Now to 28");
   assert.equal(wearOf(22, 27), "22 to 27");
-  assert.equal(wearOf(20, null), "Now to 60");
-  assert.equal(wearOf(22, null), "22 to 60");
+  assert.equal(wearOf(20, 60), "Now to 60");
+  assert.equal(wearOf(22, 60), "22 to 60");
   assert.equal(wearOf(22, 21), "22");
   snapshot.level = 60;
-  assert.equal(wearOf(55, null), "Now");
+  assert.equal(wearOf(55, 60), "Now");
 });
 
 test("a buy row's cost is the item's price, from the cheapest version for a random suffix, with the enchant's and its materials", function buyCosts() {

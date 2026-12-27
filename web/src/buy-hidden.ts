@@ -1,58 +1,69 @@
-import { buysOfPlayer } from "./buy-and-enchant.ts";
-import type { Buy } from "./buy-and-enchant.ts";
+import { buySearch, isSoon, outfitsFor } from "./buy-outfits.ts";
+import type { Outfit, Purse } from "./buy-outfits.ts";
+import { stockOf } from "./buy-pieces.ts";
+import type { Stock } from "./buy-pieces.ts";
 import { enchantOffers, enchantOptions, offersForSlot } from "./enchant-options.ts";
-import type { EnchantOffer } from "./enchant-options.ts";
 import { ownedItems } from "./enchants.ts";
 import { levelWorn } from "./item-levels.ts";
-import { POINTS_PER_PURCHASE } from "./price-worth.ts";
-import { bestOwnedVariant, characterSpecs, gainsInEverySlot, isAtLeast, isWorthwhileGain, NO_WEAPON_PARTNERS, slotDefinitionByKey, slotsForItem, suitsSpec, weightsForSpec } from "./scoring.ts";
+import { fewestPoints } from "./price-worth.ts";
+import { bestOwnedVariant, characterSpecs, gainsInEverySlot, isAtLeast, isTwoHanded, isWorthwhileGain, itemScore, NO_WEAPON_PARTNERS, slotDefinitionByKey, slotsForItem, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import type { Character, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
-import { isOneHanded, isPairPart, slotSearch } from "./upgrades.ts";
+import { isPairPart } from "./upgrades.ts";
 
 interface SpecCheck {
   snapshot: Snapshot;
   character: Character;
   folder: FolderData;
-  lookaheadLevels: number;
-  offers: EnchantOffer[];
+  purse: Purse;
+  stock: Stock;
   specKey: string;
   weights: Weights;
   partners: WeaponPartners | null;
 }
 
-function specChecks(character: Character, snapshot: Snapshot, lookaheadLevels: number, folder: FolderData): SpecCheck[] {
-  const offers = enchantOffers(snapshot, character, folder);
+function specChecks(character: Character, snapshot: Snapshot, folder: FolderData): SpecCheck[] {
+  const purse: Purse = { offers: enchantOffers(snapshot, character, folder), gold: null };
   return characterSpecs(character, snapshot).map(function checkFor(specKey): SpecCheck {
-    return { snapshot: snapshot, character: character, folder: folder, lookaheadLevels: lookaheadLevels, offers: offers, specKey: specKey, weights: weightsForSpec(character, snapshot, specKey), partners: null };
+    return { snapshot: snapshot, character: character, folder: folder, purse: purse, stock: stockOf(snapshot, folder), specKey: specKey, weights: weightsForSpec(character, snapshot, specKey), partners: null };
   });
 }
 
 function versionsForSlot(item: Item, slotDefinition: SlotDefinition, owned: Item[], check: SpecCheck): Item[] {
   const variant = bestOwnedVariant(item, owned, check.weights, slotDefinition.key);
   const wornFromLevel = levelWorn(item, check.snapshot, check.folder);
-  const offers = offersForSlot(slotDefinition, check.offers, check.weights);
+  const offers = offersForSlot(slotDefinition, check.purse.offers, check.weights);
   const options = enchantOptions({ item: variant, slotDefinition: slotDefinition, isBound: false, wornFromLevel: wornFromLevel }, offers, check.weights, check.snapshot);
   return [variant].concat(options.map(function itemOf(option) {
     return option.item;
   }));
 }
 
-function bestGain(buys: Buy[]): number | null {
-  if (buys.length === 0) {
+function bestValue(outfits: Outfit[]): number | null {
+  if (outfits.length === 0) {
     return null;
   }
-  return Math.max(...buys.map(function gainOf(buy) {
-    return buy.gain;
+  return Math.max(...outfits.map(function valueOf(outfit) {
+    return outfit.value;
   }));
 }
 
+function outfitsSoonIn(check: SpecCheck, slotKey: string): Outfit[] {
+  const search = buySearch(slotDefinitionByKey(slotKey) as SlotDefinition, check.snapshot, check.character, check.specKey, check.folder);
+  return outfitsFor(search, check.purse, check.stock).filter(function isSoonWorn(outfit) {
+    return isSoon(outfit.wornFrom, check.snapshot);
+  });
+}
+
 function partnersForSpec(check: SpecCheck): WeaponPartners {
-  const buysIn = buysOfPlayer(check.snapshot, check.character, check.folder);
-  function buysInHand(slotKey: string): Buy[] {
-    return buysIn(slotSearch(slotDefinitionByKey(slotKey) as SlotDefinition, check.snapshot, check.character, check.specKey, check.lookaheadLevels, check.folder));
+  const oneHander = bestValue(outfitsSoonIn(check, "MAIN_HAND").filter(function isOneHanded(outfit) {
+    return !isTwoHanded(outfit.item);
+  }));
+  const mainHand = bestValue(outfitsSoonIn(check, "OFF_HAND")) || 0;
+  if (oneHander === null) {
+    return { mainHand: mainHand, offHand: null };
   }
-  return { mainHand: bestGain(buysInHand("OFF_HAND")) || 0, offHand: bestGain(buysInHand("MAIN_HAND").filter(isOneHanded)) };
+  return { mainHand: mainHand, offHand: oneHander - itemScore(check.snapshot.equipment.MAIN_HAND, check.weights, "MAIN_HAND") };
 }
 
 function partnersOf(item: Item, check: SpecCheck): WeaponPartners {
@@ -74,12 +85,12 @@ function isBuyForSpec(item: Item, check: SpecCheck): boolean {
     return versionsForSlot(item, slotDefinition, owned, check);
   });
   return gainsInEverySlot(item, check.snapshot, check.weights, versions, partnersOf(item, check)).some(function isWorthSlot(slot: SlotGain) {
-    return isWorthwhileGain(slot.gain, slot.baseline) && isAtLeast(slot.gain, POINTS_PER_PURCHASE);
+    return isWorthwhileGain(slot.gain, slot.baseline) && isAtLeast(slot.gain, fewestPoints(check.weights));
   });
 }
 
-export function buysForAnySpec(items: Item[], character: Character, snapshot: Snapshot, lookaheadLevels: number, folder: FolderData): Set<number> {
-  const checks = specChecks(character, snapshot, lookaheadLevels, folder);
+export function buysForAnySpec(items: Item[], character: Character, snapshot: Snapshot, folder: FolderData): Set<number> {
+  const checks = specChecks(character, snapshot, folder);
   const found = new Set<number>();
   for (const item of items) {
     const isBuy = checks.some(function countsForSpec(check) {

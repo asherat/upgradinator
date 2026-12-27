@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { rankedBuys } from "./buy-and-enchant.ts";
+import { plannedBuys } from "./buy-and-enchant.ts";
 import { useFolderScope } from "./folder-data.ts";
 import { enableMapPopovers } from "./ui/map-popover.ts";
 import { readFolderQuietly } from "./ui/folder-actions.ts";
@@ -8,13 +8,15 @@ import { dropFinishedZones } from "./route.ts";
 import { gearQuestieItemIds, gearQuestieQuestIds, itemsInGame } from "./item-catalog.ts";
 import { restoreAddonCharacters } from "./addon.ts";
 import { loadState, saveSettings, selectedPlayer, selectedPlayerScope, setStatus, state } from "./state.ts";
+import type { Character, Snapshot } from "./types.ts";
 import { rankEverySlot, suggestionUpgradeCounts } from "./upgrades.ts";
+import type { SlotRanking } from "./upgrades.ts";
 
-function finderOfShownList(): typeof rankedBuys | undefined {
+function rankingOfShownList(snapshot: Snapshot, character: Character, lookaheadLevels: number): SlotRanking {
   if (showsBuys()) {
-    return rankedBuys;
+    return plannedBuys(snapshot, character, state);
   }
-  return undefined;
+  return rankEverySlot(snapshot, character, lookaheadLevels, state);
 }
 
 export function render(): void {
@@ -28,7 +30,7 @@ export function render(): void {
   if (dropFinishedZones(character, snapshot).length > 0) {
     saveSettings();
   }
-  const ranking = rankEverySlot(snapshot, character, lookaheadLevels, state, finderOfShownList());
+  const ranking = rankingOfShownList(snapshot, character, lookaheadLevels);
   state.upgradesBySlot = ranking.optionsBySlot;
   state.upgradeOptions = ranking.allOptions;
   state.zoneUpgradeCounts = suggestionUpgradeCounts(snapshot, character, lookaheadLevels, state);

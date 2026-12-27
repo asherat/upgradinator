@@ -1,6 +1,7 @@
 import "./legacy.ts";
 import { itemById } from "./item-catalog.ts";
 import { armorTrainingLevel, armorTypeOf, isAccessory, levelWorn } from "./item-levels.ts";
+import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { hasSkill } from "./quest-access.ts";
 import { itemFaction } from "./sources.ts";
 import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
@@ -14,6 +15,7 @@ interface SpecGroup {
 const CLOSE_TREE_SHARE = 0.5;
 
 const MAIN_STATS = ["STRENGTH", "AGILITY", "INTELLECT", "ATTACK_POWER", "RANGED_ATTACK_POWER", "SPELL_POWER", "SPELL_HEALING_DONE"];
+const SCORE_PER_MAIN_STAT: Record<string, number> = { healing: 2, stamina: 2 };
 
 function rules() {
   return window.GAME_RULES;
@@ -215,6 +217,11 @@ function mainStatWeight(weights: Weights): number {
   return strongest;
 }
 
+function mainStatPoints(specKey: string): number {
+  const preset = specPreset(specKey);
+  return Math.max(mainStatWeight(preset.weights), preset.weights.STAMINA || 0) * (SCORE_PER_MAIN_STAT[preset.unit] || 1);
+}
+
 function hitRatingOf(item: Item | null | undefined, weights: Weights): number {
   if (item === null || item === undefined || item.stats === undefined) {
     return 0;
@@ -296,6 +303,7 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
   weights.SWING_SECONDS = swing.seconds;
   weights.SWING_AVERAGE_HIT = swing.averageHit;
   addHitCap(weights, character, snapshot, specKey);
+  weights.MAIN_STAT_POINTS = mainStatPoints(specKey);
   return weights;
 }
 
@@ -487,13 +495,25 @@ function bestVariantAmong(start: Item, others: Item[], weights: Weights, slotKey
   return best;
 }
 
+const variantsOfItem = keyedCache<Item[], Item>();
+
+function suffixVariants(item: Item, suffixes: RandomSuffix[]): Item[] {
+  const known = entriesFor(variantsOfItem, [window.FOREVER_ITEMS]);
+  let variants = known.get(item);
+  if (variants === undefined) {
+    variants = suffixes.map(function withSuffix(suffix) {
+      return itemWithSuffix(item, suffix);
+    });
+    known.set(item, variants);
+  }
+  return variants;
+}
+
 export function bestSuffixVariant(item: Item, weights: Weights, slotKey: string): Item {
   if (!item.randomSuffixes) {
     return item;
   }
-  return bestVariantAmong(item, item.randomSuffixes.map(function withSuffix(suffix) {
-    return itemWithSuffix(item, suffix);
-  }), weights, slotKey);
+  return bestVariantAmong(item, suffixVariants(item, item.randomSuffixes), weights, slotKey);
 }
 
 export function bestOwnedVariant(item: Item, ownedItems: Item[], weights: Weights, slotKey: string): Item {
@@ -632,6 +652,10 @@ export interface WornItem {
   item: Item;
 }
 
+export function pairedSlotOf(slotDefinition: SlotDefinition): SlotDefinition | null {
+  return slotDefinitionByKey(slotDefinition.pairedWith || "");
+}
+
 export function pairKeys(slotKey: string): string[] {
   const slotDefinition = slotDefinitionByKey(slotKey);
   if (slotDefinition === null || !slotDefinition.pairedWith) {
@@ -701,13 +725,12 @@ function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot
   return (counted - (after - before)) * weights.HIT_RATING;
 }
 
-export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
-  return oneDecimal(exactItemScore(item, weights, slotDefinition.key) + hitPastCapCorrection(slotDefinition, snapshot, item, weights) - baseline);
+export function exactWornScore(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
+  return exactItemScore(item, weights, slotDefinition.key) + hitPastCapCorrection(slotDefinition, snapshot, item, weights);
 }
 
-export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, version: Item, weights: Weights): number {
-  const added = exactItemScore(item, weights, slotDefinition.key) - exactItemScore(version, weights, slotDefinition.key);
-  return added + hitPastCapCorrection(slotDefinition, snapshot, item, weights) - hitPastCapCorrection(slotDefinition, snapshot, version, weights);
+export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
+  return oneDecimal(exactWornScore(slotDefinition, snapshot, item, weights) - baseline);
 }
 
 export function exactSlotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {

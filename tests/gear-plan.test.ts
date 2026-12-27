@@ -401,7 +401,7 @@ const FOR_SALE: Partial<BuyDetails> = { itemCost: 4500 };
 const YOURS: Partial<BuyDetails> = { itemCost: null, source: { type: "owned", place: "bags" } };
 
 function buyCandidate(item: Item, details: Partial<BuyDetails>): Candidate {
-  const buy: BuyDetails = Object.assign({ enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: false, source: null, worth: 0 }, details);
+  const buy: BuyDetails = Object.assign({ enchant: null, itemCost: null, wornUntil: 60, anySuffix: false, worn: false, source: null }, details);
   return candidateOf(item, { gain: 1, buy: buy });
 }
 
@@ -1126,7 +1126,7 @@ function openBuyList(cloak: Item, inventory: InventoryCharacter[]): BuyPage {
 }
 
 function buyRow(): BuyCandidate {
-  return (buyListView()?.entries || [])[0].candidate;
+  return (buyListView()?.levels || [])[0].entries[0].candidate;
 }
 
 function shownEntry(page: BuyPage): [string, number | null, [string, number | null] | null] {

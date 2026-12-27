@@ -443,10 +443,9 @@ export interface BuyDetails {
   enchant: EnchantChoice | null;
   itemCost: number | null;
   source: ItemSource | null;
-  replacedAt: number | null;
+  wornUntil: number;
   anySuffix: boolean;
   worn: boolean;
-  worth: number;
 }
 
 export interface EnchantEffect {
