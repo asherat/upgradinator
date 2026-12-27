@@ -37,12 +37,12 @@ function buyOf(search: SlotSearch, piece: Piece, outfit: Outfit): Buy {
     availableLevel: piece.wornFrom,
     routeLeg: null,
     gain: gain,
-    replacedWithinLimit: outfit.replacedAt,
+    replacedWithinLimit: outfit.replacedWithinLimit,
     buy: {
       enchant: outfit.enchant,
       itemCost: piece.itemCost,
       source: piece.source,
-      replacedAt: outfit.replacedAtAnyPrice,
+      replacedAt: outfit.replacedAt,
       anySuffix: piece.holding === "auction" && Boolean(piece.item.randomSuffixes),
       worn: piece.holding === "worn",
       worth: gain - paidPoints(piece.itemCost) - paidPoints(outfit.enchant?.cost || null)

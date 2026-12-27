@@ -19,7 +19,7 @@ interface Lasting {
 interface Market {
   search: SlotSearch;
   offers: EnchantOffer[];
-  gold: number | null;
+  mostToPay: number | null;
   pieces: Piece[];
   lastings: Map<Piece, Lasting>;
 }
@@ -32,27 +32,23 @@ export interface Outfit {
   item: Item;
   enchant: EnchantChoice | null;
   replacedAt: number | null;
-  replacedAtAnyPrice: number | null;
+  replacedWithinLimit: number | null;
 }
 
-function goldWithin(limit: number, gold: number | null): number {
-  if (gold === null) {
-    return limit;
+function lowerOf(first: number | null, second: number | null): number | null {
+  if (first === null || second === null) {
+    return first ?? second;
   }
-  return Math.min(limit, gold);
+  return Math.min(first, second);
 }
 
 export function slotMarket(shown: SlotSearch, offers: EnchantOffer[], gold: number | null, stock: Stock): SlotMarket {
   const search = Object.assign({}, shown, { maximumLevel: MAX_CHARACTER_LEVEL });
-  const atAnyPrice: Market = { search: search, offers: offersForSlot(search.slotDefinition, offers, search.weights), gold: gold, pieces: piecesFor(search, stock), lastings: new Map() };
-  const limit = goldLimitInCopper(search.character);
-  if (limit === null) {
-    return Object.assign({}, atAnyPrice, { atAnyPrice: atAnyPrice });
-  }
+  const atAnyPrice: Market = { search: search, offers: offersForSlot(search.slotDefinition, offers, search.weights), mostToPay: null, pieces: piecesFor(search, stock), lastings: new Map() };
   const pieces = atAnyPrice.pieces.filter(function isAffordable(piece) {
     return isWithinGoldLimit(piece.itemCost, search.character);
   });
-  return Object.assign({}, atAnyPrice, { gold: goldWithin(limit, gold), pieces: pieces, lastings: new Map(), atAnyPrice: atAnyPrice });
+  return Object.assign({}, atAnyPrice, { mostToPay: lowerOf(goldLimitInCopper(search.character), gold), pieces: pieces, lastings: new Map(), atAnyPrice: atAnyPrice });
 }
 
 function enchantablePiece(market: Market, piece: Piece): EnchantablePiece {
@@ -60,7 +56,7 @@ function enchantablePiece(market: Market, piece: Piece): EnchantablePiece {
 }
 
 function canPayWith(market: Market, piece: Piece, enchant: EnchantChoice): boolean {
-  return market.gold === null || (piece.itemCost || 0) + enchant.cost <= market.gold;
+  return market.mostToPay === null || (piece.itemCost || 0) + enchant.cost <= market.mostToPay;
 }
 
 function payableOptions(market: Market, piece: Piece): EnchantOption[] {
@@ -131,24 +127,18 @@ function lastingOf(market: Market, piece: Piece): Lasting {
   return lasting;
 }
 
-function earlierLevel(first: number | null, second: number | null): number | null {
-  if (first === null || second === null) {
-    return first || second;
-  }
-  return Math.min(first, second);
-}
-
 export function outfitOf(market: SlotMarket, piece: Piece): Outfit | null {
   const lasting = lastingOf(market, piece);
-  const replacedAtAnyPrice = earlierLevel(lasting.replacedAt, levelReplaced(market.atAnyPrice, piece, lasting.options[0], piece.wornFrom + 1));
   const enchanted = lasting.options.find(function lastsForItsPrice(option) {
     return lastsLongEnough(piece, lasting.replacedAt, (piece.itemCost || 0) + option.choice.cost);
   });
-  if (enchanted !== undefined) {
-    return { item: enchanted.item, enchant: enchanted.choice, replacedAt: lasting.replacedAt, replacedAtAnyPrice: replacedAtAnyPrice };
+  if (enchanted === undefined && !lastsLongEnough(piece, lasting.replacedAt, priceToPay(piece))) {
+    return null;
   }
-  if (lastsLongEnough(piece, lasting.replacedAt, priceToPay(piece))) {
-    return { item: piece.item, enchant: null, replacedAt: lasting.replacedAt, replacedAtAnyPrice: replacedAtAnyPrice };
-  }
-  return null;
+  return {
+    item: enchanted?.item || piece.item,
+    enchant: enchanted?.choice || null,
+    replacedAt: lowerOf(lasting.replacedAt, levelReplaced(market.atAnyPrice, piece, lasting.options[0], piece.wornFrom + 1)),
+    replacedWithinLimit: lasting.replacedAt
+  };
 }
