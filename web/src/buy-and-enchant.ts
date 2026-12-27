@@ -15,6 +15,7 @@ const LISTED_HOLDINGS: Piece["holding"][] = ["auction", "owned", "worn"];
 
 export interface Buy extends Candidate {
   buy: BuyDetails;
+  replacedWithinLimit: number | null;
 }
 
 interface Total {
@@ -36,11 +37,12 @@ function buyOf(search: SlotSearch, piece: Piece, outfit: Outfit): Buy {
     availableLevel: piece.wornFrom,
     routeLeg: null,
     gain: gain,
+    replacedWithinLimit: outfit.replacedAt,
     buy: {
       enchant: outfit.enchant,
       itemCost: piece.itemCost,
       source: piece.source,
-      replacedAt: outfit.replacedAt,
+      replacedAt: outfit.replacedAtAnyPrice,
       anySuffix: piece.holding === "auction" && Boolean(piece.item.randomSuffixes),
       worn: piece.holding === "worn",
       worth: gain - paidPoints(piece.itemCost) - paidPoints(outfit.enchant?.cost || null)
@@ -118,7 +120,7 @@ function listedAmong(search: SlotSearch, buys: Buy[], worn: Total): Buy[] {
 }
 
 function lastsUntil(buy: Buy): number {
-  return buy.buy.replacedAt || Infinity;
+  return buy.replacedWithinLimit || Infinity;
 }
 
 function isSameCopy(first: Buy, second: Buy): boolean {
