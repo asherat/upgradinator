@@ -10,6 +10,7 @@ import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.t
 import { hasSkill } from "./quest-access.ts";
 import { exactItemScore, gainOverVersion, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
 import { sourceCost } from "./source-costs.ts";
+import { isWithinGoldLimit } from "./sources.ts";
 import { knowsRecipe } from "./state.ts";
 import type { Character, CraftSource, EnchantChoice, EnchantFit, EnchantItem, EnchantMaker, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
 
@@ -66,7 +67,14 @@ export function savedGold(snapshot: Snapshot, character: Character, folder: Fold
   for (const alt of altsOf(snapshot, character, folder)) {
     gold += alt.money;
   }
-  return gold || null;
+  if (gold === 0 && typeof snapshot.money !== "number") {
+    return null;
+  }
+  return gold;
+}
+
+export function canPay(cost: number, gold: number | null, character: Character): boolean {
+  return isWithinGoldLimit(cost, character) && (gold === null || cost <= gold);
 }
 
 function workshopOf(snapshot: Snapshot, character: Character, folder: FolderData): Workshop {

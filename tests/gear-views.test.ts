@@ -630,6 +630,14 @@ test("a buy row says which enchant to get and who makes it, or that the slot tak
   assert.deepEqual(buyRowView(buyOf(ring, {}), character, snapshot, slotOf("FINGER_1")).lines, ["No enchant for this slot"]);
 });
 
+test("a buy row's Not interested button names its item, with its suffix", function buyRowHideLabel() {
+  const cloak = testCloak();
+  const { character, snapshot } = resetPlanner([cloak]);
+  assert.equal(buyRowView(buyOf(cloak, {}), character, snapshot, slotOf("BACK")).notInterestedLabel, "Not interested in Sentry Cloak");
+  const tiger = itemWithSuffix(cloak, { name: "of the Tiger", bonusId: 1, stats: { AGILITY: 3 } });
+  assert.equal(buyRowView(buyOf(tiger, {}), character, snapshot, slotOf("BACK")).notInterestedLabel, "Not interested in Sentry Cloak of the Tiger");
+});
+
 test("a buy row says from which level to which you wear it", function wearLevels() {
   const cloak = testCloak();
   const { character, snapshot } = resetPlanner([cloak]);

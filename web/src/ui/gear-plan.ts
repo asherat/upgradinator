@@ -6,11 +6,11 @@ import { enchantOffers } from "../enchant-options.ts";
 import type { EnchantOffer } from "../enchant-options.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
-import type { Candidate, Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
+import type { Candidate, Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, Snapshot, UpgradeOptions } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { redrawBuys } from "./gear-view.ts";
 import { plannedEnchant } from "../plan-enchants.ts";
-import type { PlannedEnchant } from "../plan-enchants.ts";
+import type { PlannedEnchant, PlannedPick } from "../plan-enchants.ts";
 import { placement } from "../plan-placement.ts";
 import { addPick, holdsPick, isSamePick, pickedItem, prunePlans, setSlotPicks, slotPicks } from "../plan-pruning.ts";
 import type { SpecPlans } from "../plan-pruning.ts";
@@ -143,7 +143,7 @@ function waitsForEnchant(pick: PlanPick, item: Item, slotKey: string, character:
   if (snapshot === null || slotDefinition === null) {
     return false;
   }
-  return plannedEnchant(pick, item, slotDefinition, NO_OFFERS, snapshot, character, state) !== null;
+  return plannedEnchant({ slotDefinition: slotDefinition, pick: pick, item: item }, 0, NO_OFFERS, snapshot, character, state) !== null;
 }
 
 export function lacksEnchant(character: Character, slotKey: string, candidate: Candidate): boolean {
@@ -339,16 +339,11 @@ function patternPlanNote(kind: PlanKind, source: ItemSource | null, snapshot: Sn
   return patternReputationText(source as CraftSource | null, snapshot);
 }
 
-interface PlannedPick {
-  slotDefinition: SlotDefinition;
-  pick: PlanPick;
-  item: Item;
-}
-
 function planEntry(planned: PlannedPick, place: Placement, offers: EnchantOffer[], character: Character, snapshot: Snapshot): PlanEntry {
   const item = planned.item;
   const slotDefinition = planned.slotDefinition;
   const problem = reachProblem(item, snapshot, character, state);
+  const price = entryPrice(place.kind, item, place.source, snapshot);
   return {
     key: entryKey(slotDefinition.key, item),
     slotKey: slotDefinition.key,
@@ -356,8 +351,8 @@ function planEntry(planned: PlannedPick, place: Placement, offers: EnchantOffer[
     item: item,
     kind: place.kind,
     source: place.source,
-    price: entryPrice(place.kind, item, place.source, snapshot),
-    enchant: plannedEnchant(planned.pick, item, slotDefinition, offers, snapshot, character, state),
+    price: price,
+    enchant: plannedEnchant(planned, price || 0, offers, snapshot, character, state),
     offPathNote: reachNote(problem, item, snapshot),
     trainingNote: weaponTrainingText(item, snapshot),
     reputationNote: missingReputationText(item, snapshot, problem) || patternPlanNote(place.kind, place.source, snapshot)

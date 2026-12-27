@@ -1,42 +1,19 @@
-import "./legacy.ts";
-import { piecesFor, placeKeyOf, PLACES_TO_FILL, stockOf, valueOf } from "./buy-pieces.ts";
+import { outfitOf, slotMarket } from "./buy-outfits.ts";
+import type { Outfit, SlotMarket } from "./buy-outfits.ts";
+import { stockOf } from "./buy-pieces.ts";
 import type { Piece } from "./buy-pieces.ts";
-import { canGoOn, enchantOffers, enchantOptions, offersForSlot, savedGold } from "./enchant-options.ts";
-import type { EnchantablePiece, EnchantOffer, EnchantOption } from "./enchant-options.ts";
-import { ownedItems } from "./enchants.ts";
+import { enchantOffers, savedGold } from "./enchant-options.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
-import { itemUsableLevel } from "./item-levels.ts";
-import { comparePoints, costOf, levelsNeeded, paidPoints, POINTS_PER_PURCHASE } from "./price-worth.ts";
-import { MAX_CHARACTER_LEVEL } from "./route.ts";
-import { bestOwnedVariant, characterSpecs, gainsInEverySlot, hasSlotShare, isAtLeast, isTwoHanded, isWorthwhileGain, itemScore, NO_WEAPON_PARTNERS, oneDecimal, slotDefinitionByKey, slotsForItem, suitsSpec, wearsTwoHander, weightsForSpec } from "./scoring.ts";
-import type { SlotGain, WeaponPartners } from "./scoring.ts";
-import { isOwnedSource, isWithinGoldLimit } from "./sources.ts";
-import type { BuyDetails, Candidate, Character, EnchantChoice, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
-import { gainOverWorn, isPairPart, sharedBaseline, slotSearch } from "./upgrades.ts";
+import { comparePoints, costOf, paidPoints } from "./price-worth.ts";
+import { isAtLeast, isTwoHanded, isWorthwhileGain, oneDecimal, wearsTwoHander } from "./scoring.ts";
+import { isOwnedSource } from "./sources.ts";
+import type { BuyDetails, Candidate, Character, FolderData, Snapshot } from "./types.ts";
+import { gainOverWorn, sharedBaseline } from "./upgrades.ts";
 import type { HandPicks, SlotFinder, SlotSearch } from "./upgrades.ts";
 
-const REPLACED_FROM_SHARE = 0.1;
 const LISTED_HOLDINGS: Piece["holding"][] = ["auction", "owned", "worn"];
 
-interface Lasting {
-  options: EnchantOption[];
-  replacedAt: number | null;
-}
-
-interface SlotMarket {
-  search: SlotSearch;
-  offers: EnchantOffer[];
-  gold: number | null;
-  pieces: Piece[];
-  lastings: Map<Piece, Lasting>;
-}
-
-interface Outfit {
-  item: Item;
-  enchant: EnchantChoice | null;
-}
-
-interface Buy extends Candidate {
+export interface Buy extends Candidate {
   buy: BuyDetails;
 }
 
@@ -52,97 +29,7 @@ interface Hands {
   total: Total;
 }
 
-function enchantablePiece(market: SlotMarket, piece: Piece): EnchantablePiece {
-  return { item: piece.item, slotDefinition: market.search.slotDefinition, isBound: piece.isBound, wornFromLevel: piece.wornFrom };
-}
-
-function canPayWith(market: SlotMarket, piece: Piece, enchant: EnchantChoice): boolean {
-  const cost = (piece.itemCost || 0) + enchant.cost;
-  return isWithinGoldLimit(cost, market.search.character) && (market.gold === null || cost <= market.gold);
-}
-
-function payableOptions(market: SlotMarket, piece: Piece): EnchantOption[] {
-  return enchantOptions(enchantablePiece(market, piece), market.offers, market.search.weights, market.search.snapshot).filter(function isPayable(option) {
-    return canPayWith(market, piece, option.choice);
-  });
-}
-
-function canGetEnchantOf(market: SlotMarket, piece: Piece, rival: Piece): boolean {
-  return piece.item.enchantId !== undefined && market.offers.some(function goesOnRival(offer) {
-    return offer.choice.enchantId === piece.item.enchantId && canGoOn(offer, enchantablePiece(market, rival)) && canPayWith(market, rival, offer.choice);
-  });
-}
-
-function priceToPay(piece: Piece): number {
-  if (piece.isPlanned) {
-    return 0;
-  }
-  return piece.itemCost || 0;
-}
-
-function lastsLongEnough(piece: Piece, replacedAt: number | null, cost: number): boolean {
-  return replacedAt === null || replacedAt - piece.wornFrom >= levelsNeeded(cost);
-}
-
-function replaces(market: SlotMarket, rival: Piece, lead: number): boolean {
-  const price = priceToPay(rival);
-  return price === 0 || (isAtLeast(lead, paidPoints(price)) && lastsLongEnough(rival, lastingOf(market, rival).replacedAt, price));
-}
-
-function levelReplaced(market: SlotMarket, piece: Piece, enchanted: EnchantOption | undefined): number | null {
-  const item = enchanted?.item || piece.item;
-  const score = itemScore(item, market.search.weights, market.search.slotDefinition.key);
-  const enchantValue = valueOf(market.search, item) - piece.bareValue;
-  function leadOver(rival: Piece): number {
-    const asItIs = rival.value - enchantValue;
-    if (enchanted === undefined && !canGetEnchantOf(market, piece, rival)) {
-      return asItIs - piece.bareValue;
-    }
-    return Math.max(asItIs, rival.bareValue) - piece.bareValue;
-  }
-  const replacedBy = new Set<string | Piece>();
-  let places = 0;
-  for (const rival of market.pieces) {
-    if (rival === piece || isTwoHanded(rival.item) !== isTwoHanded(piece.item) || replacedBy.has(placeKeyOf(rival))) {
-      continue;
-    }
-    const lead = leadOver(rival);
-    if (!hasSlotShare(lead, score, REPLACED_FROM_SHARE) || !replaces(market, rival, lead)) {
-      continue;
-    }
-    replacedBy.add(placeKeyOf(rival));
-    places += rival.placesFilled;
-    if (places >= PLACES_TO_FILL) {
-      return rival.wornFrom;
-    }
-  }
-  return null;
-}
-
-function lastingOf(market: SlotMarket, piece: Piece): Lasting {
-  let lasting = market.lastings.get(piece);
-  if (lasting === undefined) {
-    const options = payableOptions(market, piece);
-    lasting = { options: options, replacedAt: levelReplaced(market, piece, options[0]) };
-    market.lastings.set(piece, lasting);
-  }
-  return lasting;
-}
-
-function outfitOf(piece: Piece, lasting: Lasting): Outfit | null {
-  const enchanted = lasting.options.find(function lastsForItsPrice(option) {
-    return lastsLongEnough(piece, lasting.replacedAt, (piece.itemCost || 0) + option.choice.cost);
-  });
-  if (enchanted !== undefined) {
-    return { item: enchanted.item, enchant: enchanted.choice };
-  }
-  if (lastsLongEnough(piece, lasting.replacedAt, priceToPay(piece))) {
-    return { item: piece.item, enchant: null };
-  }
-  return null;
-}
-
-function buyOf(search: SlotSearch, piece: Piece, outfit: Outfit, replacedAt: number | null): Buy {
+function buyOf(search: SlotSearch, piece: Piece, outfit: Outfit): Buy {
   const gain = gainOverWorn(search, outfit.item);
   return {
     item: outfit.item,
@@ -153,7 +40,7 @@ function buyOf(search: SlotSearch, piece: Piece, outfit: Outfit, replacedAt: num
       enchant: outfit.enchant,
       itemCost: piece.itemCost,
       source: piece.source,
-      replacedAt: replacedAt,
+      replacedAt: outfit.replacedAt,
       anySuffix: piece.holding === "auction" && Boolean(piece.item.randomSuffixes),
       worn: piece.holding === "worn",
       worth: gain - paidPoints(piece.itemCost) - paidPoints(outfit.enchant?.cost || null)
@@ -171,10 +58,9 @@ function buysOf(search: SlotSearch, market: SlotMarket): Buy[] {
     if (LISTED_HOLDINGS.indexOf(piece.holding) === -1 || piece.wornFrom > search.maximumLevel) {
       continue;
     }
-    const lasting = lastingOf(market, piece);
-    const outfit = outfitOf(piece, lasting);
+    const outfit = outfitOf(market, piece);
     if (outfit !== null) {
-      buys.push(buyOf(search, piece, outfit, lasting.replacedAt));
+      buys.push(buyOf(search, piece, outfit));
     }
   }
   return buys.sort(compareBuys);
@@ -224,7 +110,7 @@ function isTwoHandedBuy(buy: Buy): boolean {
   return isTwoHanded(buy.item);
 }
 
-function isOneHandedBuy(buy: Buy): boolean {
+export function isOneHandedBuy(buy: Buy): boolean {
   return !isTwoHanded(buy.item);
 }
 
@@ -299,7 +185,7 @@ function picksForHands(mainHand: SlotSearch, offHand: SlotSearch, mains: Buy[], 
 
 type BuysIn = (search: SlotSearch) => Buy[];
 
-function buysOfPlayer(snapshot: Snapshot, character: Character, folder: FolderData): BuysIn {
+export function buysOfPlayer(snapshot: Snapshot, character: Character, folder: FolderData): BuysIn {
   const offers = enchantOffers(snapshot, character, folder);
   const gold = savedGold(snapshot, character, folder);
   const stock = stockOf(snapshot, folder);
@@ -307,9 +193,8 @@ function buysOfPlayer(snapshot: Snapshot, character: Character, folder: FolderDa
   function marketFor(shown: SlotSearch): SlotMarket {
     let market = markets.get(shown.slotDefinition.key);
     if (market === undefined) {
-      const search = Object.assign({}, shown, { maximumLevel: MAX_CHARACTER_LEVEL });
-      market = { search: search, offers: offersForSlot(search.slotDefinition, offers, search.weights), gold: gold, pieces: piecesFor(search, stock), lastings: new Map() };
-      markets.set(search.slotDefinition.key, market);
+      market = slotMarket(shown, offers, gold, stock);
+      markets.set(shown.slotDefinition.key, market);
     }
     return market;
   }
@@ -331,86 +216,4 @@ export function rankedBuys(snapshot: Snapshot, character: Character, folder: Fol
       return picksForHands(mainHand, offHand, buysIn(mainHand), buysIn(offHand));
     }
   };
-}
-
-interface SpecCheck {
-  snapshot: Snapshot;
-  character: Character;
-  folder: FolderData;
-  lookaheadLevels: number;
-  offers: EnchantOffer[];
-  specKey: string;
-  weights: Weights;
-  partners: WeaponPartners | null;
-}
-
-function specChecks(character: Character, snapshot: Snapshot, lookaheadLevels: number, folder: FolderData): SpecCheck[] {
-  const offers = enchantOffers(snapshot, character, folder);
-  return characterSpecs(character, snapshot).map(function checkFor(specKey): SpecCheck {
-    return { snapshot: snapshot, character: character, folder: folder, lookaheadLevels: lookaheadLevels, offers: offers, specKey: specKey, weights: weightsForSpec(character, snapshot, specKey), partners: null };
-  });
-}
-
-function versionsForSlot(item: Item, slotDefinition: SlotDefinition, owned: Item[], check: SpecCheck): Item[] {
-  const variant = bestOwnedVariant(item, owned, check.weights, slotDefinition.key);
-  const wornFromLevel = Math.max(check.snapshot.level, itemUsableLevel(item, check.snapshot, check.folder));
-  const offers = offersForSlot(slotDefinition, check.offers, check.weights);
-  const options = enchantOptions({ item: variant, slotDefinition: slotDefinition, isBound: false, wornFromLevel: wornFromLevel }, offers, check.weights, check.snapshot);
-  return [variant].concat(options.map(function itemOf(option) {
-    return option.item;
-  }));
-}
-
-function bestGain(buys: Buy[]): number | null {
-  if (buys.length === 0) {
-    return null;
-  }
-  return Math.max(...buys.map(function gainOf(buy) {
-    return buy.gain;
-  }));
-}
-
-function partnersForSpec(check: SpecCheck): WeaponPartners {
-  const buysIn = buysOfPlayer(check.snapshot, check.character, check.folder);
-  function buysInHand(slotKey: string): Buy[] {
-    return buysIn(slotSearch(slotDefinitionByKey(slotKey) as SlotDefinition, check.snapshot, check.character, check.specKey, check.lookaheadLevels, check.folder));
-  }
-  return { mainHand: bestGain(buysInHand("OFF_HAND")) || 0, offHand: bestGain(buysInHand("MAIN_HAND").filter(isOneHandedBuy)) };
-}
-
-function partnersOf(item: Item, check: SpecCheck): WeaponPartners {
-  if (!isPairPart(item, check.snapshot)) {
-    return NO_WEAPON_PARTNERS;
-  }
-  if (check.partners === null) {
-    check.partners = partnersForSpec(check);
-  }
-  return check.partners;
-}
-
-function isBuyForSpec(item: Item, check: SpecCheck): boolean {
-  if (!suitsSpec(item, check.specKey, check.snapshot, check.folder)) {
-    return false;
-  }
-  const owned = ownedItems(item, check.snapshot, check.character, check.folder);
-  const versions = slotsForItem(item, check.snapshot).flatMap(function versionsIn(slotDefinition) {
-    return versionsForSlot(item, slotDefinition, owned, check);
-  });
-  return gainsInEverySlot(item, check.snapshot, check.weights, versions, partnersOf(item, check)).some(function isWorthSlot(slot: SlotGain) {
-    return isWorthwhileGain(slot.gain, slot.baseline) && isAtLeast(slot.gain, POINTS_PER_PURCHASE);
-  });
-}
-
-export function buysForAnySpec(items: Item[], character: Character, snapshot: Snapshot, lookaheadLevels: number, folder: FolderData): Set<number> {
-  const checks = specChecks(character, snapshot, lookaheadLevels, folder);
-  const found = new Set<number>();
-  for (const item of items) {
-    const isBuy = checks.some(function countsForSpec(check) {
-      return isBuyForSpec(item, check);
-    });
-    if (isBuy) {
-      found.add(item.id);
-    }
-  }
-  return found;
 }

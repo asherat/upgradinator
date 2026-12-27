@@ -1,13 +1,22 @@
 import "./legacy.ts";
 import { isBoundWhenGot } from "./craft-access.ts";
-import { canGoOn } from "./enchant-options.ts";
+import { canGoOn, canPay, enchantOptions, savedGold } from "./enchant-options.ts";
 import type { EnchantablePiece, EnchantOffer } from "./enchant-options.ts";
-import { ownedVariants } from "./enchants.ts";
+import { bestFirst, ownedVariants, withoutEnchant } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
 import { itemById } from "./item-catalog.ts";
 import { itemUsableLevel } from "./item-levels.ts";
-import { isSamePick } from "./plan-pruning.ts";
-import type { Character, EnchantChoice, FolderData, Item, PlanPick, SlotDefinition, Snapshot } from "./types.ts";
+import { isSamePick, slotPicks } from "./plan-pruning.ts";
+import { activeSpec, characterWeights } from "./scoring.ts";
+import type { Character, EnchantChoice, FolderData, Item, PlanPick, SlotDefinition, Snapshot, Weights } from "./types.ts";
+
+const HANDS = ["MAIN_HAND", "OFF_HAND"];
+
+export interface PlannedPick {
+  slotDefinition: SlotDefinition;
+  pick: PlanPick;
+  item: Item;
+}
 
 export interface PlannedEnchant {
   enchantId: number;
@@ -24,42 +33,83 @@ function copiesOfPick(pick: PlanPick, snapshot: Snapshot, character: Character, 
   });
 }
 
-function isBoundPick(item: Item, copies: OwnedVariant[]): boolean {
-  if (copies.length === 0) {
-    return isBoundWhenGot(item);
+function picksOfSameItem(planned: PlannedPick, snapshot: Snapshot, character: Character): Map<string, PlanPick> {
+  const slotKey = planned.slotDefinition.key;
+  const picks = new Map([[slotKey, planned.pick]]);
+  if (HANDS.indexOf(slotKey) === -1) {
+    return picks;
   }
-  return copies.every(function isBound(copy) {
-    return copy.isBound;
-  });
+  const plan = (character.plans || {})[activeSpec(character, snapshot)] || {};
+  return new Map(HANDS.flatMap(function pickInHand(hand): [string, PlanPick][] {
+    const pick = picks.get(hand) || slotPicks(plan, hand).find(function isSameItem(other) {
+      return isSamePick(other, planned.item);
+    });
+    if (pick === undefined) {
+      return [];
+    }
+    return [[hand, pick]];
+  }));
 }
 
-function compareOwnFirst(first: EnchantOffer, second: EnchantOffer): number {
-  return Number(first.choice.maker.kind === "other") - Number(second.choice.maker.kind === "other") || first.choice.cost - second.choice.cost;
-}
-
-function choiceFor(enchantId: number, piece: EnchantablePiece, offers: EnchantOffer[]): EnchantChoice | null {
-  const ways = offers.filter(function givesIt(offer) {
-    return offer.choice.enchantId === enchantId && canGoOn(offer, piece);
-  }).sort(compareOwnFirst);
-  if (ways.length === 0) {
-    return null;
+function copyForEach(picks: Map<string, PlanPick>, copies: OwnedVariant[], weights: Weights): Map<string, OwnedVariant> {
+  const left = new Set(copies);
+  const copyBySlot = new Map<string, OwnedVariant>();
+  function take(slotKey: string, copy: OwnedVariant | undefined): void {
+    if (copy !== undefined && !copyBySlot.has(slotKey)) {
+      copyBySlot.set(slotKey, copy);
+      left.delete(copy);
+    }
   }
-  return ways[0].choice;
+  for (const [slotKey, pick] of picks) {
+    take(slotKey, [...left].find(function carriesItsEnchant(copy) {
+      return copy.item.enchantId === pick.enchantId;
+    }));
+  }
+  for (const slotKey of picks.keys()) {
+    take(slotKey, bestFirst([...left], weights, slotKey)[0]);
+  }
+  return copyBySlot;
 }
 
-export function plannedEnchant(pick: PlanPick, item: Item, slotDefinition: SlotDefinition, offers: EnchantOffer[], snapshot: Snapshot, character: Character, folder: FolderData): PlannedEnchant | null {
-  const enchantId = pick.enchantId;
+function pieceToEnchant(planned: PlannedPick, copy: OwnedVariant | undefined, snapshot: Snapshot, folder: FolderData): EnchantablePiece {
+  const wornFromLevel = Math.max(snapshot.level, itemUsableLevel(planned.item, snapshot, folder));
+  if (copy === undefined) {
+    return { item: withoutEnchant(planned.item), slotDefinition: planned.slotDefinition, isBound: isBoundWhenGot(planned.item), wornFromLevel: wornFromLevel };
+  }
+  return { item: copy.item, slotDefinition: planned.slotDefinition, isBound: copy.isBound, wornFromLevel: wornFromLevel };
+}
+
+function compareCosts(first: EnchantOffer, second: EnchantOffer): number {
+  return first.choice.cost - second.choice.cost;
+}
+
+function bestWay(piece: EnchantablePiece, ways: EnchantOffer[], weights: Weights, snapshot: Snapshot): EnchantChoice | null {
+  const [preferred] = enchantOptions(piece, ways, weights, snapshot);
+  if (preferred !== undefined) {
+    return preferred.choice;
+  }
+  const [cheapest] = ways.slice().sort(compareCosts);
+  return cheapest?.choice || null;
+}
+
+export function plannedEnchant(planned: PlannedPick, itemPrice: number, offers: EnchantOffer[], snapshot: Snapshot, character: Character, folder: FolderData): PlannedEnchant | null {
+  const enchantId = planned.pick.enchantId;
   if (enchantId === undefined) {
     return null;
   }
-  const copies = copiesOfPick(pick, snapshot, character, folder);
-  const isDone = copies.some(function carriesIt(copy) {
-    return copy.item.enchantId === enchantId;
-  });
-  if (isDone) {
+  const weights = characterWeights(character, snapshot);
+  const copies = copiesOfPick(planned.pick, snapshot, character, folder);
+  const copy = copyForEach(picksOfSameItem(planned, snapshot, character), copies, weights).get(planned.slotDefinition.key);
+  if (copy !== undefined && copy.item.enchantId === enchantId) {
     return null;
   }
-  const wornFromLevel = Math.max(snapshot.level, itemUsableLevel(item, snapshot, folder));
-  const piece: EnchantablePiece = { item: item, slotDefinition: slotDefinition, isBound: isBoundPick(item, copies), wornFromLevel: wornFromLevel };
-  return { enchantId: enchantId, choice: choiceFor(enchantId, piece, offers) };
+  const piece = pieceToEnchant(planned, copy, snapshot, folder);
+  const ways = offers.filter(function givesIt(offer) {
+    return offer.choice.enchantId === enchantId && canGoOn(offer, piece);
+  });
+  const gold = savedGold(snapshot, character, folder);
+  const payable = ways.filter(function fitsYourGold(offer) {
+    return canPay(itemPrice + offer.choice.cost, gold, character);
+  });
+  return { enchantId: enchantId, choice: bestWay(piece, payable, weights, snapshot) || bestWay(piece, ways, weights, snapshot) };
 }

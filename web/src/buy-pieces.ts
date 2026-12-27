@@ -1,13 +1,13 @@
 import "./legacy.ts";
 import { isBoundWhenGot } from "./craft-access.ts";
 import { INVENTORY_PLACES } from "./crafting-plan.ts";
-import { ownedVariants, withoutEnchant } from "./enchants.ts";
+import { bestFirst, ownedVariants, withoutEnchant } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { itemUsableLevel } from "./item-levels.ts";
 import { inventoryInScope, sourceOfEachCopy } from "./owned-gear.ts";
 import { isSamePick, pickedItem, slotPicks } from "./plan-pruning.ts";
-import { bestSuffixVariant, gainOverBaseline, itemScore, pairKeys } from "./scoring.ts";
+import { bestSuffixVariant, gainOverBaseline, pairKeys } from "./scoring.ts";
 import { cheapestBuy } from "./source-costs.ts";
 import { withAnySuffix } from "./sources.ts";
 import type { FolderData, Item, ItemSource, PlanPick, Snapshot } from "./types.ts";
@@ -124,16 +124,8 @@ function copiesOf(search: SlotSearch, item: Item, stock: Stock): OwnedVariant[] 
   return copies;
 }
 
-function bestFirst(search: SlotSearch, copies: OwnedVariant[]): OwnedVariant[] {
-  const slotKey = search.slotDefinition.key;
-  function compareCopies(first: OwnedVariant, second: OwnedVariant): number {
-    return itemScore(second.item, search.weights, slotKey) - itemScore(first.item, search.weights, slotKey) || Number(first.isBound) - Number(second.isBound);
-  }
-  return copies.slice().sort(compareCopies);
-}
-
 function wornCopies(search: SlotSearch, copies: OwnedVariant[]): OwnedVariant[] {
-  const ordered = bestFirst(search, copies);
+  const ordered = bestFirst(copies, search.weights, search.slotDefinition.key);
   if (search.slotDefinition.pairedWith || ordered[0].item.slot === "WEAPON") {
     return ordered;
   }

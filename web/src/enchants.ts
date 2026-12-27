@@ -2,8 +2,8 @@ import "./legacy.ts";
 import { isBoundWhenGot } from "./craft-access.ts";
 import type { GearCopy } from "./crafting-plan.ts";
 import { ownedGearCopies, suffixesOfBonusIds } from "./owned-gear.ts";
-import { effectValue, itemWithSuffix, mergedStats } from "./scoring.ts";
-import type { Character, CountedEffect, EnchantEffect, EnchantFit, FolderData, Item, ItemSource, Snapshot, Swing } from "./types.ts";
+import { effectValue, itemScore, itemWithSuffix, mergedStats } from "./scoring.ts";
+import type { Character, CountedEffect, EnchantEffect, EnchantFit, FolderData, Item, ItemSource, Snapshot, Swing, Weights } from "./types.ts";
 
 const NO_MAIN_HAND: Swing = { seconds: 0, averageHit: 0 };
 const UNKNOWN_ENCHANT = "an unknown enchant";
@@ -120,6 +120,13 @@ export function ownedVariants(item: Item, snapshot: Snapshot, character: Charact
     }
   }
   return variants;
+}
+
+export function bestFirst(copies: OwnedVariant[], weights: Weights, slotKey: string): OwnedVariant[] {
+  function compareCopies(first: OwnedVariant, second: OwnedVariant): number {
+    return itemScore(second.item, weights, slotKey) - itemScore(first.item, weights, slotKey) || Number(first.isBound) - Number(second.isBound);
+  }
+  return copies.slice().sort(compareCopies);
 }
 
 export function ownedItems(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Item[] {

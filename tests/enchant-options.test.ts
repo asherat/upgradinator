@@ -266,6 +266,8 @@ function goldOf(player: Player): number | null {
 test("the gold to spend is what all your characters on that auction house have, and unknown while none was read", function addsUpGold() {
   const player = setUp();
   assert.equal(goldOf(player), null);
+  player.snapshot.money = 0;
+  assert.equal(goldOf(player), 0, "having nothing isn't the same as not knowing");
   player.snapshot.money = 699;
   assert.equal(goldOf(player), 699, "a save without bags says it too");
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: 400 }), inventoryCharacter("Bank Alt", { money: 300 }), inventoryCharacter("Ally Alt", { money: 90000, faction: "Alliance" })]);

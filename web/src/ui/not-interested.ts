@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { buysForAnySpec } from "../buy-and-enchant.ts";
+import { buysForAnySpec } from "../buy-hidden.ts";
 import { itemById, itemName } from "../item-catalog.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
 import { dungeonsWithUpgrades, upgradesForAnySpec } from "../upgrades.ts";

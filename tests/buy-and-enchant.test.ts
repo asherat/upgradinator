@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { GearCopy, InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
-import { buysForAnySpec, rankedBuys } from "../web/src/buy-and-enchant.ts";
+import { rankedBuys } from "../web/src/buy-and-enchant.ts";
+import { buysForAnySpec } from "../web/src/buy-hidden.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { rankedCandidatesForSlot, rankEverySlot, upgradesForAnySpec } from "../web/src/upgrades.ts";
 import type { PlannerState } from "../web/src/state.ts";
@@ -17,6 +18,7 @@ const SMALL_ENCHANT = 1;
 const BIG_ENCHANT = 2;
 const SMALL_RECIPE = 101;
 const BIG_RECIPE = 102;
+const KIT = 901;
 const LOOKAHEAD = 3;
 const RING: Partial<Item> = { slot: "FINGER", itemSubclass: "Miscellaneous" };
 const ONE_HANDER: Partial<Item> = { slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Mace" };
@@ -175,6 +177,13 @@ test("exactly 10% better replaces an item, and exactly 5% better than the worn o
   listedOne.snapshot.equipment.FEET = gear(9, 10, 24);
   assert.ok((25.2 - 24) / 24 < 0.05);
   assert.deepEqual(rowsFor(listedOne), ["Item 1 20 to 60"]);
+});
+
+test("a row's gain is shown to one decimal", function roundsGain() {
+  const player = playerAt(20, [forSale(1, 20, 25.2, SILVER)]);
+  player.snapshot.equipment.FEET = gear(9, 10, 24);
+  assert.notEqual(25.2 - 24, 1.2);
+  assert.equal(buysFor(player, "FEET")[0].gain, 1.2);
 });
 
 test("an item to buy must add what is paid for it: 1 point, and 1 for every gold; one you have needn't", function needsItsPrice() {
@@ -504,6 +513,13 @@ function bestItemIn(player: Player, slotKey: string): number | undefined {
   return rankEverySlot(player.snapshot, player.character, LOOKAHEAD, player.state, rankedBuys).optionsBySlot[slotKey]?.best.item.id;
 }
 
+test("an off-hand item you have replaces one to buy by itself, unlike one weapon", function replacesOffHandItem() {
+  const player = playerAt(20, [forSale(1, 20, 50, SILVER, OFF_HAND_ITEM), notForSale(2, 24, 80, OFF_HAND_ITEM)]);
+  assert.equal(rowOf(player, 1, "OFF_HAND"), "Item 1 20 to 60");
+  holdInBags(player, [2]);
+  assert.equal(rowOf(player, 1, "OFF_HAND"), "Item 1 20 to 24");
+});
+
 test("the one copy you have fits one hand, also while the auction house sells another", function fillsOneHandWithOneCopy() {
   const player = dualWielder([weaponForSale(mace(1, 20, 20)), weaponForSale(mace(2, 20, 15))]);
   assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 1], "two of the same can be bought");
@@ -519,6 +535,22 @@ test("with a two-hander worn, the one copy you have counts for one hand of a pai
   player.snapshot.equipment.MAIN_HAND = sampleItem(staff(9, 10, 5));
   holdInBags(player, [1]);
   assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 2]);
+});
+
+test("at level 60 a one-hander and an off hand both show", function showsBothHandsAtSixty() {
+  const player = playerAt(60, [forSale(1, 50, 40, SILVER, ONE_HANDER), forSale(2, 50, 30, SILVER, OFF_HAND_ITEM)]);
+  assert.deepEqual(weaponRows(player), ["Item 1 60 to 60, +40", "Item 2 60 to 60, +30"]);
+});
+
+test("without a two-hander a one-hander takes the main hand only when it is 5% better than the worn one and worth its price, and the worn one only with a new enchant", function weighsMainHandAlone() {
+  function rowsWith(attackPowerAmount: number, price: number): (string | null)[] {
+    const player = playerAt(20, [forSale(1, 20, attackPowerAmount, price, ONE_HANDER)]);
+    player.snapshot.equipment.MAIN_HAND = gear(9, 10, 100, ONE_HANDER);
+    return weaponRows(player);
+  }
+  assert.deepEqual(rowsWith(104.9, SILVER), [null, null]);
+  assert.deepEqual(rowsWith(105, SILVER), ["Item 1 20 to 60, +5", null]);
+  assert.deepEqual(rowsWith(105, 5 * GOLD), [null, null], "5 more for 6");
 });
 
 function setUpStaffWearer(goods: Good[]): Player {
@@ -755,7 +787,7 @@ test("a pick's planned enchant doesn't make it better than the same item unplann
   assert.deepEqual(rowsFor(buyable), ["Item 2 23 to 60", "Item 1 20 to 60"]);
 });
 
-test("adding a row to the plan with its enchant changes no levels, its own neither", function keepsLevelsOfPickedRow() {
+test("a row stays the same once it is in the plan with its enchant", function keepsPickedRow() {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 22, 125, 50 * SILVER), forSale(3, 26, 138, SILVER)]);
   offerEnchants(player, { small: 10, big: 20 }, { small: 1, big: 40 });
   const before = rowsFor(player);
@@ -764,6 +796,20 @@ test("adding a row to the plan with its enchant changes no levels, its own neith
     planPicks(player, "FEET", [{ itemId: itemId, enchantId: BIG_ENCHANT }]);
     assert.deepEqual(rowsFor(player), before);
   }
+});
+
+test("a planned item gets no other enchant than before: its own price still counts for the gold limit and the levels", function countsPriceOfPlannedItem() {
+  const limited = playerAt(20, [forSale(1, 20, 100, 8 * GOLD)]);
+  limited.character.maxGoldPerUpgrade = 10;
+  offerOneEnchant(limited, 20, 300);
+  assert.deepEqual(rowsFor(limited), ["Item 1 20 to 60"], "11g together");
+  planPicks(limited, "FEET", [{ itemId: 1 }]);
+  assert.deepEqual(rowsFor(limited), ["Item 1 20 to 60"]);
+  const replaced = playerAt(20, [forSale(1, 20, 100, 980 * SILVER), forSale(2, 23, 200, SILVER)]);
+  offerOneEnchant(replaced, 20, 50);
+  assert.equal(rowOf(replaced, 1), "Item 1 20 to 23", "3 levels are too few for 10g 30s");
+  planPicks(replaced, "FEET", [{ itemId: 1 }]);
+  assert.equal(rowOf(replaced, 1), "Item 1 20 to 23");
 });
 
 function setUpEnchantedOwn(rivals: Good[], wornAttackPower: number): Player {
@@ -795,6 +841,15 @@ test("other gear counts without the enchant your own piece carries when nobody c
   const auction = setUpEnchantedOwn([forSale(2, 20, 75, SILVER)], 50);
   makeUnmakable();
   assert.deepEqual(rowsFor(auction), ["Item 1 20 to 60"]);
+});
+
+test("an enchant that can be made for other gear isn't the one your own piece carries", function tellsEnchantsApart() {
+  const player = setUpEnchantedOwn([notForSale(2, 20, 75)], 50);
+  holdEnchantedOwn(player, [2]);
+  offerEnchants(player, { small: 6, big: 40 }, { small: 1, big: 1 });
+  assert.deepEqual(rowsFor(player), ["Item 2 20 to 60 + Attack Power +40"], "115 against 100");
+  window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { recipes: { [SMALL_RECIPE]: [SMALL_ENCHANT, 0] } });
+  assert.deepEqual(rowsFor(player), ["Item 1 20 to 60"], "100 against 81");
 });
 
 test("other gear counts without the enchant your own piece carries when its price and the enchant's pass the gold limit", function keepsDearEnchant() {
@@ -886,11 +941,27 @@ test("a random-suffix item you have counts as the suffix it has", function lists
   assert.deepEqual([rowText(owned), owned.gain, detailsOf(owned).anySuffix, detailsOf(owned).itemCost], ["Item 1 of the Snail 20 to 60", 60, false, null]);
 });
 
+test("a random-suffix item in your bags whose suffix isn't saved counts as its best suffix", function guessesOwnedSuffix() {
+  const player = playerAt(20, [notForSale(1, 20, 50, { randomSuffixes: [SNAIL, MIGHT] })]);
+  holdInBags(player, [1]);
+  const [owned] = buysFor(player, "FEET");
+  assert.deepEqual([rowText(owned), owned.gain, detailsOf(owned).anySuffix, detailsOf(owned).itemCost], ["Item 1 of Might 20 to 60", 110, false, null]);
+});
+
 test("a pick with another suffix than the best counts while the item is for sale", function countsSuffixPick() {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 22, 100, 11 * GOLD, { randomSuffixes: [SNAIL, MIGHT] }), forSale(3, 26, 200, SILVER)]);
   assert.equal(rowOf(player, 1), "Item 1 20 to 26");
   planPicks(player, "FEET", [{ itemId: 2, suffixName: SNAIL.name }]);
   assert.equal(rowOf(player, 1), "Item 1 20 to 22");
+});
+
+test("a pick with another suffix than the best doesn't plan the best one, whose price still counts", function plansOnlyPickedSuffix() {
+  const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 23, 95, 60 * GOLD, { randomSuffixes: [SNAIL, MIGHT] })]);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 60", "55 more for 61");
+  planPicks(player, "FEET", [{ itemId: 2, suffixName: SNAIL.name }]);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 60", "105 isn't 10% more than 100");
+  planPicks(player, "FEET", [{ itemId: 2, suffixName: MIGHT.name }]);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 23");
 });
 
 test("a planned suffix that nobody sells replaces an item like any other auction house pick, but a bound one nothing gives doesn't", function countsSoldOutSuffixPick() {
@@ -950,6 +1021,45 @@ test("a hidden item no spec of the character can use isn't worth hiding, and one
   assert.deepEqual(buyIds(player, [1]), [1]);
 });
 
+test("a hidden item that any spec of the character wants is worth hiding, not only its first", function countsEverySpecForHidden() {
+  const player = playerAt(20, [forSale(1, 20, 0, SILVER, { stats: { SPELL_POWER: 50 } })]);
+  assert.deepEqual(buyIds(player, [1]), []);
+  player.snapshot.talentSpecs = [CAT, "druid-balance"];
+  assert.deepEqual(buyIds(player, [1]), [1]);
+});
+
+test("a hidden item to buy isn't bound, so an enchant only your alt can make counts for it", function countsAltEnchantForHidden() {
+  const player = playerAt(20, [forSale(1, 20, 104, SILVER)]);
+  player.snapshot.equipment.FEET = gear(9, 10, 100);
+  offerOneEnchant(player, 10, 10);
+  window.FOREVER_RECIPE_LEVELS = { [BIG_RECIPE]: [50, 60, 70, 80] };
+  window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, notFromTrainers: [BIG_RECIPE] };
+  assert.deepEqual(buyIds(player, [1]), [], "nobody can make it");
+  addEnchanterAlt(player);
+  assert.deepEqual(buyIds(player, [1]), [1]);
+});
+
+function offerKit(player: Player, amount: number, requiredLevel: number): void {
+  window.FOREVER_CRAFTING_ITEMS = { [KIT]: { name: "Sturdy Kit", quality: "COMMON", icon: null } };
+  window.FOREVER_ENCHANTS = { effects: { [BIG_ENCHANT]: attackPower(amount) }, recipes: {}, items: { [KIT]: { enchant: BIG_ENCHANT, fits: 0, requiredLevel: requiredLevel } }, fits: [[{ slots: ["FEET"] }]] };
+  if (player.state.tsm !== null) {
+    player.state.tsm.prices[KIT] = listed(SILVER);
+  }
+}
+
+test("a kit counts for a hidden item from the higher of your level and the item's", function countsKitLevelForHidden() {
+  function isWorthHiding(itemLevel: number, kitLevel: number): boolean {
+    const player = playerAt(20, [forSale(1, itemLevel, 104, SILVER)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 100);
+    offerKit(player, 10, kitLevel);
+    return buyIds(player, [1]).length > 0;
+  }
+  assert.equal(isWorthHiding(23, 23), true);
+  assert.equal(isWorthHiding(23, 24), false);
+  assert.equal(isWorthHiding(10, 20), true);
+  assert.equal(isWorthHiding(10, 21), false);
+});
+
 test("hidden items, items you wear and items of another class are left out and replace nothing", function leavesOutUnwearable() {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 22, 200, SILVER), forSale(3, 24, 300, SILVER, { itemSubclass: "Plate" })]);
   assert.deepEqual(rowsFor(player), ["Item 2 22 to 60", "Item 1 20 to 22"]);
@@ -996,6 +1106,15 @@ test("your enchanter alt makes the enchant for an item to buy; the one you wear 
   addEnchanterAlt(player);
   assert.deepEqual(rowsFor(player), ["Item 1 20 to 60 + Attack Power +10", "Item 9 20 to 60 + Attack Power +10"]);
   assert.deepEqual(makersFor(player), ["alt", "other"]);
+});
+
+test("an item in your bags whose copies aren't saved is bound when it binds on pickup, so your alt can't enchant it", function knowsBoundWithoutCopies() {
+  const player = playerAt(20, [notForSale(1, 20, 100, { binding: "ON_EQUIP" }), notForSale(2, 20, 100, { binding: "ON_ACQUIRE" })]);
+  offerOneEnchant(player, 10, 10);
+  addEnchanterAlt(player, { bags: { 1: 1 } });
+  assert.deepEqual(makersFor(player), ["alt"]);
+  addEnchanterAlt(player, { bags: { 2: 1 } });
+  assert.deepEqual(makersFor(player), ["other"]);
 });
 
 test("of two equal copies you have, the one that isn't bound goes to your enchanter alt", function choosesUnboundCopy() {

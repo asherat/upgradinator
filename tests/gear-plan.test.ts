@@ -1163,6 +1163,25 @@ test("a row and its plan entry always show the same place and price, also once a
   chooseGearList("upgrades");
 });
 
+test("of two recipes for one enchant, the plan names the maker and the price its row names", function agreesOnEnchantMaker() {
+  const cheapRecipe = 102;
+  const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", stats: { AGILITY: 20 } });
+  const page = openBuyList(cloak, []);
+  addBestUpgrades();
+  function waysWith(dearDust: number): (EnchantChoice | null | undefined)[] {
+    window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { recipes: { [CLOAK_RECIPE]: [CLOAK_ENCHANT, 0], [cheapRecipe]: [CLOAK_ENCHANT, 0] } });
+    useRecipes([Object.assign(trainerRecipe(CLOAK_RECIPE, "Enchanting"), { reagents: [[DUST, dearDust]] }), Object.assign(trainerRecipe(cheapRecipe, "Enchanting"), { reagents: [[DUST, 6]] })]);
+    forgetAllEntries();
+    render();
+    return [buyRow().buy.enchant, planGroups(page.character, page.snapshot)[0].entries[0].enchant?.choice];
+  }
+  const dear: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "alt", name: "Mira" }, cost: 60000, materials: [{ id: DUST, quantity: 120 }] };
+  assert.deepEqual(waysWith(120), [dear, dear]);
+  const cheap: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "other" }, cost: 3000, materials: [{ id: DUST, quantity: 6 }] };
+  assert.deepEqual(waysWith(140), [cheap, cheap]);
+  chooseGearList("upgrades");
+});
+
 test("your own copy picked in the list of all upgrades gets the enchant Buy and enchant suggests, down to the plan's total", function givesOwnedCopyItsEnchant() {
   const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", binding: "ON_EQUIP", stats: { AGILITY: 20 } });
   const copy: GearCopy = { bonusIds: [], enchantId: CLOAK_STAMINA };
