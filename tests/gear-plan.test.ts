@@ -1126,7 +1126,7 @@ function openBuyList(cloak: Item, inventory: InventoryCharacter[]): BuyPage {
 }
 
 function buyRow(): BuyCandidate {
-  return (buyListView()?.entries || [])[0].candidate;
+  return (buyListView()?.levels || [])[0].entries[0].candidate;
 }
 
 function shownEntry(page: BuyPage): [string, number | null, [string, number | null] | null] {

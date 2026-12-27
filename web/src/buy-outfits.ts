@@ -1,144 +1,107 @@
-import { piecesFor, placeKeyOf, PLACES_TO_FILL, valueOf } from "./buy-pieces.ts";
+import { piecesFor, valueOf } from "./buy-pieces.ts";
 import type { Piece, Stock } from "./buy-pieces.ts";
-import { canGoOn, enchantOptions, offersForSlot } from "./enchant-options.ts";
-import type { EnchantablePiece, EnchantOffer, EnchantOption } from "./enchant-options.ts";
-import { levelsNeeded, paidPoints } from "./price-worth.ts";
+import { enchantOptions, offersForSlot, troubleOf } from "./enchant-options.ts";
+import type { EnchantOffer, EnchantOption } from "./enchant-options.ts";
+import { pairKeyOf } from "./item-limits.ts";
+import { PLAN_END } from "./level-plan.ts";
+import type { Choice } from "./level-plan.ts";
+import { paidOverLevels, paidPoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
-import { hasSlotShare, isAtLeast, isTwoHanded, itemScore } from "./scoring.ts";
-import { goldLimitInCopper, isWithinGoldLimit } from "./sources.ts";
+import { isAtLeast, isWeaponPairPart, isWorthwhileGain, slotBaseline, slotDefinitionByKey } from "./scoring.ts";
+import { isWithinGoldLimit } from "./sources.ts";
 import type { EnchantChoice, Item } from "./types.ts";
+import { wornBaseline } from "./upgrades.ts";
 import type { SlotSearch } from "./upgrades.ts";
 
-const REPLACED_FROM_SHARE = 0.1;
+export const LEVELS_TO_WAIT = 5;
+const LEVELS_FOR_AN_ITEM = 3;
+const LEVELS_FOR_AN_ENCHANT = 5;
 
-interface Lasting {
-  options: EnchantOption[];
-  replacedAt: number | null;
-}
-
-interface Market {
-  search: SlotSearch;
+export interface Purse {
   offers: EnchantOffer[];
-  mostToPay: number | null;
-  pieces: Piece[];
-  lastings: Map<Piece, Lasting>;
+  gold: number | null;
 }
 
-export interface SlotMarket extends Market {
-  atAnyPrice: Market;
-}
-
-export interface Outfit {
+export interface Outfit extends Choice {
+  piece: Piece;
   item: Item;
   enchant: EnchantChoice | null;
-  replacedAt: number | null;
-  replacedWithinLimit: number | null;
+  leastGain: number;
 }
 
-function lowerOf(first: number | null, second: number | null): number | null {
-  if (first === null || second === null) {
-    return first ?? second;
+export function isPutOn(outfit: Outfit): boolean {
+  return outfit.enchant !== null || !isWorn(outfit.piece);
+}
+
+export function isWorn(piece: Piece): boolean {
+  return piece.holding === "worn" || piece.holding === "worn-beside";
+}
+
+function plainOutfit(piece: Piece): Outfit {
+  const outfit: Outfit = { piece: piece, item: piece.item, enchant: null, wornFrom: piece.wornFrom, wornUntil: PLAN_END, value: piece.value, price: 0, shortestWear: 0, leastGain: 0 };
+  if (piece.itemCost !== null) {
+    outfit.shortestWear = LEVELS_FOR_AN_ITEM;
+    if (!piece.isPlanned) {
+      outfit.price = paidOverLevels(piece.itemCost);
+      outfit.leastGain = paidPoints(piece.itemCost);
+    }
   }
-  return Math.min(first, second);
+  return outfit;
 }
 
-export function slotMarket(shown: SlotSearch, offers: EnchantOffer[], gold: number | null, stock: Stock): SlotMarket {
+function enchantedOutfit(search: SlotSearch, plain: Outfit, option: EnchantOption): Outfit {
+  return Object.assign({}, plain, {
+    item: option.item,
+    enchant: option.choice,
+    value: valueOf(search, option.item),
+    price: plain.price + paidOverLevels(troubleOf(option.choice)),
+    shortestWear: LEVELS_FOR_AN_ENCHANT,
+    leastGain: paidPoints(plain.piece.itemCost) + paidPoints(option.choice.cost)
+  });
+}
+
+function outfitsOf(search: SlotSearch, piece: Piece, offers: EnchantOffer[]): Outfit[] {
+  const plain = plainOutfit(piece);
+  const options = enchantOptions({ item: piece.item, slotDefinition: search.slotDefinition, isBound: piece.isBound, wornFromLevel: piece.wornFrom }, offers, search.weights, search.snapshot);
+  return [plain].concat(options.map(function withOption(option) {
+    return enchantedOutfit(search, plain, option);
+  }));
+}
+
+export function isWorthWearing(value: number, baseline: number, leastGain: number): boolean {
+  return isWorthwhileGain(value - baseline, baseline) && isAtLeast(value - baseline, leastGain);
+}
+
+function replacedValue(search: SlotSearch, item: Item): number {
+  const beside = slotDefinitionByKey(search.slotDefinition.pairedWith || "");
+  const wornBeside = beside && search.snapshot.equipment[beside.key];
+  if (beside && wornBeside && pairKeyOf(wornBeside) === pairKeyOf(item)) {
+    return slotBaseline(beside, search.snapshot, false, search.weights);
+  }
+  return wornBaseline(search, item);
+}
+
+function isBetterThanWorn(search: SlotSearch, outfit: Outfit): boolean {
+  if (isWorn(outfit.piece) || isWeaponPairPart(search.slotDefinition, search.snapshot, outfit.item)) {
+    return true;
+  }
+  return isWorthWearing(outfit.value, replacedValue(search, outfit.item), outfit.leastGain);
+}
+
+function canPayFor(search: SlotSearch, outfit: Outfit, gold: number | null): boolean {
+  if (outfit.wornFrom > search.snapshot.level + LEVELS_TO_WAIT || (outfit.piece.isPlanned && outfit.enchant === null)) {
+    return true;
+  }
+  const cost = (outfit.piece.itemCost || 0) + (outfit.enchant?.cost || 0);
+  return isWithinGoldLimit(cost, search.character) && (gold === null || cost <= gold);
+}
+
+export function outfitsFor(shown: SlotSearch, purse: Purse, stock: Stock): Outfit[] {
   const search = Object.assign({}, shown, { maximumLevel: MAX_CHARACTER_LEVEL });
-  const atAnyPrice: Market = { search: search, offers: offersForSlot(search.slotDefinition, offers, search.weights), mostToPay: null, pieces: piecesFor(search, stock), lastings: new Map() };
-  const pieces = atAnyPrice.pieces.filter(function isAffordable(piece) {
-    return isWithinGoldLimit(piece.itemCost, search.character);
+  const offers = offersForSlot(search.slotDefinition, purse.offers, search.weights);
+  return piecesFor(search, stock).flatMap(function dressed(piece) {
+    return outfitsOf(search, piece, offers);
+  }).filter(function isCounted(outfit) {
+    return isBetterThanWorn(search, outfit) && canPayFor(search, outfit, purse.gold);
   });
-  return Object.assign({}, atAnyPrice, { mostToPay: lowerOf(goldLimitInCopper(search.character), gold), pieces: pieces, lastings: new Map(), atAnyPrice: atAnyPrice });
-}
-
-function enchantablePiece(market: Market, piece: Piece): EnchantablePiece {
-  return { item: piece.item, slotDefinition: market.search.slotDefinition, isBound: piece.isBound, wornFromLevel: piece.wornFrom };
-}
-
-function canPayWith(market: Market, piece: Piece, enchant: EnchantChoice): boolean {
-  return market.mostToPay === null || (piece.itemCost || 0) + enchant.cost <= market.mostToPay;
-}
-
-function payableOptions(market: Market, piece: Piece): EnchantOption[] {
-  return enchantOptions(enchantablePiece(market, piece), market.offers, market.search.weights, market.search.snapshot).filter(function isPayable(option) {
-    return canPayWith(market, piece, option.choice);
-  });
-}
-
-function canGetEnchantOf(market: Market, piece: Piece, rival: Piece): boolean {
-  return piece.item.enchantId !== undefined && market.offers.some(function goesOnRival(offer) {
-    return offer.choice.enchantId === piece.item.enchantId && canGoOn(offer, enchantablePiece(market, rival)) && canPayWith(market, rival, offer.choice);
-  });
-}
-
-function priceToPay(piece: Piece): number {
-  if (piece.isPlanned) {
-    return 0;
-  }
-  return piece.itemCost || 0;
-}
-
-function lastsLongEnough(piece: Piece, replacedAt: number | null, cost: number): boolean {
-  return replacedAt === null || replacedAt - piece.wornFrom >= levelsNeeded(cost);
-}
-
-function replaces(market: Market, rival: Piece, lead: number): boolean {
-  const price = priceToPay(rival);
-  return price === 0 || (isAtLeast(lead, paidPoints(price)) && lastsLongEnough(rival, lastingOf(market, rival).replacedAt, price));
-}
-
-function levelReplaced(market: Market, piece: Piece, enchanted: EnchantOption | undefined, earliest: number): number | null {
-  const item = enchanted?.item || piece.item;
-  const score = itemScore(item, market.search.weights, market.search.slotDefinition.key);
-  const enchantValue = valueOf(market.search, item) - piece.bareValue;
-  function leadOver(rival: Piece): number {
-    const asItIs = rival.value - enchantValue;
-    if (enchanted === undefined && !canGetEnchantOf(market, piece, rival)) {
-      return asItIs - piece.bareValue;
-    }
-    return Math.max(asItIs, rival.bareValue) - piece.bareValue;
-  }
-  const replacedBy = new Set<string | Piece>();
-  let places = 0;
-  for (const rival of market.pieces) {
-    if (rival === piece || isTwoHanded(rival.item) !== isTwoHanded(piece.item) || replacedBy.has(placeKeyOf(rival))) {
-      continue;
-    }
-    const lead = leadOver(rival);
-    if (!hasSlotShare(lead, score, REPLACED_FROM_SHARE) || !replaces(market, rival, lead)) {
-      continue;
-    }
-    replacedBy.add(placeKeyOf(rival));
-    places += rival.placesFilled;
-    if (places >= PLACES_TO_FILL && rival.wornFrom >= earliest) {
-      return rival.wornFrom;
-    }
-  }
-  return null;
-}
-
-function lastingOf(market: Market, piece: Piece): Lasting {
-  let lasting = market.lastings.get(piece);
-  if (lasting === undefined) {
-    const options = payableOptions(market, piece);
-    lasting = { options: options, replacedAt: levelReplaced(market, piece, options[0], 0) };
-    market.lastings.set(piece, lasting);
-  }
-  return lasting;
-}
-
-export function outfitOf(market: SlotMarket, piece: Piece): Outfit | null {
-  const lasting = lastingOf(market, piece);
-  const enchanted = lasting.options.find(function lastsForItsPrice(option) {
-    return lastsLongEnough(piece, lasting.replacedAt, (piece.itemCost || 0) + option.choice.cost);
-  });
-  if (enchanted === undefined && !lastsLongEnough(piece, lasting.replacedAt, priceToPay(piece))) {
-    return null;
-  }
-  return {
-    item: enchanted?.item || piece.item,
-    enchant: enchanted?.choice || null,
-    replacedAt: lowerOf(lasting.replacedAt, levelReplaced(market.atAnyPrice, piece, lasting.options[0], piece.wornFrom + 1)),
-    replacedWithinLimit: lasting.replacedAt
-  };
 }

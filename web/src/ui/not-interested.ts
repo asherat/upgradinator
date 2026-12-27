@@ -136,7 +136,7 @@ function hiddenItems(character: Character): Item[] {
 function hiddenStillListed(character: Character, snapshot: Snapshot): Set<number> {
   const items = hiddenItems(character);
   const lookaheadLevels = Number(state.settings.lookaheadLevels);
-  return new Set([...upgradesForAnySpec(items, character, snapshot, lookaheadLevels, state), ...buysForAnySpec(items, character, snapshot, lookaheadLevels, state)]);
+  return new Set([...upgradesForAnySpec(items, character, snapshot, lookaheadLevels, state), ...buysForAnySpec(items, character, snapshot, state)]);
 }
 
 export function pruneNotInterested(character: Character, snapshot: Snapshot): PrunedNames {

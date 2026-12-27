@@ -4,7 +4,7 @@ import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
 import { altHolders, ownHolders } from "./owned-gear.ts";
-import { comparePoints, paidPoints } from "./price-worth.ts";
+import { paidPoints } from "./price-worth.ts";
 import { unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
@@ -35,7 +35,6 @@ export interface EnchantablePiece {
 export interface EnchantOption {
   choice: EnchantChoice;
   item: Item;
-  gain: number;
 }
 
 interface Workshop {
@@ -209,7 +208,7 @@ function isHighEnough(item: Item, itemLevel: number): boolean {
   return item.itemLevel === undefined || item.itemLevel >= itemLevel;
 }
 
-export function canGoOn(offer: EnchantOffer, piece: EnchantablePiece): boolean {
+function canGoOn(offer: EnchantOffer, piece: EnchantablePiece): boolean {
   if (offer.onlyUnbound && piece.isBound) {
     return false;
   }
@@ -220,34 +219,22 @@ export function isMadeByOthers(choice: EnchantChoice | null): boolean {
   return choice !== null && choice.maker.kind === "other";
 }
 
-function troubleOf(offer: EnchantOffer): number {
-  if (isMadeByOthers(offer.choice)) {
-    return offer.choice.cost * OWN_ENCHANT_PREFERENCE;
+export function troubleOf(choice: EnchantChoice): number {
+  if (isMadeByOthers(choice)) {
+    return choice.cost * OWN_ENCHANT_PREFERENCE;
   }
-  return offer.choice.cost;
+  return choice.cost;
 }
 
 export function bestWays(piece: EnchantablePiece, offers: EnchantOffer[]): EnchantOffer[] {
   const ways = new Map<number, EnchantOffer>();
   for (const offer of offers) {
     const known = ways.get(offer.choice.enchantId);
-    if (canGoOn(offer, piece) && (known === undefined || troubleOf(offer) < troubleOf(known))) {
+    if (canGoOn(offer, piece) && (known === undefined || troubleOf(offer.choice) < troubleOf(known.choice))) {
       ways.set(offer.choice.enchantId, offer);
     }
   }
   return [...ways.values()];
-}
-
-function preference(option: EnchantOption): number {
-  const worth = option.gain - paidPoints(option.choice.cost);
-  if (isMadeByOthers(option.choice)) {
-    return worth;
-  }
-  return worth * OWN_ENCHANT_PREFERENCE;
-}
-
-function comparePreference(first: EnchantOption, second: EnchantOption): number {
-  return comparePoints(preference(first), preference(second)) || comparePoints(first.gain, second.gain) || first.choice.cost - second.choice.cost;
 }
 
 export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], weights: Weights, snapshot: Snapshot): EnchantOption[] {
@@ -257,8 +244,8 @@ export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], 
     const item = withEnchant(piece.item, offer.choice.enchantId);
     const gain = gainOverVersion(piece.slotDefinition, snapshot, item, piece.item, weights);
     if (isWorthwhileGain(gain, score) && isAtLeast(gain, paidPoints(offer.choice.cost))) {
-      options.push({ choice: offer.choice, item: item, gain: gain });
+      options.push({ choice: offer.choice, item: item });
     }
   }
-  return options.sort(comparePreference);
+  return options;
 }
