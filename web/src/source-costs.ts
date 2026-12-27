@@ -123,7 +123,7 @@ function otherWaysToBuy(item: Item, snapshot: Snapshot, character: Character, fo
   });
 }
 
-export function cheapestBuy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Buy | null {
+export function cheapestAtAnyPrice(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Buy | null {
   const auctionPrice = unitCost(folder.tsm, item.id);
   if (auctionPrice === null || !isOnAuctionHouse(item, folder)) {
     return null;
@@ -135,7 +135,12 @@ export function cheapestBuy(item: Item, snapshot: Snapshot, character: Character
       cheapest = { source: source, cost: cost };
     }
   }
-  if (!isWithinGoldLimit(cheapest.cost, character)) {
+  return cheapest;
+}
+
+export function cheapestBuy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Buy | null {
+  const cheapest = cheapestAtAnyPrice(item, snapshot, character, folder);
+  if (cheapest === null || !isWithinGoldLimit(cheapest.cost, character)) {
     return null;
   }
   return cheapest;
