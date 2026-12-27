@@ -175,6 +175,7 @@ export function specPreset(specKey: string) {
 const HASTE_RATING_PER_PERCENT = 10;
 const HIT_RATING_PER_PERCENT = 10;
 const LEVEL_OF_WEIGHTS = 60;
+const RATING_STATS = ["HIT_RATING", "CRIT_RATING", "HASTE_RATING", "EXPERTISE_RATING", "DEFENSE_SKILL_RATING", "DODGE_RATING", "PARRY_RATING"];
 const DUAL_WIELD_HIT_PAST_CAP = 0.5;
 const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
@@ -190,13 +191,18 @@ export function isPercentStat(statKey: string): boolean {
   return PERCENT_STATS.indexOf(statKey) !== -1;
 }
 
-function percentSpeedShare(level: number): number {
-  return Math.pow(level / LEVEL_OF_WEIGHTS, 2);
+function weighRatingsAtLevel(weights: Weights, level: number): void {
+  const share = Math.pow(level / LEVEL_OF_WEIGHTS, 2);
+  for (const statKey of RATING_STATS) {
+    if (weights[statKey]) {
+      weights[statKey] = weights[statKey] * share;
+    }
+  }
 }
 
-function addSpeedWeights(weights: Weights, speed: AttackSpeed, level: number): void {
+function addSpeedWeights(weights: Weights, speed: AttackSpeed): void {
   for (const statKey of SPEED_STATS[speed] || []) {
-    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT * percentSpeedShare(level);
+    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT;
   }
 }
 
@@ -282,7 +288,8 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
     weights.STAMINA = Math.max(weights.STAMINA || 0, playstyle.pvpRulesetStaminaShare * mainStatWeight(weights));
   }
   weights.RANGED_DPS = weights.RANGED_DPS || wandDamageWeight(character, snapshot, specKey);
-  addSpeedWeights(weights, specPreset(specKey).speed, snapshot.level);
+  weighRatingsAtLevel(weights, snapshot.level);
+  addSpeedWeights(weights, specPreset(specKey).speed);
   addRangedHitWeight(weights, specPreset(specKey).speed);
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
