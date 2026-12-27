@@ -8,8 +8,8 @@ import { itemUsableLevel } from "./item-levels.ts";
 import { inventoryInScope, sourceOfEachCopy } from "./owned-gear.ts";
 import { isSamePick, pickedItem, slotPicks } from "./plan-pruning.ts";
 import { bestSuffixVariant, gainOverBaseline, pairKeys } from "./scoring.ts";
-import { cheapestBuy } from "./source-costs.ts";
-import { withAnySuffix } from "./sources.ts";
+import { cheapestAtAnyPrice } from "./source-costs.ts";
+import { isWithinGoldLimit, withAnySuffix } from "./sources.ts";
 import type { FolderData, Item, ItemSource, PlanPick, Snapshot } from "./types.ts";
 import { reachProblem, wearRejection, whenAvailable } from "./upgrades.ts";
 import type { SlotSearch } from "./upgrades.ts";
@@ -138,7 +138,7 @@ function ownedPieces(search: SlotSearch, copies: OwnedVariant[]): Piece[] {
 }
 
 function auctionPieces(search: SlotSearch, item: Item): Piece[] {
-  const buy = cheapestBuy(item, search.snapshot, search.character, search.folder);
+  const buy = cheapestAtAnyPrice(item, search.snapshot, search.character, search.folder);
   if (buy === null) {
     return [];
   }
@@ -182,7 +182,7 @@ function addPlannedPiece(search: SlotSearch, pieces: Piece[], pick: PlanPick): v
     return;
   }
   const gettable = pieces.filter(function isThisPick(piece) {
-    return isSamePick(pick, piece.item);
+    return isSamePick(pick, piece.item) && isWithinGoldLimit(piece.itemCost, search.character);
   });
   for (const piece of gettable) {
     piece.isPlanned = true;
