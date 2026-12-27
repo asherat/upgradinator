@@ -98,6 +98,27 @@ test("every spec preset weighs the stat its gain badge counts in at exactly 1", 
   }
 });
 
+test("a caster's schools of damage add up to its spell damage", function schoolsAddUp() {
+  const schools = ["ARCANE", "FIRE", "FROST", "HOLY", "NATURE", "SHADOW"];
+  for (const [name, preset] of Object.entries(window.GAME_RULES.specPresets)) {
+    if (preset.unit === "spell power") {
+      const total = schools.reduce(function add(sum, school) { return sum + (preset.weights["BONUS_STAT_" + school + "_DAMAGE_DONE"] || 0); }, 0);
+      assert.ok(closeTo(total, preset.weights.SPELL_DAMAGE_DONE), name);
+    }
+  }
+});
+
+test("an Arcane mage keeps Intellect over a little spell power, a Frost mage doesn't", function weighsIntellectBySpec() {
+  const presets = window.GAME_RULES.specPresets;
+  const intellect = sampleItem({ stats: { INTELLECT: 9, SPELL_DAMAGE_DONE: 5 } });
+  const spellPower = sampleItem({ stats: { INTELLECT: 4, STAMINA: 4, SPELL_POWER: 7 } });
+  function gainOfSpellPower(preset: string): number {
+    return itemScore(spellPower, presets[preset].weights, "FEET") - itemScore(intellect, presets[preset].weights, "FEET");
+  }
+  assert.ok(gainOfSpellPower("mage-arcane") < 0);
+  assert.ok(gainOfSpellPower("mage-frost") > 0);
+});
+
 test("rogues and ferals weigh the physical damage some gear adds to every hit", function weighsPhysicalDamage() {
   const presets = window.GAME_RULES.specPresets;
   const weighing = Object.keys(presets).filter(function weighsIt(name) { return presets[name].weights.BONUS_STAT_PHYSICAL_DAMAGE_DONE > 0; });
@@ -1783,7 +1804,7 @@ test("at level 60 attack and casting speed count as haste rating, 10 rating per 
   assert.equal(hunter.RANGED_SPEED_PERCENT, window.GAME_RULES.specPresets["hunter-ranged"].weights.HASTE_RATING * 10);
   assert.equal(hunter.MELEE_SPEED_PERCENT, undefined);
   const mage = weightsForSpec(character, snapshot, "mage-fire");
-  assert.equal(itemScore(gem, mage, "TRINKET_1"), 22);
+  assert.ok(Math.abs(itemScore(gem, mage, "TRINKET_1") - 2.2 * window.GAME_RULES.specPresets["mage-fire"].weights.HASTE_RATING * 10) < 0.06);
   assert.equal(itemScore(kiss, mage, "TRINKET_1"), 0);
   assert.equal(effectNote(kiss, kissText, { seconds: 0, averageHit: 0 }), " — counted as +2.5% Attack speed (20% Attack speed for 15 sec, every 2 min)");
   assert.equal(effectNote(gem, gemText, { seconds: 0, averageHit: 0 }), " — counted as +2.2% Casting speed (33% Casting speed for 20 sec, every 5 min)");
