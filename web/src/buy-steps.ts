@@ -1,4 +1,4 @@
-import { isPutOn } from "./buy-outfits.ts";
+import { isWorn } from "./buy-outfits.ts";
 import type { Outfit } from "./buy-outfits.ts";
 import { PLAN_END, planTo, spansStartingWith, stretchesOf } from "./level-plan.ts";
 import type { Choice, Stretch } from "./level-plan.ts";
@@ -35,11 +35,15 @@ export function wornOverLevels(outfits: Outfit[], level: number): Dressed[] {
 }
 
 export function isChange(dressed: Dressed): boolean {
-  return isPutOn(dressed.choice);
+  return dressed.choice.enchant !== null || !isWorn(dressed.choice.piece);
+}
+
+export function stepOf(search: SlotSearch, dressed: Dressed): BuyStep {
+  return { slotDefinition: search.slotDefinition, outfit: dressed.choice, from: dressed.from, until: dressed.until, gain: exactSlotGain(search.slotDefinition, search.snapshot, dressed.choice.item, search.weights) };
 }
 
 export function stepsInSlot(search: SlotSearch, outfits: Outfit[]): BuyStep[] {
-  return wornOverLevels(outfits, search.snapshot.level).filter(isChange).map(function stepOf(dressed): BuyStep {
-    return { slotDefinition: search.slotDefinition, outfit: dressed.choice, from: dressed.from, until: dressed.until, gain: exactSlotGain(search.slotDefinition, search.snapshot, dressed.choice.item, search.weights) };
+  return wornOverLevels(outfits, search.snapshot.level).filter(isChange).map(function stepIn(dressed) {
+    return stepOf(search, dressed);
   });
 }

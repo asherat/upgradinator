@@ -1,15 +1,14 @@
 import { isWorn } from "./buy-outfits.ts";
 import type { Outfit } from "./buy-outfits.ts";
-import { isChange, wornOverLevels } from "./buy-steps.ts";
+import { isChange, stepOf, wornOverLevels } from "./buy-steps.ts";
 import type { BuyStep, Dressed } from "./buy-steps.ts";
 import { pairKeyOf } from "./item-limits.ts";
 import { PLAN_END } from "./level-plan.ts";
-import { exactSlotGain, itemScore } from "./scoring.ts";
-import type { Item, SlotDefinition } from "./types.ts";
+import type { Item } from "./types.ts";
 import type { SlotSearch } from "./upgrades.ts";
 
 interface Finger {
-  slotDefinition: SlotDefinition;
+  search: SlotSearch;
   item: Item | null;
   value: number;
   step: BuyStep | null;
@@ -89,14 +88,13 @@ function compareChanges(first: Dressed, second: Dressed): number {
   return first.from - second.from || Number(isWorn(second.choice.piece)) - Number(isWorn(first.choice.piece)) || second.choice.value - first.choice.value;
 }
 
-function fingerOf(search: SlotSearch, slotDefinition: SlotDefinition): Finger {
-  const item = search.snapshot.equipment[slotDefinition.key] || null;
-  return { slotDefinition: slotDefinition, item: item, value: itemScore(item, search.weights, slotDefinition.key), step: null };
+function fingerOf(search: SlotSearch): Finger {
+  return { search: search, item: search.snapshot.equipment[search.slotDefinition.key] || null, value: search.baseline, step: null };
 }
 
 function fingerFor(outfit: Outfit, fingers: Finger[]): Finger {
   const taken = fingers.find(function holdsItOrRival(finger) {
-    return finger.item !== null && (finger.item === outfit.piece.item || pairKeyOf(finger.item) === pairKeyOf(outfit.item));
+    return finger.item !== null && pairKeyOf(finger.item) === pairKeyOf(outfit.item);
   });
   if (taken !== undefined) {
     return taken;
@@ -109,15 +107,15 @@ function fingerFor(outfit: Outfit, fingers: Finger[]): Finger {
   });
 }
 
-export function stepsInPair(search: SlotSearch, beside: SlotDefinition, outfits: Outfit[]): BuyStep[] {
-  const fingers = [fingerOf(search, search.slotDefinition), fingerOf(search, beside)];
-  return changesInPair(outfits, search.snapshot.level).sort(compareChanges).map(function putOn(dressed): BuyStep {
+export function stepsInPair(weaker: SlotSearch, stronger: SlotSearch, outfits: Outfit[]): BuyStep[] {
+  const fingers = [fingerOf(weaker), fingerOf(stronger)];
+  return changesInPair(outfits, weaker.snapshot.level).sort(compareChanges).map(function putOn(dressed): BuyStep {
     const outfit = dressed.choice;
     const finger = fingerFor(outfit, fingers);
     if (finger.step !== null) {
       finger.step.until = dressed.from;
     }
-    const step: BuyStep = { slotDefinition: finger.slotDefinition, outfit: outfit, from: dressed.from, until: PLAN_END, gain: exactSlotGain(finger.slotDefinition, search.snapshot, outfit.item, search.weights) };
+    const step = Object.assign(stepOf(finger.search, dressed), { until: PLAN_END });
     finger.item = outfit.item;
     finger.value = outfit.value;
     finger.step = step;

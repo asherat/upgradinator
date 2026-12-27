@@ -560,7 +560,7 @@ function scopeBy(maker: EnchantMaker): EnchantChoice {
 }
 
 function buyOf(item: Item, buy: Partial<BuyDetails>, fields?: Partial<Candidate>): BuyCandidate {
-  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, replacedAt: null, anySuffix: false, worn: false, source: null }, buy);
+  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, wornUntil: 60, anySuffix: false, worn: false, source: null }, buy);
   return Object.assign(candidateOf(item, fields), { buy: details });
 }
 
@@ -677,17 +677,17 @@ test("a buy row says from which level to which you wear it", function wearLevels
   const cloak = testCloak();
   const { character, snapshot } = resetPlanner([cloak]);
   snapshot.level = 20;
-  function wearOf(availableLevel: number, replacedAt: number | null): string {
-    return buyRowView(buyOf(cloak, { replacedAt: replacedAt }, { availableLevel: availableLevel }), character, snapshot, slotOf("BACK")).wear;
+  function wearOf(availableLevel: number, wornUntil: number): string {
+    return buyRowView(buyOf(cloak, { wornUntil: wornUntil }, { availableLevel: availableLevel }), character, snapshot, slotOf("BACK")).wear;
   }
   assert.equal(wearOf(18, 28), "Now to 28");
   assert.equal(wearOf(20, 28), "Now to 28");
   assert.equal(wearOf(22, 27), "22 to 27");
-  assert.equal(wearOf(20, null), "Now to 60");
-  assert.equal(wearOf(22, null), "22 to 60");
+  assert.equal(wearOf(20, 60), "Now to 60");
+  assert.equal(wearOf(22, 60), "22 to 60");
   assert.equal(wearOf(22, 21), "22");
   snapshot.level = 60;
-  assert.equal(wearOf(55, null), "Now");
+  assert.equal(wearOf(55, 60), "Now");
 });
 
 test("a buy row's cost is the item's price, from the cheapest version for a random suffix, with the enchant's and its materials", function buyCosts() {

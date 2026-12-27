@@ -1,5 +1,5 @@
 import { stepsInHands } from "./buy-hands.ts";
-import { LEVELS_TO_WAIT, isWorn, outfitsFor } from "./buy-outfits.ts";
+import { buySearch, isSoon, isWorn, outfitsFor } from "./buy-outfits.ts";
 import type { Outfit, Purse } from "./buy-outfits.ts";
 import { stepsInPair } from "./buy-pairs.ts";
 import { stockOf } from "./buy-pieces.ts";
@@ -8,10 +8,9 @@ import { stepsInSlot } from "./buy-steps.ts";
 import type { BuyStep } from "./buy-steps.ts";
 import { enchantOffers, savedGold } from "./enchant-options.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
-import { PLAN_END } from "./level-plan.ts";
-import { activeSpec, slotDefinitionByKey } from "./scoring.ts";
+import { MAX_CHARACTER_LEVEL } from "./route.ts";
+import { activeSpec, pairedSlotOf, slotDefinitionByKey } from "./scoring.ts";
 import type { BuyDetails, Candidate, Character, FolderData, SlotDefinition, Snapshot, UpgradeOptions } from "./types.ts";
-import { slotSearch } from "./upgrades.ts";
 import type { SlotRanking, SlotSearch } from "./upgrades.ts";
 
 interface Shopper {
@@ -29,7 +28,7 @@ interface SlotPlan {
 }
 
 function searchIn(shopper: Shopper, slotDefinition: SlotDefinition): SlotSearch {
-  return slotSearch(slotDefinition, shopper.snapshot, shopper.character, activeSpec(shopper.character, shopper.snapshot), LEVELS_TO_WAIT, shopper.folder);
+  return buySearch(slotDefinition, shopper.snapshot, shopper.character, activeSpec(shopper.character, shopper.snapshot), shopper.folder);
 }
 
 function outfitsIn(shopper: Shopper, search: SlotSearch): Outfit[] {
@@ -45,7 +44,7 @@ function weakerFirst(first: SlotSearch, second: SlotSearch): [SlotSearch, SlotSe
 
 function pairSteps(shopper: Shopper, slotDefinition: SlotDefinition, pairedWith: SlotDefinition): BuyStep[] {
   const [weaker, stronger] = weakerFirst(searchIn(shopper, slotDefinition), searchIn(shopper, pairedWith));
-  return stepsInPair(weaker, stronger.slotDefinition, outfitsIn(shopper, weaker));
+  return stepsInPair(weaker, stronger, outfitsIn(shopper, weaker));
 }
 
 function handSteps(shopper: Shopper, mainHand: SlotDefinition, offHand: SlotDefinition): BuyStep[] {
@@ -99,7 +98,7 @@ function stepsInEverySlot(shopper: Shopper): BuyStep[] {
     if (slotDefinition.cosmetic || handled.has(slotDefinition.key)) {
       continue;
     }
-    const pairedWith = slotDefinitionByKey(slotDefinition.pairedWith || "");
+    const pairedWith = pairedSlotOf(slotDefinition);
     const offHand = slotDefinitionByKey("OFF_HAND");
     if (pairedWith !== null) {
       handled.add(pairedWith.key);
@@ -114,20 +113,13 @@ function stepsInEverySlot(shopper: Shopper): BuyStep[] {
   return steps.concat(singleSlotSteps(singles));
 }
 
-function replacedAt(step: BuyStep): number | null {
-  if (step.until === PLAN_END) {
-    return null;
-  }
-  return step.until;
-}
-
 function buyDetails(step: BuyStep): BuyDetails {
   const piece = step.outfit.piece;
   return {
     enchant: step.outfit.enchant,
     itemCost: piece.itemCost,
     source: piece.source,
-    replacedAt: replacedAt(step),
+    wornUntil: Math.min(step.until, MAX_CHARACTER_LEVEL),
     anySuffix: piece.holding === "auction" && Boolean(piece.item.randomSuffixes),
     worn: isWorn(piece)
   };
@@ -147,7 +139,7 @@ export function plannedBuys(snapshot: Snapshot, character: Character, folder: Fo
   const steps = stepsInEverySlot({ snapshot: snapshot, character: character, folder: folder, purse: purse, stock: stockOf(snapshot, folder) });
   const ranking: SlotRanking = { optionsBySlot: {}, allOptions: [] };
   for (const step of steps.sort(compareSteps)) {
-    if (step.outfit.piece.holding === "planned" || step.from > snapshot.level + LEVELS_TO_WAIT) {
+    if (step.outfit.piece.holding === "planned" || !isSoon(step.from, snapshot)) {
       continue;
     }
     const options = optionsOf(step);

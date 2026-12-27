@@ -8,7 +8,7 @@ import { paidPoints } from "./price-worth.ts";
 import { unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
-import { exactItemScore, gainOverVersion, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
+import { exactItemScore, exactWornScore, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
 import { sourceCost } from "./source-costs.ts";
 import { knowsRecipe } from "./state.ts";
 import type { Character, CraftSource, EnchantChoice, EnchantFit, EnchantItem, EnchantMaker, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
@@ -35,6 +35,7 @@ export interface EnchantablePiece {
 export interface EnchantOption {
   choice: EnchantChoice;
   item: Item;
+  value: number;
 }
 
 interface Workshop {
@@ -239,12 +240,14 @@ export function bestWays(piece: EnchantablePiece, offers: EnchantOffer[]): Encha
 
 export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], weights: Weights, snapshot: Snapshot): EnchantOption[] {
   const score = exactItemScore(piece.item, weights, piece.slotDefinition.key);
+  const plainValue = exactWornScore(piece.slotDefinition, snapshot, piece.item, weights);
   const options: EnchantOption[] = [];
   for (const offer of bestWays(piece, offers)) {
     const item = withEnchant(piece.item, offer.choice.enchantId);
-    const gain = gainOverVersion(piece.slotDefinition, snapshot, item, piece.item, weights);
-    if (isWorthwhileGain(gain, score) && isAtLeast(gain, paidPoints(offer.choice.cost))) {
-      options.push({ choice: offer.choice, item: item });
+    const value = exactWornScore(piece.slotDefinition, snapshot, item, weights);
+    const gain = value - plainValue;
+    if (isWorthwhileGain(gain, score) && isAtLeast(gain, paidPoints(offer.choice.cost, weights))) {
+      options.push({ choice: offer.choice, item: item, value: value });
     }
   }
   return options;
