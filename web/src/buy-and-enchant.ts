@@ -5,10 +5,10 @@ import type { Piece } from "./buy-pieces.ts";
 import { enchantOffers, isMadeByOthers, savedGold } from "./enchant-options.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { comparePoints, costOf, paidPoints } from "./price-worth.ts";
-import { isAtLeast, isTwoHanded, isWorthwhileGain, oneDecimal, wearsTwoHander } from "./scoring.ts";
+import { isAtLeast, isWorthwhileGain, oneDecimal, wearsTwoHander } from "./scoring.ts";
 import { isOwnedSource } from "./sources.ts";
 import type { BuyDetails, Candidate, Character, FolderData, Snapshot } from "./types.ts";
-import { gainOverWorn, sharedBaseline } from "./upgrades.ts";
+import { gainOverWorn, isOneHanded, isTwoHandedCandidate, sharedBaseline } from "./upgrades.ts";
 import type { HandPicks, SlotFinder, SlotSearch } from "./upgrades.ts";
 
 const LISTED_HOLDINGS: Piece["holding"][] = ["auction", "owned", "worn"];
@@ -117,14 +117,6 @@ function listedAmong(search: SlotSearch, buys: Buy[], worn: Total): Buy[] {
   });
 }
 
-function isTwoHandedBuy(buy: Buy): boolean {
-  return isTwoHanded(buy.item);
-}
-
-export function isOneHandedBuy(buy: Buy): boolean {
-  return !isTwoHanded(buy.item);
-}
-
 function lastsUntil(buy: Buy): number {
   return buy.buy.replacedAt || Infinity;
 }
@@ -156,19 +148,19 @@ function handsOf(mains: (Buy | null)[], offs: (Buy | null)[]): Hands[] {
 
 function handsInsteadOfTwoHander(mainHand: SlotSearch, mains: Buy[], offs: Buy[]): Hands[] {
   const worn = wornWithNewEnchant(mainHand, mains);
-  const pairs = handsOf(mains.filter(isOneHandedBuy), [...offs, null]).filter(function isListedPair(hands) {
+  const pairs = handsOf(mains.filter(isOneHanded), [...offs, null]).filter(function isListedPair(hands) {
     return paysForItself(hands.total, mainHand.pairBaseline) && beatsWorn(hands.total, mainHand.pairBaseline, worn);
   });
-  return handsOf(listedAmong(mainHand, mains.filter(isTwoHandedBuy), worn), [null]).concat(pairs);
+  return handsOf(listedAmong(mainHand, mains.filter(isTwoHandedCandidate), worn), [null]).concat(pairs);
 }
 
 function handsEachOnItsOwn(mainHand: SlotSearch, offHand: SlotSearch, mains: Buy[], offs: Buy[]): Hands[] {
   const wornMain = wornWithNewEnchant(mainHand, mains);
   const wornOff = wornWithNewEnchant(offHand, offs);
   const wornBoth: Total = { gain: wornMain.gain + wornOff.gain, worth: wornMain.worth + wornOff.worth, isBought: false };
-  const listedMains = listedAmong(mainHand, mains.filter(isOneHandedBuy), wornMain);
+  const listedMains = listedAmong(mainHand, mains.filter(isOneHanded), wornMain);
   const listedOffs = listedAmong(offHand, offs, wornOff);
-  return handsOf(listedAmong(mainHand, mains.filter(isTwoHandedBuy), wornBoth), [null]).concat(handsOf([...listedMains, null], [...listedOffs, null]));
+  return handsOf(listedAmong(mainHand, mains.filter(isTwoHandedCandidate), wornBoth), [null]).concat(handsOf([...listedMains, null], [...listedOffs, null]));
 }
 
 function compareHands(first: Hands, second: Hands): number {

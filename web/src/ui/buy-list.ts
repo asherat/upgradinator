@@ -1,5 +1,6 @@
 import "../legacy.ts";
 import { canBeEnchanted, enchantText, isKitEnchant } from "../enchants.ts";
+import { costOf } from "../price-worth.ts";
 import { moneyWhenShort } from "../prices.ts";
 import { MAX_CHARACTER_LEVEL } from "../route.ts";
 import { isOwnedSource } from "../sources.ts";
@@ -162,7 +163,7 @@ function costView(buy: BuyDetails, snapshot: Snapshot): BuyCostView {
     copper: buy.itemCost,
     enchantCopper: enchantCopper,
     materials: materials,
-    goldShortText: goldShortText(moneyWhenShort((buy.itemCost || 0) + (enchantCopper || 0), snapshot.money))
+    goldShortText: goldShortText(moneyWhenShort(costOf(buy), snapshot.money))
   };
 }
 

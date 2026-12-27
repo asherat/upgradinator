@@ -1011,7 +1011,7 @@ function rankSingleSlots(ranking: RankingRun, slotDefinitions: SlotDefinition[])
   }
 }
 
-function isOneHanded(candidate: Candidate): boolean {
+export function isOneHanded(candidate: Candidate): boolean {
   return !isTwoHanded(candidate.item);
 }
 
@@ -1050,7 +1050,7 @@ function weaponStyle(ranking: RankingRun, mainHand: SlotDefinition, offHand: Slo
   return { main: anyStyle.main, off: null };
 }
 
-function isTwoHandedCandidate(candidate: Candidate): boolean {
+export function isTwoHandedCandidate(candidate: Candidate): boolean {
   return isTwoHanded(candidate.item);
 }
 

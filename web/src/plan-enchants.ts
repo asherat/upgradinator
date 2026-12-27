@@ -3,7 +3,7 @@ import { bestWays } from "./enchant-options.ts";
 import type { EnchantablePiece, EnchantOffer } from "./enchant-options.ts";
 import { withoutEnchant } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
-import { itemUsableLevel } from "./item-levels.ts";
+import { levelWorn } from "./item-levels.ts";
 import type { EnchantChoice, FolderData, Item, PlanPick, SlotDefinition, Snapshot } from "./types.ts";
 
 export interface PlannedPick {
@@ -18,7 +18,7 @@ export interface PlannedEnchant {
 }
 
 function pieceToEnchant(planned: PlannedPick, copy: OwnedVariant | null, snapshot: Snapshot, folder: FolderData): EnchantablePiece {
-  const wornFromLevel = Math.max(snapshot.level, itemUsableLevel(planned.item, snapshot, folder));
+  const wornFromLevel = levelWorn(planned.item, snapshot, folder);
   if (copy === null) {
     return { item: withoutEnchant(planned.item), slotDefinition: planned.slotDefinition, isBound: isBoundWhenGot(planned.item), wornFromLevel: wornFromLevel };
   }

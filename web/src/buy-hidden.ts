@@ -1,14 +1,14 @@
-import { buysOfPlayer, isOneHandedBuy } from "./buy-and-enchant.ts";
+import { buysOfPlayer } from "./buy-and-enchant.ts";
 import type { Buy } from "./buy-and-enchant.ts";
 import { enchantOffers, enchantOptions, offersForSlot } from "./enchant-options.ts";
 import type { EnchantOffer } from "./enchant-options.ts";
 import { ownedItems } from "./enchants.ts";
-import { itemUsableLevel } from "./item-levels.ts";
+import { levelWorn } from "./item-levels.ts";
 import { POINTS_PER_PURCHASE } from "./price-worth.ts";
 import { bestOwnedVariant, characterSpecs, gainsInEverySlot, isAtLeast, isWorthwhileGain, NO_WEAPON_PARTNERS, slotDefinitionByKey, slotsForItem, suitsSpec, weightsForSpec } from "./scoring.ts";
 import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import type { Character, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
-import { isPairPart, slotSearch } from "./upgrades.ts";
+import { isOneHanded, isPairPart, slotSearch } from "./upgrades.ts";
 
 interface SpecCheck {
   snapshot: Snapshot;
@@ -30,7 +30,7 @@ function specChecks(character: Character, snapshot: Snapshot, lookaheadLevels: n
 
 function versionsForSlot(item: Item, slotDefinition: SlotDefinition, owned: Item[], check: SpecCheck): Item[] {
   const variant = bestOwnedVariant(item, owned, check.weights, slotDefinition.key);
-  const wornFromLevel = Math.max(check.snapshot.level, itemUsableLevel(item, check.snapshot, check.folder));
+  const wornFromLevel = levelWorn(item, check.snapshot, check.folder);
   const offers = offersForSlot(slotDefinition, check.offers, check.weights);
   const options = enchantOptions({ item: variant, slotDefinition: slotDefinition, isBound: false, wornFromLevel: wornFromLevel }, offers, check.weights, check.snapshot);
   return [variant].concat(options.map(function itemOf(option) {
@@ -52,7 +52,7 @@ function partnersForSpec(check: SpecCheck): WeaponPartners {
   function buysInHand(slotKey: string): Buy[] {
     return buysIn(slotSearch(slotDefinitionByKey(slotKey) as SlotDefinition, check.snapshot, check.character, check.specKey, check.lookaheadLevels, check.folder));
   }
-  return { mainHand: bestGain(buysInHand("OFF_HAND")) || 0, offHand: bestGain(buysInHand("MAIN_HAND").filter(isOneHandedBuy)) };
+  return { mainHand: bestGain(buysInHand("OFF_HAND")) || 0, offHand: bestGain(buysInHand("MAIN_HAND").filter(isOneHanded)) };
 }
 
 function partnersOf(item: Item, check: SpecCheck): WeaponPartners {

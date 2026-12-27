@@ -33,6 +33,10 @@ export function itemUsableLevel(item: Item, snapshot: Snapshot, folder: FolderDa
   return level;
 }
 
+export function levelWorn(item: Item, snapshot: Snapshot, folder: FolderData): number {
+  return Math.max(snapshot.level, itemUsableLevel(item, snapshot, folder));
+}
+
 function itemRequiredLevel(item: Item, snapshot: Snapshot, folder: FolderData): number {
   const usableLevel = item.usableLevel || 1;
   if (!item.levelEstimated) {

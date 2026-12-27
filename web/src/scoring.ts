@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { itemById } from "./item-catalog.ts";
-import { armorTrainingLevel, armorTypeOf, isAccessory, itemUsableLevel } from "./item-levels.ts";
+import { armorTrainingLevel, armorTypeOf, isAccessory, levelWorn } from "./item-levels.ts";
 import { hasSkill } from "./quest-access.ts";
 import { itemFaction } from "./sources.ts";
 import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
@@ -588,10 +588,6 @@ export function bestArmorType(className: string, level: number): string | null {
     }
   }
   return best;
-}
-
-function levelWorn(item: Item, snapshot: Snapshot, folder: FolderData): number {
-  return Math.max(snapshot.level, itemUsableLevel(item, snapshot, folder));
 }
 
 function isMeleeWeapon(item: Item): boolean {
