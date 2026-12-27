@@ -168,7 +168,7 @@ test("a caster's wand damage counts up to level 20 when questing, so a weaker wa
   assert.ok(closeTo(weakWandGain(), 2));
 });
 
-test("dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
+test("at level 60 dungeons use the preset's hit and expertise as they are, capped at a boss's", function dungeonsCapHitAtBosses() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   snapshot.level = 60;
   const cat = window.GAME_RULES.specPresets["feral-cat"].weights;
@@ -1829,7 +1829,7 @@ test("at level 60 attack and casting speed count as haste rating, 10 rating per 
   window.FOREVER_ITEM_EFFECTS = {};
 });
 
-test("ratings and speed count by level, a quarter at 30 and in full at 60, and every other stat the same at any level", function countsRatingsByLevel() {
+test("at 30 ratings and speed count a quarter and spell penetration half of what they do at 60, and every other stat the same", function countsStatsByLevel() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   for (const specKey of Object.keys(window.GAME_RULES.specs)) {
     const preset = window.GAME_RULES.specPresets[window.GAME_RULES.specs[specKey].preset].weights;
@@ -1841,6 +1841,8 @@ test("ratings and speed count by level, a quarter at 30 and in full at 60, and e
       let share = 1;
       if (statKey.endsWith("_RATING")) {
         share = 0.25;
+      } else if (statKey === "SPELL_PENETRATION") {
+        share = 0.5;
       }
       assert.equal(atSixty[statKey], preset[statKey], specKey + " " + statKey);
       assert.equal(atThirty[statKey], preset[statKey] * share, specKey + " " + statKey);
