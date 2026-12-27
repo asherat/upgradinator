@@ -10,7 +10,6 @@ import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.t
 import { hasSkill } from "./quest-access.ts";
 import { exactItemScore, gainOverVersion, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
 import { sourceCost } from "./source-costs.ts";
-import { isWithinGoldLimit } from "./sources.ts";
 import { knowsRecipe } from "./state.ts";
 import type { Character, CraftSource, EnchantChoice, EnchantFit, EnchantItem, EnchantMaker, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
 
@@ -71,10 +70,6 @@ export function savedGold(snapshot: Snapshot, character: Character, folder: Fold
     return null;
   }
   return gold;
-}
-
-export function canPay(cost: number, gold: number | null, character: Character): boolean {
-  return isWithinGoldLimit(cost, character) && (gold === null || cost <= gold);
 }
 
 function workshopOf(snapshot: Snapshot, character: Character, folder: FolderData): Workshop {
@@ -229,9 +224,31 @@ export function canGoOn(offer: EnchantOffer, piece: EnchantablePiece): boolean {
   return offer.requiredLevel <= piece.wornFromLevel && isHighEnough(piece.item, offer.itemLevel) && fitsEnchant(offer.fits, piece.item);
 }
 
+export function isMadeByOthers(choice: EnchantChoice | null): boolean {
+  return choice !== null && choice.maker.kind === "other";
+}
+
+function troubleOf(offer: EnchantOffer): number {
+  if (isMadeByOthers(offer.choice)) {
+    return offer.choice.cost * OWN_ENCHANT_PREFERENCE;
+  }
+  return offer.choice.cost;
+}
+
+export function bestWays(piece: EnchantablePiece, offers: EnchantOffer[]): EnchantOffer[] {
+  const ways = new Map<number, EnchantOffer>();
+  for (const offer of offers) {
+    const known = ways.get(offer.choice.enchantId);
+    if (canGoOn(offer, piece) && (known === undefined || troubleOf(offer) < troubleOf(known))) {
+      ways.set(offer.choice.enchantId, offer);
+    }
+  }
+  return [...ways.values()];
+}
+
 function preference(option: EnchantOption): number {
   const worth = option.gain - paidPoints(option.choice.cost);
-  if (option.choice.maker.kind === "other") {
+  if (isMadeByOthers(option.choice)) {
     return worth;
   }
   return worth * OWN_ENCHANT_PREFERENCE;
@@ -244,10 +261,7 @@ function comparePreference(first: EnchantOption, second: EnchantOption): number 
 export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], weights: Weights, snapshot: Snapshot): EnchantOption[] {
   const score = exactItemScore(piece.item, weights, piece.slotDefinition.key);
   const options: EnchantOption[] = [];
-  for (const offer of offers) {
-    if (!canGoOn(offer, piece)) {
-      continue;
-    }
+  for (const offer of bestWays(piece, offers)) {
     const item = withEnchant(piece.item, offer.choice.enchantId);
     const gain = gainOverVersion(piece.slotDefinition, snapshot, item, piece.item, weights);
     if (isWorthwhileGain(gain, score) && isAtLeast(gain, paidPoints(offer.choice.cost))) {

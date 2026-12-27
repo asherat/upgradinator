@@ -7,6 +7,7 @@ type GearList = "upgrades" | "buys";
 interface GearListView {
   choices: ChoiceGroupView;
   showsBuys: boolean;
+  hint: string;
 }
 
 const shownList = ref<GearList>("upgrades");
@@ -15,10 +16,18 @@ export function showsBuys(): boolean {
   return shownList.value === "buys";
 }
 
+function listHint(): string {
+  if (showsBuys()) {
+    return "Click + to add one to your plan.";
+  }
+  return "Click one to add it to your plan.";
+}
+
 export function gearListView(): GearListView {
   return {
     choices: { choices: [{ value: "upgrades", label: "All upgrades" }, { value: "buys", label: "Buy and enchant" }], selected: shownList.value },
-    showsBuys: showsBuys()
+    showsBuys: showsBuys(),
+    hint: listHint()
   };
 }
 

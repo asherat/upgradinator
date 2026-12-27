@@ -133,7 +133,7 @@ test("an enchant with a material that has no price is left out", function leaves
 test("an alt on your side enchants gear that isn't bound; bound gear needs another player", function altEnchantsUnbound() {
   const player = setUp();
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero"), enchanter("Rune Alt", [SMALL_RECIPE])]);
-  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves()))), ["Agility +10 by Rune Alt", "Agility +10 by other"]);
+  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves()))), ["Agility +10 by Rune Alt"]);
   assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves(), { isBound: true }))), ["Agility +10 by other"]);
   learnEnchanting(player, [SMALL_RECIPE]);
   assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves(), { isBound: true }))), ["Agility +10 by self"]);
@@ -365,11 +365,11 @@ test("your own characters come first: another player's enchant leads only when i
   assert.deepEqual(namesOf(optionsFor(setUpChoice(HUGE_AGILITY), pieceOf(gloves()))), ["Agility +15 by other", "Agility +10 by self", "Sturdy Kit by auction"]);
 });
 
-test("of two enchants that add the same, the cheaper one comes first", function prefersCheaper() {
+test("an enchant with two recipes is offered once, by the cheaper one", function takesCheaperRecipe() {
   const player = setUp();
   window.FOREVER_ENCHANTS = enchantData({ [BIG_RECIPE]: [SMALL_AGILITY, GLOVES_ONLY], [SMALL_RECIPE]: [SMALL_AGILITY, GLOVES_ONLY] }, {});
   useRecipes([enchantRecipe(SMALL_RECIPE, [[DUST, 1]]), enchantRecipe(BIG_RECIPE, [[DUST, 5]])]);
-  assert.deepEqual(optionsFor(player, pieceOf(gloves())).map(function costOf(option) { return option.choice.cost; }), [100, 500]);
+  assert.deepEqual(optionsFor(player, pieceOf(gloves())).map(function costOf(option) { return option.choice.cost; }), [100]);
 });
 
 test("on gear that is enchanted already, an option replaces that enchant and adds what it's better by", function replacesWornEnchant() {

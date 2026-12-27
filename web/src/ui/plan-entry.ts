@@ -1,8 +1,7 @@
-import { enchantText } from "../enchants.ts";
 import type { PlannedEnchant } from "../plan-enchants.ts";
 import type { CraftSource, ItemSource } from "../types.ts";
 import { namesPattern } from "./craft-pattern.ts";
-import { enchantLineText, materialsText } from "./enchant-line.ts";
+import { enchantLineText, enchantName, materialsText } from "./enchant-line.ts";
 import type { PlanEntry } from "./gear-plan.ts";
 
 interface EntryQuest {
@@ -84,7 +83,7 @@ function entryEnchant(planned: PlannedEnchant | null): EntryEnchant | null {
     return null;
   }
   if (planned.choice === null) {
-    return { text: "+ " + enchantText(planned.enchantId), price: null, materials: undefined };
+    return { text: "+ " + enchantName(planned.enchantId), price: null, materials: undefined };
   }
   return { text: enchantLineText(planned.choice) + ": ", price: planned.choice.cost, materials: materialsText(planned.choice) || undefined };
 }

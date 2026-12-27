@@ -1,7 +1,7 @@
 import "./legacy.ts";
 import { isBoundWhenGot } from "./craft-access.ts";
 import { INVENTORY_PLACES } from "./crafting-plan.ts";
-import { bestFirst, ownedVariants, withoutEnchant } from "./enchants.ts";
+import { ownedVariants, withoutEnchant } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { itemUsableLevel } from "./item-levels.ts";
@@ -124,14 +124,6 @@ function copiesOf(search: SlotSearch, item: Item, stock: Stock): OwnedVariant[] 
   return copies;
 }
 
-function wornCopies(search: SlotSearch, copies: OwnedVariant[]): OwnedVariant[] {
-  const ordered = bestFirst(copies, search.weights, search.slotDefinition.key);
-  if (search.slotDefinition.pairedWith || ordered[0].item.slot === "WEAPON") {
-    return ordered;
-  }
-  return ordered.slice(0, 1);
-}
-
 function versionOf(search: SlotSearch, copy: OwnedVariant): Item {
   if (copy.item.suffix) {
     return copy.item;
@@ -140,7 +132,7 @@ function versionOf(search: SlotSearch, copy: OwnedVariant): Item {
 }
 
 function ownedPieces(search: SlotSearch, copies: OwnedVariant[]): Piece[] {
-  return wornCopies(search, copies).map(function ownedPiece(copy): Piece {
+  return copies.map(function ownedPiece(copy): Piece {
     return pieceOf(search, versionOf(search, copy), { holding: "owned", isBound: copy.isBound, itemCost: null, source: copy.source, level: itemUsableLevel(copy.item, search.snapshot, search.folder) });
   });
 }

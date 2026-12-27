@@ -73,7 +73,7 @@ function lookaheadChanged(event: Event): void {
       <section id="priorities" :hidden="view.isWaiting">
         <h2>What to get next</h2>
         <div id="gear-list-choices" class="choices" role="group" aria-label="Upgrades to show"><ChoiceGroup name="gear-list" :group="list.choices" @choose="chooseGearList" /></div>
-        <p class="muted">Biggest gain first, within <input id="lookahead-input" class="inline-number" type="number" min="0" :max="MAX_LOOKAHEAD_LEVELS" step="1" inputmode="numeric" aria-label="Levels above you" :value="view.lookahead" @change="lookaheadChanged"> levels of you. Click one to add it to your plan.</p>
+        <p class="muted">Biggest gain first, within <input id="lookahead-input" class="inline-number" type="number" min="0" :max="MAX_LOOKAHEAD_LEVELS" step="1" inputmode="numeric" aria-label="Levels above you" :value="view.lookahead" @change="lookaheadChanged"> levels of you. {{ list.hint }}</p>
         <FolderPermissionNotice />
         <MissingDataNotices />
         <BuyList v-if="list.showsBuys" />

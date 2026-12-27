@@ -2,7 +2,7 @@ import { outfitOf, slotMarket } from "./buy-outfits.ts";
 import type { Outfit, SlotMarket } from "./buy-outfits.ts";
 import { stockOf } from "./buy-pieces.ts";
 import type { Piece } from "./buy-pieces.ts";
-import { enchantOffers, savedGold } from "./enchant-options.ts";
+import { enchantOffers, isMadeByOthers, savedGold } from "./enchant-options.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { comparePoints, costOf, paidPoints } from "./price-worth.ts";
 import { isAtLeast, isTwoHanded, isWorthwhileGain, oneDecimal, wearsTwoHander } from "./scoring.ts";
@@ -49,7 +49,18 @@ function buyOf(search: SlotSearch, piece: Piece, outfit: Outfit): Buy {
 }
 
 function compareBuys(first: Buy, second: Buy): number {
-  return comparePoints(first.buy.worth, second.buy.worth) || first.availableLevel - second.availableLevel || costOf(first.buy) - costOf(second.buy);
+  return comparePoints(first.buy.worth, second.buy.worth) || first.availableLevel - second.availableLevel || costOf(first.buy) - costOf(second.buy) || Number(isMadeByOthers(first.buy.enchant)) - Number(isMadeByOthers(second.buy.enchant));
+}
+
+function bestCopies(search: SlotSearch, buys: Buy[]): Buy[] {
+  const itemIds = new Set<number>();
+  return buys.filter(function isBestCopy(buy) {
+    const isAnotherCopy = itemIds.has(buy.item.id);
+    if (!buy.buy.worn) {
+      itemIds.add(buy.item.id);
+    }
+    return buy.buy.worn || !isAnotherCopy || search.slotDefinition.pairedWith !== undefined || buy.item.slot === "WEAPON";
+  });
 }
 
 function buysOf(search: SlotSearch, market: SlotMarket): Buy[] {
@@ -63,7 +74,7 @@ function buysOf(search: SlotSearch, market: SlotMarket): Buy[] {
       buys.push(buyOf(search, piece, outfit));
     }
   }
-  return buys.sort(compareBuys);
+  return bestCopies(search, buys.sort(compareBuys));
 }
 
 function totalOf(buys: (Buy | null)[]): Total {

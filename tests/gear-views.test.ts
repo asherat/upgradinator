@@ -17,7 +17,7 @@ import type { PlanEntry } from "../web/src/ui/gear-plan.ts";
 import type { PlanKind } from "../web/src/plan-placement.ts";
 import { itemIconUrl } from "../web/src/ui/item-icon.ts";
 import { moneyAmountView } from "../web/src/ui/money-amount.ts";
-import { chooseGearList } from "../web/src/ui/gear-view.ts";
+import { chooseGearList, gearListView } from "../web/src/ui/gear-view.ts";
 import { notInterestedView, pruneNotInterested } from "../web/src/ui/not-interested.ts";
 import { paperDollSlotView } from "../web/src/ui/paper-doll-slot.ts";
 import { priorityEntryView } from "../web/src/ui/priority-entry.ts";
@@ -572,20 +572,20 @@ function testCloak(): Item {
   return sampleItem({ id: 60, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", stats: { AGILITY: 5 } });
 }
 
-test("the buy list has a row for each slot, also of a pair, in the ranking's order", function buyListRows() {
+test("the buy list has a row for each slot, also of a pair, each by its own gain", function buyListRows() {
   const cloak = testCloak();
   const ring = sampleItem({ id: 61, name: "Plain Ring", slot: "FINGER" });
   const { character } = resetPlanner([cloak, ring]);
   state.upgradeOptions = [
-    { group: true, slotDefinition: slotOf("FINGER_1"), parts: [buyOptions("FINGER_2", buyOf(ring, {})), buyOptions("FINGER_1", buyOf(ring, {}))], priority: 9 },
-    buyOptions("BACK", buyOf(cloak, {})),
+    { group: true, slotDefinition: slotOf("FINGER_1"), parts: [buyOptions("FINGER_2", buyOf(ring, {}, { gain: 9 })), buyOptions("FINGER_1", buyOf(ring, {}, { gain: 2 }))], priority: 9 },
+    buyOptions("BACK", buyOf(cloak, {}, { gain: 5 })),
     buyOptions("HEAD", candidateOf(sampleItem({})))
   ];
   const view = buyListView();
   assert.ok(view);
   assert.equal(view.character.slug, character.slug);
   assert.equal(view.snapshot, state.snapshots[character.slug]);
-  assert.deepEqual(view.entries.map(function anchorOf(entry) { return entry.anchor; }), ["upgrade-FINGER_2", "upgrade-FINGER_1", "upgrade-BACK"]);
+  assert.deepEqual(view.entries.map(function anchorOf(entry) { return entry.anchor; }), ["upgrade-FINGER_2", "upgrade-BACK", "upgrade-FINGER_1"]);
   assert.equal(view.isEmpty, false);
   state.upgradeOptions = [];
   assert.equal(buyListView()?.isEmpty, true);
@@ -597,6 +597,25 @@ test("the buy list has a row for each slot, also of a pair, in the ranking's ord
   state.wowFolderConnected = false;
   state.snapshots = {};
   assert.equal(buyListView(), null);
+});
+
+test("the line above the list says how its rows go into the plan", function addingHints() {
+  resetPlanner([]);
+  assert.equal(gearListView().hint, "Click one to add it to your plan.");
+  chooseGearList("buys");
+  assert.equal(gearListView().hint, "Click + to add one to your plan.", "a click on gear you wear does nothing");
+  chooseGearList("upgrades");
+});
+
+test("a planned enchant nobody can make now is named as its row named it: a kit or scope by its item", function namesUnmadeEnchants() {
+  resetPlanner([]);
+  useEnchants();
+  window.FOREVER_CRAFTING_ITEMS[4407] = { name: "Accurate Scope", quality: "COMMON", icon: null };
+  function namedAs(enchantId: number): string | undefined {
+    return planEntryView(planEntryOf("auction", { enchant: { enchantId: enchantId, choice: null } })).enchant?.text;
+  }
+  assert.equal(namedAs(SCOPE_ENCHANT), "+ Accurate Scope");
+  assert.equal(namedAs(AGILITY_ENCHANT), "+ Agility +7");
 });
 
 test("the list says to enchant before wearing only when another of your characters casts an enchant, not for a scope it can mail", function mailingNote() {
@@ -627,7 +646,7 @@ test("a buy row says which enchant to get and who makes it, or that the slot tak
   assert.deepEqual(linesOf(agilityBy({ kind: "other" })), ["+ Agility +7, by another enchanter"]);
   assert.deepEqual(linesOf(scopeBy({ kind: "auction" })), ["+ Accurate Scope"]);
   assert.deepEqual(linesOf(null), []);
-  assert.deepEqual(buyRowView(buyOf(ring, {}), character, snapshot, slotOf("FINGER_1")).lines, ["No enchant for this slot"]);
+  assert.deepEqual(buyRowView(buyOf(ring, {}), character, snapshot, slotOf("FINGER_1")).lines, ["No enchant to buy or make for this slot"]);
 });
 
 test("a buy row's Not interested button names its item, with its suffix", function buyRowHideLabel() {
@@ -777,16 +796,6 @@ test("of two copies, one with the enchant already, a pick planned with that ench
   assert.equal(buyRowPickView(other, character, "BACK").picked, true);
   toggleBuy("BACK", other);
   assert.deepEqual(characterPlan(character), {});
-});
-
-test("filling the plan gives a pick without its enchant the one the list suggests", function fillsEnchants() {
-  const cloak = testCloak();
-  const { character } = resetPlanner([cloak]);
-  useEnchants();
-  togglePick("BACK", cloak);
-  state.upgradeOptions = [buyOptions("BACK", buyOf(withEnchant(cloak, AGILITY_ENCHANT), { enchant: agilityBy({ kind: "self" }) }))];
-  addBestUpgrades();
-  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 60, enchantId: AGILITY_ENCHANT, toBuy: true }] });
 });
 
 test("a buy row warns about a reputation you miss and a set bonus you'd lose, except for the gear you wear", function buyRowWarnings() {

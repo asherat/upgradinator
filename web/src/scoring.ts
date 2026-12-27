@@ -512,6 +512,15 @@ function weaponHands(item: Item): WeaponSkill["hands"] {
   return "oneHand";
 }
 
+export function weaponTypeOf(clientName: string): string {
+  for (const skill of rules().weaponSkills) {
+    if (skill.name === clientName) {
+      return skill.subclass;
+    }
+  }
+  return clientName;
+}
+
 function weaponSkillOf(item: Item): WeaponSkill | null {
   if (item.itemClass !== "Weapon") {
     return null;

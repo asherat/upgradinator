@@ -184,6 +184,7 @@ test("gear the planner's item data lacks gets the stats the addon read in game",
   assert.equal(cloak.requiredLevel, 30);
   const staff = worn(snapshot, "MAIN_HAND");
   assert.equal(staff.slot, "TWOHWEAPON");
+  assert.equal(staff.itemSubclass, "Staff", "the game says Staves");
   assert.deepEqual(staff.weapon, { damagePerSecond: 15.17 });
   assert.deepEqual(staff.stats, { BONUS_STAT_SHADOW_DAMAGE_DONE: 6, BONUS_STAT_PHYSICAL_DAMAGE_DONE: 2, SPELL_POWER: 26 });
   assert.deepEqual(worn(snapshot, "SHIRT").stats, {});

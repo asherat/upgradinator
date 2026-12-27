@@ -5,11 +5,12 @@ import { inventoryCharacter, inventoryOf, listed, sampleItem, slotOf, tsmPrices,
 import type { GearCopy, InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
 import { enchantOffers } from "../web/src/enchant-options.ts";
 import { plannedEnchant } from "../web/src/plan-enchants.ts";
-import type { PlannedEnchant } from "../web/src/plan-enchants.ts";
+import type { PlannedEnchant, PlannedPick } from "../web/src/plan-enchants.ts";
+import { copyOfPick } from "../web/src/plan-copies.ts";
 import { pickedItem } from "../web/src/plan-pruning.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { activeSpec } from "../web/src/scoring.ts";
-import type { Character, Item, PlanPick, Snapshot } from "../web/src/types.ts";
+import type { Character, Item, PlanPick, RandomSuffix, Snapshot } from "../web/src/types.ts";
 
 const DUST = 10;
 const SCOPE = 30;
@@ -19,6 +20,7 @@ const PANTS = 52;
 const EARLY_BOW = 53;
 const LATE_BOW = 54;
 const DAGGER = 55;
+const BLADE = 56;
 const AGILITY = 1;
 const STRENGTH = 2;
 const SCOPE_ENCHANT = 3;
@@ -30,6 +32,7 @@ const DEAR_RECIPE = 102;
 const CHEAP_RECIPE = 103;
 const OWL = 71;
 const TIGER = 72;
+const SUFFIXES: RandomSuffix[] = [{ bonusId: OWL, name: "of the Owl", stats: { INTELLECT: 3 } }, { bonusId: TIGER, name: "of the Tiger", stats: { AGILITY: 3 } }];
 const ALT_NAME = "Rune Alt";
 const ENCHANTED_GLOVES: PlanPick = { itemId: GLOVES, enchantId: AGILITY };
 const POWERFUL_GLOVES: PlanPick = { itemId: GLOVES, enchantId: POWER };
@@ -47,7 +50,8 @@ function gear(): Item[] {
   return [
     sampleItem({ id: GLOVES, name: "Hunting Gloves", slot: "HAND", binding: "ON_EQUIP" }),
     sampleItem({ id: BOUND_GLOVES, name: "Quest Gloves", slot: "HAND", binding: "ON_ACQUIRE" }),
-    sampleItem({ id: PANTS, name: "Woven Pants", slot: "LEGS", binding: "ON_EQUIP", randomSuffixes: [{ bonusId: OWL, name: "of the Owl", stats: { INTELLECT: 3 } }, { bonusId: TIGER, name: "of the Tiger", stats: { AGILITY: 3 } }] }),
+    sampleItem({ id: PANTS, name: "Woven Pants", slot: "LEGS", binding: "ON_EQUIP", randomSuffixes: SUFFIXES }),
+    sampleItem({ id: BLADE, name: "Woven Blade", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", binding: "ON_EQUIP", randomSuffixes: SUFFIXES }),
     sampleItem({ id: DAGGER, name: "Hunting Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", binding: "ON_EQUIP" }),
     sampleItem({ id: EARLY_BOW, name: "Short Bow", slot: "RANGED", itemClass: "Weapon", itemSubclass: "Bow", binding: "ON_EQUIP", requiredLevel: 18, usableLevel: 18 }),
     sampleItem({ id: LATE_BOW, name: "Long Bow", slot: "RANGED", itemClass: "Weapon", itemSubclass: "Bow", binding: "ON_EQUIP", requiredLevel: 20, usableLevel: 20 })
@@ -75,9 +79,11 @@ function setUp(held: HeldGear): Player {
   return player;
 }
 
-function plannedFor(player: Player, slotKey: string, pick: PlanPick, itemPrice = 0): PlannedEnchant | null {
+function plannedFor(player: Player, slotKey: string, pick: PlanPick): PlannedEnchant | null {
   const offers = enchantOffers(player.snapshot, player.character, player.state);
-  return plannedEnchant({ slotDefinition: slotOf(slotKey), pick: pick, item: pickedItem(pick) as Item }, itemPrice, offers, player.snapshot, player.character, player.state);
+  const planned: PlannedPick = { slotDefinition: slotOf(slotKey), pick: pick, item: pickedItem(pick) as Item };
+  const copy = copyOfPick(planned, offers, player.snapshot, player.character, player.state);
+  return plannedEnchant(planned, copy, offers, player.snapshot, player.state);
 }
 
 function wayOf(planned: PlannedEnchant | null): string {
@@ -185,55 +191,33 @@ function altKnows(player: Player, recipeIds: number[], held: HeldGear): void {
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", held), inventoryCharacter(ALT_NAME, { professions: [{ name: "Enchanting", recipeIds: recipeIds }] })]);
 }
 
-test("of two recipes for one enchant the plan takes the one its row would: your own dear one only when the enchant adds a lot", function weighsOwnRecipe() {
+function wayOfTwoRecipes(altRecipeIds: number[], ownRecipeIds: number[], altDust: number, otherDust: number): [string, number | undefined] {
   const player = setUp({});
-  altKnows(player, [DEAR_RECIPE], {});
-  offerTwoRecipes(18, 600, 30);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["other", 3000], "half as much again as 11 against 16.7");
-  offerTwoRecipes(19, 600, 30);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), [ALT_NAME, 60000], "half as much again as 12 against 17.7");
-  altKnows(player, [], {});
-  player.snapshot.professions = [{ name: "Enchanting", skillPoints: 300, recipeIds: [DEAR_RECIPE] }];
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["self", 60000]);
-  offerTwoRecipes(18, 600, 30);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["other", 3000]);
+  altKnows(player, altRecipeIds, {});
+  player.snapshot.professions = [{ name: "Enchanting", skillPoints: 300, recipeIds: ownRecipeIds }];
+  offerTwoRecipes(40, altDust, otherDust);
+  return wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES));
+}
+
+test("of two recipes for one enchant your own is taken unless another's costs less than two thirds", function weighsOwnRecipe() {
+  assert.deepEqual(wayOfTwoRecipes([DEAR_RECIPE], [], 44, 30), [ALT_NAME, 4400]);
+  assert.deepEqual(wayOfTwoRecipes([DEAR_RECIPE], [], 46, 30), ["other", 3000]);
+  assert.deepEqual(wayOfTwoRecipes([], [DEAR_RECIPE], 44, 30), ["self", 4400]);
+  assert.deepEqual(wayOfTwoRecipes([], [DEAR_RECIPE], 46, 30), ["other", 3000]);
+  assert.deepEqual(wayOfTwoRecipes([], [], 46, 30), ["other", 3000], "none of yours knows either");
+  assert.deepEqual(wayOfTwoRecipes([], [], 30, 46), ["other", 3000]);
 });
 
-test("of two recipes none of your characters knows, the plan takes the cheap one", function takesCheapRecipe() {
-  const player = setUp({});
-  offerTwoRecipes(19, 600, 30);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["other", 3000]);
-  offerTwoRecipes(19, 30, 600);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["other", 3000]);
-});
-
-test("what an enchant adds counts over the one your copy carries", function countsOverCarriedEnchant() {
-  const held = inBags(GLOVES, [copy(SMALL_POWER)], [copy(SMALL_POWER)]);
-  const player = setUp(held);
-  altKnows(player, [DEAR_RECIPE], held);
-  offerTwoRecipes(19, 600, 30);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["other", 3000], "9 more than it has");
-});
-
-test("a planned enchant that no longer adds enough for its price keeps its cheapest way, your own of two that cost the same", function keepsCheapestWay() {
-  const player = setUp({});
-  altKnows(player, [DEAR_RECIPE], {});
-  offerTwoRecipes(5, 600, 450);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["other", 45000]);
-  altKnows(player, [CHEAP_RECIPE], {});
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), [ALT_NAME, 45000]);
-});
-
-test("a bound copy that beats your unbound one is the copy the plan enchants", function followsBestCopy() {
-  const held = inBags(GLOVES, [copy(0), copy(SMALL_POWER)], [copy(0)]);
+test("of a bound and an unbound copy, the plan takes the one your alt can enchant", function followsMakeableCopy() {
+  const held = inBags(GLOVES, [copy(SMALL_POWER), copy(0)], [copy(0)]);
   const player = setUp(held);
   altKnows(player, [CHEAP_RECIPE], held);
   offerTwoRecipes(40, 600, 30);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ["other", 3000], "your alt can't enchant the bound one");
+  assert.equal(wayOf(plannedFor(player, "HANDS", POWERFUL_GLOVES)), ALT_NAME);
 });
 
-function waysInHands(copies: GearCopy[], mainHandEnchant: number | undefined, offHandEnchant: number | undefined): string[] {
-  const held = inBags(DAGGER, copies, copies);
+function waysInHands(copies: GearCopy[], unbound: GearCopy[], mainHandEnchant: number | undefined, offHandEnchant: number | undefined): string[] {
+  const held = inBags(DAGGER, copies, unbound);
   const player = setUp(held);
   altKnows(player, [CHEAP_RECIPE], held);
   offerTwoRecipes(40, 600, 30);
@@ -244,16 +228,23 @@ function waysInHands(copies: GearCopy[], mainHandEnchant: number | undefined, of
 }
 
 test("of the same weapon in both hands, each needs a copy of its own with the enchant", function countsCopyPerHand() {
-  assert.deepEqual(waysInHands([copy(POWER), copy(0)], POWER, POWER), ["done", ALT_NAME]);
-  assert.deepEqual(waysInHands([copy(0), copy(POWER)], POWER, POWER), ["done", ALT_NAME]);
-  assert.deepEqual(waysInHands([copy(POWER)], POWER, POWER), ["done", ALT_NAME], "the second one isn't bought yet");
-  assert.deepEqual(waysInHands([copy(POWER), copy(POWER)], POWER, POWER), ["done", "done"]);
+  assert.deepEqual(waysInHands([copy(POWER), copy(0)], [copy(0)], POWER, POWER), ["done", ALT_NAME]);
+  assert.deepEqual(waysInHands([copy(0), copy(POWER)], [copy(0)], POWER, POWER), ["done", ALT_NAME]);
+  assert.deepEqual(waysInHands([copy(POWER)], [], POWER, POWER), ["done", ALT_NAME], "the second one isn't bought yet");
+  assert.deepEqual(waysInHands([copy(POWER), copy(POWER)], [], POWER, POWER), ["done", "done"]);
 });
 
 test("a copy that carries one hand's enchant is that hand's, whichever hand it is", function keepsCopyForItsHand() {
-  assert.deepEqual(waysInHands([copy(POWER), copy(0)], SMALL_POWER, POWER), ["no way", "done"]);
-  assert.deepEqual(waysInHands([copy(SMALL_POWER), copy(0)], POWER, SMALL_POWER), [ALT_NAME, "done"]);
-  assert.deepEqual(waysInHands([copy(POWER), copy(0)], undefined, POWER), ["done", "done"], "a pick without an enchant takes the plain one");
+  assert.deepEqual(waysInHands([copy(POWER), copy(0)], [copy(0)], SMALL_POWER, POWER), ["no way", "done"]);
+  assert.deepEqual(waysInHands([copy(SMALL_POWER), copy(0)], [copy(0)], POWER, SMALL_POWER), [ALT_NAME, "done"]);
+  assert.deepEqual(waysInHands([copy(POWER), copy(0)], [copy(0)], undefined, POWER), ["done", "done"], "a pick without an enchant takes the plain one");
+});
+
+test("the copy your alt can enchant goes to the hand that needs your alt", function sharesOutUnboundCopy() {
+  const onePerKind = [copy(0), copy(0)];
+  assert.deepEqual(waysInHands(onePerKind, [copy(0)], POWER, POWER), [ALT_NAME, "other"]);
+  assert.deepEqual(waysInHands(onePerKind, [copy(0)], undefined, POWER), ["done", ALT_NAME]);
+  assert.deepEqual(waysInHands(onePerKind, [copy(0)], POWER, undefined), [ALT_NAME, "done"]);
 });
 
 test("the same weapon in the other hand's plan matters only for that weapon and that spec", function ignoresOtherPicks() {
@@ -264,18 +255,14 @@ test("the same weapon in the other hand's plan matters only for that weapon and 
   assert.equal(wayOf(plannedFor(player, "OFF_HAND", offHand)), "done");
 });
 
-test("the plan takes a way your gold limit and your gold allow, with what the item still costs", function takesPayableWay() {
-  const player = setUp({});
-  altKnows(player, [DEAR_RECIPE], {});
+test("another suffix of the same weapon in the other hand is another weapon", function tellsSuffixesApartInHands() {
+  const held = inBags(BLADE, [copy(POWER, [TIGER])], []);
+  const player = setUp(held);
+  altKnows(player, [CHEAP_RECIPE], held);
   offerTwoRecipes(40, 600, 30);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), [ALT_NAME, 60000]);
-  player.character.maxGoldPerUpgrade = 7;
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES, 10000)), [ALT_NAME, 60000], "exactly the limit");
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES, 10001)), ["other", 3000]);
-  player.character.maxGoldPerUpgrade = null;
-  player.snapshot.money = 60000;
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), [ALT_NAME, 60000]);
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES, 1)), ["other", 3000]);
-  player.snapshot.money = 1;
-  assert.deepEqual(wayAndCost(plannedFor(player, "HANDS", POWERFUL_GLOVES)), [ALT_NAME, 60000], "when none fits, the one the row would prefer");
+  const mainHand: PlanPick = { itemId: BLADE, suffixName: "of the Owl", enchantId: POWER };
+  const offHand: PlanPick = { itemId: BLADE, suffixName: "of the Tiger", enchantId: POWER };
+  player.character.plans = { [activeSpec(player.character, player.snapshot)]: { MAIN_HAND: [mainHand], OFF_HAND: [offHand] } };
+  assert.equal(wayOf(plannedFor(player, "MAIN_HAND", mainHand)), ALT_NAME);
+  assert.equal(wayOf(plannedFor(player, "OFF_HAND", offHand)), "done");
 });

@@ -3,7 +3,7 @@ import "./legacy.ts";
 import { isLuaTable, listOf, parseLuaValue, tableOf } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
 import { itemOfCopy } from "./enchants.ts";
-import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs } from "./scoring.ts";
+import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, weaponTypeOf } from "./scoring.ts";
 import { itemById } from "./item-catalog.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
@@ -265,7 +265,7 @@ function detailedItem(link: ItemLink, details: LuaTable): Item {
   item.name = textOf(details.name) || link.name;
   item.slot = slotOfEquipLocation(textOf(details.equipLocation));
   item.itemClass = textOf(details.itemType);
-  item.itemSubclass = textOf(details.itemSubType);
+  item.itemSubclass = weaponTypeOf(textOf(details.itemSubType));
   const quality = QUALITY_NAMES[numberOf(details.quality)];
   if (typeof details.quality === "number" && quality) {
     item.quality = quality;

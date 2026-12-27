@@ -4,8 +4,7 @@ import { isAuctionPreferred, unitCost } from "./prices.ts";
 import { activeRouteLegs, dungeonOfSource, routeLegs } from "./route.ts";
 import { firstCraftSource } from "./craft-access.ts";
 import { ownedVariants } from "./enchants.ts";
-import { itemById } from "./item-catalog.ts";
-import { isSamePick } from "./plan-pruning.ts";
+import type { OwnedVariant } from "./enchants.ts";
 import { questLogQuests } from "./quest-access.ts";
 import { cheapestBuy, isFreeSource, sourceCost } from "./source-costs.ts";
 import { isBuyableOnAuctionHouse, obtainableSources, questsThenDrops, withAnySuffix } from "./sources.ts";
@@ -147,23 +146,14 @@ function auctionPlacement(): Placement {
   return { key: "buy", title: "Buy on the auction house", order: BUY_ORDER, sortName: "Buy", kind: "auction", source: null };
 }
 
-function ownedSourceOf(pick: PlanPick, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): ItemSource | null {
-  const owned = firstOfType(sources, "owned");
-  const item = itemById(pick.itemId);
-  if (owned === null || item === null || !pick.suffixName) {
-    return owned;
+function ownedSourceOf(item: Item, copy: OwnedVariant | null, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): ItemSource | null {
+  if (copy !== null) {
+    return copy.source;
   }
-  const copies = ownedVariants(item, snapshot, character, folder);
-  if (copies.length === 0) {
-    return owned;
-  }
-  const picked = copies.find(function isPicked(copy) {
-    return isSamePick(pick, copy.item);
-  });
-  if (picked === undefined) {
+  if (ownedVariants(item, snapshot, character, folder).length > 0) {
     return null;
   }
-  return picked.source;
+  return firstOfType(sources, "owned");
 }
 
 function boughtPlacement(pick: PlanPick, item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
@@ -180,10 +170,10 @@ function boughtPlacement(pick: PlanPick, item: Item, snapshot: Snapshot, charact
   return vendorOrCraftPlacement(buy.source, snapshot, character);
 }
 
-export function placement(pick: PlanPick, pickedItem: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+export function placement(pick: PlanPick, pickedItem: Item, copy: OwnedVariant | null, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
   const item = withAnySuffix(pickedItem);
   const sources = obtainableSources(item, snapshot, character, folder);
-  const owned = ownedSourceOf(pick, sources, snapshot, character, folder);
+  const owned = ownedSourceOf(item, copy, sources, snapshot, character, folder);
   if (owned !== null) {
     return { key: "owned", title: "You have it", order: OWNED_ORDER, sortName: "Owned", kind: "owned", source: owned };
   }

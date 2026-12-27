@@ -176,7 +176,7 @@ test("the tooltip of a worn item lists its damage, stats, effects and enchant", 
       { className: "", text: "+11 Strength" },
       { className: "", text: "+10 Hit" },
       { className: "tooltip-effect", text: "Equip: Improves your chance to hit by 1%. — counted in the stats above" },
-      { className: "tooltip-enchant", text: "Enchanted: Strength +4 — counted in the stats above" }
+      { className: "tooltip-enchant", text: "Enchanted: Strength +4 — counted" }
     ]
   });
   assert.equal(itemTooltip(withEnchant(mace, 6), "Main hand", NO_SWING).lines[4].text, "Enchanted: Fishing +5 — not counted");
@@ -191,7 +191,7 @@ test("the tooltip says an enchant that only adds armor is counted, on an item wi
   resetPlanner([cloak]);
   window.FOREVER_ENCHANTS = { effects: { 5: { text: "Armor +60", armor: 60 } }, recipes: {}, items: {}, fits: [] };
   for (const worn of [cloak, Object.assign({}, cloak, { armor: undefined })]) {
-    assert.deepEqual(lineTexts(itemTooltip(withEnchant(worn, 5), "Back", NO_SWING).lines), [["tooltip-enchant", "Enchanted: Armor +60 — counted in the stats above"]]);
+    assert.deepEqual(lineTexts(itemTooltip(withEnchant(worn, 5), "Back", NO_SWING).lines), [["tooltip-enchant", "Enchanted: Armor +60 — counted"]]);
   }
 });
 
@@ -202,7 +202,7 @@ test("the comparison tooltip counts the enchant of an upgrade and names it last"
   assert.deepEqual(lineTexts(comparisonTooltip(slotOf("HANDS"), snapshot, character, candidateOf(withEnchant(gloves, 5))).lines), [
     ["tooltip-better", "+12 Agility (+12)"],
     ["tooltip-effect", "Equip: Something odd. — not counted"],
-    ["tooltip-enchant", "Enchanted: Agility +7 — counted in the stats above"]
+    ["tooltip-enchant", "Enchanted: Agility +7 — counted"]
   ]);
 });
 

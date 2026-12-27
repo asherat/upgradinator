@@ -9,6 +9,7 @@ import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapsho
 import type { Candidate, Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, Snapshot, UpgradeOptions } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { redrawBuys } from "./gear-view.ts";
+import { copyOfPick } from "../plan-copies.ts";
 import { plannedEnchant } from "../plan-enchants.ts";
 import type { PlannedEnchant, PlannedPick } from "../plan-enchants.ts";
 import { placement } from "../plan-placement.ts";
@@ -143,7 +144,8 @@ function waitsForEnchant(pick: PlanPick, item: Item, slotKey: string, character:
   if (snapshot === null || slotDefinition === null) {
     return false;
   }
-  return plannedEnchant({ slotDefinition: slotDefinition, pick: pick, item: item }, 0, NO_OFFERS, snapshot, character, state) !== null;
+  const planned: PlannedPick = { slotDefinition: slotDefinition, pick: pick, item: item };
+  return plannedEnchant(planned, copyOfPick(planned, NO_OFFERS, snapshot, character, state), NO_OFFERS, snapshot, state) !== null;
 }
 
 export function lacksEnchant(character: Character, slotKey: string, candidate: Candidate): boolean {
@@ -211,9 +213,7 @@ export function addBestUpgrades(): void {
   const plan = editablePlan(character);
   for (const part of pickableParts()) {
     const slotKey = part.slotDefinition.key;
-    if (lacksEnchant(character, slotKey, part.best)) {
-      setSlotPicks(plan, slotKey, withEnchantOf(slotPicks(plan, slotKey), part.best));
-    } else if (!isPicked(character, slotKey, part.best.item)) {
+    if (!isPicked(character, slotKey, part.best.item)) {
       addPick(plan, slotKey, pickOfCandidate(part.best));
     }
   }
@@ -339,11 +339,10 @@ function patternPlanNote(kind: PlanKind, source: ItemSource | null, snapshot: Sn
   return patternReputationText(source as CraftSource | null, snapshot);
 }
 
-function planEntry(planned: PlannedPick, place: Placement, offers: EnchantOffer[], character: Character, snapshot: Snapshot): PlanEntry {
+function planEntry(planned: PlannedPick, place: Placement, enchant: PlannedEnchant | null, character: Character, snapshot: Snapshot): PlanEntry {
   const item = planned.item;
   const slotDefinition = planned.slotDefinition;
   const problem = reachProblem(item, snapshot, character, state);
-  const price = entryPrice(place.kind, item, place.source, snapshot);
   return {
     key: entryKey(slotDefinition.key, item),
     slotKey: slotDefinition.key,
@@ -351,8 +350,8 @@ function planEntry(planned: PlannedPick, place: Placement, offers: EnchantOffer[
     item: item,
     kind: place.kind,
     source: place.source,
-    price: price,
-    enchant: plannedEnchant(planned, price || 0, offers, snapshot, character, state),
+    price: entryPrice(place.kind, item, place.source, snapshot),
+    enchant: enchant,
     offPathNote: reachNote(problem, item, snapshot),
     trainingNote: weaponTrainingText(item, snapshot),
     reputationNote: missingReputationText(item, snapshot, problem) || patternPlanNote(place.kind, place.source, snapshot)
@@ -398,9 +397,10 @@ export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[
   const picks = plannedPicks(characterPlan(character));
   const offers = offersForPicks(picks, character, snapshot);
   for (const planned of picks) {
-    const place = placement(planned.pick, planned.item, snapshot, character, state);
+    const copy = copyOfPick(planned, offers, snapshot, character, state);
+    const place = placement(planned.pick, planned.item, copy, snapshot, character, state);
     const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
-    group.entries.push(planEntry(planned, place, offers, character, snapshot));
+    group.entries.push(planEntry(planned, place, plannedEnchant(planned, copy, offers, snapshot, state), character, snapshot));
     groups.set(place.key, group);
   }
   return Array.from(groups.values()).sort(compareGroups);

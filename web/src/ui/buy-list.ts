@@ -73,6 +73,10 @@ function buyEntries(part: UpgradeOptions): BuyListEntry[] {
   return [{ key: slotKey, anchor: "upgrade-" + slotKey, slotDefinition: part.slotDefinition, candidate: part.best }];
 }
 
+function compareGains(first: BuyListEntry, second: BuyListEntry): number {
+  return second.candidate.gain - first.candidate.gain;
+}
+
 function isMailedToEnchanter(entry: BuyListEntry): boolean {
   const enchant = entry.candidate.buy.enchant;
   return enchant !== null && enchant.maker.kind === "alt" && !isKitEnchant(enchant.enchantId);
@@ -83,7 +87,7 @@ export function buyListView(): BuyListView | null {
   if (player === null) {
     return null;
   }
-  const entries = state.upgradeOptions.flatMap(optionParts).flatMap(buyEntries);
+  const entries = state.upgradeOptions.flatMap(optionParts).flatMap(buyEntries).sort(compareGains);
   return {
     character: player.character,
     snapshot: player.snapshot,
@@ -101,7 +105,7 @@ function enchantLine(candidate: BuyCandidate): string {
     return "Has " + enchantText(candidate.item.enchantId);
   }
   if (!canBeEnchanted(candidate.item)) {
-    return "No enchant for this slot";
+    return "No enchant to buy or make for this slot";
   }
   return "";
 }

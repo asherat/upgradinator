@@ -1,10 +1,11 @@
 import { piecesFor, placeKeyOf, PLACES_TO_FILL, valueOf } from "./buy-pieces.ts";
 import type { Piece, Stock } from "./buy-pieces.ts";
-import { canGoOn, canPay, enchantOptions, offersForSlot } from "./enchant-options.ts";
+import { canGoOn, enchantOptions, offersForSlot } from "./enchant-options.ts";
 import type { EnchantablePiece, EnchantOffer, EnchantOption } from "./enchant-options.ts";
 import { levelsNeeded, paidPoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
 import { hasSlotShare, isAtLeast, isTwoHanded, itemScore } from "./scoring.ts";
+import { isWithinGoldLimit } from "./sources.ts";
 import type { EnchantChoice, Item } from "./types.ts";
 import type { SlotSearch } from "./upgrades.ts";
 
@@ -39,7 +40,8 @@ function enchantablePiece(market: SlotMarket, piece: Piece): EnchantablePiece {
 }
 
 function canPayWith(market: SlotMarket, piece: Piece, enchant: EnchantChoice): boolean {
-  return canPay((piece.itemCost || 0) + enchant.cost, market.gold, market.search.character);
+  const cost = (piece.itemCost || 0) + enchant.cost;
+  return isWithinGoldLimit(cost, market.search.character) && (market.gold === null || cost <= market.gold);
 }
 
 function payableOptions(market: SlotMarket, piece: Piece): EnchantOption[] {

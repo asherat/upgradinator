@@ -225,7 +225,7 @@ function effectLines(item: Item, mainHand: Swing): TooltipLine[] {
 
 function enchantNote(item: Item): string {
   if (enchantIsCounted(item)) {
-    return " — counted in the stats above";
+    return " — counted";
   }
   return " — not counted";
 }

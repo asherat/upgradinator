@@ -22,7 +22,7 @@ import { describeSource, offPathText } from "../web/src/ui/upgrade-card.ts";
 import { offPathCandidates } from "../web/src/upgrades.ts";
 import { upgradeRows } from "../web/src/ui/upgrade-rows.ts";
 import type { PairedUpgradeRow, SlotUpgradeRow, UpgradeRow } from "../web/src/ui/upgrade-rows.ts";
-import type { BuyDetails, Candidate, Character, EnchantChoice, EnchantData, Item, PairedUpgradeOptions, PlanPick, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
+import type { BuyDetails, Candidate, Character, EnchantChoice, EnchantData, Item, ItemSource, PairedUpgradeOptions, PlanPick, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 function optionsOf(slotKey: string, best: Item, quicker: Item | null): UpgradeOptions {
   let quickerCandidate: Candidate | null = null;
@@ -1080,7 +1080,17 @@ test("a random-suffix pick is one you have only once a copy has its suffix, or w
   assert.equal(ownedPlace({}, heldBy(monkeyInBags)), "You have it, in your bags", "picked without a suffix, any will do");
   const both: Partial<InventoryCharacter> = { bags: { 3: 1 }, bank: { 3: 1 }, gearCopies: { bags: { 3: [copyOf([MONKEY])] }, bank: { 3: [copyOf([TIGER])] } } };
   assert.equal(ownedPlace({ suffixName: TIGER.name }, heldBy(both)), "You have it, in your bank", "where that copy is");
+  assert.equal(ownedPlace({ enchantId: 5 }, heldBy({ bags: { 3: 1 }, bank: { 3: 1 }, gearCopies: { bags: { 3: [copyOf([TIGER])] }, bank: { 3: [{ bonusIds: [TIGER.bonusId], enchantId: 5 }] } } })), "You have it, in your bank", "the copy with its enchant");
   assert.equal(ownedPlace({ toBuy: true, suffixName: TIGER.name }, heldBy({ bags: { 3: 1 } })), "You have it, in your bags", "no link is saved");
+});
+
+test("of the same ring planned twice, each entry names a copy of its own", function namesBothRings() {
+  const ring = sampleItem({ id: 71, name: "Plain Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
+  const { character, snapshot, state } = resetPlanner([ring]);
+  snapshot.faction = "Horde";
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 71: 1 }, bank: { 71: 1 }, gearCopies: { bags: { 71: [{ bonusIds: [], enchantId: 0 }] }, bank: { 71: [{ bonusIds: [], enchantId: 0 }] } } })]);
+  character.plans = { [CAT]: { FINGER_1: [{ itemId: 71 }], FINGER_2: [{ itemId: 71 }] } };
+  assert.deepEqual(planGroups(character, snapshot)[0].entries.map(function placeOf(entry) { return describeSource(entry.source as ItemSource); }), ["You have it, in your bags", "You have it, in your bank"]);
 });
 
 test("Refresh drops a pick to buy once you wear it, and keeps it to buy when it moves to the ring it beats", function prunesPicksToBuy() {
@@ -1175,10 +1185,10 @@ test("of two recipes for one enchant, the plan names the maker and the price its
     render();
     return [buyRow().buy.enchant, planGroups(page.character, page.snapshot)[0].entries[0].enchant?.choice];
   }
-  const dear: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "alt", name: "Mira" }, cost: 60000, materials: [{ id: DUST, quantity: 120 }] };
-  assert.deepEqual(waysWith(120), [dear, dear]);
+  const dear: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "alt", name: "Mira" }, cost: 4000, materials: [{ id: DUST, quantity: 8 }] };
+  assert.deepEqual(waysWith(8), [dear, dear]);
   const cheap: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "other" }, cost: 3000, materials: [{ id: DUST, quantity: 6 }] };
-  assert.deepEqual(waysWith(140), [cheap, cheap]);
+  assert.deepEqual(waysWith(10), [cheap, cheap], "more than half as much again");
   chooseGearList("upgrades");
 });
 
@@ -1195,12 +1205,9 @@ test("your own copy picked in the list of all upgrades gets the enchant Buy and 
   chooseGearList("buys");
   assert.equal(buyRow().buy.enchant?.enchantId, CLOAK_ENCHANT);
   assert.equal(buyRowPickView(buyRow(), page.character, "BACK").picked, false);
-  addBestUpgrades();
+  toggleBuy("BACK", buyRow());
   assert.deepEqual(characterPlan(page.character), { BACK: [{ itemId: 70, enchantId: CLOAK_ENCHANT }] });
   assert.equal(buyRowPickView(buyRow(), page.character, "BACK").picked, true);
-  removePick("BACK", cloak);
-  togglePick("BACK", usual.item);
-  toggleBuy("BACK", buyRow());
   assert.deepEqual(shownEntry(page), ["You have it", null, ["+ Agility +7, by Mira: ", 1000]]);
   assert.equal(totalOf(page), 1000);
   toggleBuy("BACK", buyRow());
@@ -1218,9 +1225,5 @@ test("giving a planned item its enchant ranks the buy list again", function rera
   assert.equal(redraws, 1);
   toggleBuy("BACK", row);
   assert.equal(redraws, 2);
-  removePick("BACK", cloak);
-  togglePick("BACK", cloak);
-  addBestUpgrades();
-  assert.equal(redraws, 5);
   chooseGearList("upgrades");
 });

@@ -1,4 +1,5 @@
 import { craftingItem } from "../crafting-plan.ts";
+import { enchantText } from "../enchants.ts";
 import type { EnchantChoice, EnchantMaker } from "../types.ts";
 
 function makerText(maker: EnchantMaker): string {
@@ -16,6 +17,15 @@ function makerText(maker: EnchantMaker): string {
 
 export function enchantLineText(choice: EnchantChoice): string {
   return "+ " + choice.name + makerText(choice.maker);
+}
+
+export function enchantName(enchantId: number): string {
+  for (const [itemId, kit] of Object.entries(window.FOREVER_ENCHANTS?.items || {})) {
+    if (kit.enchant === enchantId) {
+      return craftingItem(Number(itemId)).name;
+    }
+  }
+  return enchantText(enchantId);
 }
 
 export function materialsText(choice: EnchantChoice): string {
