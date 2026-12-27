@@ -2,6 +2,14 @@
 
 What the `patch-notes` skill has processed, newest first. A run starts after the newest date here, and doesn't ask again what an entry decided.
 
+## Stat weights of 2026-12-27
+
+No new patch notes. Every preset compared with wowsims 98b4a38.
+
+Done:
+- Mages and warlocks have their own weights, measured in wowsims' Stat Weights tool. They used Balance's.
+- Retribution (Unsealed Wrath) and Protection (Pre-BiS Balanced) follow wowsims' newer numbers. The others we use are the same as at 362ce26, apart from the hunters' weapon weights, which stay as decided.
+
 ## Data refresh of 2026-12-25 (v0.176.1)
 
 No new patch notes. Game build 1.60.1.71619, which changed nothing the planner uses; our recipes match the game files.
