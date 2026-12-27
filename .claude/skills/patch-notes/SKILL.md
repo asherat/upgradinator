@@ -26,6 +26,7 @@ argument-hint: "[patch notes text or link; default: everything after log.md]"
 | Where orange starts, trainer fees, rank trainers, recipes no trainer teaches | Wowhead (`data/wowhead-recipes.json`) | By hand: `node tools/read-wowhead-recipes.ts` |
 | Vendor stock limits | Wowhead (`vendor-stock.js`) | By hand: `node tools/build-vendor-stock.ts` |
 | Item procs and Use: effects | Game files and wowsims (`item-effects.js`) | Refresh |
+| Enchants, armor kits and scopes | Game files, how often a chance on hit happens from wowsims (`enchants.js`) | Refresh |
 | Quest rewards, elite quests | Battle.net (`items.js` sources, `quests.js`) | Refresh |
 | Quests, drops, spawns | The player's Questie | Nothing: players update QuestieDB |
 | Reputation requirements, factions | Battle.net and the scanner (`reputations.js`, `vendor-reputations.js`) | Refresh; the scan for hidden items; the Alterac Valley officers' gear by hand (`ALTERAC_VALLEY_ITEMS` in `tools/build-vendor-reputations.ts`) |

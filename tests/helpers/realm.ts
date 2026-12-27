@@ -16,6 +16,7 @@ export function resetPlanner(items?: Item[] | null, characterOverrides?: Partial
   window.FOREVER_ELITE_QUEST_IDS = [];
   window.FOREVER_LATER_ITEMS = undefined;
   window.FOREVER_ITEM_SCAN = undefined;
+  window.FOREVER_ENCHANTS = undefined;
   forgetAllEntries();
   state.settings = defaultSettings();
   state.snapshots = {};

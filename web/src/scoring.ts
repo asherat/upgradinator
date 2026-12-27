@@ -174,6 +174,7 @@ export function specPreset(specKey: string) {
 
 const HASTE_RATING_PER_PERCENT = 10;
 const HIT_RATING_PER_PERCENT = 10;
+const LEVEL_OF_WEIGHTS = 60;
 const DUAL_WIELD_HIT_PAST_CAP = 0.5;
 const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
@@ -189,9 +190,13 @@ export function isPercentStat(statKey: string): boolean {
   return PERCENT_STATS.indexOf(statKey) !== -1;
 }
 
-function addSpeedWeights(weights: Weights, speed: AttackSpeed): void {
+function percentSpeedShare(level: number): number {
+  return Math.pow(level / LEVEL_OF_WEIGHTS, 2);
+}
+
+function addSpeedWeights(weights: Weights, speed: AttackSpeed, level: number): void {
   for (const statKey of SPEED_STATS[speed] || []) {
-    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT;
+    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT * percentSpeedShare(level);
   }
 }
 
@@ -203,18 +208,22 @@ function mainStatWeight(weights: Weights): number {
   return strongest;
 }
 
-function hitRatingOf(item: Item | null | undefined): number {
+function hitRatingOf(item: Item | null | undefined, weights: Weights): number {
   if (item === null || item === undefined || item.stats === undefined) {
     return 0;
   }
-  return item.stats.HIT_RATING || 0;
+  const rating = item.stats.HIT_RATING || 0;
+  if (!weights.RANGED_HIT_RATING) {
+    return rating;
+  }
+  return rating + (item.stats.RANGED_HIT_RATING || 0);
 }
 
-function wornHitRating(snapshot: Snapshot): number {
+function wornHitRating(snapshot: Snapshot, weights: Weights): number {
   let rating = 0;
   for (const slotDefinition of rules().equipmentSlots) {
     if (!slotDefinition.cosmetic) {
-      rating += hitRatingOf(snapshot.equipment[slotDefinition.key]);
+      rating += hitRatingOf(snapshot.equipment[slotDefinition.key], weights);
     }
   }
   return rating;
@@ -227,6 +236,12 @@ function isDualWielding(snapshot: Snapshot): boolean {
 
 function talentHitOf(character: Character, snapshot: Snapshot, specKey: string): TalentHit {
   return (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)] || { melee: 0, spell: 0 };
+}
+
+function addRangedHitWeight(weights: Weights, speed: AttackSpeed): void {
+  if (speed === "ranged" && weights.HIT_RATING) {
+    weights.RANGED_HIT_RATING = weights.HIT_RATING;
+  }
 }
 
 function addHitCap(weights: Weights, character: Character, snapshot: Snapshot, specKey: string): void {
@@ -267,7 +282,8 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
     weights.STAMINA = Math.max(weights.STAMINA || 0, playstyle.pvpRulesetStaminaShare * mainStatWeight(weights));
   }
   weights.RANGED_DPS = weights.RANGED_DPS || wandDamageWeight(character, snapshot, specKey);
-  addSpeedWeights(weights, specPreset(specKey).speed);
+  addSpeedWeights(weights, specPreset(specKey).speed, snapshot.level);
+  addRangedHitWeight(weights, specPreset(specKey).speed);
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
   weights.SWING_AVERAGE_HIT = swing.averageHit;
@@ -302,6 +318,13 @@ function itemArmor(item: Item): number {
     return 0;
   }
   return known.armor || 0;
+}
+
+function rangedAttackPowerOf(stats: Stats): number {
+  if (stats.RANGED_ATTACK_POWER === undefined) {
+    return stats.ATTACK_POWER || 0;
+  }
+  return stats.RANGED_ATTACK_POWER;
 }
 
 function statsScore(stats: Stats, weights: Weights): number {
@@ -370,6 +393,17 @@ function addStat(stats: Stats, statKey: string, amount: number): void {
   stats[statKey] = oneDecimal((stats[statKey] || 0) + amount);
 }
 
+export function mergedStats(first: Stats, second: Stats): Stats {
+  const merged = Object.assign({}, first);
+  for (const statKey of Object.keys(second)) {
+    addStat(merged, statKey, second[statKey]);
+  }
+  if (merged.RANGED_ATTACK_POWER !== undefined) {
+    merged.RANGED_ATTACK_POWER = oneDecimal(rangedAttackPowerOf(first) + rangedAttackPowerOf(second));
+  }
+  return merged;
+}
+
 export function effectValue(effect: CountedEffect, item: Item, mainHand: Swing): EffectValue {
   const value: EffectValue = { stats: Object.assign({}, effect.stats || {}), damagePerSecond: 0, perMinute: null };
   if (effect.everySeconds) {
@@ -410,10 +444,7 @@ function effectsScore(item: Item, weights: Weights, slotKey: string): number {
   return score;
 }
 
-export function itemScore(item: Item | null | undefined, weights: Weights, slotKey: string): number {
-  if (item === null || item === undefined) {
-    return 0;
-  }
+export function exactItemScore(item: Item, weights: Weights, slotKey: string): number {
   let score = statsScore(item.stats || {}, weights) + effectsScore(item, weights, slotKey);
   if (item.weapon) {
     score += item.weapon.damagePerSecond * weaponDamageWeight(item, weights, slotKey);
@@ -421,22 +452,24 @@ export function itemScore(item: Item | null | undefined, weights: Weights, slotK
   if (weights.ARMOR) {
     score += itemArmor(item) * weights.ARMOR;
   }
-  return oneDecimal(score);
+  return score;
+}
+
+export function itemScore(item: Item | null | undefined, weights: Weights, slotKey: string): number {
+  if (item === null || item === undefined) {
+    return 0;
+  }
+  return oneDecimal(exactItemScore(item, weights, slotKey));
 }
 
 export function itemWithSuffix(item: Item, suffix: RandomSuffix): Item {
-  const stats = Object.assign({}, item.stats);
-  for (const statKey of Object.keys(suffix.stats)) {
-    stats[statKey] = (stats[statKey] || 0) + suffix.stats[statKey];
-  }
-  return Object.assign({}, item, { name: item.name + " " + suffix.name, stats: stats, suffix: suffix });
+  return Object.assign({}, item, { name: item.name + " " + suffix.name, stats: mergedStats(item.stats, suffix.stats), suffix: suffix });
 }
 
-function bestVariantAmong(start: Item, item: Item, suffixes: RandomSuffix[], weights: Weights, slotKey: string): Item {
+function bestVariantAmong(start: Item, others: Item[], weights: Weights, slotKey: string): Item {
   let best = start;
   let bestScore = itemScore(start, weights, slotKey);
-  for (const suffix of suffixes) {
-    const variant = itemWithSuffix(item, suffix);
+  for (const variant of others) {
     const score = itemScore(variant, weights, slotKey);
     if (score > bestScore) {
       best = variant;
@@ -450,14 +483,16 @@ export function bestSuffixVariant(item: Item, weights: Weights, slotKey: string)
   if (!item.randomSuffixes) {
     return item;
   }
-  return bestVariantAmong(item, item, item.randomSuffixes, weights, slotKey);
+  return bestVariantAmong(item, item.randomSuffixes.map(function withSuffix(suffix) {
+    return itemWithSuffix(item, suffix);
+  }), weights, slotKey);
 }
 
-export function bestOwnedSuffixVariant(item: Item, ownedSuffixes: RandomSuffix[], weights: Weights, slotKey: string): Item {
-  if (ownedSuffixes.length === 0) {
+export function bestOwnedVariant(item: Item, ownedItems: Item[], weights: Weights, slotKey: string): Item {
+  if (ownedItems.length === 0) {
     return bestSuffixVariant(item, weights, slotKey);
   }
-  return bestVariantAmong(itemWithSuffix(item, ownedSuffixes[0]), item, ownedSuffixes.slice(1), weights, slotKey);
+  return bestVariantAmong(ownedItems[0], ownedItems.slice(1), weights, slotKey);
 }
 
 function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
@@ -475,6 +510,15 @@ function weaponHands(item: Item): WeaponSkill["hands"] {
     return "ranged";
   }
   return "oneHand";
+}
+
+export function weaponTypeOf(clientName: string): string {
+  for (const skill of rules().weaponSkills) {
+    if (skill.name === clientName) {
+      return skill.subclass;
+    }
+  }
+  return clientName;
 }
 
 function weaponSkillOf(item: Item): WeaponSkill | null {
@@ -641,20 +685,25 @@ function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot
   const twoHanded = isTwoHanded(item);
   let replaced = 0;
   for (const worn of wornItemsReplaced(slotDefinition, snapshot, twoHanded)) {
-    replaced += hitRatingOf(worn.item);
+    replaced += hitRatingOf(worn.item, weights);
   }
   let pastCapShareAfter = weights.HIT_PAST_CAP_SHARE;
   if (twoHanded) {
     pastCapShareAfter = 0;
   }
-  const before = wornHitRating(snapshot);
-  const after = before - replaced + hitRatingOf(item);
+  const before = wornHitRating(snapshot, weights);
+  const after = before - replaced + hitRatingOf(item, weights);
   const counted = countedHitRating(after, weights.HIT_ROOM_RATING, pastCapShareAfter) - countedHitRating(before, weights.HIT_ROOM_RATING, weights.HIT_PAST_CAP_SHARE);
   return (counted - (after - before)) * weights.HIT_RATING;
 }
 
 export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
   return itemScore(item, weights, slotDefinition.key) - baseline + hitPastCapCorrection(slotDefinition, snapshot, item, weights);
+}
+
+export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, version: Item, weights: Weights): number {
+  const added = exactItemScore(item, weights, slotDefinition.key) - exactItemScore(version, weights, slotDefinition.key);
+  return added + hitPastCapCorrection(slotDefinition, snapshot, item, weights) - hitPastCapCorrection(slotDefinition, snapshot, version, weights);
 }
 
 export function exactSlotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
@@ -676,6 +725,7 @@ export function slotDefinitionByKey(slotKey: string): SlotDefinition | null {
 
 const WORTHWHILE_SLOT_SHARE = 0.05;
 const FREE_ON_PATH_SLOT_SHARE = 0.025;
+const DECIMAL_ERROR = 0.000001;
 
 export function slotShare(gain: number, baseline: number): number {
   if (baseline <= 0) {
@@ -684,8 +734,12 @@ export function slotShare(gain: number, baseline: number): number {
   return gain / baseline;
 }
 
+export function isAtLeast(amount: number, bar: number): boolean {
+  return amount >= bar - DECIMAL_ERROR;
+}
+
 export function hasSlotShare(gain: number, baseline: number, share: number): boolean {
-  return gain > 0 && slotShare(gain, baseline) >= share;
+  return gain > 0 && isAtLeast(gain, baseline * share);
 }
 
 export function isWorthwhileGain(gain: number, baseline: number): boolean {
@@ -759,10 +813,10 @@ export function slotsForItem(item: Item, snapshot: Snapshot): SlotDefinition[] {
   });
 }
 
-export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights, ownedSuffixes: RandomSuffix[], partners: WeaponPartners): SlotGain[] {
+export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights, ownedItems: Item[], partners: WeaponPartners): SlotGain[] {
   const gains: SlotGain[] = [];
   for (const slotDefinition of slotsForItem(item, snapshot)) {
-    const variant = bestOwnedSuffixVariant(item, ownedSuffixes, weights, slotDefinition.key);
+    const variant = bestOwnedVariant(item, ownedItems, weights, slotDefinition.key);
     const partnerGain = partnerGainOf(slotDefinition, snapshot, variant, partners);
     if (partnerGain !== null) {
       gains.push({ slotDefinition: slotDefinition, gain: exactSlotGain(slotDefinition, snapshot, variant, weights) + partnerGain, baseline: shareBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights) });

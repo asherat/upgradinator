@@ -3093,6 +3093,91 @@ legend {
   }
 }
 
+#gear-list-choices {
+  margin: 6px 0 8px;
+}
+
+.buy-header,
+.buy-row {
+  grid-template-columns: minmax(0, 1fr) 92px 84px 7rem 32px;
+}
+
+.buy-header {
+  display: grid;
+  gap: 4px 14px;
+  margin-top: 12px;
+  padding: 0 11px 4px 16px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.buy-header span:nth-child(n + 3) {
+  text-align: right;
+}
+
+.buy-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.buy-row {
+  grid-template-areas:
+    "item wear cost gain actions"
+    "notes notes notes notes notes";
+}
+
+.buy-row.is-worn {
+  cursor: default;
+}
+
+.buy-row:target {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.buy-wear {
+  grid-area: wear;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.buy-cost {
+  grid-area: cost;
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  text-align: right;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.buy-enchant-cost {
+  color: var(--muted);
+}
+
+.buy-empty,
+.buy-mail-note {
+  margin: 12px 0 0;
+}
+
+@media (max-width: 760px) {
+  .buy-header,
+  .buy-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 32px;
+  }
+
+  .buy-header span:first-child {
+    display: none;
+  }
+
+  .buy-row {
+    grid-template-areas:
+      "item item item actions"
+      "wear cost gain ."
+      "notes notes notes notes";
+  }
+}
+
 .slot-ghost .item-icon {
   opacity: 0.5;
   border-style: dashed;

@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
-import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { gearQuestieItemIds, itemById, itemsInGame } from "../web/src/item-catalog.ts";
 import { isLevelEstimated, itemUsableLevel } from "../web/src/item-levels.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
@@ -24,6 +24,7 @@ import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, 
 import type { QuestieDetails } from "../web/src/questie.ts";
 
 const LOOKAHEAD_LEVELS = 3;
+const PLAIN_COPY = { bonusIds: [], enchantId: 0 };
 
 function tsmPrice(marketValue: number, minBuyout: number, numAuctions: number): Record<string, number> {
   return { marketValue: marketValue, minBuyout: minBuyout, numAuctions: numAuctions };
@@ -86,8 +87,8 @@ test("a random-suffix item you own is scored as the best suffix you own, else as
   const tiger = { bonusId: 2, name: "of the Tiger", stats: { AGILITY: 13, STRENGTH: 13 } };
   const helmet = sampleItem({ randomSuffixes: [owl, tiger] });
   const weights = { AGILITY: 2, STRENGTH: 2 };
-  assert.equal(bestOwnedSuffixVariant(helmet, [owl], weights, "HEAD").name, "Sample of the Owl");
-  assert.equal(bestOwnedSuffixVariant(helmet, [], weights, "HEAD").name, "Sample of the Tiger");
+  assert.equal(bestOwnedVariant(helmet, [itemWithSuffix(helmet, owl)], weights, "HEAD").name, "Sample of the Owl");
+  assert.equal(bestOwnedVariant(helmet, [], weights, "HEAD").name, "Sample of the Tiger");
 });
 
 test("every spec preset weighs the stat its gain badge counts in at exactly 1", function everyPresetWeighsItsUnit() {
@@ -628,6 +629,19 @@ test("imported settings get a sane lookahead and gold limit", function validates
   assert.equal(clampedLookahead("-3"), 3);
 });
 
+test("a plan's pick with a bad enchant is kept without it, and a good one keeps its enchant", function dropsBadEnchant() {
+  resetPlanner();
+  const picks = [{ itemId: 1, enchantId: 66 }, { itemId: 2, enchantId: "66" }, { itemId: 3, enchantId: -1 }, { itemId: 4, enchantId: 1.5 }, { itemId: 5, enchantId: null }, { itemId: 6, suffixName: "of the Owl" }];
+  const settings = validatedSettings({ characters: [{ slug: "a", displayName: "A", plans: { "druid-feral-cat": { FEET: picks, HEAD: { itemId: 7, enchantId: 0 } } } }] });
+  assert.ok(settings);
+  assert.deepEqual(settings.characters[0].plans, {
+    "druid-feral-cat": {
+      FEET: [{ itemId: 1, enchantId: 66 }, { itemId: 2 }, { itemId: 3 }, { itemId: 4 }, { itemId: 5 }, { itemId: 6, suffixName: "of the Owl" }],
+      HEAD: [{ itemId: 7 }]
+    }
+  });
+});
+
 test("imported settings that skip or route through a split instance name its parts", function renamesImportedInstances() {
   const { state } = resetPlanner();
   const settings = validatedSettings({
@@ -1040,6 +1054,9 @@ test("upgrades under 5% of the item they replace are not suggested, however big 
   assert.equal(isWorthwhileGain(worn * 0.049, worn), false);
   assert.equal(isWorthwhileGain(worn * 0.051, worn), true);
   assert.equal(isWorthwhileGain(0.1, 0), true);
+  assert.ok(0.6 / 12 < 0.05 && 12.6 - 12 < 0.6);
+  assert.equal(isWorthwhileGain(12.6 - 12, 12), true, "exactly 5%, whatever the division makes of it");
+  assert.equal(isWorthwhileGain(0.08, 2), false, "4%, though 0.08 rounds to 0.1");
   const names = rankedCandidatesForSlot(slotOf("LEGS"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName);
   assert.deepEqual(names, ["Real Legs"]);
   assert.equal(isUpgradeForAnySpec(tinyLegs, character, snapshot, LOOKAHEAD_LEVELS, state), false);
@@ -1274,8 +1291,8 @@ test("gear an alt on your side holds unbound in its bags or bank counts as free,
   snapshot.faction = "Horde";
   state.inventory = inventoryOf([
     inventoryCharacter("Test Hero", { bags: { 144: 1 } }),
-    inventoryCharacter("Bank Alt", { bank: { 141: 1, 142: 1 }, mail: { 143: 1 }, unboundGear: { bags: { 144: [[]] }, bank: { 141: [[]] } } }),
-    inventoryCharacter("Ally Twink", { faction: "Alliance", bags: { 143: 1 }, unboundGear: { bags: { 143: [[]] }, bank: {} } })
+    inventoryCharacter("Bank Alt", { bank: { 141: 1, 142: 1 }, mail: { 143: 1 }, unboundGear: { bags: { 144: [PLAIN_COPY] }, bank: { 141: [PLAIN_COPY] } } }),
+    inventoryCharacter("Ally Twink", { faction: "Alliance", bags: { 143: 1 }, unboundGear: { bags: { 143: [PLAIN_COPY] }, bank: {} } })
   ]);
   function owned(item: Item): ItemSource[] {
     return sourcesForCharacter(item, snapshot, character, state).filter(isOwnedSource);
@@ -1304,7 +1321,7 @@ test("one weapon you have is suggested for one hand, two of them or one you can 
   assert.deepEqual(hands(), ["MAIN_HAND"]);
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 }, bank: { 145: 1 } })]);
   assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { unboundGear: { bags: { 145: [[]] }, bank: {} } })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { unboundGear: { bags: { 145: [PLAIN_COPY] }, bank: {} } })]);
   assert.deepEqual(hands(), ["MAIN_HAND"]);
   state.tsm = tsmPrices({ prices: { 145: listed(5000) } });
   assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
@@ -1319,7 +1336,7 @@ test("a random-suffix item on an alt is scored as the suffix that copy has", fun
   const pants = sampleItem({ id: 7431, name: "Twilight Pants", slot: "LEGS", binding: "ON_EQUIP", stats: {}, randomSuffixes: suffixes, sources: [] });
   const { character, snapshot, state } = resetPlanner([pants]);
   snapshot.faction = "Horde";
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { bank: { 7431: 1 }, unboundGear: { bags: {}, bank: { 7431: [[12760]] } } })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { bank: { 7431: 1 }, unboundGear: { bags: {}, bank: { 7431: [{ bonusIds: [12760], enchantId: 0 }] } } })]);
   const legs = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
   assert.ok(legs);
   assert.equal(legs.best.item.name, "Twilight Pants of the Owl");
@@ -1347,7 +1364,7 @@ test("a random-suffix item you have is scored as the best suffix you have, and w
   const pants = sampleItem({ id: 7431, name: "Twilight Pants", slot: "LEGS", stats: {}, randomSuffixes: suffixes, sources: [] });
   const { character, snapshot, state } = resetPlanner([pants]);
   snapshot.faction = "Horde";
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 7431: 2 }, gearBonusIds: { 7431: [[12757], [12758]] } })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 7431: 2 }, gearCopies: { bags: { 7431: [{ bonusIds: [12757], enchantId: 0 }, { bonusIds: [12758], enchantId: 0 }] } } })]);
   const legs = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
   assert.ok(legs);
   assert.equal(legs.best.item.name, "Twilight Pants of the Monkey");
@@ -1744,12 +1761,13 @@ test("a proc on armor goes off on your main hand's hits, slowed by its internal 
   window.FOREVER_ITEM_EFFECTS = {};
 });
 
-test("attack and casting speed count as haste rating, 10 rating per 1%, for the specs that use that speed", function countsSpeedAsHaste() {
+test("at level 60 attack and casting speed count as haste rating, 10 rating per 1%, for the specs that use that speed", function countsSpeedAsHaste() {
   const kissText = "Use: Increases your attack speed by 20% for 15 sec. (2 Min Cooldown)";
   const gemText = "Use: Quickens the mind, increasing the Mage's casting speed by 33% for 20 sec. (5 Min Cooldown)";
   const kiss = sampleItem({ id: 183, name: "Kiss of the Spider", slot: "TRINKET", effects: [kissText] });
   const gem = sampleItem({ id: 184, name: "Mind Quickening Gem", slot: "TRINKET", effects: [gemText] });
   const { character, snapshot } = resetPlanner([kiss, gem]);
+  snapshot.level = 60;
   window.FOREVER_ITEM_EFFECTS = {
     183: { [kissText]: { everySeconds: 120, buffs: [{ stat: "ATTACK_SPEED_PERCENT", amount: 20, seconds: 15 }] } },
     184: { [gemText]: { everySeconds: 300, buffs: [{ stat: "CASTING_SPEED_PERCENT", amount: 33, seconds: 20 }] } }
@@ -1770,6 +1788,18 @@ test("attack and casting speed count as haste rating, 10 rating per 1%, for the 
   assert.equal(effectNote(kiss, kissText, { seconds: 0, averageHit: 0 }), " — counted as +2.5% Attack speed (20% Attack speed for 15 sec, every 2 min)");
   assert.equal(effectNote(gem, gemText, { seconds: 0, averageHit: 0 }), " — counted as +2.2% Casting speed (33% Casting speed for 20 sec, every 5 min)");
   window.FOREVER_ITEM_EFFECTS = {};
+});
+
+test("percent speed counts by level: a quarter at 30, while haste rating counts in full", function countsSpeedByLevel() {
+  const { character, snapshot } = resetPlanner();
+  const catHaste = window.GAME_RULES.specPresets["feral-cat"].weights.HASTE_RATING;
+  const mageHaste = window.GAME_RULES.specPresets["mage-fire"].weights.HASTE_RATING;
+  snapshot.level = 30;
+  const cat = weightsForSpec(character, snapshot, "druid-feral-cat");
+  assert.deepEqual([cat.HASTE_RATING, cat.ATTACK_SPEED_PERCENT, cat.MELEE_SPEED_PERCENT], [catHaste, catHaste * 2.5, catHaste * 2.5]);
+  assert.equal(weightsForSpec(character, snapshot, "mage-fire").CASTING_SPEED_PERCENT, mageHaste * 2.5);
+  snapshot.level = 60;
+  assert.equal(weightsForSpec(character, snapshot, "mage-fire").CASTING_SPEED_PERCENT, mageHaste * 10);
 });
 
 test("a trinket's Use: buff counts as its share of the cooldown", function countsUseBuffShare() {

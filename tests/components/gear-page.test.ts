@@ -2,6 +2,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { reactive } from "vue";
 import type { CharacterHeader } from "../../web/src/ui/character-header.ts";
+import { chooseGearList } from "../../web/src/ui/gear-view.ts";
+import { usePageRedraw } from "../../web/src/ui/page-redraw.ts";
 
 const calls = vi.hoisted(function sharedCalls() {
   const lookaheads: string[] = [];
@@ -37,7 +39,7 @@ vi.mock("../../web/src/ui/portrait.ts", function portraitMock() {
 
 const GearPage = (await import("../../web/src/components/GearPage.vue")).default;
 
-const STUBS = { GearPlan: true, MissingDataNotices: true, FolderPermissionNotice: true, NotInterested: true, PlayControls: true, PriorityList: true, RoutePanel: true, SetupSteps: true, SlotColumn: true, UndoNotice: true };
+const STUBS = { BuyList: true, GearPlan: true, MissingDataNotices: true, FolderPermissionNotice: true, NotInterested: true, PlayControls: true, PriorityList: true, RoutePanel: true, SetupSteps: true, SlotColumn: true, UndoNotice: true };
 
 const RENDER_URL = "https://render.example.test/mira-main-raw.png";
 
@@ -68,6 +70,7 @@ beforeEach(function resetCalls() {
   calls.failedPortraits.length = 0;
   shown.header = null;
   shown.lookahead = "3";
+  chooseGearList("upgrades");
 });
 
 function page() {
@@ -161,11 +164,33 @@ test("the levels-ahead number shows the saved value, from 0 to 10, and typing an
   expect(calls.lookaheads).toEqual(["7"]);
 });
 
+test("a switch between the heading and its line shows every upgrade or what to buy and enchant, and ranks again", async function listSwitch() {
+  let redraws = 0;
+  usePageRedraw(function countRedraw() { redraws += 1; });
+  shown.header = headerWithPortrait();
+  const view = page();
+  const section = Array.from(view.find("#priorities").element.children);
+  expect(section.slice(0, 3).map(function nameOf(child) { return child.id || child.tagName.toLowerCase(); })).toEqual(["h2", "gear-list-choices", "p"]);
+  const choices = view.findAll("#gear-list-choices.choices .choice");
+  expect(choices.map(function labelOf(choice) { return choice.text(); })).toEqual(["All upgrades", "Buy and enchant"]);
+  expect((choices[0].find("input").element as HTMLInputElement).checked).toBe(true);
+  expect(view.find("#priority-list").exists()).toBe(true);
+  expect(view.find("buy-list-stub").exists()).toBe(false);
+  await choices[1].find("input").trigger("change");
+  expect(redraws).toBe(1);
+  expect(view.find("#priority-list").exists()).toBe(false);
+  expect(view.find("buy-list-stub").exists()).toBe(true);
+  await view.find("#gear-list-choices input[value='upgrades']").trigger("change");
+  expect(redraws).toBe(2);
+  expect(view.find("#priority-list").exists()).toBe(true);
+  expect(view.find("buy-list-stub").exists()).toBe(false);
+});
+
 test("the upgrades section holds the notices, the list, the undo line that sticks to the window's bottom, and the hidden items in that order", function prioritiesSection() {
   shown.header = headerWithPortrait();
   const view = page();
   expect(view.find("#priorities h2").text()).toBe("What to get next");
-  const children = Array.from(view.find("#priorities").element.children).slice(2);
+  const children = Array.from(view.find("#priorities").element.children).slice(3);
   expect(children.map(function nameOf(child) { return child.id || child.tagName.toLowerCase(); })).toEqual(["folder-permission-notice-stub", "missing-data-notices-stub", "priority-list", "undo-notice", "not-interested"]);
   expect(view.find("#undo-notice undo-notice-stub").exists()).toBe(true);
   expect(view.find("ol#priority-list priority-list-stub").exists()).toBe(true);

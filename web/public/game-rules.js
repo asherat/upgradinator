@@ -192,7 +192,7 @@ window.GAME_RULES = {
   statLabels: {
     STRENGTH: "Strength", AGILITY: "Agility", STAMINA: "Stamina", INTELLECT: "Intellect", SPIRIT: "Spirit",
     ATTACK_POWER: "Attack power", FERAL_ATTACK_POWER: "Feral attack power", CRIT_RATING: "Crit",
-    HIT_RATING: "Hit", SPELL_POWER: "Spell power", SPELL_DAMAGE_DONE: "Spell damage",
+    HIT_RATING: "Hit", RANGED_HIT_RATING: "Ranged hit", SPELL_POWER: "Spell power", SPELL_DAMAGE_DONE: "Spell damage",
     SPELL_HEALING_DONE: "Healing", MANA_REGENERATION: "Mana per 5 sec", EXTRA_ARMOR: "Bonus armor",
     DODGE_RATING: "Dodge", PARRY_RATING: "Parry", DEFENSE_SKILL_RATING: "Defense", BLOCK_RATING: "Block",
     ATTACK_SPEED_PERCENT: "Attack speed", MELEE_SPEED_PERCENT: "Melee attack speed", RANGED_SPEED_PERCENT: "Ranged attack speed", CASTING_SPEED_PERCENT: "Casting speed",

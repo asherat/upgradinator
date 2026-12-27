@@ -12,6 +12,7 @@ import { favorNote, learningTitle, patternText } from "./craft-pattern.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { setBreakOf } from "../item-sets.ts";
+import { enchantIsCounted, enchantText } from "../enchants.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
@@ -222,6 +223,20 @@ function effectLines(item: Item, mainHand: Swing): TooltipLine[] {
   });
 }
 
+function enchantNote(item: Item): string {
+  if (enchantIsCounted(item)) {
+    return " — counted";
+  }
+  return " — not counted";
+}
+
+function enchantLines(item: Item): TooltipLine[] {
+  if (!item.enchantId) {
+    return [];
+  }
+  return [{ className: "tooltip-enchant", text: "Enchanted: " + enchantText(item.enchantId) + enchantNote(item) }];
+}
+
 export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Tooltip {
   const lines: TooltipLine[] = [];
   if (item.weapon) {
@@ -230,10 +245,7 @@ export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Too
   for (const statKey of Object.keys(item.stats || {})) {
     lines.push({ className: "", text: "+" + item.stats[statKey] + " " + statLabel(statKey) });
   }
-  lines.push(...effectLines(item, mainHand));
-  for (const enchantment of item.enchantments || []) {
-    lines.push({ className: "tooltip-enchant", text: enchantment });
-  }
+  lines.push(...effectLines(item, mainHand), ...enchantLines(item));
   return { title: item.name, titleClass: qualityClass(item.quality), subtitle: withItemType(slotLabel, item), lines: lines };
 }
 
@@ -266,7 +278,7 @@ export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snap
       lines.push({ className: "tooltip-worse", text: "−" + currentStats[statKey] + " " + statLabel(statKey) + " (lost)" });
     }
   }
-  lines.push(...effectLines(upgradeItem, mainHandSwing(snapshot)));
+  lines.push(...effectLines(upgradeItem, mainHandSwing(snapshot)), ...enchantLines(upgradeItem));
   return { title: upgradeItem.name, titleClass: qualityClass(upgradeItem.quality), subtitle: subtitle, lines: lines };
 }
 

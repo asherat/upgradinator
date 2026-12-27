@@ -35,5 +35,6 @@ function remove(): void {
     <ul v-else-if="view.sourceLine" class="sources"><SourceLine :source="view.sourceLine" /></ul>
     <div v-if="view.price !== null" class="plan-entry-price">{{ view.priceLabel }}<MoneyAmount :copper="view.price" /></div>
     <div v-if="view.unknownText" class="muted">{{ view.unknownText }}</div>
+    <div v-if="view.enchant" class="plan-entry-enchant" :title="view.enchant.materials">{{ view.enchant.text }}<MoneyAmount v-if="view.enchant.price !== null" :copper="view.enchant.price" /></div>
   </li>
 </template>

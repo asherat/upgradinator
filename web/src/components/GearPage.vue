@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import "../legacy.ts";
+import BuyList from "./BuyList.vue";
+import ChoiceGroup from "./ChoiceGroup.vue";
 import GearPlan from "./GearPlan.vue";
 import MissingDataNotices from "./MissingDataNotices.vue";
 import FolderPermissionNotice from "./FolderPermissionNotice.vue";
@@ -15,9 +17,14 @@ import { MAX_LOOKAHEAD_LEVELS } from "../state.ts";
 import { changeLookahead } from "../ui/play-controls.ts";
 import { portraitFailed } from "../ui/portrait.ts";
 import { gearPageView } from "../ui/character-header.ts";
+import { chooseGearList, gearListView } from "../ui/gear-view.ts";
 
 const view = computed(function pageView() {
   return gearPageView();
+});
+
+const list = computed(function listView() {
+  return gearListView();
 });
 
 function portraitMissing(): void {
@@ -65,10 +72,12 @@ function lookaheadChanged(event: Event): void {
 
       <section id="priorities" :hidden="view.isWaiting">
         <h2>What to get next</h2>
-        <p class="muted">Biggest gain first, within <input id="lookahead-input" class="inline-number" type="number" min="0" :max="MAX_LOOKAHEAD_LEVELS" step="1" inputmode="numeric" aria-label="Levels above you" :value="view.lookahead" @change="lookaheadChanged"> levels of you. Click one to add it to your plan.</p>
+        <div id="gear-list-choices" class="choices" role="group" aria-label="Upgrades to show"><ChoiceGroup name="gear-list" :group="list.choices" @choose="chooseGearList" /></div>
+        <p class="muted">Biggest gain first, within <input id="lookahead-input" class="inline-number" type="number" min="0" :max="MAX_LOOKAHEAD_LEVELS" step="1" inputmode="numeric" aria-label="Levels above you" :value="view.lookahead" @change="lookaheadChanged"> levels of you. {{ list.hint }}</p>
         <FolderPermissionNotice />
         <MissingDataNotices />
-        <ol id="priority-list" class="priority-list"><PriorityList /></ol>
+        <BuyList v-if="list.showsBuys" />
+        <ol v-else id="priority-list" class="priority-list"><PriorityList /></ol>
         <div id="undo-notice"><UndoNotice /></div>
         <div id="not-interested"><NotInterested /></div>
       </section>

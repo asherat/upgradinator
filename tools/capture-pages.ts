@@ -34,6 +34,7 @@ export const FOLDER_FILES = [
   "Interface/AddOns/TradeSkillMaster/LibTSMData/Item/NonDisenchantable.lua"
 ];
 export const MADE_UP_SAVE: Record<string, string> = { "WTF/Account/Account1/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save.lua"), "utf8") };
+const ENCHANTER_SAVE: Record<string, string> = { "WTF/Account/Account2/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save-enchanter.lua"), "utf8") };
 
 function pageHtml(): string {
   return document.body.innerHTML.replace(/ data-v-[a-z0-9]+=""/g, "");
@@ -92,7 +93,23 @@ async function craftingPage(visit: Visit): Promise<void> {
   await capture(visit, "09-crafting-list");
 }
 
-const PAGE_STEPS = [gearPage, professionsPage, craftingPage];
+async function buyAndEnchantList(visit: Visit): Promise<void> {
+  const page = visit.page;
+  await page.goto(visit.origin + "/index.html");
+  await page.locator("#character-name").waitFor({ timeout: LOAD_TIMEOUT });
+  const listChoice = page.getByRole("radio", { name: "Buy and enchant" });
+  if (await listChoice.count() === 0) {
+    return;
+  }
+  await page.evaluate(seedWowFolder, folderSeed(ENCHANTER_SAVE, []));
+  await page.reload();
+  await page.locator("#character-name").waitFor({ timeout: LOAD_TIMEOUT });
+  await listChoice.check();
+  await page.locator("#buy-list .buy-row").first().waitFor({ timeout: LOAD_TIMEOUT });
+  await capture(visit, "10-gear-buy-and-enchant");
+}
+
+const PAGE_STEPS = [gearPage, professionsPage, craftingPage, buyAndEnchantList];
 
 export function folderFileOf(wowFolder: string): (relative: string) => string | null {
   return function folderFile(relative: string): string | null {

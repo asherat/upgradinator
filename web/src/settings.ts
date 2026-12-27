@@ -27,16 +27,30 @@ function isSavedRoute(route: unknown): boolean {
   return isObject(route) && Array.isArray(route.legs) && route.legs.every(isSavedLeg) && (route.startLevel === null || route.startLevel === undefined || isNumber(route.startLevel));
 }
 
-function isPlanPick(pick: unknown): boolean {
+function isPlanPick(pick: unknown): pick is Record<string, unknown> {
   return isObject(pick) && isNumber(pick.itemId);
+}
+
+function isEnchantId(value: unknown): boolean {
+  return Number.isInteger(value) && Number(value) > 0;
+}
+
+function withoutBadValues(pick: Record<string, unknown>): Record<string, unknown> {
+  if (pick.enchantId !== undefined && !isEnchantId(pick.enchantId)) {
+    delete pick.enchantId;
+  }
+  if (pick.toBuy !== undefined && pick.toBuy !== true) {
+    delete pick.toBuy;
+  }
+  return pick;
 }
 
 function validatedPicks(picks: unknown): unknown[] | null {
   if (Array.isArray(picks)) {
-    return picks.filter(isPlanPick);
+    return picks.filter(isPlanPick).map(withoutBadValues);
   }
   if (isPlanPick(picks)) {
-    return [picks];
+    return [withoutBadValues(picks)];
   }
   return null;
 }
