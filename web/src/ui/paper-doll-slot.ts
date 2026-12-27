@@ -1,6 +1,6 @@
 import "../legacy.ts";
 import { mainHandSwing } from "../scoring.ts";
-import type { Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
+import type { Candidate, Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { characterPlan } from "./gear-plan.ts";
 import { pickedItem, slotPicks } from "../plan-pruning.ts";
 import { comparisonTooltip, itemTooltip, slotGainBadge } from "./upgrade-card.ts";
@@ -39,12 +39,19 @@ function firstPickedItem(character: Character, slotKey: string): Item | null {
   return pickedItem(picks[0]);
 }
 
+function bestLabel(best: Candidate): string {
+  if (best.buy !== undefined && best.buy.worn) {
+    return "Best enchant";
+  }
+  return "Best upgrade";
+}
+
 function slotUpgradeTooltip(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, picked: Item | null, options: UpgradeOptions | null): SlotUpgradeTooltip | null {
   if (picked !== null) {
     return { label: "In your plan", tooltip: comparisonTooltip(slotDefinition, snapshot, character, { item: picked, availableLevel: 0, routeLeg: null, gain: 0 }) };
   }
   if (options !== null) {
-    return { label: "Best upgrade", tooltip: comparisonTooltip(slotDefinition, snapshot, character, options.best) };
+    return { label: bestLabel(options.best), tooltip: comparisonTooltip(slotDefinition, snapshot, character, options.best) };
   }
   return null;
 }

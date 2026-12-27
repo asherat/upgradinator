@@ -1,0 +1,125 @@
+import "./legacy.ts";
+import { isBoundWhenGot } from "./craft-access.ts";
+import type { GearCopy } from "./crafting-plan.ts";
+import { ownedGearCopies, suffixesOfBonusIds } from "./owned-gear.ts";
+import { addStat, effectValue, itemWithSuffix } from "./scoring.ts";
+import type { Character, CountedEffect, EnchantEffect, EnchantFit, FolderData, Item, Snapshot, Stats, Swing } from "./types.ts";
+
+const NO_MAIN_HAND: Swing = { seconds: 0, averageHit: 0 };
+const UNKNOWN_ENCHANT = "an unknown enchant";
+
+export interface OwnedVariant {
+  item: Item;
+  isBound: boolean;
+}
+
+function enchantEffect(enchantId: number): EnchantEffect | null {
+  return window.FOREVER_ENCHANTS?.effects[enchantId] || null;
+}
+
+export function enchantText(enchantId: number): string {
+  const effect = enchantEffect(enchantId);
+  if (effect === null) {
+    return UNKNOWN_ENCHANT;
+  }
+  return effect.text;
+}
+
+export function enchantIsCounted(enchantId: number): boolean {
+  const effect = enchantEffect(enchantId);
+  return effect !== null && Boolean(effect.stats || effect.armor || effect.weaponDamage || effect.proc);
+}
+
+export function fitsEnchant(fits: EnchantFit[], item: Item): boolean {
+  return fits.some(function takesItem(fit) {
+    return fit.slots.indexOf(item.slot) !== -1 && (fit.subclasses === undefined || fit.subclasses.indexOf(item.itemSubclass) !== -1);
+  });
+}
+
+export function canBeEnchanted(item: Item): boolean {
+  return (window.FOREVER_ENCHANTS?.fits || []).some(function hasEnchant(fits) {
+    return fitsEnchant(fits, item);
+  });
+}
+
+export function withoutEnchant(item: Item): Item {
+  return item.unenchanted || item;
+}
+
+function addStats(item: Item, stats: Stats): void {
+  for (const statKey of Object.keys(stats)) {
+    addStat(item.stats, statKey, stats[statKey]);
+  }
+}
+
+function addWeaponDamage(item: Item, amount: number): void {
+  const weapon = item.weapon;
+  if (weapon === undefined || !weapon.speed) {
+    return;
+  }
+  item.weapon = {
+    minimumDamage: (weapon.minimumDamage || 0) + amount,
+    maximumDamage: (weapon.maximumDamage || 0) + amount,
+    speed: weapon.speed,
+    damagePerSecond: weapon.damagePerSecond + amount / weapon.speed
+  };
+}
+
+function addProc(item: Item, proc: CountedEffect): void {
+  const value = effectValue(proc, item, NO_MAIN_HAND);
+  addStats(item, value.stats);
+  if (item.weapon) {
+    item.weapon = Object.assign({}, item.weapon, { damagePerSecond: item.weapon.damagePerSecond + value.damagePerSecond });
+  }
+}
+
+function addEnchant(item: Item, effect: EnchantEffect): void {
+  addStats(item, effect.stats || {});
+  if (effect.armor) {
+    item.armor = (item.armor || 0) + effect.armor;
+  }
+  if (effect.weaponDamage) {
+    addWeaponDamage(item, effect.weaponDamage);
+  }
+  if (effect.proc) {
+    addProc(item, effect.proc);
+  }
+}
+
+export function withEnchant(item: Item, enchantId: number): Item {
+  const bare = withoutEnchant(item);
+  if (enchantId === 0) {
+    return bare;
+  }
+  const enchanted: Item = Object.assign({}, bare, { enchantId: enchantId, unenchanted: bare, stats: Object.assign({}, bare.stats) });
+  const effect = enchantEffect(enchantId);
+  if (effect !== null) {
+    addEnchant(enchanted, effect);
+  }
+  return enchanted;
+}
+
+export function itemOfCopy(item: Item, copy: GearCopy): Item {
+  const suffix = suffixesOfBonusIds(item, copy.bonusIds)[0];
+  if (suffix === undefined) {
+    return withEnchant(item, copy.enchantId);
+  }
+  return withEnchant(itemWithSuffix(item, suffix), copy.enchantId);
+}
+
+export function ownedVariants(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): OwnedVariant[] {
+  const variants: OwnedVariant[] = [];
+  for (const copy of ownedGearCopies(item, snapshot, character, folder)) {
+    const variant = itemOfCopy(item, copy);
+    if (!item.randomSuffixes || variant.suffix) {
+      variants.push({ item: variant, isBound: copy.isBound || isBoundWhenGot(item) });
+    }
+  }
+  return variants;
+}
+
+export function ownedItems(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Item[] {
+  return ownedVariants(item, snapshot, character, folder).map(function itemOf(variant) {
+    return variant.item;
+  });
+}

@@ -1,10 +1,19 @@
+import { enchantText } from "../enchants.ts";
+import type { PlannedEnchant } from "../plan-enchants.ts";
 import type { CraftSource, ItemSource } from "../types.ts";
 import { namesPattern } from "./craft-pattern.ts";
+import { enchantLineText, materialsText } from "./enchant-line.ts";
 import type { PlanEntry } from "./gear-plan.ts";
 
 interface EntryQuest {
   questId: number;
   name: string;
+}
+
+interface EntryEnchant {
+  text: string;
+  price: number | null;
+  materials: string | undefined;
 }
 
 interface PlanEntryView {
@@ -16,6 +25,7 @@ interface PlanEntryView {
   priceLabel: string;
   price: number | null;
   unknownText: string;
+  enchant: EntryEnchant | null;
 }
 
 function entryQuest(entry: PlanEntry): EntryQuest | null {
@@ -37,6 +47,9 @@ function entrySourceLine(entry: PlanEntry): ItemSource | null {
 }
 
 function entryPriceLabel(entry: PlanEntry): string {
+  if (entry.kind === "auction" && entry.item.suffix) {
+    return "Auction house: from ";
+  }
   if (entry.kind === "auction") {
     return "Auction house: ";
   }
@@ -66,6 +79,16 @@ function entryUnknownText(entry: PlanEntry): string {
   return "";
 }
 
+function entryEnchant(planned: PlannedEnchant | null): EntryEnchant | null {
+  if (planned === null) {
+    return null;
+  }
+  if (planned.choice === null) {
+    return { text: "+ " + enchantText(planned.enchantId), price: null, materials: undefined };
+  }
+  return { text: enchantLineText(planned.choice) + ": ", price: planned.choice.cost, materials: materialsText(planned.choice) || undefined };
+}
+
 function planEntryClassName(entry: PlanEntry): string {
   if (entry.offPathNote) {
     return "plan-entry plan-entry-off-path";
@@ -82,6 +105,7 @@ export function planEntryView(entry: PlanEntry): PlanEntryView {
     sourceLine: entrySourceLine(entry),
     priceLabel: entryPriceLabel(entry),
     price: shownPrice(entry),
-    unknownText: entryUnknownText(entry)
+    unknownText: entryUnknownText(entry),
+    enchant: entryEnchant(entry.enchant)
   };
 }

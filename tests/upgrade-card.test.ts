@@ -4,6 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { candidateOf, listed, questieDetails, sampleItem, slotOf, tsmPrices } from "./helpers/fixtures.ts";
 import type { CraftSource, Item, Swing } from "../web/src/types.ts";
 import { comparisonTooltip, creatureLevelText, creatureRankText, describeSource, effectNote, gainView, itemTooltip, joinDetails, missingReputationText, offPathText, optionSubtitle, questLevelText, questPrefix, routeBadge, rowPrices, slotGainBadge, sourcePlace } from "../web/src/ui/upgrade-card.ts";
+import { withEnchant } from "../web/src/enchants.ts";
 import { statLabel } from "../web/src/ui/tooltip.ts";
 import type { TooltipLine } from "../web/src/ui/tooltip.ts";
 
@@ -161,25 +162,39 @@ test("an armor proc in the comparison tooltip goes off on the main hand you wear
   window.FOREVER_ITEM_EFFECTS = {};
 });
 
-test("the tooltip of a worn item lists its damage, stats, effects and enchantments", function wornItemTooltip() {
-  const mace = sampleItem({ id: 20, name: "Runed Mace", quality: "RARE", slot: "WEAPONMAINHAND", itemClass: "Weapon", itemSubclass: "Mace", weapon: { damagePerSecond: 31.4 }, stats: { STRENGTH: 7, HIT_RATING: 10 }, effects: ["Equip: Improves your chance to hit by 1%."], enchantments: ["Crusader"] });
+test("the tooltip of a worn item lists its damage, stats, effects and enchant", function wornItemTooltip() {
+  const mace = sampleItem({ id: 20, name: "Runed Mace", quality: "RARE", slot: "WEAPONMAINHAND", itemClass: "Weapon", itemSubclass: "Mace", weapon: { damagePerSecond: 31.4 }, stats: { STRENGTH: 7, HIT_RATING: 10 }, effects: ["Equip: Improves your chance to hit by 1%."] });
   resetPlanner([mace]);
+  window.FOREVER_ENCHANTS = { effects: { 5: { text: "Strength +4", stats: { STRENGTH: 4 } }, 6: { text: "Fishing +5" } }, recipes: {}, items: {}, fits: [] };
   window.FOREVER_ITEM_EFFECTS = { 20: { "Equip: Improves your chance to hit by 1%.": { inStats: true } } };
-  assert.deepEqual(itemTooltip(mace, "Main hand", NO_SWING), {
+  assert.deepEqual(itemTooltip(withEnchant(mace, 5), "Main hand", NO_SWING), {
     title: "Runed Mace",
     titleClass: "quality-rare",
     subtitle: "Main hand · Mace",
     lines: [
       { className: "", text: "31.4 damage per second" },
-      { className: "", text: "+7 Strength" },
+      { className: "", text: "+11 Strength" },
       { className: "", text: "+10 Hit" },
       { className: "tooltip-effect", text: "Equip: Improves your chance to hit by 1%. — counted in the stats above" },
-      { className: "tooltip-enchant", text: "Crusader" }
+      { className: "tooltip-enchant", text: "Enchanted: Strength +4 — counted in the stats above" }
     ]
   });
+  assert.equal(itemTooltip(withEnchant(mace, 6), "Main hand", NO_SWING).lines[4].text, "Enchanted: Fishing +5 — not counted");
+  assert.equal(itemTooltip(withEnchant(mace, 7), "Main hand", NO_SWING).lines[4].text, "Enchanted: an unknown enchant — not counted");
   const pendant = sampleItem({ id: 21, name: "Plain Pendant", quality: "COMMON", slot: "NECK", itemSubclass: "", stats: {}, effects: [] });
   assert.deepEqual(itemTooltip(pendant, "Neck", NO_SWING), { title: "Plain Pendant", titleClass: "quality-common", subtitle: "Neck", lines: [] });
   window.FOREVER_ITEM_EFFECTS = {};
+});
+
+test("the comparison tooltip counts the enchant of an upgrade and names it last", function comparisonNamesEnchant() {
+  const gloves = sampleItem({ id: 182, name: "Quick Gloves", slot: "HAND", stats: { AGILITY: 5 }, effects: ["Equip: Something odd."] });
+  const { character, snapshot } = resetPlanner([gloves]);
+  window.FOREVER_ENCHANTS = { effects: { 5: { text: "Agility +7", stats: { AGILITY: 7 } } }, recipes: {}, items: {}, fits: [] };
+  assert.deepEqual(lineTexts(comparisonTooltip(slotOf("HANDS"), snapshot, character, candidateOf(withEnchant(gloves, 5))).lines), [
+    ["tooltip-better", "+12 Agility (+12)"],
+    ["tooltip-effect", "Equip: Something odd. — not counted"],
+    ["tooltip-enchant", "Enchanted: Agility +7 — counted in the stats above"]
+  ]);
 });
 
 test("an effect note names a stat bonus that needs no proc, mana from a Use, and cooldowns in seconds or minutes", function effectNotes() {

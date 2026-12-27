@@ -2,6 +2,7 @@ import "../legacy.ts";
 import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
 import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, shareBaseline, slotShare, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
+import { itemById } from "../item-catalog.ts";
 import { isLevelEstimated, itemUsableLevel } from "../item-levels.ts";
 import { meetsReputation, reputationNeedText, reputationRequirementText, unmetLearningReputation } from "../reputations.ts";
 import { averageMaterialCost, cheapestCost, learningPrice } from "../source-costs.ts";
@@ -12,6 +13,7 @@ import { favorNote, learningTitle, patternText } from "./craft-pattern.ts";
 import type { Candidate, Character, CountedEffect, CraftSource, EffectValue, Item, ItemSource, SlotDefinition, Snapshot, Stats, Swing } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { setBreakOf } from "../item-sets.ts";
+import { enchantIsCounted, enchantText } from "../enchants.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
@@ -222,6 +224,20 @@ function effectLines(item: Item, mainHand: Swing): TooltipLine[] {
   });
 }
 
+function enchantNote(enchantId: number): string {
+  if (enchantIsCounted(enchantId)) {
+    return " — counted in the stats above";
+  }
+  return " — not counted";
+}
+
+function enchantLines(item: Item): TooltipLine[] {
+  if (!item.enchantId) {
+    return [];
+  }
+  return [{ className: "tooltip-enchant", text: "Enchanted: " + enchantText(item.enchantId) + enchantNote(item.enchantId) }];
+}
+
 export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Tooltip {
   const lines: TooltipLine[] = [];
   if (item.weapon) {
@@ -230,10 +246,7 @@ export function itemTooltip(item: Item, slotLabel: string, mainHand: Swing): Too
   for (const statKey of Object.keys(item.stats || {})) {
     lines.push({ className: "", text: "+" + item.stats[statKey] + " " + statLabel(statKey) });
   }
-  lines.push(...effectLines(item, mainHand));
-  for (const enchantment of item.enchantments || []) {
-    lines.push({ className: "tooltip-enchant", text: enchantment });
-  }
+  lines.push(...effectLines(item, mainHand), ...enchantLines(item));
   return { title: item.name, titleClass: qualityClass(item.quality), subtitle: withItemType(slotLabel, item), lines: lines };
 }
 
@@ -266,7 +279,7 @@ export function comparisonTooltip(slotDefinition: SlotDefinition, snapshot: Snap
       lines.push({ className: "tooltip-worse", text: "−" + currentStats[statKey] + " " + statLabel(statKey) + " (lost)" });
     }
   }
-  lines.push(...effectLines(upgradeItem, mainHandSwing(snapshot)));
+  lines.push(...effectLines(upgradeItem, mainHandSwing(snapshot)), ...enchantLines(upgradeItem));
   return { title: upgradeItem.name, titleClass: qualityClass(upgradeItem.quality), subtitle: subtitle, lines: lines };
 }
 
@@ -428,7 +441,15 @@ function offPathPlaceText(item: Item, snapshot: Snapshot, character: Character):
   return place + " isn't on your path";
 }
 
+export function isBoughtForItsSuffix(problem: ReachProblem | null, item: Item, character: Character): boolean {
+  const anySuffix = itemById(item.id);
+  return problem !== null && problem.kind !== "reputation" && item.suffix !== undefined && anySuffix !== null && isBuyableOnAuctionHouse(anySuffix, character, state);
+}
+
 export function reachProblemText(problem: ReachProblem | null, item: Item, snapshot: Snapshot, character: Character): string {
+  if (isBoughtForItsSuffix(problem, item, character)) {
+    return "Buy it on the auction house";
+  }
   if (problem !== null && problem.kind === "off-path") {
     const placeText = offPathPlaceText(item, snapshot, character);
     if (placeText !== null) {

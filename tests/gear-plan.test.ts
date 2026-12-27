@@ -3,16 +3,21 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { buildQuestieDetails } from "../web/src/questie.ts";
-import { candidateOf, listed, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { withEnchant } from "../web/src/enchants.ts";
+import { render } from "../web/src/gear.ts";
+import { pickedItem } from "../web/src/plan-pruning.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanGroup } from "../web/src/ui/gear-plan.ts";
 import { planEntryView } from "../web/src/ui/plan-entry.ts";
+import { chooseGearList } from "../web/src/ui/gear-view.ts";
+import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { offPathText } from "../web/src/ui/upgrade-card.ts";
 import { upgradeRows } from "../web/src/ui/upgrade-rows.ts";
 import type { PairedUpgradeRow, SlotUpgradeRow, UpgradeRow } from "../web/src/ui/upgrade-rows.ts";
-import type { Candidate, Item, PairedUpgradeOptions, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
+import type { BuyDetails, Candidate, Item, PairedUpgradeOptions, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 function optionsOf(slotKey: string, best: Item, quicker: Item | null): UpgradeOptions {
   let quickerCandidate: Candidate | null = null;
@@ -23,7 +28,7 @@ function optionsOf(slotKey: string, best: Item, quicker: Item | null): UpgradeOp
 }
 
 function entryPricedAt(price: number | null): PlanEntry {
-  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, offPathNote: "", trainingNote: "", reputationNote: "" };
+  return { key: "entry", slotKey: "HEAD", slotLabel: "Head", item: sampleItem({}), kind: "auction", source: null, price: price, enchant: null, offPathNote: "", trainingNote: "", reputationNote: "" };
 }
 
 function snapshotWithMoney(money: number | null | undefined): Snapshot {
@@ -387,6 +392,57 @@ test("a pick with a better random suffix stays while you wear the same item with
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Wild Cloak of the Tiger"]);
 });
 
+function useStatEnchants(): void {
+  window.FOREVER_ENCHANTS = { effects: { 5: { text: "Agility +7", stats: { AGILITY: 7 } }, 6: { text: "Agility +3", stats: { AGILITY: 3 } } }, recipes: {}, items: {}, fits: [] };
+}
+
+test("a pick remembers its suffix and the enchant it's meant to get, and is the same pick whatever its enchant", function remembersEnchant() {
+  const tigerSuffix: RandomSuffix = { name: "of the Tiger", bonusId: 2, stats: { AGILITY: 12 } };
+  const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK", randomSuffixes: [tigerSuffix] });
+  const belt = sampleItem({ id: 5, name: "Plain Belt", slot: "WAIST", stats: { AGILITY: 5 } });
+  const { character } = resetPlanner([cloak, belt]);
+  useStatEnchants();
+  const tigerCloak = itemWithSuffix(cloak, tigerSuffix);
+  togglePick("BACK", withEnchant(tigerCloak, 5));
+  togglePick("WAIST", withEnchant(belt, 5));
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 3, suffixName: "of the Tiger", enchantId: 5 }], WAIST: [{ itemId: 5, enchantId: 5 }] });
+  assert.equal(isPicked(character, "BACK", tigerCloak), true);
+  assert.equal(isPicked(character, "BACK", withEnchant(tigerCloak, 6)), true);
+  togglePick("WAIST", belt);
+  togglePick("BACK", withEnchant(tigerCloak, 6));
+  assert.deepEqual(characterPlan(character), {});
+  togglePick("WAIST", belt);
+  assert.deepEqual(characterPlan(character), { WAIST: [{ itemId: 5 }] });
+});
+
+test("a pick stands for the item with its enchant, and a bare one for the item itself", function picksEnchantedItem() {
+  const tigerSuffix: RandomSuffix = { name: "of the Tiger", bonusId: 2, stats: { AGILITY: 12 } };
+  const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK", randomSuffixes: [tigerSuffix] });
+  const belt = sampleItem({ id: 5, name: "Plain Belt", slot: "WAIST", stats: { AGILITY: 5 } });
+  resetPlanner([cloak, belt]);
+  useStatEnchants();
+  assert.deepEqual(pickedItem({ itemId: 5, enchantId: 5 })?.stats, { AGILITY: 12 });
+  assert.deepEqual(pickedItem({ itemId: 3, suffixName: "of the Tiger", enchantId: 5 })?.stats, { AGILITY: 19 });
+  assert.equal(pickedItem({ itemId: 5 }), belt);
+  assert.equal(pickedItem({ itemId: 3, suffixName: "of the Moon", enchantId: 5 }), null);
+});
+
+test("Refresh keeps a pick that beats the worn item only with its enchant, and drops it once the worn one is enchanted too", function keepsPickForItsEnchant() {
+  const belt = sampleItem({ id: 5, name: "Plain Belt", slot: "WAIST", stats: { AGILITY: 10 } });
+  const { character, snapshot } = resetPlanner([belt]);
+  useStatEnchants();
+  const wornBelt = sampleItem({ id: 6, name: "Old Belt", slot: "WAIST", stats: { AGILITY: 12 } });
+  snapshot.equipment.WAIST = wornBelt;
+  togglePick("WAIST", withEnchant(belt, 5));
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  assert.deepEqual(characterPlan(character), { WAIST: [{ itemId: 5, enchantId: 5 }] });
+  snapshot.equipment.WAIST = withEnchant(wornBelt, 5);
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Belt"]);
+  snapshot.equipment.WAIST = wornBelt;
+  togglePick("WAIST", belt);
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Belt"]);
+});
+
 test("a ring picked without a suffix, since none helps, counts as equipped with whichever suffix it came", function dropsWornRingOfAnySuffix() {
   const resistance: RandomSuffix = { name: "of Frost Resistance", bonusId: 1, stats: { FROST_RESISTANCE: 17 } };
   const ring = sampleItem({ id: 4, name: "Opal Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 7 }, randomSuffixes: [resistance] });
@@ -613,4 +669,129 @@ test("a pick from a dungeon on your path goes under its leg even when it doesn't
   const groups = planGroups(character, snapshot);
   assert.deepEqual(groups.map(function keyOf(group) { return [group.key, group.title]; }), [["route:The Deadmines:17", "The Deadmines (17–22)"]]);
   assert.deepEqual(groups[0].entries.map(function nameOf(entry) { return entry.item.name; }).sort(), ["Defias Boots", "Defias Helm"]);
+});
+
+const DUST = 10;
+const CLOAK_ENCHANT = 5;
+const CLOAK_RECIPE = 101;
+
+function useCloakEnchant(): void {
+  window.FOREVER_CRAFTING_ITEMS = { [DUST]: { name: "Strange Dust", quality: "COMMON", icon: null } };
+  useRecipes([{ id: CLOAK_RECIPE, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[DUST, 2]] }]);
+  window.FOREVER_ENCHANTS = { effects: { [CLOAK_ENCHANT]: { text: "Agility +7", stats: { AGILITY: 7 } } }, recipes: { [CLOAK_RECIPE]: [CLOAK_ENCHANT, 0] }, items: {}, fits: [[{ slots: ["CLOAK"] }]] };
+}
+
+function enchantBrief(entry: PlanEntry): [string, number | null] | null {
+  const enchant = planEntryView(entry).enchant;
+  if (enchant === null) {
+    return null;
+  }
+  return [enchant.text, enchant.price];
+}
+
+test("a pick's enchant shows its maker and counts in the total until your own copy carries it", function planEnchant() {
+  const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", stats: { AGILITY: 5 } });
+  const { character, snapshot, state } = resetPlanner([cloak]);
+  useCloakEnchant();
+  snapshot.faction = "Horde";
+  state.tsm = tsmPrices({ prices: { 70: listed(49900), [DUST]: listed(500) } });
+  const alt = inventoryCharacter("Mira", { professions: [{ name: "Enchanting", recipeIds: [CLOAK_RECIPE] }] });
+  state.inventory = inventoryOf([alt]);
+  togglePick("BACK", withEnchant(cloak, CLOAK_ENCHANT));
+  function shown(): PlanEntry {
+    forgetAllEntries();
+    return planGroups(character, snapshot)[0].entries[0];
+  }
+  assert.deepEqual([shown().kind, shown().price, enchantBrief(shown())], ["auction", 49900, ["+ Agility +7, by Mira: ", 1000]]);
+  assert.equal(planEntryView(shown()).enchant?.materials, "2 Strange Dust");
+  assert.equal(planCost(planGroups(character, snapshot), snapshot)?.total, 50900);
+  state.inventory = inventoryOf([alt, inventoryCharacter("Test Hero", { bags: { 70: 1 }, gearCopies: { bags: { 70: [{ bonusIds: [], enchantId: 0 }] } }, unboundGear: { bags: {} } })]);
+  assert.deepEqual([shown().kind, shown().price, enchantBrief(shown())], ["owned", null, ["+ Agility +7, by another enchanter: ", 1000]]);
+  assert.equal(planCost(planGroups(character, snapshot), snapshot)?.total, 1000);
+  state.inventory = inventoryOf([alt, inventoryCharacter("Test Hero", { bags: { 70: 1 }, gearCopies: { bags: { 70: [{ bonusIds: [], enchantId: CLOAK_ENCHANT }] } } })]);
+  assert.equal(enchantBrief(shown()), null);
+  assert.equal(planCost(planGroups(character, snapshot), snapshot), null);
+});
+
+test("a pick whose enchant can't be priced now still names it, and one without an enchant says nothing", function unpricedPlanEnchant() {
+  const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth" });
+  const { character, snapshot } = resetPlanner([cloak]);
+  useCloakEnchant();
+  togglePick("BACK", withEnchant(cloak, CLOAK_ENCHANT));
+  assert.deepEqual(enchantBrief(planGroups(character, snapshot)[0].entries[0]), ["+ Agility +7", null]);
+  togglePick("BACK", cloak);
+  togglePick("BACK", cloak);
+  assert.equal(enchantBrief(planGroups(character, snapshot)[0].entries[0]), null);
+});
+
+function buyOptionsOf(slotKey: string, item: Item, worn: boolean): UpgradeOptions {
+  const options = optionsOf(slotKey, item, null);
+  const buy: BuyDetails = { enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: worn };
+  options.best.buy = buy;
+  return options;
+}
+
+test("filling the plan from the buy list skips the gear you already wear", function skipsWornRows() {
+  const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK" });
+  const belt = sampleItem({ id: 71, name: "Plain Belt", slot: "WAIST" });
+  const { character, state } = resetPlanner([cloak, belt]);
+  useCloakEnchant();
+  state.upgradeOptions = [buyOptionsOf("WAIST", belt, true), buyOptionsOf("BACK", withEnchant(cloak, CLOAK_ENCHANT), false)];
+  addBestUpgrades();
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 70, enchantId: CLOAK_ENCHANT }] });
+});
+
+test("a change to the plan ranks the buy list again, which counts your picks, and not the list of all upgrades", function rerankOnPick() {
+  const helm = sampleItem({ id: 1, name: "Helm A" });
+  resetPlanner([helm]);
+  let redraws = 0;
+  usePageRedraw(function countRedraw() { redraws += 1; });
+  togglePick("HEAD", helm);
+  assert.equal(redraws, 0);
+  chooseGearList("buys");
+  assert.equal(redraws, 1);
+  removePick("HEAD", helm);
+  togglePick("HEAD", helm);
+  emptyPlan();
+  undoEmptyPlan();
+  assert.equal(redraws, 5);
+  chooseGearList("upgrades");
+  togglePick("HEAD", helm);
+  assert.equal(redraws, 6);
+});
+
+test("a random-suffix pick for sale is bought at the cheapest version's price, unless that's over your gold limit or you have it", function boughtSuffixPick() {
+  const monkeySuffix: RandomSuffix = { name: "of the Monkey", bonusId: 7001, stats: { AGILITY: 3 } };
+  const tigerSuffix: RandomSuffix = { name: "of the Tiger", bonusId: 7002, stats: { STRENGTH: 3 } };
+  const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK", randomSuffixes: [monkeySuffix, tigerSuffix] });
+  const { character, snapshot, state } = resetPlanner([cloak]);
+  snapshot.faction = "Horde";
+  state.tsm = tsmPrices({ prices: { 3: listed(4500) } });
+  const tiger = itemWithSuffix(cloak, tigerSuffix);
+  togglePick("BACK", tiger);
+  const group = planGroups(character, snapshot)[0];
+  assert.equal(group.title, "Buy on the auction house");
+  assert.deepEqual([group.entries[0].kind, group.entries[0].price, group.entries[0].offPathNote], ["auction", 4500, ""]);
+  assert.equal(planEntryView(group.entries[0]).priceLabel, "Auction house: from ");
+  assert.equal(offPathText(tiger, snapshot, character), "Buy it on the auction house");
+  character.maxGoldPerUpgrade = 0;
+  forgetAllEntries();
+  const tooExpensive = planGroups(character, snapshot)[0];
+  assert.deepEqual([tooExpensive.title, tooExpensive.entries[0].offPathNote], ["Other", "No longer obtainable"]);
+  character.maxGoldPerUpgrade = undefined;
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 3: 1 }, gearCopies: { bags: { 3: [{ bonusIds: [tigerSuffix.bonusId], enchantId: 0 }] } } })]);
+  forgetAllEntries();
+  assert.equal(planGroups(character, snapshot)[0].title, "You have it");
+});
+
+test("the page ranks the list the switch shows: buying lists gear only the auction house sells for its price", function ranksShownList() {
+  const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", stats: { AGILITY: 5 } });
+  const { state } = resetPlanner([cloak]);
+  state.tsm = tsmPrices({ prices: { 70: listed(4500) } });
+  usePageRedraw(render);
+  chooseGearList("buys");
+  assert.equal(state.upgradesBySlot.BACK.best.buy?.itemCost, 4500);
+  chooseGearList("upgrades");
+  assert.equal(state.upgradesBySlot.BACK.best.item.name, "Sentry Cloak");
+  assert.equal(state.upgradesBySlot.BACK.best.buy, undefined);
 });

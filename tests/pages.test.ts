@@ -131,6 +131,7 @@ const PAGE_ENTRIES: Record<string, string> = { "index.html": "main.ts", "craftin
 const GEAR_ONLY_DATA: Record<string, string> = {
   FOREVER_BOSS_DROPS: "it names the bosses of gear drops",
   FOREVER_ELITE_QUEST_IDS: "only gear quests check it",
+  FOREVER_ENCHANTS: "only gear scores count enchants",
   FOREVER_FAVOR_ITEMS: "only gear crafts check whether their pattern costs Merchant's Favor",
   FOREVER_ITEM_EFFECTS: "only gear scores count effects"
 };

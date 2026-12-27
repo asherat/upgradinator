@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { isValuedEnchant } from "./build-enchants.ts";
 import { DATA_DIRECTORY, dataGlobal } from "./public-data.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
-import type { Item } from "../web/src/types.ts";
+import type { EnchantData, Item } from "../web/src/types.ts";
 
 export interface GameData {
   items: Item[];
@@ -175,10 +176,22 @@ function dungeonQuestCount(dungeons: unknown): number {
   return count;
 }
 
+function enchantCount(enchants: unknown): number {
+  return keyCount((enchants as EnchantData).effects);
+}
+
+function valuedEnchantCount(enchants: unknown): number {
+  return Object.values((enchants as EnchantData).effects).filter(isValuedEnchant).length;
+}
+
+function enchantSourceCount(enchants: unknown): number {
+  return keyCount((enchants as EnchantData).recipes) + keyCount((enchants as EnchantData).items);
+}
+
 interface OtherCount {
   name: string;
   fileName: string;
-  global: "FOREVER_ELITE_QUEST_IDS" | "FOREVER_DUNGEONS" | "FOREVER_ZONES" | "FOREVER_RECIPE_LEVELS";
+  global: "FOREVER_ELITE_QUEST_IDS" | "FOREVER_DUNGEONS" | "FOREVER_ZONES" | "FOREVER_RECIPE_LEVELS" | "FOREVER_ENCHANTS";
   count: (data: unknown) => number;
 }
 
@@ -187,10 +200,13 @@ const OTHER_COUNTS: OtherCount[] = [
   { name: "Dungeons", fileName: "dungeons.js", global: "FOREVER_DUNGEONS", count: listLength },
   { name: "Dungeon quests", fileName: "dungeons.js", global: "FOREVER_DUNGEONS", count: dungeonQuestCount },
   { name: "Zones", fileName: "zones.js", global: "FOREVER_ZONES", count: keyCount },
-  { name: "Recipe levels", fileName: "recipe-levels.js", global: "FOREVER_RECIPE_LEVELS", count: keyCount }
+  { name: "Recipe levels", fileName: "recipe-levels.js", global: "FOREVER_RECIPE_LEVELS", count: keyCount },
+  { name: "Enchants", fileName: "enchants.js", global: "FOREVER_ENCHANTS", count: enchantCount },
+  { name: "Enchants with a value", fileName: "enchants.js", global: "FOREVER_ENCHANTS", count: valuedEnchantCount },
+  { name: "Enchanting recipes and kits", fileName: "enchants.js", global: "FOREVER_ENCHANTS", count: enchantSourceCount }
 ];
 
-function otherData(read: (fileName: string) => string | null): Record<string, number> {
+export function otherData(read: (fileName: string) => string | null): Record<string, number> {
   const others: Record<string, number> = {};
   for (const other of OTHER_COUNTS) {
     const text = read(other.fileName);

@@ -19,6 +19,15 @@
 - If QuestieDB or TradeSkillMaster is missing or couldn't be read, a note above the upgrades says what you're missing and where to get it.
 - If Chrome asks again before reading your WoW folder, a note says so on every page: click **Allow**. Choosing "Allow on every visit" in Chrome's prompt stops it asking.
 
+## Buy and enchant
+
+- The switch above the upgrades changes the list to gear you can buy on the auction house within your gold limit, and gear you already have in your bags, bank or mail or on another character of yours, each with the best enchant, armor kit or scope for it.
+- **Wear** shows the levels you'd wear it: "22 to 27" means that at 27 something at least 10% better is on the auction house, in your bags or in your plan. The more a piece costs with its enchant, the longer it has to last: under 1g any time will do, up to 10g at least 3 levels, above that at least 6.
+- The line under the name says who can make the enchant: you, one of your characters, or another enchanter. Its materials' price is under the item's price; hover it to see them. Have it enchanted before you wear the item: once worn, an item can't be mailed to your enchanter.
+- Gear with a random ending, such as "of the Tiger", shows its price as "from": that's the cheapest version's, so search for the full name.
+- When nothing beats what you wear in a slot but a better enchant for it does, the list shows the item you wear with that enchant.
+- Enchants on your gear count in both lists. Hover an item to see its enchant.
+
 ## Leveling path
 
 - Pick the zones you level in. The planner suggests three for your next levels, a Skyborne's own starting zone first; hover one for its notes, dungeons and map. A number like 3↑ says how many of your gear slots that zone would upgrade if you levelled there next, counted the way the upgrade list counts.
@@ -31,6 +40,7 @@
 - Click + on the upgrades you want, as many as you like, or fill the plan with the best upgrade for every slot. Each spec has its own plan, and so do cat and bear.
 - The plan lists your picks by where to get them: what you have, the auction house and crafting first, then each zone of your path with its dungeons, then other places. Gear you could also buy is listed under a zone of your path only if you get it there on the way, and a quest that asks for items you buy lists its reward where you'd buy it when you can. Gear you can buy from a vendor or craft is listed there, unless the auction house is more than 15% cheaper. It adds up what buying it all costs, the items quests ask you to bring included, and when that's more than you have, a red coin shows your gold next to it.
 - Gear in this character's bags, bank or mail shows as "You have it". So does gear another character of yours on the same side holds in its bags or bank, if it isn't bound: it says to mail it. A random-suffix item you have is rated as the suffix you have.
+- A pick from Buy and enchant shows its enchant and who can make it, and the enchant's price counts in the total, until an item you have carries it.
 - A weapon of a type you haven't trained yet says "Train … first": a weapon master teaches it.
 - Picks you've equipped or outgrown drop off by themselves. A ring or trinket stays while it beats either of the two you wear. A pick you can no longer reach (off your path, in a dungeon you skipped, a reputation too far away, a craft or quest that needs a profession, skill or reputation you don't have yet, or nowhere left to get it, like the reward of a quest you've done) stays, marked in red, until you remove it.
 - Hover a place to see it on the game's map, and click a quest giver's coordinates to copy a `/way` command. "Craft all" opens your crafted picks in the [crafting tool](crafting.md).

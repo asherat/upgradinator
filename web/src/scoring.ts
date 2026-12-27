@@ -366,7 +366,7 @@ function procsPerSecond(effect: CountedEffect, swing: Swing): number {
   return perSecond;
 }
 
-function addStat(stats: Stats, statKey: string, amount: number): void {
+export function addStat(stats: Stats, statKey: string, amount: number): void {
   stats[statKey] = oneDecimal((stats[statKey] || 0) + amount);
 }
 
@@ -432,11 +432,10 @@ export function itemWithSuffix(item: Item, suffix: RandomSuffix): Item {
   return Object.assign({}, item, { name: item.name + " " + suffix.name, stats: stats, suffix: suffix });
 }
 
-function bestVariantAmong(start: Item, item: Item, suffixes: RandomSuffix[], weights: Weights, slotKey: string): Item {
+function bestVariantAmong(start: Item, others: Item[], weights: Weights, slotKey: string): Item {
   let best = start;
   let bestScore = itemScore(start, weights, slotKey);
-  for (const suffix of suffixes) {
-    const variant = itemWithSuffix(item, suffix);
+  for (const variant of others) {
     const score = itemScore(variant, weights, slotKey);
     if (score > bestScore) {
       best = variant;
@@ -450,14 +449,16 @@ export function bestSuffixVariant(item: Item, weights: Weights, slotKey: string)
   if (!item.randomSuffixes) {
     return item;
   }
-  return bestVariantAmong(item, item, item.randomSuffixes, weights, slotKey);
+  return bestVariantAmong(item, item.randomSuffixes.map(function withSuffix(suffix) {
+    return itemWithSuffix(item, suffix);
+  }), weights, slotKey);
 }
 
-export function bestOwnedSuffixVariant(item: Item, ownedSuffixes: RandomSuffix[], weights: Weights, slotKey: string): Item {
-  if (ownedSuffixes.length === 0) {
+export function bestOwnedVariant(item: Item, ownedItems: Item[], weights: Weights, slotKey: string): Item {
+  if (ownedItems.length === 0) {
     return bestSuffixVariant(item, weights, slotKey);
   }
-  return bestVariantAmong(itemWithSuffix(item, ownedSuffixes[0]), item, ownedSuffixes.slice(1), weights, slotKey);
+  return bestVariantAmong(ownedItems[0], ownedItems.slice(1), weights, slotKey);
 }
 
 function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
@@ -759,10 +760,10 @@ export function slotsForItem(item: Item, snapshot: Snapshot): SlotDefinition[] {
   });
 }
 
-export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights, ownedSuffixes: RandomSuffix[], partners: WeaponPartners): SlotGain[] {
+export function gainsInEverySlot(item: Item, snapshot: Snapshot, weights: Weights, ownedItems: Item[], partners: WeaponPartners): SlotGain[] {
   const gains: SlotGain[] = [];
   for (const slotDefinition of slotsForItem(item, snapshot)) {
-    const variant = bestOwnedSuffixVariant(item, ownedSuffixes, weights, slotDefinition.key);
+    const variant = bestOwnedVariant(item, ownedItems, weights, slotDefinition.key);
     const partnerGain = partnerGainOf(slotDefinition, snapshot, variant, partners);
     if (partnerGain !== null) {
       gains.push({ slotDefinition: slotDefinition, gain: exactSlotGain(slotDefinition, snapshot, variant, weights) + partnerGain, baseline: shareBaseline(slotDefinition, snapshot, isTwoHanded(variant), weights) });

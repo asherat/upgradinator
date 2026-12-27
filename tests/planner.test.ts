@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
-import { activeSpec, bestArmorType, bestOwnedSuffixVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { gearQuestieItemIds, itemById, itemsInGame } from "../web/src/item-catalog.ts";
 import { isLevelEstimated, itemUsableLevel } from "../web/src/item-levels.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
@@ -24,6 +24,7 @@ import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, 
 import type { QuestieDetails } from "../web/src/questie.ts";
 
 const LOOKAHEAD_LEVELS = 3;
+const PLAIN_COPY = { bonusIds: [], enchantId: 0 };
 
 function tsmPrice(marketValue: number, minBuyout: number, numAuctions: number): Record<string, number> {
   return { marketValue: marketValue, minBuyout: minBuyout, numAuctions: numAuctions };
@@ -86,8 +87,8 @@ test("a random-suffix item you own is scored as the best suffix you own, else as
   const tiger = { bonusId: 2, name: "of the Tiger", stats: { AGILITY: 13, STRENGTH: 13 } };
   const helmet = sampleItem({ randomSuffixes: [owl, tiger] });
   const weights = { AGILITY: 2, STRENGTH: 2 };
-  assert.equal(bestOwnedSuffixVariant(helmet, [owl], weights, "HEAD").name, "Sample of the Owl");
-  assert.equal(bestOwnedSuffixVariant(helmet, [], weights, "HEAD").name, "Sample of the Tiger");
+  assert.equal(bestOwnedVariant(helmet, [itemWithSuffix(helmet, owl)], weights, "HEAD").name, "Sample of the Owl");
+  assert.equal(bestOwnedVariant(helmet, [], weights, "HEAD").name, "Sample of the Tiger");
 });
 
 test("every spec preset weighs the stat its gain badge counts in at exactly 1", function everyPresetWeighsItsUnit() {
@@ -626,6 +627,19 @@ test("imported settings get a sane lookahead and gold limit", function validates
   assert.equal(settings.characters[0].maxGoldPerUpgrade, null);
   assert.deepEqual(Array.from(settings.characters[0].skippedDungeons ?? []), []);
   assert.equal(clampedLookahead("-3"), 3);
+});
+
+test("a plan's pick with a bad enchant is kept without it, and a good one keeps its enchant", function dropsBadEnchant() {
+  resetPlanner();
+  const picks = [{ itemId: 1, enchantId: 66 }, { itemId: 2, enchantId: "66" }, { itemId: 3, enchantId: -1 }, { itemId: 4, enchantId: 1.5 }, { itemId: 5, enchantId: null }, { itemId: 6, suffixName: "of the Owl" }];
+  const settings = validatedSettings({ characters: [{ slug: "a", displayName: "A", plans: { "druid-feral-cat": { FEET: picks, HEAD: { itemId: 7, enchantId: 0 } } } }] });
+  assert.ok(settings);
+  assert.deepEqual(settings.characters[0].plans, {
+    "druid-feral-cat": {
+      FEET: [{ itemId: 1, enchantId: 66 }, { itemId: 2 }, { itemId: 3 }, { itemId: 4 }, { itemId: 5 }, { itemId: 6, suffixName: "of the Owl" }],
+      HEAD: [{ itemId: 7 }]
+    }
+  });
 });
 
 test("imported settings that skip or route through a split instance name its parts", function renamesImportedInstances() {
@@ -1274,8 +1288,8 @@ test("gear an alt on your side holds unbound in its bags or bank counts as free,
   snapshot.faction = "Horde";
   state.inventory = inventoryOf([
     inventoryCharacter("Test Hero", { bags: { 144: 1 } }),
-    inventoryCharacter("Bank Alt", { bank: { 141: 1, 142: 1 }, mail: { 143: 1 }, unboundGear: { bags: { 144: [[]] }, bank: { 141: [[]] } } }),
-    inventoryCharacter("Ally Twink", { faction: "Alliance", bags: { 143: 1 }, unboundGear: { bags: { 143: [[]] }, bank: {} } })
+    inventoryCharacter("Bank Alt", { bank: { 141: 1, 142: 1 }, mail: { 143: 1 }, unboundGear: { bags: { 144: [PLAIN_COPY] }, bank: { 141: [PLAIN_COPY] } } }),
+    inventoryCharacter("Ally Twink", { faction: "Alliance", bags: { 143: 1 }, unboundGear: { bags: { 143: [PLAIN_COPY] }, bank: {} } })
   ]);
   function owned(item: Item): ItemSource[] {
     return sourcesForCharacter(item, snapshot, character, state).filter(isOwnedSource);
@@ -1304,7 +1318,7 @@ test("one weapon you have is suggested for one hand, two of them or one you can 
   assert.deepEqual(hands(), ["MAIN_HAND"]);
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 1 }, bank: { 145: 1 } })]);
   assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { unboundGear: { bags: { 145: [[]] }, bank: {} } })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { unboundGear: { bags: { 145: [PLAIN_COPY] }, bank: {} } })]);
   assert.deepEqual(hands(), ["MAIN_HAND"]);
   state.tsm = tsmPrices({ prices: { 145: listed(5000) } });
   assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
@@ -1319,7 +1333,7 @@ test("a random-suffix item on an alt is scored as the suffix that copy has", fun
   const pants = sampleItem({ id: 7431, name: "Twilight Pants", slot: "LEGS", binding: "ON_EQUIP", stats: {}, randomSuffixes: suffixes, sources: [] });
   const { character, snapshot, state } = resetPlanner([pants]);
   snapshot.faction = "Horde";
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { bank: { 7431: 1 }, unboundGear: { bags: {}, bank: { 7431: [[12760]] } } })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Bank Alt", { bank: { 7431: 1 }, unboundGear: { bags: {}, bank: { 7431: [{ bonusIds: [12760], enchantId: 0 }] } } })]);
   const legs = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
   assert.ok(legs);
   assert.equal(legs.best.item.name, "Twilight Pants of the Owl");
@@ -1347,7 +1361,7 @@ test("a random-suffix item you have is scored as the best suffix you have, and w
   const pants = sampleItem({ id: 7431, name: "Twilight Pants", slot: "LEGS", stats: {}, randomSuffixes: suffixes, sources: [] });
   const { character, snapshot, state } = resetPlanner([pants]);
   snapshot.faction = "Horde";
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 7431: 2 }, gearBonusIds: { 7431: [[12757], [12758]] } })]);
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 7431: 2 }, gearCopies: { bags: { 7431: [{ bonusIds: [12757], enchantId: 0 }, { bonusIds: [12758], enchantId: 0 }] } } })]);
   const legs = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
   assert.ok(legs);
   assert.equal(legs.best.item.name, "Twilight Pants of the Monkey");

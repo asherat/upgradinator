@@ -2,12 +2,12 @@ import { markRaw } from "vue";
 import "./legacy.ts";
 import { isLuaTable, listOf, parseLuaValue, tableOf } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
-import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, itemWithSuffix } from "./scoring.ts";
+import { itemOfCopy } from "./enchants.ts";
+import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs } from "./scoring.ts";
 import { itemById } from "./item-catalog.ts";
-import { suffixesOfBonusIds } from "./owned-gear.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
-import type { Inventory, InventoryCharacter, UnboundGear } from "./crafting-plan.ts";
+import type { GearByPlace, GearCopy, Inventory, InventoryCharacter, InventoryPlace } from "./crafting-plan.ts";
 import type { FileContents } from "./wow-folder.ts";
 import type { Equipment, Item, QuestLogEntry, Snapshot, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints } from "./types.ts";
 
@@ -17,6 +17,7 @@ export const ADDON_SAVED_VARIABLES_FILE = "Upgradinator.lua";
 const ITEM_LINK = /\|Hitem:([^|]*)\|h\[([^\]]*)\]/;
 const LINK_QUALITY = /\|cnIQ(\d)/;
 const QUALITY_NAMES = ["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "ARTIFACT", "HEIRLOOM"];
+const ENCHANT_FIELD = 1;
 const BONUS_COUNT_FIELD = 12;
 const GAME_STAT_PREFIX = "ITEM_MOD_";
 const GAME_STAT_SUFFIX = "_SHORT";
@@ -42,9 +43,8 @@ export interface AddonCharacter {
   addonVersion: string;
 }
 
-export interface ItemLink {
+export interface ItemLink extends GearCopy {
   itemId: number;
-  bonusIds: number[];
   name: string;
   quality: string;
 }
@@ -232,19 +232,11 @@ export function parseItemLink(link: string): ItemLink | null {
   if (qualityMatch !== null && QUALITY_NAMES[Number(qualityMatch[1])]) {
     quality = QUALITY_NAMES[Number(qualityMatch[1])];
   }
-  return { itemId: itemId, bonusIds: bonusIds, name: match[2], quality: quality };
-}
-
-function withLinkSuffix(item: Item, bonusIds: number[]): Item {
-  const suffix = suffixesOfBonusIds(item, bonusIds)[0];
-  if (suffix === undefined) {
-    return Object.assign({}, item);
-  }
-  return itemWithSuffix(item, suffix);
+  return { itemId: itemId, enchantId: Number(fields[ENCHANT_FIELD]) || 0, bonusIds: bonusIds, name: match[2], quality: quality };
 }
 
 function unknownItem(link: ItemLink): Item {
-  return { id: link.itemId, name: link.name, quality: link.quality, armor: 0, slot: "", stats: {}, itemSubclass: "", effects: [], enchantments: [] };
+  return { id: link.itemId, name: link.name, quality: link.quality, armor: 0, slot: "", stats: {}, itemSubclass: "", effects: [] };
 }
 
 function plannerStatKey(gameKey: string): string | null {
@@ -309,7 +301,7 @@ function addonDetails(details: LuaTable, slotKey: string, linkText: string): Lua
 
 function withIcon(item: Item, iconId: number): Item {
   if (iconId > 0) {
-    item.icon = iconId;
+    return Object.assign({}, item, { icon: iconId });
   }
   return item;
 }
@@ -321,19 +313,23 @@ function catalogItem(itemId: number): Item | null {
   return itemById(itemId);
 }
 
+function linkedItem(link: ItemLink, details: LuaTable | null): Item {
+  const known = catalogItem(link.itemId);
+  if (known !== null) {
+    return known;
+  }
+  if (details !== null) {
+    return detailedItem(link, details);
+  }
+  return unknownItem(link);
+}
+
 function equippedItem(linkText: string, iconId: number, details: LuaTable | null): Item | null {
   const link = parseItemLink(linkText);
   if (link === null) {
     return null;
   }
-  const known = catalogItem(link.itemId);
-  let item = unknownItem(link);
-  if (known !== null) {
-    item = withLinkSuffix(known, link.bonusIds);
-  } else if (details !== null) {
-    item = detailedItem(link, details);
-  }
-  return withIcon(item, iconId);
+  return itemOfCopy(withIcon(linkedItem(link, details), iconId), link);
 }
 
 function equipmentOf(slots: LuaTable, icons: LuaTable, details: LuaTable): Equipment {
@@ -512,43 +508,37 @@ function itemCountsOf(value: LuaValue | undefined): Record<string, number> {
   return counts;
 }
 
-const GEAR_LINK_FIELDS = ["bagLinks", "bankLinks", "mailLinks"];
+const GEAR_LINK_FIELDS: [InventoryPlace, string][] = [["bags", "bagLinks"], ["bank", "bankLinks"], ["mail", "mailLinks"]];
+const UNBOUND_LINK_FIELDS: [InventoryPlace, string][] = [["bags", "bagUnboundLinks"], ["bank", "bankUnboundLinks"]];
 
-function addLinkBonusIds(bonusIds: Record<string, number[][]>, itemId: string, link: LuaValue): void {
-  if (typeof link !== "string") {
-    return;
-  }
-  const parsed = parseItemLink(link);
-  if (parsed === null) {
-    return;
-  }
-  const copies = bonusIds[itemId] || [];
-  copies.push(parsed.bonusIds);
-  bonusIds[itemId] = copies;
-}
-
-function addFieldBonusIds(bonusIds: Record<string, number[][]>, value: LuaValue | undefined): void {
-  const links = tableOf(value);
-  for (const itemId of Object.keys(links)) {
-    for (const link of Object.values(tableOf(links[itemId]))) {
-      addLinkBonusIds(bonusIds, itemId, link);
+function linkedCopies(links: LuaValue): GearCopy[] {
+  const copies: GearCopy[] = [];
+  for (const link of Object.values(tableOf(links))) {
+    const parsed = parseItemLink(textOf(link));
+    if (parsed !== null) {
+      copies.push({ bonusIds: parsed.bonusIds, enchantId: parsed.enchantId });
     }
   }
+  return copies;
 }
 
-function bonusIdsOf(record: LuaTable, fields: string[]): Record<string, number[][]> {
-  const bonusIds: Record<string, number[][]> = {};
-  for (const field of fields) {
-    addFieldBonusIds(bonusIds, record[field]);
+function copiesByItem(value: LuaValue): Record<string, GearCopy[]> {
+  const byItem: Record<string, GearCopy[]> = {};
+  const links = tableOf(value);
+  for (const itemId of Object.keys(links)) {
+    byItem[itemId] = linkedCopies(links[itemId]);
   }
-  return bonusIds;
+  return byItem;
 }
 
-function unboundGearOf(record: LuaTable): UnboundGear | undefined {
-  if (record.bagUnboundLinks === undefined && record.bankUnboundLinks === undefined) {
-    return undefined;
+function gearByPlace(record: LuaTable, fields: [InventoryPlace, string][]): GearByPlace {
+  const gear: GearByPlace = {};
+  for (const [place, field] of fields) {
+    if (record[field] !== undefined) {
+      gear[place] = copiesByItem(record[field]);
+    }
   }
-  return { bags: bonusIdsOf(record, ["bagUnboundLinks"]), bank: bonusIdsOf(record, ["bankUnboundLinks"]) };
+  return gear;
 }
 
 function inventoryProfessions(value: LuaValue | undefined): InventoryCharacter["professions"] {
@@ -572,8 +562,8 @@ function inventoryCharacterOf(character: AddonCharacter): InventoryCharacter {
     bags: itemCountsOf(record.bags),
     bank: itemCountsOf(record.bank),
     mail: itemCountsOf(record.mail),
-    gearBonusIds: bonusIdsOf(record, GEAR_LINK_FIELDS),
-    unboundGear: unboundGearOf(record),
+    gearCopies: gearByPlace(record, GEAR_LINK_FIELDS),
+    unboundGear: gearByPlace(record, UNBOUND_LINK_FIELDS),
     money: numberOf(record.money),
     professions: inventoryProfessions(record.professions),
     classKey: textOf(identity.classFile),

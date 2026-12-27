@@ -36,7 +36,7 @@ interface SourceRow {
   source: ItemSource;
 }
 
-interface PickButton {
+export interface PickButton {
   icon: IconName;
   label: string;
 }
@@ -136,8 +136,7 @@ function optionPrices(candidate: Candidate, sources: ItemSource[], snapshot: Sna
   return rowPrices(candidate.item, firstCraftSource(sources), snapshot, candidate.gain, specPreset(activeSpec(character, snapshot)).unit, questMaterialsPrice(candidate.item, snapshot, character, state));
 }
 
-function goldShortWarning(item: Item, snapshot: Snapshot, character: Character): string {
-  const money = goldShortOf(item, snapshot, character);
+export function goldShortText(money: number | null): string {
   if (money === null) {
     return "";
   }
@@ -212,7 +211,7 @@ export function upgradeOptionView(kind: OptionKind, candidate: Candidate, charac
     auctionOnly: auctionOnlyText(item, snapshot, character),
     shownSources: shownSourceRows(countedFirst(sources, item, snapshot, character)),
     prices: optionPrices(candidate, sources, snapshot, character),
-    goldShortText: goldShortWarning(item, snapshot, character),
+    goldShortText: goldShortText(goldShortOf(item, snapshot, character)),
     gain: gainView(candidate, character, slotDefinition),
     isOffPath: kind === "offPath",
     notInterestedLabel: "Not interested in " + item.name,

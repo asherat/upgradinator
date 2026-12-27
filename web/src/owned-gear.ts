@@ -1,4 +1,5 @@
 import { INVENTORY_PLACES, PLACE_NAMES } from "./crafting-plan.ts";
+import type { GearByPlace, GearCopy, InventoryCharacter, InventoryPlace } from "./crafting-plan.ts";
 import type { Character, FolderData, Item, ItemSource, RandomSuffix, Snapshot } from "./types.ts";
 
 const ALT_GEAR_PLACES: ("bags" | "bank")[] = ["bags", "bank"];
@@ -31,20 +32,24 @@ function ownHolders(snapshot: Snapshot, character: Character, folder: FolderData
 interface AltCopies {
   holder: string;
   place: "bags" | "bank";
-  copies: number[][];
+  copies: GearCopy[];
+}
+
+function copiesIn(gear: GearByPlace | undefined, place: InventoryPlace, itemId: number): GearCopy[] {
+  const placed = (gear || {})[place] || {};
+  return placed[itemId] || [];
 }
 
 function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
   const ownName = character.displayName || "";
   const found: AltCopies[] = [];
   for (const holder of inventoryInScope(snapshot, folder)) {
-    const unbound = holder.unboundGear;
-    if (holder.name === ownName || unbound === undefined) {
+    if (holder.name === ownName) {
       continue;
     }
     for (const place of ALT_GEAR_PLACES) {
-      const copies = unbound[place][item.id];
-      if (copies) {
+      const copies = copiesIn(holder.unboundGear, place, item.id);
+      if (copies.length > 0) {
         found.push({ holder: holder.name, place: place, copies: copies });
       }
     }
@@ -52,30 +57,49 @@ function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, 
   return found;
 }
 
-function addSuffixes(suffixes: RandomSuffix[], item: Item, copies: number[][]): void {
-  for (const bonusIds of copies) {
-    for (const suffix of suffixesOfBonusIds(item, bonusIds)) {
-      if (suffixes.indexOf(suffix) === -1) {
-        suffixes.push(suffix);
-      }
-    }
-  }
+export interface OwnedCopy extends GearCopy {
+  isBound: boolean;
 }
 
-export function ownedSuffixes(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): RandomSuffix[] {
-  const suffixes: RandomSuffix[] = [];
-  if (!item.randomSuffixes) {
-    return suffixes;
-  }
+function isSameCopy(first: GearCopy, second: GearCopy): boolean {
+  return first.enchantId === second.enchantId && first.bonusIds.join() === second.bonusIds.join();
+}
+
+function savesUnboundGear(holder: InventoryCharacter, place: InventoryPlace): boolean {
+  return (holder.unboundGear || {})[place] !== undefined;
+}
+
+function heldCopies(item: Item, holder: InventoryCharacter, place: InventoryPlace): OwnedCopy[] {
+  const unbound = copiesIn(holder.unboundGear, place, item.id).slice();
+  const saysWhatIsUnbound = savesUnboundGear(holder, place);
+  return copiesIn(holder.gearCopies, place, item.id).map(function withBinding(copy): OwnedCopy {
+    const position = unbound.findIndex(function isThisCopy(other) {
+      return isSameCopy(other, copy);
+    });
+    if (position !== -1) {
+      unbound.splice(position, 1);
+    }
+    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: saysWhatIsUnbound && position === -1 };
+  });
+}
+
+function unboundCopy(copy: GearCopy): OwnedCopy {
+  return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: false };
+}
+
+export function ownedGearCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): OwnedCopy[] {
+  const copies: OwnedCopy[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
-    addSuffixes(suffixes, item, (holder.gearBonusIds || {})[item.id] || []);
-  }
-  if (suffixes.length === 0) {
-    for (const found of altUnboundCopies(item, snapshot, character, folder)) {
-      addSuffixes(suffixes, item, found.copies);
+    for (const place of INVENTORY_PLACES) {
+      copies.push(...heldCopies(item, holder, place));
     }
   }
-  return suffixes;
+  if (copies.length === 0) {
+    for (const found of altUnboundCopies(item, snapshot, character, folder)) {
+      copies.push(...found.copies.map(unboundCopy));
+    }
+  }
+  return copies;
 }
 
 function altGearSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {

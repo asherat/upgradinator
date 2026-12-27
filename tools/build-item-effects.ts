@@ -32,27 +32,27 @@ const OUTPUT_FILE = "item-effects.js";
 const MILLISECONDS_PER_SECOND = 1000;
 const TRIGGER_DEPTH = 2;
 const SCHOOL_DAMAGE = "2";
-const APPLY_AURA = ["6", "27", "35"];
+export const APPLY_AURA = ["6", "27", "35"];
 const HEALTH_LEECH = "9";
 const ENERGIZE = "30";
-const MANA = "0";
+export const MANA = "0";
 const ON_USE = "0";
-const MOD_DAMAGE_DONE = "13";
-const MOD_HEALING_DONE = "135";
-const MAGIC_SCHOOLS = 126;
+export const MOD_DAMAGE_DONE = "13";
+export const MOD_HEALING_DONE = "135";
+export const MAGIC_SCHOOLS = 126;
 const EXTRA_ATTACKS = "19";
 const TRIGGER_SPELL = "64";
 const WEAPON_DAMAGE = ["17", "58", "121"];
 const WEAPON_PERCENT_DAMAGE = "31";
 const PERIODIC_DAMAGE = "3";
 const PERIODIC_TRIGGER = "23";
-const MOD_STAT = "29";
-const MOD_ATTACK_POWER = "99";
-const MOD_RANGED_ATTACK_POWER = "124";
-const SPEED_AURAS: Record<string, string> = { "319": "MELEE_SPEED_PERCENT", "140": "RANGED_SPEED_PERCENT", "65": "CASTING_SPEED_PERCENT" };
+export const MOD_STAT = "29";
+export const MOD_ATTACK_POWER = "99";
+export const MOD_RANGED_ATTACK_POWER = "124";
+export const SPEED_AURAS: Record<string, string> = { "319": "MELEE_SPEED_PERCENT", "140": "RANGED_SPEED_PERCENT", "65": "CASTING_SPEED_PERCENT" };
 const MOST_SPEED_PERCENT = 1000;
 const TARGET_SELF = "1";
-const STAT_KEYS = ["STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT"];
+export const STAT_KEYS = ["STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT"];
 const CHANCE_ON_HIT = "Chance on hit";
 const USE = "Use:";
 const EQUIP_STATS = [
@@ -66,7 +66,7 @@ const FERAL_ATTACK_POWER = /^Equip: \+(\d+) Attack Power in Cat, Bear, and Dire 
 const WEAPON_HIT_DAMAGE = /^Equip: Adds (\d+) \w+ damage to your (?:weapon|melee) attacks?\./;
 const MELEE_CHANCE_DAMAGE = /^Equip: (\d+)% chance of dealing (\d+) to (\d+) \w+ damage on a successful melee attack\./;
 
-function groupBy(rows: WagoRow[], key: string): Map<string, WagoRow[]> {
+export function groupBy(rows: WagoRow[], key: string): Map<string, WagoRow[]> {
   const groups = new Map<string, WagoRow[]>();
   for (const row of rows) {
     const list = groups.get(row[key]) || [];
@@ -80,7 +80,7 @@ function oneDecimal(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-function spellReader(effects: WagoRow[], miscs: WagoRow[], durations: WagoRow[]): SpellOutcomeOf {
+export function spellReader(effects: WagoRow[], miscs: WagoRow[], durations: WagoRow[]): SpellOutcomeOf {
   const effectsBySpell = groupBy(effects, "SpellID");
   const durationIndexBySpell = new Map<string, string>();
   for (const misc of miscs) {
@@ -192,7 +192,7 @@ function mergedSpellPower(buffs: Buff[]): Buff[] {
   return buffs.filter(isNotSpellDamageOrHealing).concat([{ stat: "SPELL_POWER", amount: damage.amount, seconds: damage.seconds }]);
 }
 
-function procRate(proc: SimulatorProc): CountedEffect | null {
+export function procRate(proc: SimulatorProc): CountedEffect | null {
   const rate: CountedEffect = {};
   if (proc.ppm) {
     rate.ppm = proc.ppm;
@@ -207,7 +207,7 @@ function procRate(proc: SimulatorProc): CountedEffect | null {
   return rate;
 }
 
-function procEntry(outcome: SpellOutcome, rate: CountedEffect): CountedEffect | null {
+export function procEntry(outcome: SpellOutcome, rate: CountedEffect): CountedEffect | null {
   const entry: CountedEffect = Object.assign({}, rate);
   if (outcome.damage > 0) {
     entry.damage = oneDecimal(outcome.damage);
@@ -310,7 +310,7 @@ function itemEffectEntries(item: Item, simulatorItem: SimulatorItem | undefined,
   return entries;
 }
 
-function gameEffectsByItem(itemEffects: WagoRow[], itemEffectLinks: WagoRow[]): Map<string, WagoRow[]> {
+export function gameEffectsByItem(itemEffects: WagoRow[], itemEffectLinks: WagoRow[]): Map<string, WagoRow[]> {
   const effectsById = new Map(itemEffects.map(function byId(row): [string, WagoRow] {
     return [row.ID, row];
   }));
@@ -353,7 +353,7 @@ function countOfEffects(output: CountedItemEffects): number {
   return counted;
 }
 
-async function gameEffectFiles(): Promise<GameEffectFiles> {
+export async function gameEffectFiles(): Promise<GameEffectFiles> {
   const build = await latestBuild();
   return {
     spellEffects: await wagoTable("SpellEffect", build),
