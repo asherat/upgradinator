@@ -4,18 +4,18 @@ import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
 import { inventoryInScope } from "./owned-gear.ts";
+import { isWorthMoney, worthAtPrice } from "./price-worth.ts";
 import { unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
-import { gainOverBaseline, isWorthwhileGain, itemScore, oneDecimal } from "./scoring.ts";
+import { exactItemScore, gainOverVersion, isWorthwhileGain, itemScore, oneDecimal } from "./scoring.ts";
 import { sourceCost } from "./source-costs.ts";
 import { knowsRecipe } from "./state.ts";
 import type { Character, CraftSource, EnchantChoice, EnchantFit, EnchantItem, EnchantMaker, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
 
 const ENCHANTING = "Enchanting";
 const OWN_ENCHANT_PREFERENCE = 1.5;
-const SCORE_STEPS = 10;
-const SCORE_ROUNDING = 1 / SCORE_STEPS;
+const SCORE_ROUNDING = 0.1;
 const BARE_PIECE: Item = { id: 0, name: "", quality: "COMMON", slot: "", itemSubclass: "", armor: 0, stats: {}, effects: [], weapon: { minimumDamage: 0, maximumDamage: 0, speed: 1, damagePerSecond: 0 } };
 
 export interface EnchantOffer {
@@ -239,33 +239,28 @@ export function canGoOn(offer: EnchantOffer, piece: EnchantablePiece): boolean {
 }
 
 function preference(option: EnchantOption): number {
-  const steps = Math.round(option.gain * SCORE_STEPS);
+  const worth = worthAtPrice(option.gain, option.choice.cost);
   if (option.choice.maker.kind === "other") {
-    return steps;
+    return worth;
   }
-  return steps * OWN_ENCHANT_PREFERENCE;
+  return worth * OWN_ENCHANT_PREFERENCE;
 }
 
 function comparePreference(first: EnchantOption, second: EnchantOption): number {
   return preference(second) - preference(first) || second.gain - first.gain || first.choice.cost - second.choice.cost;
 }
 
-function countedScore(item: Item, piece: EnchantablePiece, weights: Weights, snapshot: Snapshot): number {
-  return gainOverBaseline(piece.slotDefinition, snapshot, item, weights, 0);
-}
-
 export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], weights: Weights, snapshot: Snapshot): EnchantOption[] {
-  const score = itemScore(piece.item, weights, piece.slotDefinition.key);
-  const counted = countedScore(piece.item, piece, weights, snapshot);
+  const score = exactItemScore(piece.item, weights, piece.slotDefinition.key);
   const options: EnchantOption[] = [];
   for (const offer of offers) {
     if (!canGoOn(offer, piece)) {
       continue;
     }
     const item = withEnchant(piece.item, offer.choice.enchantId);
-    const gain = oneDecimal(countedScore(item, piece, weights, snapshot) - counted);
-    if (isWorthwhileGain(gain, score)) {
-      options.push({ choice: offer.choice, item: item, gain: gain });
+    const added = gainOverVersion(piece.slotDefinition, snapshot, item, piece.item, weights);
+    if (isWorthwhileGain(added, score) && isWorthMoney(added)) {
+      options.push({ choice: offer.choice, item: item, gain: oneDecimal(added) });
     }
   }
   return options.sort(comparePreference);

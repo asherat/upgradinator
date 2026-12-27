@@ -186,6 +186,15 @@ test("the tooltip of a worn item lists its damage, stats, effects and enchant", 
   window.FOREVER_ITEM_EFFECTS = {};
 });
 
+test("the tooltip says an enchant that only adds armor is counted, on an item with armor and on one without", function armorOnlyEnchantTooltip() {
+  const cloak = sampleItem({ id: 183, name: "Thick Cloak", slot: "CLOAK", armor: 40, stats: {}, effects: [] });
+  resetPlanner([cloak]);
+  window.FOREVER_ENCHANTS = { effects: { 5: { text: "Armor +60", armor: 60 } }, recipes: {}, items: {}, fits: [] };
+  for (const worn of [cloak, Object.assign({}, cloak, { armor: undefined })]) {
+    assert.deepEqual(lineTexts(itemTooltip(withEnchant(worn, 5), "Back", NO_SWING).lines), [["tooltip-enchant", "Enchanted: Armor +60 — counted in the stats above"]]);
+  }
+});
+
 test("the comparison tooltip counts the enchant of an upgrade and names it last", function comparisonNamesEnchant() {
   const gloves = sampleItem({ id: 182, name: "Quick Gloves", slot: "HAND", stats: { AGILITY: 5 }, effects: ["Equip: Something odd."] });
   const { character, snapshot } = resetPlanner([gloves]);

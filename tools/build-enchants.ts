@@ -39,6 +39,7 @@ const OUTPUT_FILE = "enchants.js";
 const ENCHANTING = "Enchanting";
 const PERMANENT_ENCHANT = "53";
 const EFFECT_POSITIONS = [0, 1, 2];
+const NO_EFFECT = "0";
 const PROC_SPELL = "1";
 const WEAPON_DAMAGE = "2";
 const EQUIP_SPELL = "3";
@@ -88,10 +89,9 @@ const ONE_STAT_AURAS: Record<string, string> = Object.assign({
 }, SPEED_AURAS);
 
 const EQUAL_STATS = [
-  { first: "SPELL_DAMAGE_DONE", second: "SPELL_HEALING_DONE", both: "SPELL_POWER", perPoint: 1 },
-  { first: "ATTACK_POWER", second: "RANGED_ATTACK_POWER", both: "ATTACK_POWER", perPoint: 1 },
-  { first: "MELEE_SPEED_PERCENT", second: "RANGED_SPEED_PERCENT", both: "ATTACK_SPEED_PERCENT", perPoint: 1 },
-  { first: "ATTACK_SPEED_PERCENT", second: "CASTING_SPEED_PERCENT", both: "HASTE_RATING", perPoint: RATING_PER_PERCENT }
+  { first: "SPELL_DAMAGE_DONE", second: "SPELL_HEALING_DONE", both: "SPELL_POWER" },
+  { first: "ATTACK_POWER", second: "RANGED_ATTACK_POWER", both: "ATTACK_POWER" },
+  { first: "MELEE_SPEED_PERCENT", second: "RANGED_SPEED_PERCENT", both: "ATTACK_SPEED_PERCENT" }
 ];
 
 const WEAPON_CLASS = "2";
@@ -113,6 +113,7 @@ const OWN_POINTS = /\$k([123])/g;
 const SPELL_POINTS = /\$(\d+)[sSmM](\d)/g;
 const NEXT_IN_LIST = /, | (?:and|&) (?=\+)|(?<=\d%?) (?:and|&) |(?<=\d%?)\/(?=[A-Z])/;
 const AMOUNT_FIRST = /^\+(\d+%?) ([A-Z].*)$/;
+const AMOUNT_AT_END = /\+\d+$/;
 
 function addAmount(amounts: Stats, stat: string, amount: number): void {
   amounts[stat] = (amounts[stat] || 0) + amount;
@@ -168,7 +169,7 @@ function mergeEqualStats(amounts: Stats): void {
     if (amount !== undefined && amount === amounts[merge.second]) {
       delete amounts[merge.first];
       delete amounts[merge.second];
-      amounts[merge.both] = amount * merge.perPoint;
+      amounts[merge.both] = amount;
     }
   }
 }
@@ -286,12 +287,27 @@ function withAmounts(enchantment: WagoRow, spellEffects: RowsBySpell): string {
   return enchantment.Name_lang.replace(OWN_POINTS, ownPoints).replace(SPELL_POINTS, spellPoints);
 }
 
-function enchantText(enchantment: WagoRow, spellEffects: RowsBySpell, spellNames: Map<string, string>): string {
+function givesOnlyEquipSpells(enchantment: WagoRow): boolean {
+  return EFFECT_POSITIONS.every(function isEquipSpell(position) {
+    const kind = enchantment["Effect_" + position];
+    return kind === EQUIP_SPELL || kind === NO_EFFECT;
+  });
+}
+
+function withSpellAmount(text: string, enchantment: WagoRow, amounts: Stats): string {
+  const given = Object.values(amounts);
+  if (given.length !== 1 || !givesOnlyEquipSpells(enchantment)) {
+    return text;
+  }
+  return text.replace(AMOUNT_AT_END, "+" + given[0]);
+}
+
+function enchantText(enchantment: WagoRow, amounts: Stats, spellEffects: RowsBySpell, spellNames: Map<string, string>): string {
   const text = withAmounts(enchantment, spellEffects);
   if (text.includes("$")) {
     return spellNames.get(enchantment.EffectArg_0) || "";
   }
-  return text.split(NEXT_IN_LIST).map(amountLast).join(", ");
+  return withSpellAmount(text.split(NEXT_IN_LIST).map(amountLast).join(", "), enchantment, amounts);
 }
 
 function enchantEffect(enchantment: WagoRow, text: string, amounts: Stats, proc: CountedEffect | null): EnchantEffect {
@@ -489,7 +505,8 @@ function enchantEffects(files: EnchantFiles, enchantIds: Set<string>, simulatorE
   const effects: EnchantData["effects"] = {};
   for (const enchantment of files.enchantments) {
     if (enchantIds.has(enchantment.ID)) {
-      effects[enchantment.ID] = enchantEffect(enchantment, enchantText(enchantment, spellEffects, spellNames), amountsOf(enchantment), enchantProc(enchantment, procOf));
+      const amounts = amountsOf(enchantment);
+      effects[enchantment.ID] = enchantEffect(enchantment, enchantText(enchantment, amounts, spellEffects, spellNames), amounts, enchantProc(enchantment, procOf));
     }
   }
   return effects;

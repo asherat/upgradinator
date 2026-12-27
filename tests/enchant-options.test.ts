@@ -8,7 +8,7 @@ import type { EnchantablePiece, EnchantOffer, EnchantOption } from "../web/src/e
 import { withEnchant } from "../web/src/enchants.ts";
 import { characterWeights } from "../web/src/scoring.ts";
 import type { PlannerState } from "../web/src/state.ts";
-import type { Character, EnchantData, EnchantEffect, EnchantItem, Item, Snapshot, Weights } from "../web/src/types.ts";
+import type { Character, EnchantData, EnchantEffect, EnchantItem, Item, QuestieQuest, Snapshot, Weights } from "../web/src/types.ts";
 
 const DUST = 10;
 const ESSENCE = 11;
@@ -145,6 +145,10 @@ test("an alt of the other faction or ruleset can't enchant for you", function ig
   assert.deepEqual(offersFor(player).map(makerOf), ["other"]);
 });
 
+function patternQuest(): QuestieQuest {
+  return { id: 77, name: "Dust to Dust", zone: "Durotar", questLevel: 30, requiredLevel: 25, faction: null, classes: 0, races: 0, exclusiveTo: [], requiredSkill: null, requiredReputation: null };
+}
+
 test("another player is named only when others can learn the recipe: from a trainer, or a pattern that is sold, drops or is a reward and is in the game", function checksOthersCanLearn() {
   const player = setUp();
   assert.deepEqual(offersFor(player).map(makerOf), ["other"], "a trainer teaches it");
@@ -157,6 +161,8 @@ test("another player is named only when others can learn the recipe: from a trai
   assert.deepEqual(offersFor(player), [], "a pattern Questie knows no source for");
   player.state.questie = questieDetails({ items: { [PATTERN]: questieItem([{ type: "drop", npcId: 7, npc: "Hexer" }]) } });
   assert.deepEqual(offersFor(player).map(makerOf), ["other"], "a pattern that drops");
+  player.state.questie = questieDetails({ items: { [PATTERN]: questieItem([], { quests: [patternQuest()] }) } });
+  assert.deepEqual(offersFor(player).map(makerOf), ["other"], "a pattern that is only a quest reward");
   player.state.questie = null;
   player.state.tsm = tsmPrices({ prices: { [DUST]: listed(100), [PATTERN]: { marketValue: 9000 } } });
   assert.deepEqual(offersFor(player).map(makerOf), ["other"], "a pattern with a price");
@@ -164,6 +170,14 @@ test("another player is named only when others can learn the recipe: from a trai
   assert.deepEqual(offersFor(player), [], "a pattern that isn't in the game yet");
   learnEnchanting(player, [SMALL_RECIPE]);
   assert.deepEqual(offersFor(player).map(makerOf), ["self"], "you know it all the same");
+});
+
+test("an enchant whose recipe needs something nobody can get yet is left out, also when you know it", function leavesOutUncraftable() {
+  const player = setUp();
+  learnEnchanting(player, [SMALL_RECIPE]);
+  assert.deepEqual(offersFor(player).map(makerOf), ["self"]);
+  window.FOREVER_ITEM_SCAN = { gameVersion: "", gameBuild: "", scannedAt: "", notInGame: [ESSENCE] };
+  assert.deepEqual(offersFor(player), []);
 });
 
 function useKit(needs: Partial<EnchantItem>): void {
@@ -207,6 +221,14 @@ test("a kit your own character makes is made when that's cheaper or none is list
   const notListed = setUpKit(null);
   notListed.snapshot.professions = [{ name: "Leatherworking", skillPoints: 300, recipeIds: [KIT_RECIPE] }];
   assert.deepEqual(offersFor(notListed).map(makerOf), ["self"]);
+});
+
+test("a kit from a recipe that makes two costs half its materials", function sharesKitMaterials() {
+  const player = setUpKit(250);
+  useRecipes([Object.assign(kitRecipe(), { quantity: 2 })]);
+  player.state.inventory = inventoryOf([leatherworker("Hide Alt")]);
+  const [offer] = offersFor(player);
+  assert.deepEqual([makerOf(offer), offer.choice.cost], ["Hide Alt", 200]);
 });
 
 test("a kit works on bound gear too, whoever makes it, but not on gear worn from below its level or of another kind", function kitFitsBoundGear() {
@@ -279,6 +301,55 @@ test("an enchant must add at least 5% to the item's own score", function needsFi
   assert.deepEqual(option.item.stats, { AGILITY: 210 });
   assert.deepEqual(optionsFor(player, pieceOf(gloves({ stats: { AGILITY: 201 } }))), []);
   assert.deepEqual(enchantOptions(pieceOf(gloves({ stats: {} })), offersFor(player), { STAMINA: 1 }, player.snapshot), [], "an enchant that does nothing for the spec");
+});
+
+function gainsOnStamina(stamina: number, agilityWeight: number): number[] {
+  const player = setUp();
+  const piece = pieceOf(gloves({ stats: { STAMINA: stamina } }));
+  return enchantOptions(piece, offersFor(player), { STAMINA: 1, AGILITY: agilityWeight }, player.snapshot).map(function gainOf(option) {
+    return option.gain;
+  });
+}
+
+test("exactly 5% counts and 4.8% doesn't, also where the gain would round up to 5%", function countsExactShare() {
+  assert.ok((25.2 - 24) / 24 < 0.05);
+  assert.deepEqual(gainsOnStamina(24, 0.12), [1.2]);
+  assert.deepEqual(gainsOnStamina(24, 0.116), []);
+});
+
+test("an enchant must add at least 1 point, however weak the item", function needsOnePoint() {
+  assert.deepEqual(gainsOnStamina(2, 0.1), [1]);
+  assert.deepEqual(gainsOnStamina(2, 0.096), []);
+});
+
+function setUpPriced(amounts: { small: number; big: number }, silver: { small: number; big: number }): Player {
+  const player = setUp();
+  window.FOREVER_ENCHANTS = Object.assign(enchantData({ [SMALL_RECIPE]: [SMALL_AGILITY, GLOVES_ONLY], [BIG_RECIPE]: [BIG_AGILITY, GLOVES_ONLY] }, {}), { effects: { [SMALL_AGILITY]: agility(amounts.small), [BIG_AGILITY]: agility(amounts.big) } });
+  useRecipes([enchantRecipe(SMALL_RECIPE, [[DUST, silver.small]]), enchantRecipe(BIG_RECIPE, [[DUST, silver.big]])]);
+  return player;
+}
+
+function firstNameAt(amounts: { small: number; big: number }, silver: { small: number; big: number }): string {
+  return optionsFor(setUpPriced(amounts, silver), pieceOf(gloves()))[0].choice.name;
+}
+
+test("ten times the price must add half as much again: from 1g, from 10g and from 100g", function weighsEnchantPrices() {
+  assert.equal(firstNameAt({ small: 10, big: 11 }, { small: 1, big: 99 }), "Agility +11", "both under 1g");
+  assert.equal(firstNameAt({ small: 10, big: 14.9 }, { small: 99, big: 100 }), "Agility +10");
+  assert.equal(firstNameAt({ small: 10, big: 15 }, { small: 99, big: 100 }), "Agility +15", "worth the same, so the bigger gain");
+  assert.equal(firstNameAt({ small: 10, big: 14.9 }, { small: 999, big: 1000 }), "Agility +10");
+  assert.equal(firstNameAt({ small: 10, big: 22.4 }, { small: 99, big: 1000 }), "Agility +10", "two steps dearer: 2.25 times");
+  assert.equal(firstNameAt({ small: 10, big: 22.5 }, { small: 99, big: 1000 }), "Agility +22.5");
+  assert.equal(firstNameAt({ small: 10, big: 33.7 }, { small: 1, big: 10000 }), "Agility +10");
+  assert.equal(firstNameAt({ small: 10, big: 33.8 }, { small: 1, big: 10000 }), "Agility +33.8");
+});
+
+test("your own dearer enchant comes before another player's cheaper one when it adds as much", function weighsPriceAgainstMaker() {
+  const player = setUpPriced({ small: 10, big: 10 }, { small: 50, big: 100 });
+  learnEnchanting(player, [BIG_RECIPE]);
+  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves()))), ["Agility +10 by other", "Agility +10 by self"], "worth the same, so the cheaper one");
+  player.state.tsm = tsmPrices({ prices: { [DUST]: listed(50) } });
+  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves()))), ["Agility +10 by self", "Agility +10 by other"]);
 });
 
 function setUpChoice(otherEnchant: number): Player {

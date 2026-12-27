@@ -6,7 +6,7 @@ import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
 import { itemUsableLevel } from "./item-levels.ts";
 import { ownedItems } from "./enchants.ts";
-import { ownedCopies } from "./owned-gear.ts";
+import { withoutPoorValue } from "./price-worth.ts";
 import { questLogQuests } from "./quest-access.ts";
 import { isReputationWithinReach, meetsReputation } from "./reputations.ts";
 import { cheapestCost, isFreeSource, sourceCost } from "./source-costs.ts";
@@ -491,45 +491,95 @@ function weaponSlotDefinition(slotKey: string): SlotDefinition {
   return slotDefinitionByKey(slotKey) as SlotDefinition;
 }
 
-function hasOneCopy(pick: Candidate, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
-  if (pick.buy === undefined) {
-    return isOnlyCopy(pick.item, snapshot, character, folder);
+function withoutCopyOf(pick: Candidate, candidates: Candidate[]): Candidate[] {
+  const heldAt = pick.buy?.heldAt;
+  if (!heldAt) {
+    return candidates;
   }
-  return pick.buy.heldAt !== null && ownedCopies(pick.item, snapshot, character, folder) === 1;
+  return candidates.filter(function isOtherCopy(candidate) {
+    return candidate.buy?.heldAt !== heldAt;
+  });
 }
 
 function fitsOneHandOnly(pick: Candidate, snapshot: Snapshot, character: Character, folder: FolderData): boolean {
-  return isWornOnce(pick.item) || hasOneCopy(pick, snapshot, character, folder);
+  return isWornOnce(pick.item) || (pick.buy === undefined && isOnlyCopy(pick.item, snapshot, character, folder));
 }
 
-function bestOffHandGainBeside(mainHand: Candidate | undefined, offHands: Candidate[], context: PathContext): number {
-  if (mainHand === undefined || !fitsOneHandOnly(mainHand, context.snapshot, context.character, context.folder)) {
-    return bestGainAmong(offHands);
+function offHandsBeside(mainHand: Candidate | undefined, offHands: Candidate[], context: PathContext): Candidate[] {
+  if (mainHand === undefined) {
+    return offHands;
   }
-  return bestGainAmong(offHands.filter(function isOtherItem(offHand) {
+  const otherCopies = withoutCopyOf(mainHand, offHands);
+  if (!fitsOneHandOnly(mainHand, context.snapshot, context.character, context.folder)) {
+    return otherCopies;
+  }
+  return otherCopies.filter(function isOtherItem(offHand) {
     return pairKeyOf(offHand.item) !== pairKeyOf(mainHand.item);
-  }));
+  });
 }
 
-function weaponCandidates(context: PathContext, lookaheadLevels: number, scale: SpecScale, findCandidates: CandidateFinder): WeaponCandidates {
-  const mainHand = weaponSlotDefinition("MAIN_HAND");
-  const offHand = weaponSlotDefinition("OFF_HAND");
-  if (!wearsTwoHander(context.snapshot)) {
-    return { partners: NO_WEAPON_PARTNERS, main: findCandidates(slotSearchIn(context, mainHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)), off: findCandidates(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale)) };
-  }
-  const offHands = findCandidates(slotSearchIn(context, offHand, lookaheadLevels, NO_WEAPON_PARTNERS, scale));
+interface WeaponSearch {
+  context: PathContext;
+  lookaheadLevels: number;
+  scale: SpecScale;
+  findCandidates: CandidateFinder;
+}
+
+function weaponsFor(weapons: WeaponSearch, slotKey: string, partners: WeaponPartners): Candidate[] {
+  return weapons.findCandidates(slotSearchIn(weapons.context, weaponSlotDefinition(slotKey), weapons.lookaheadLevels, partners, weapons.scale));
+}
+
+function pairedCandidates(weapons: WeaponSearch, offHands: Candidate[]): WeaponCandidates {
   const anyOffHand = bestGainAmong(offHands);
-  let main = findCandidates(slotSearchIn(context, mainHand, lookaheadLevels, { mainHand: anyOffHand, offHand: null }, scale));
-  const bestOffHand = bestOffHandGainBeside(main.find(isOneHanded), offHands, context);
+  let main = withoutPoorValue(weaponsFor(weapons, "MAIN_HAND", { mainHand: anyOffHand, offHand: null }));
+  const bestOffHand = bestGainAmong(offHandsBeside(main.find(isOneHanded), offHands, weapons.context));
   if (bestOffHand !== anyOffHand) {
-    main = findCandidates(slotSearchIn(context, mainHand, lookaheadLevels, { mainHand: bestOffHand, offHand: null }, scale));
+    main = withoutPoorValue(weaponsFor(weapons, "MAIN_HAND", { mainHand: bestOffHand, offHand: null }));
   }
   const oneHanders = main.filter(isOneHanded);
   if (oneHanders.length === 0) {
     return { partners: { mainHand: bestOffHand, offHand: null }, main: main, off: [] };
   }
   const partners: WeaponPartners = { mainHand: bestOffHand, offHand: oneHanders[0].gain - bestOffHand };
-  return { partners: partners, main: main, off: findCandidates(slotSearchIn(context, offHand, lookaheadLevels, partners, scale)) };
+  return { partners: partners, main: main, off: weaponsFor(weapons, "OFF_HAND", partners) };
+}
+
+function sameBuyAmong(candidates: Candidate[], buy: Candidate): Candidate | undefined {
+  return candidates.find(function isSameBuy(candidate) {
+    return candidate.item.id === buy.item.id && candidate.buy?.heldAt === buy.buy?.heldAt;
+  });
+}
+
+function buysForBothHands(weapons: WeaponSearch, offHands: Candidate[]): WeaponCandidates {
+  const found = pairedCandidates(weapons, offHands);
+  const mainHand = found.main.find(isOneHanded);
+  if (mainHand === undefined) {
+    return found;
+  }
+  const off = found.off.filter(function isCounted(offHand) {
+    return sameBuyAmong(offHands, offHand) !== undefined;
+  });
+  const [shown] = withoutPoorValue(offHandsBeside(mainHand, off, weapons.context));
+  const shownGain = (shown && sameBuyAmong(offHands, shown)?.gain) || 0;
+  if (shownGain >= found.partners.mainHand) {
+    return { partners: found.partners, main: found.main, off: off };
+  }
+  const others = buysForBothHands(weapons, offHands.filter(function isNoBetter(offHand) {
+    return offHand.gain <= shownGain;
+  }));
+  return { partners: found.partners, main: others.main, off: others.off };
+}
+
+function weaponCandidates(context: PathContext, lookaheadLevels: number, scale: SpecScale, findCandidates: CandidateFinder): WeaponCandidates {
+  const weapons: WeaponSearch = { context: context, lookaheadLevels: lookaheadLevels, scale: scale, findCandidates: findCandidates };
+  const offHands = weaponsFor(weapons, "OFF_HAND", NO_WEAPON_PARTNERS);
+  if (!wearsTwoHander(context.snapshot)) {
+    return { partners: NO_WEAPON_PARTNERS, main: weaponsFor(weapons, "MAIN_HAND", NO_WEAPON_PARTNERS), off: offHands };
+  }
+  if (offHands.length > 0 && offHands[0].buy !== undefined) {
+    return buysForBothHands(weapons, offHands);
+  }
+  return pairedCandidates(weapons, offHands);
 }
 
 function weaponPartnersIn(context: PathContext, lookaheadLevels: number, scale: SpecScale, findCandidates: CandidateFinder = rankedIn): WeaponPartners {
@@ -858,12 +908,9 @@ export function upgradeOptions(slotDefinition: SlotDefinition, snapshot: Snapsho
 }
 
 function optionsAmong(slotDefinition: SlotDefinition, ranked: Candidate[], snapshot: Snapshot, character: Character, blocked: BlockList, folder: FolderData): UpgradeOptions | null {
-  const candidates: Candidate[] = [];
-  for (const candidate of ranked) {
-    if (!isBlockedByPartner(candidate.item, snapshot, character, blocked, folder)) {
-      candidates.push(candidate);
-    }
-  }
+  const candidates = withoutPoorValue(ranked.filter(function isFree(candidate) {
+    return !isBlockedByPartner(candidate.item, snapshot, character, blocked, folder);
+  }));
   if (candidates.length === 0) {
     return null;
   }
@@ -1007,10 +1054,12 @@ function isOneHanded(candidate: Candidate): boolean {
 function weaponOptions(ranking: RankingRun, slots: WeaponSlots, mainCandidates: Candidate[]): WeaponOptions {
   const blocked = emptyBlockList();
   const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder);
+  let offCandidates = slots.offCandidates;
   if (main !== null) {
     blockMainHandPicks(main, ranking.snapshot, ranking.character, blocked, ranking.folder);
+    offCandidates = withoutCopyOf(main.best, offCandidates);
   }
-  return { main: main, off: optionsAmong(slots.offHand, slots.offCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder) };
+  return { main: main, off: optionsAmong(slots.offHand, offCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder) };
 }
 
 function bestGainOf(options: UpgradeOptions | null): number {

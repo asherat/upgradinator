@@ -36,7 +36,9 @@ const MANA = 0;
 const ENERGY = 3;
 const BLACKSMITHING = 164;
 const LOCKPICKING = 633;
-const STATS_NO_ITEM_HAS = ["ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT", "RANGED_HIT_RATING"];
+const LESSER_AGILITY = 2618;
+const MINOR_HASTE = 931;
+const STATS_NO_ITEM_HAS = ["ATTACK_SPEED_PERCENT", "CASTING_SPEED_PERCENT", "MELEE_SPEED_PERCENT", "RANGED_HIT_RATING"];
 
 function enchantment(id: number, name: string, parts: EnchantPart[], itemLevel?: number): WagoRow {
   const row: WagoRow = { ID: String(id), Name_lang: name, ItemLevelMin: String(itemLevel || 0) };
@@ -120,6 +122,17 @@ test("an equip spell's auras become stats: one or all five, resistances, one sch
   assert.deepEqual(equipEffect([aura(30, 7, 95), aura(85, 4), aura(274, 15)]).stats, { DEFENSE_SKILL_RATING: 7, MANA_REGENERATION: 4, BLOCK_VALUE: 15 });
 });
 
+test("the text of an equip spell with one stat says what the spell gives; one with several, a percent or another number of its own keeps its name", function statesSpellAmount() {
+  const equip: EnchantPart[] = [[EQUIP_SPELL, EQUIP_SPELL_ID, 0]];
+  assert.equal(textOf("Agility +15", equip, [aura(29, 9, 1)]), "Agility +9");
+  assert.equal(textOf("+15 Agility", equip, [aura(29, 9, 1)]), "Agility +9");
+  assert.equal(textOf("Armor +125", equip, [aura(22, 100, 1)]), "Armor +100");
+  assert.equal(textOf("All Stats +1", equip, [aura(29, 3, -1)]), "All Stats +1");
+  assert.equal(textOf("Attack Speed +1%", equip, [aura(342, 1)]), "Attack Speed +1%");
+  assert.equal(textOf("Beastslaying +2", equip, []), "Beastslaying +2");
+  assert.equal(textOf("Agility +$k2", equip.concat([[STAT, AGILITY, 4]]), []), "Agility +4");
+});
+
 test("equal spell damage and healing are spell power, and equal melee and ranged attack power are attack power", function mergesEqualStats() {
   assert.deepEqual(equipEffect([aura(13, 30, 126), aura(135, 30, 126)]).stats, { SPELL_POWER: 30 });
   assert.deepEqual(equipEffect([aura(135, 55, 126), aura(13, 19, 126)]).stats, { SPELL_HEALING_DONE: 55, SPELL_DAMAGE_DONE: 19 });
@@ -127,11 +140,11 @@ test("equal spell damage and healing are spell power, and equal melee and ranged
   assert.deepEqual(equipEffect([aura(124, 24)]).stats, { RANGED_ATTACK_POWER: 24 });
 });
 
-test("a percent of hit is 10 rating, once for weapons and spells together, and so is haste that speeds up both", function ratesPercents() {
+test("a percent of hit is 10 rating, once for weapons and spells together; faster attacks and casts stay percents", function ratesPercents() {
   assert.deepEqual(equipEffect([aura(54, 3)]).stats, { HIT_RATING: 30 });
   assert.deepEqual(equipEffect([aura(55, 2)]).stats, { HIT_RATING: 20 });
   assert.deepEqual(equipEffect([aura(54, 1), aura(55, 1)]).stats, { HIT_RATING: 10 });
-  assert.deepEqual(equipEffect([aura(342, 1), aura(65, 1)]).stats, { HASTE_RATING: 10 });
+  assert.deepEqual(equipEffect([aura(342, 1), aura(65, 1)]).stats, { ATTACK_SPEED_PERCENT: 1, CASTING_SPEED_PERCENT: 1 });
   assert.deepEqual(equipEffect([aura(319, 1), aura(140, 1)]).stats, { ATTACK_SPEED_PERCENT: 1 });
   assert.deepEqual(equipEffect([aura(319, 3)]).stats, { MELEE_SPEED_PERCENT: 3 });
 });
@@ -260,6 +273,8 @@ test("the shipped enchants cover those seen on worn gear, with every text filled
   for (const id of [8481, 8484, 8487, 15, 24, 66, 242, 247, 783, 856, 884, 8203, 8204]) {
     assert.ok(effects[id].stats !== undefined || effects[id].armor !== undefined, "enchant " + id);
   }
+  assert.equal(JSON.stringify(effects[LESSER_AGILITY]), "{\"text\":\"Agility +9\",\"stats\":{\"AGILITY\":9}}");
+  assert.equal(JSON.stringify(effects[MINOR_HASTE].stats), "{\"ATTACK_SPEED_PERCENT\":1,\"CASTING_SPEED_PERCENT\":1}");
   const statKeys = new Set(STATS_NO_ITEM_HAS);
   for (const item of publicData("items.js", "FOREVER_ITEMS")) {
     for (const statKey of Object.keys(item.stats)) {

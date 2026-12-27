@@ -176,6 +176,7 @@ export interface PlanPick {
   itemId: number;
   suffixName?: string;
   enchantId?: number;
+  toBuy?: true;
 }
 
 export interface PrepTick {

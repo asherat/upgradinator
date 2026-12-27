@@ -35,19 +35,22 @@ function isEnchantId(value: unknown): boolean {
   return Number.isInteger(value) && Number(value) > 0;
 }
 
-function withoutBadEnchant(pick: Record<string, unknown>): Record<string, unknown> {
+function withoutBadValues(pick: Record<string, unknown>): Record<string, unknown> {
   if (pick.enchantId !== undefined && !isEnchantId(pick.enchantId)) {
     delete pick.enchantId;
+  }
+  if (pick.toBuy !== undefined && pick.toBuy !== true) {
+    delete pick.toBuy;
   }
   return pick;
 }
 
 function validatedPicks(picks: unknown): unknown[] | null {
   if (Array.isArray(picks)) {
-    return picks.filter(isPlanPick).map(withoutBadEnchant);
+    return picks.filter(isPlanPick).map(withoutBadValues);
   }
   if (isPlanPick(picks)) {
-    return [withoutBadEnchant(picks)];
+    return [withoutBadValues(picks)];
   }
   return null;
 }

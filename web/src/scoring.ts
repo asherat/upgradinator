@@ -174,6 +174,7 @@ export function specPreset(specKey: string) {
 
 const HASTE_RATING_PER_PERCENT = 10;
 const HIT_RATING_PER_PERCENT = 10;
+const LEVEL_OF_WEIGHTS = 60;
 const DUAL_WIELD_HIT_PAST_CAP = 0.5;
 const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
@@ -189,9 +190,13 @@ export function isPercentStat(statKey: string): boolean {
   return PERCENT_STATS.indexOf(statKey) !== -1;
 }
 
-function addSpeedWeights(weights: Weights, speed: AttackSpeed): void {
+function percentSpeedShare(level: number): number {
+  return Math.pow(level / LEVEL_OF_WEIGHTS, 2);
+}
+
+function addSpeedWeights(weights: Weights, speed: AttackSpeed, level: number): void {
   for (const statKey of SPEED_STATS[speed] || []) {
-    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT;
+    weights[statKey] = (weights.HASTE_RATING || 0) * HASTE_RATING_PER_PERCENT * percentSpeedShare(level);
   }
 }
 
@@ -277,7 +282,7 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
     weights.STAMINA = Math.max(weights.STAMINA || 0, playstyle.pvpRulesetStaminaShare * mainStatWeight(weights));
   }
   weights.RANGED_DPS = weights.RANGED_DPS || wandDamageWeight(character, snapshot, specKey);
-  addSpeedWeights(weights, specPreset(specKey).speed);
+  addSpeedWeights(weights, specPreset(specKey).speed, snapshot.level);
   addRangedHitWeight(weights, specPreset(specKey).speed);
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
@@ -439,10 +444,7 @@ function effectsScore(item: Item, weights: Weights, slotKey: string): number {
   return score;
 }
 
-export function itemScore(item: Item | null | undefined, weights: Weights, slotKey: string): number {
-  if (item === null || item === undefined) {
-    return 0;
-  }
+export function exactItemScore(item: Item, weights: Weights, slotKey: string): number {
   let score = statsScore(item.stats || {}, weights) + effectsScore(item, weights, slotKey);
   if (item.weapon) {
     score += item.weapon.damagePerSecond * weaponDamageWeight(item, weights, slotKey);
@@ -450,7 +452,14 @@ export function itemScore(item: Item | null | undefined, weights: Weights, slotK
   if (weights.ARMOR) {
     score += itemArmor(item) * weights.ARMOR;
   }
-  return oneDecimal(score);
+  return score;
+}
+
+export function itemScore(item: Item | null | undefined, weights: Weights, slotKey: string): number {
+  if (item === null || item === undefined) {
+    return 0;
+  }
+  return oneDecimal(exactItemScore(item, weights, slotKey));
 }
 
 export function itemWithSuffix(item: Item, suffix: RandomSuffix): Item {
@@ -683,6 +692,11 @@ export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snaps
   return itemScore(item, weights, slotDefinition.key) - baseline + hitPastCapCorrection(slotDefinition, snapshot, item, weights);
 }
 
+export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, version: Item, weights: Weights): number {
+  const added = exactItemScore(item, weights, slotDefinition.key) - exactItemScore(version, weights, slotDefinition.key);
+  return added + hitPastCapCorrection(slotDefinition, snapshot, item, weights) - hitPastCapCorrection(slotDefinition, snapshot, version, weights);
+}
+
 export function exactSlotGain(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights): number {
   return gainOverBaseline(slotDefinition, snapshot, item, weights, slotBaseline(slotDefinition, snapshot, isTwoHanded(item), weights));
 }
@@ -702,6 +716,7 @@ export function slotDefinitionByKey(slotKey: string): SlotDefinition | null {
 
 const WORTHWHILE_SLOT_SHARE = 0.05;
 const FREE_ON_PATH_SLOT_SHARE = 0.025;
+const DECIMAL_ERROR = 0.000001;
 
 export function slotShare(gain: number, baseline: number): number {
   if (baseline <= 0) {
@@ -710,8 +725,12 @@ export function slotShare(gain: number, baseline: number): number {
   return gain / baseline;
 }
 
+export function isAtLeast(amount: number, bar: number): boolean {
+  return amount >= bar - DECIMAL_ERROR;
+}
+
 export function hasSlotShare(gain: number, baseline: number, share: number): boolean {
-  return gain > 0 && slotShare(gain, baseline) >= share;
+  return gain > 0 && (baseline <= 0 || isAtLeast(gain, baseline * share));
 }
 
 export function isWorthwhileGain(gain: number, baseline: number): boolean {

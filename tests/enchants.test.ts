@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, sampleItem, slotOf } from "./helpers/fixtures.ts";
-import type { InventoryCharacter } from "../web/src/crafting-plan.ts";
+import type { GearCopy, InventoryCharacter } from "../web/src/crafting-plan.ts";
 import { canBeEnchanted, enchantIsCounted, enchantText, fitsEnchant, isKitEnchant, itemOfCopy, ownedItems, ownedVariants, withEnchant, withoutEnchant } from "../web/src/enchants.ts";
 import { characterWeights, exactSlotGain, itemScore, itemWithSuffix } from "../web/src/scoring.ts";
 import { emptyBlockList, upgradeOptions } from "../web/src/upgrades.ts";
@@ -302,6 +302,34 @@ test("two copies that differ only in their enchant are two copies, each with its
   assert.deepEqual([second.item.enchantId, second.isBound, second.source], [AGILITY_ENCHANT, true, { type: "owned", place: "bank" }]);
   const waist = upgradeOptions(slotOf("WAIST"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
   assert.equal(waist?.best.item.enchantId, AGILITY_ENCHANT);
+});
+
+const TIGER_BONUS = 71;
+const BEAR_BONUS = 72;
+
+function suffixedBelt(): Item {
+  return sampleItem({ id: 74, name: "Wild Belt", slot: "WAIST", binding: "ON_EQUIP", randomSuffixes: [{ name: "of the Tiger", bonusId: TIGER_BONUS, stats: { AGILITY: 6 } }, { name: "of the Bear", bonusId: BEAR_BONUS, stats: { STAMINA: 6 } }] });
+}
+
+function copiesInBags(item: Item, copies: GearCopy[], unbound: GearCopy[]): [string, number, boolean][] {
+  const { character, snapshot } = resetPlanner([item]);
+  useEnchants();
+  const holder = holdInBags(snapshot, { bags: { [item.id]: copies.length }, gearCopies: { bags: { [item.id]: copies } }, unboundGear: { bags: { [item.id]: unbound } } });
+  return ownedVariants(item, snapshot, character, { tsm: null, questie: null, inventory: inventoryOf([holder]) }).map(function describe(variant): [string, number, boolean] {
+    return [variant.item.name, variant.item.enchantId || 0, variant.isBound];
+  });
+}
+
+test("of two copies in the same bag that differ only in enchant, or only in suffix, the right one is bound", function knowsWhichCopyIsBound() {
+  const plain = { bonusIds: [], enchantId: 0 };
+  const enchanted = { bonusIds: [], enchantId: AGILITY_ENCHANT };
+  const belt = sampleItem({ id: 73, name: "Plain Belt", slot: "WAIST", binding: "ON_EQUIP" });
+  assert.deepEqual(copiesInBags(belt, [plain, enchanted], [enchanted]), [["Plain Belt", 0, true], ["Plain Belt", AGILITY_ENCHANT, false]]);
+  assert.deepEqual(copiesInBags(belt, [plain, enchanted], [plain]), [["Plain Belt", 0, false], ["Plain Belt", AGILITY_ENCHANT, true]]);
+  const tiger = { bonusIds: [TIGER_BONUS], enchantId: 0 };
+  const bear = { bonusIds: [BEAR_BONUS], enchantId: 0 };
+  assert.deepEqual(copiesInBags(suffixedBelt(), [tiger, bear], [bear]), [["Wild Belt of the Tiger", 0, true], ["Wild Belt of the Bear", 0, false]]);
+  assert.deepEqual(copiesInBags(suffixedBelt(), [tiger, bear], [tiger]), [["Wild Belt of the Tiger", 0, false], ["Wild Belt of the Bear", 0, true]]);
 });
 
 function sourcesOf(item: Item, snapshot: Snapshot, character: Character, inventory: InventoryCharacter[]): ItemSource[] {

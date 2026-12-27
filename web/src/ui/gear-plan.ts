@@ -17,6 +17,8 @@ import type { SpecPlans } from "../plan-pruning.ts";
 import type { Placement, PlanKind } from "../plan-placement.ts";
 import { missingReputationText, patternReputationText, reachNote, weaponTrainingText } from "./upgrade-card.ts";
 
+const NO_OFFERS: EnchantOffer[] = [];
+
 export interface PlanEntry {
   key: string;
   slotKey: string;
@@ -119,26 +121,48 @@ function pickOf(item: Item): PlanPick {
   return pick;
 }
 
+function isForSale(candidate: Candidate): boolean {
+  return candidate.buy !== undefined && candidate.buy.itemCost !== null;
+}
+
+function pickOfCandidate(candidate: Candidate): PlanPick {
+  const pick = pickOf(candidate.item);
+  if (isForSale(candidate)) {
+    pick.toBuy = true;
+  }
+  return pick;
+}
+
 export function isPicked(character: Character, slotKey: string, item: Item): boolean {
   return holdsPick(characterPlan(character), slotKey, item);
+}
+
+function waitsForEnchant(pick: PlanPick, item: Item, slotKey: string, character: Character): boolean {
+  const snapshot = snapshotOf(character);
+  const slotDefinition = slotDefinitionByKey(slotKey);
+  if (snapshot === null || slotDefinition === null) {
+    return false;
+  }
+  return plannedEnchant(pick, item, slotDefinition, NO_OFFERS, snapshot, character, state) !== null;
 }
 
 export function lacksEnchant(character: Character, slotKey: string, candidate: Candidate): boolean {
   if (!candidate.buy || candidate.buy.enchant === null) {
     return false;
   }
-  return slotPicks(characterPlan(character), slotKey).some(function isPickWithoutEnchant(pick) {
-    return isSamePick(pick, candidate.item) && pick.enchantId === undefined;
+  const suggestedId = candidate.buy.enchant.enchantId;
+  return slotPicks(characterPlan(character), slotKey).some(function isPickWithoutIt(pick) {
+    return isSamePick(pick, candidate.item) && pick.enchantId !== suggestedId && !waitsForEnchant(pick, candidate.item, slotKey, character);
   });
 }
 
-function givePickItsEnchant(plan: Record<string, PlanPick[]>, slotKey: string, item: Item): void {
-  setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).map(function withEnchantOfItem(pick) {
-    if (isSamePick(pick, item)) {
-      return pickOf(item);
+function withEnchantOf(picks: PlanPick[], candidate: Candidate): PlanPick[] {
+  return picks.map(function enchantedPick(pick) {
+    if (isSamePick(pick, candidate.item)) {
+      return pickOfCandidate(candidate);
     }
     return pick;
-  }));
+  });
 }
 
 function withoutItem(picks: PlanPick[], item: Item): PlanPick[] {
@@ -188,9 +212,9 @@ export function addBestUpgrades(): void {
   for (const part of pickableParts()) {
     const slotKey = part.slotDefinition.key;
     if (lacksEnchant(character, slotKey, part.best)) {
-      givePickItsEnchant(plan, slotKey, part.best.item);
+      setSlotPicks(plan, slotKey, withEnchantOf(slotPicks(plan, slotKey), part.best));
     } else if (!isPicked(character, slotKey, part.best.item)) {
-      addPick(plan, slotKey, pickOf(part.best.item));
+      addPick(plan, slotKey, pickOfCandidate(part.best));
     }
   }
   emptiedPlan.value = null;
@@ -230,31 +254,38 @@ export function undoEmptyPlan(): void {
   savePlan();
 }
 
+function changePicks(character: Character, slotKey: string, picks: PlanPick[]): void {
+  emptiedPlan.value = null;
+  setSlotPicks(editablePlan(character), slotKey, picks);
+  savePlan();
+}
+
+function toggledPicks(character: Character, slotKey: string, item: Item, pick: PlanPick): PlanPick[] {
+  const picks = slotPicks(characterPlan(character), slotKey);
+  if (isPicked(character, slotKey, item)) {
+    return withoutItem(picks, item);
+  }
+  return picks.concat([pick]);
+}
+
 export function togglePick(slotKey: string, item: Item): void {
   const character = selectedCharacter();
   if (character === null) {
     return;
   }
-  emptiedPlan.value = null;
-  const plan = editablePlan(character);
-  const picks = slotPicks(plan, slotKey);
-  if (isPicked(character, slotKey, item)) {
-    setSlotPicks(plan, slotKey, withoutItem(picks, item));
-  } else {
-    setSlotPicks(plan, slotKey, picks.concat([pickOf(item)]));
-  }
-  savePlan();
+  changePicks(character, slotKey, toggledPicks(character, slotKey, item, pickOf(item)));
 }
 
 export function toggleBuy(slotKey: string, candidate: Candidate): void {
   const character = selectedCharacter();
-  if (character === null || !lacksEnchant(character, slotKey, candidate)) {
-    togglePick(slotKey, candidate.item);
+  if (character === null) {
     return;
   }
-  emptiedPlan.value = null;
-  givePickItsEnchant(editablePlan(character), slotKey, candidate.item);
-  savePlan();
+  if (lacksEnchant(character, slotKey, candidate)) {
+    changePicks(character, slotKey, withEnchantOf(slotPicks(characterPlan(character), slotKey), candidate));
+    return;
+  }
+  changePicks(character, slotKey, toggledPicks(character, slotKey, candidate.item, pickOfCandidate(candidate)));
 }
 
 export function removePick(slotKey: string, item: Item): void {
@@ -372,7 +403,7 @@ export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[
   const picks = plannedPicks(characterPlan(character));
   const offers = offersForPicks(picks, character, snapshot);
   for (const planned of picks) {
-    const place = placement(planned.item, snapshot, character, state);
+    const place = placement(planned.pick, planned.item, snapshot, character, state);
     const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
     group.entries.push(planEntry(planned, place, offers, character, snapshot));
     groups.set(place.key, group);

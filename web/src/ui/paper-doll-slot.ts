@@ -5,6 +5,7 @@ import { characterPlan } from "./gear-plan.ts";
 import { showsBuys } from "./gear-view.ts";
 import { pickedItem, slotPicks } from "../plan-pruning.ts";
 import { comparisonTooltip, itemTooltip, slotGainBadge } from "./upgrade-card.ts";
+import { hasOffPathRow } from "./upgrade-rows.ts";
 import type { Tooltip } from "./tooltip.ts";
 import { selectedPlayer, state } from "../state.ts";
 
@@ -77,8 +78,15 @@ function slotBadgeText(options: UpgradeOptions | null, character: Character): st
   return slotGainBadge(options.best, character, options.slotDefinition);
 }
 
-function slotHref(slotKey: string, options: UpgradeOptions | null, picked: Item | null): string | undefined {
-  if (options === null && (picked === null || showsBuys())) {
+function hasRow(slotDefinition: SlotDefinition, options: UpgradeOptions | null, picked: Item | null, character: Character, snapshot: Snapshot): boolean {
+  if (options !== null) {
+    return true;
+  }
+  return picked !== null && !showsBuys() && hasOffPathRow(slotDefinition, character, snapshot);
+}
+
+function slotHref(slotKey: string, isListed: boolean): string | undefined {
+  if (!isListed) {
     return undefined;
   }
   return "#upgrade-" + slotKey;
@@ -111,7 +119,7 @@ export function paperDollSlotView(slotDefinition: SlotDefinition, snapshot: Snap
   const badge = slotBadgeText(options, character);
   return {
     classes: "slot slot-" + slotDefinition.column,
-    href: slotHref(slotDefinition.key, options, picked),
+    href: slotHref(slotDefinition.key, hasRow(slotDefinition, options, picked, character, snapshot)),
     label: slotAriaLabel(slotDefinition.label, equipped, bestText(options, badge), picked),
     equipped: equipped,
     ghost: slotGhostItem(equipped, picked, options),

@@ -98,6 +98,10 @@ function altCopies(found: AltCopies): OwnedCopy[] {
   });
 }
 
+function sourceOfCopy(copy: OwnedCopy): ItemSource {
+  return copy.source;
+}
+
 export function ownedGearCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): OwnedCopy[] {
   const copies: OwnedCopy[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
@@ -126,18 +130,21 @@ export function ownedSources(item: Item, snapshot: Snapshot, character: Characte
   return altUnboundCopies(item, snapshot, character, folder).map(altSource);
 }
 
-export function ownedCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
-  let copies = 0;
+export function sourceOfEachCopy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
+  const sources: ItemSource[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of INVENTORY_PLACES) {
-      copies += holder[place][item.id] || 0;
+      for (let copy = 0; copy < (holder[place][item.id] || 0); copy += 1) {
+        sources.push(sourceIn(place));
+      }
     }
   }
-  if (copies > 0) {
-    return copies;
+  if (sources.length > 0) {
+    return sources;
   }
-  for (const found of altUnboundCopies(item, snapshot, character, folder)) {
-    copies += found.copies.length;
-  }
-  return copies;
+  return altUnboundCopies(item, snapshot, character, folder).flatMap(altCopies).map(sourceOfCopy);
+}
+
+export function ownedCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {
+  return sourceOfEachCopy(item, snapshot, character, folder).length;
 }

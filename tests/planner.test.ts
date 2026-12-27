@@ -1054,6 +1054,9 @@ test("upgrades under 5% of the item they replace are not suggested, however big 
   assert.equal(isWorthwhileGain(worn * 0.049, worn), false);
   assert.equal(isWorthwhileGain(worn * 0.051, worn), true);
   assert.equal(isWorthwhileGain(0.1, 0), true);
+  assert.ok(0.6 / 12 < 0.05 && 12.6 - 12 < 0.6);
+  assert.equal(isWorthwhileGain(12.6 - 12, 12), true, "exactly 5%, whatever the division makes of it");
+  assert.equal(isWorthwhileGain(0.08, 2), false, "4%, though 0.08 rounds to 0.1");
   const names = rankedCandidatesForSlot(slotOf("LEGS"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName);
   assert.deepEqual(names, ["Real Legs"]);
   assert.equal(isUpgradeForAnySpec(tinyLegs, character, snapshot, LOOKAHEAD_LEVELS, state), false);
@@ -1758,12 +1761,13 @@ test("a proc on armor goes off on your main hand's hits, slowed by its internal 
   window.FOREVER_ITEM_EFFECTS = {};
 });
 
-test("attack and casting speed count as haste rating, 10 rating per 1%, for the specs that use that speed", function countsSpeedAsHaste() {
+test("at level 60 attack and casting speed count as haste rating, 10 rating per 1%, for the specs that use that speed", function countsSpeedAsHaste() {
   const kissText = "Use: Increases your attack speed by 20% for 15 sec. (2 Min Cooldown)";
   const gemText = "Use: Quickens the mind, increasing the Mage's casting speed by 33% for 20 sec. (5 Min Cooldown)";
   const kiss = sampleItem({ id: 183, name: "Kiss of the Spider", slot: "TRINKET", effects: [kissText] });
   const gem = sampleItem({ id: 184, name: "Mind Quickening Gem", slot: "TRINKET", effects: [gemText] });
   const { character, snapshot } = resetPlanner([kiss, gem]);
+  snapshot.level = 60;
   window.FOREVER_ITEM_EFFECTS = {
     183: { [kissText]: { everySeconds: 120, buffs: [{ stat: "ATTACK_SPEED_PERCENT", amount: 20, seconds: 15 }] } },
     184: { [gemText]: { everySeconds: 300, buffs: [{ stat: "CASTING_SPEED_PERCENT", amount: 33, seconds: 20 }] } }
@@ -1784,6 +1788,18 @@ test("attack and casting speed count as haste rating, 10 rating per 1%, for the 
   assert.equal(effectNote(kiss, kissText, { seconds: 0, averageHit: 0 }), " — counted as +2.5% Attack speed (20% Attack speed for 15 sec, every 2 min)");
   assert.equal(effectNote(gem, gemText, { seconds: 0, averageHit: 0 }), " — counted as +2.2% Casting speed (33% Casting speed for 20 sec, every 5 min)");
   window.FOREVER_ITEM_EFFECTS = {};
+});
+
+test("percent speed counts by level: a quarter at 30, while haste rating counts in full", function countsSpeedByLevel() {
+  const { character, snapshot } = resetPlanner();
+  const catHaste = window.GAME_RULES.specPresets["feral-cat"].weights.HASTE_RATING;
+  const mageHaste = window.GAME_RULES.specPresets["mage-fire"].weights.HASTE_RATING;
+  snapshot.level = 30;
+  const cat = weightsForSpec(character, snapshot, "druid-feral-cat");
+  assert.deepEqual([cat.HASTE_RATING, cat.ATTACK_SPEED_PERCENT, cat.MELEE_SPEED_PERCENT], [catHaste, catHaste * 2.5, catHaste * 2.5]);
+  assert.equal(weightsForSpec(character, snapshot, "mage-fire").CASTING_SPEED_PERCENT, mageHaste * 2.5);
+  snapshot.level = 60;
+  assert.equal(weightsForSpec(character, snapshot, "mage-fire").CASTING_SPEED_PERCENT, mageHaste * 10);
 });
 
 test("a trinket's Use: buff counts as its share of the cooldown", function countsUseBuffShare() {

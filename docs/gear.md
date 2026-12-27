@@ -22,7 +22,8 @@
 ## Buy and enchant
 
 - The switch above the upgrades changes the list to gear you can buy on the auction house within your gold limit, and gear you already have in your bags, bank or mail or on another character of yours, each with the best enchant, armor kit or scope for it that all your characters' gold together can pay for.
-- **Wear** shows the levels you'd wear it: "22 to 27" means that at 27 something at least 10% better is on the auction house, in your bags or in your plan. The more a piece costs with its enchant, the longer it has to last: under 1g any time will do, up to 10g at least 3 levels, above that at least 6.
+- **Wear** shows the levels you'd wear it: "22 to 27" means that at 27 something at least 10% better is on the auction house, in your bags or in your plan. The more a piece costs with its enchant, the longer it has to last: under 1g any time will do, up to 10g at least 3 levels, up to 20g at least 6, and 3 more for every 10g after that.
+- Price counts: when a much cheaper piece or enchant is nearly as good, you see that one. Anything you'd pay for adds at least 1 point.
 - The line under the name says who can make the enchant: you, one of your characters, or another enchanter. Its materials' price is under the item's price; hover it to see them. Gear you have says where it is, and which enchant it has when there's no better one to get. Have it enchanted before you wear the item: once worn, an item can't be mailed to your enchanter.
 - Gear with a random ending, such as "of the Tiger", shows its price as "from": that's the cheapest version's, so search for the full name.
 - When a better enchant for the item you wear gains more than any other item, the list shows the item you wear with that enchant.
