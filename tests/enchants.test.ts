@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, sampleItem, slotOf } from "./helpers/fixtures.ts";
 import type { InventoryCharacter } from "../web/src/crafting-plan.ts";
-import { canBeEnchanted, enchantIsCounted, enchantText, fitsEnchant, itemOfCopy, ownedItems, ownedVariants, withEnchant, withoutEnchant } from "../web/src/enchants.ts";
-import { characterWeights, exactSlotGain, itemScore } from "../web/src/scoring.ts";
+import { canBeEnchanted, enchantIsCounted, enchantText, fitsEnchant, isKitEnchant, itemOfCopy, ownedItems, ownedVariants, withEnchant, withoutEnchant } from "../web/src/enchants.ts";
+import { characterWeights, exactSlotGain, itemScore, itemWithSuffix } from "../web/src/scoring.ts";
 import { emptyBlockList, upgradeOptions } from "../web/src/upgrades.ts";
-import type { Character, EnchantData, EnchantFit, Item, RandomSuffix, Snapshot } from "../web/src/types.ts";
+import type { Character, EnchantData, EnchantFit, Item, ItemSource, RandomSuffix, Snapshot, Stats, Weights } from "../web/src/types.ts";
 
 const AGILITY_ENCHANT = 1;
 const ARMOR_KIT = 2;
@@ -15,6 +15,10 @@ const FIERY = 4;
 const MIGHTY = 5;
 const HIT_ENCHANT = 6;
 const FISHING = 7;
+const ATTACK_POWER = 8;
+const RANGED_ATTACK_POWER = 9;
+const HIT_SCOPE = 10;
+const MIGHTY_AIM = 11;
 const UNKNOWN = 999;
 const LOOKAHEAD_LEVELS = 3;
 const ONE_HANDERS: EnchantFit = { slots: ["WEAPON", "WEAPONMAINHAND", "WEAPONOFFHAND"], subclasses: ["Sword"] };
@@ -30,10 +34,14 @@ function useEnchants(): void {
       [FIERY]: { text: "Fiery Weapon", proc: { ppm: 6, damage: 40 } },
       [MIGHTY]: { text: "Crusader", proc: { ppm: 1, buffs: [{ stat: "STRENGTH", amount: 100, seconds: 15 }] } },
       [HIT_ENCHANT]: { text: "Hit +2%", stats: { HIT_RATING: 20 } },
-      [FISHING]: { text: "Fishing +5" }
+      [FISHING]: { text: "Fishing +5" },
+      [ATTACK_POWER]: { text: "Attack Power +10", stats: { ATTACK_POWER: 10 } },
+      [RANGED_ATTACK_POWER]: { text: "Ranged Attack Power +24", stats: { RANGED_ATTACK_POWER: 24 } },
+      [HIT_SCOPE]: { text: "Hit +3%", stats: { RANGED_HIT_RATING: 30 } },
+      [MIGHTY_AIM]: { text: "Mighty Aim", proc: { ppm: 1, buffs: [{ stat: "ATTACK_POWER", amount: 100, seconds: 15 }] } }
     },
-    recipes: {},
-    items: {},
+    recipes: { 101: [AGILITY_ENCHANT, 1] },
+    items: { 30: { enchant: ARMOR_KIT, fits: 1, requiredLevel: 20 } },
     fits: [[ONE_HANDERS, STAVES], [CHESTS]]
   };
   window.FOREVER_ENCHANTS = data;
@@ -107,12 +115,63 @@ test("a proc enchant counts as its average: damage per second on the weapon, a b
   assert.deepEqual(withEnchant(sword(), MIGHTY).stats, { STRENGTH: 22.1 });
 });
 
-test("an enchant has its text, and counts only when something in it has a value", function describesEnchants() {
+test("an enchant has its text, and one from a kit or scope is told apart from a recipe's", function describesEnchants() {
   resetPlanner();
+  assert.equal(isKitEnchant(ARMOR_KIT), false, "no enchant data");
   useEnchants();
   assert.equal(enchantText(AGILITY_ENCHANT), "Agility +7");
   assert.equal(enchantText(UNKNOWN), "an unknown enchant");
-  assert.deepEqual([AGILITY_ENCHANT, ARMOR_KIT, SCOPE, FIERY, FISHING, UNKNOWN].map(enchantIsCounted), [true, true, true, true, false, false]);
+  assert.deepEqual([ARMOR_KIT, AGILITY_ENCHANT, UNKNOWN].map(isKitEnchant), [true, false, false]);
+});
+
+function countedOn(item: Item, enchantIds: number[]): boolean[] {
+  return enchantIds.map(function isCounted(enchantId) {
+    return enchantIsCounted(withEnchant(item, enchantId));
+  });
+}
+
+test("an enchant is counted only when it changed the item's own numbers", function knowsWhatCounted() {
+  resetPlanner();
+  useEnchants();
+  const everyKind = [AGILITY_ENCHANT, ARMOR_KIT, SCOPE, FIERY, FISHING, UNKNOWN];
+  assert.deepEqual(countedOn(sword(), everyKind), [true, true, true, true, false, false]);
+  assert.deepEqual(countedOn(sampleItem({ slot: "HAND", armor: 50 }), everyKind), [true, true, false, false, false, false]);
+  assert.deepEqual(countedOn(Object.assign(sword(), { weapon: { damagePerSecond: 7.5 } }), [SCOPE]), [false], "a weapon whose speed isn't known");
+  assert.equal(enchantIsCounted(sword()), false, "no enchant");
+});
+
+const RANGED_POWER_ONLY: Weights = { RANGED_ATTACK_POWER: 1 };
+const MELEE_POWER_ONLY: Weights = { ATTACK_POWER: 1 };
+
+function rangedAndMeleePower(item: Item): number[] {
+  return [itemScore(item, RANGED_POWER_ONLY, "HANDS"), itemScore(item, MELEE_POWER_ONLY, "HANDS")];
+}
+
+function withPower(stats: Stats, enchantId: number): Item {
+  return withEnchant(sampleItem({ slot: "HAND", stats: stats }), enchantId);
+}
+
+test("attack power counts for ranged attacks too, also next to an item's own ranged attack power", function addsAttackPowerToRanged() {
+  resetPlanner();
+  useEnchants();
+  assert.deepEqual(rangedAndMeleePower(withPower({}, ATTACK_POWER)), [10, 10]);
+  assert.deepEqual(rangedAndMeleePower(withPower({ RANGED_ATTACK_POWER: 14 }, ATTACK_POWER)), [24, 10]);
+  assert.deepEqual(rangedAndMeleePower(withPower({ ATTACK_POWER: 20, RANGED_ATTACK_POWER: 20 }, ATTACK_POWER)), [30, 30]);
+  assert.deepEqual(rangedAndMeleePower(withPower({ RANGED_ATTACK_POWER: 14 }, MIGHTY_AIM)), [14 + 22.1, 22.1], "a chance on hit");
+});
+
+test("an enchant's ranged attack power comes on top of the attack power an item has for both", function keepsAttackPowerForRanged() {
+  resetPlanner();
+  useEnchants();
+  assert.deepEqual(rangedAndMeleePower(withPower({ ATTACK_POWER: 20 }, RANGED_ATTACK_POWER)), [44, 20]);
+  assert.deepEqual(rangedAndMeleePower(withPower({}, RANGED_ATTACK_POWER)), [24, 0]);
+});
+
+test("a random suffix's attack power is added the same way", function addsSuffixAttackPower() {
+  resetPlanner();
+  const ofPower: RandomSuffix = { bonusId: 1, name: "of Power", stats: { ATTACK_POWER: 10 } };
+  const item = itemWithSuffix(sampleItem({ slot: "HAND", stats: { RANGED_ATTACK_POWER: 14, STAMINA: 2 } }), ofPower);
+  assert.deepEqual(item.stats, { RANGED_ATTACK_POWER: 24, STAMINA: 2, ATTACK_POWER: 10 });
 });
 
 test("an item fits an enchant when it matches any of the alternatives, slot and type both", function fitsAlternatives() {
@@ -151,6 +210,41 @@ test("hit from an enchant fills the hit cap", function enchantHitFillsCap() {
   assert.ok(isClose(exactSlotGain(slotOf("HANDS"), snapshot, hitGloves, weights), 30 * weights.HIT_RATING));
   snapshot.equipment.HEAD = withEnchant(snapshot.equipment.HEAD, HIT_ENCHANT);
   assert.ok(isClose(exactSlotGain(slotOf("HANDS"), snapshot, hitGloves, weights), 10 * weights.HIT_RATING));
+});
+
+function bow(): Item {
+  return sampleItem({ id: 64, slot: "RANGED", itemClass: "Weapon", itemSubclass: "Bow", weapon: { minimumDamage: 20, maximumDamage: 30, speed: 2.5, damagePerSecond: 10 } });
+}
+
+function scopeGain(spec: string): number {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  useEnchants();
+  snapshot.className = "Hunter";
+  snapshot.talentSpecs = [spec];
+  snapshot.equipment.RANGED = bow();
+  return exactSlotGain(slotOf("RANGED"), snapshot, withEnchant(bow(), HIT_SCOPE), characterWeights(character, snapshot)) / characterWeights(character, snapshot).HIT_RATING;
+}
+
+test("a hit scope counts for a hunter who shoots, not for one who fights in melee nor for a warrior", function countsRangedHit() {
+  assert.ok(isClose(scopeGain("hunter-marksmanship"), 30));
+  assert.equal(scopeGain("hunter-survival"), 0);
+  assert.equal(scopeGain("warrior-arms"), 0);
+});
+
+function gloveHitGain(spec: string, enchantId: number): number {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  useEnchants();
+  snapshot.className = "Hunter";
+  snapshot.talentSpecs = [spec];
+  snapshot.equipment.RANGED = withEnchant(bow(), enchantId);
+  const weights = characterWeights(character, snapshot);
+  return exactSlotGain(slotOf("HANDS"), snapshot, sampleItem({ id: 63, slot: "HAND", stats: { HIT_RATING: 30 } }), weights) / weights.HIT_RATING;
+}
+
+test("a worn hit scope fills the hit cap only for the hunter who shoots", function rangedHitFillsCap() {
+  assert.ok(isClose(gloveHitGain("hunter-marksmanship", 0), 30));
+  assert.ok(isClose(gloveHitGain("hunter-marksmanship", HIT_SCOPE), 20));
+  assert.ok(isClose(gloveHitGain("hunter-survival", HIT_SCOPE), 30));
 });
 
 const SUFFIXES: RandomSuffix[] = [
@@ -194,6 +288,35 @@ test("a copy whose suffix the item data lacks isn't used, so a random-suffix ite
   const legs = upgradeOptions(slotOf("LEGS"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
   assert.ok(legs);
   assert.equal(legs.best.item.name, "Woven Pants of the Tiger");
+});
+
+test("two copies that differ only in their enchant are two copies, each with its own place and binding", function tellsCopiesApart() {
+  const belt = sampleItem({ id: 73, name: "Plain Belt", slot: "WAIST", binding: "ON_EQUIP", stats: { AGILITY: 5 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([belt]);
+  useEnchants();
+  const plain = { bonusIds: [], enchantId: 0 };
+  const enchanted = { bonusIds: [], enchantId: AGILITY_ENCHANT };
+  state.inventory = inventoryOf([holdInBags(snapshot, { bags: { 73: 1 }, bank: { 73: 1 }, gearCopies: { bags: { 73: [plain] }, bank: { 73: [enchanted] } }, unboundGear: { bags: { 73: [plain] }, bank: {} } })]);
+  const [first, second] = ownedVariants(belt, snapshot, character, state);
+  assert.deepEqual([first.item.enchantId, first.isBound, first.source], [undefined, false, { type: "owned", place: "bags" }]);
+  assert.deepEqual([second.item.enchantId, second.isBound, second.source], [AGILITY_ENCHANT, true, { type: "owned", place: "bank" }]);
+  const waist = upgradeOptions(slotOf("WAIST"), snapshot, character, emptyBlockList(), LOOKAHEAD_LEVELS, state);
+  assert.equal(waist?.best.item.enchantId, AGILITY_ENCHANT);
+});
+
+function sourcesOf(item: Item, snapshot: Snapshot, character: Character, inventory: InventoryCharacter[]): ItemSource[] {
+  return ownedVariants(item, snapshot, character, { tsm: null, questie: null, inventory: inventoryOf(inventory) }).map(function sourceOf(variant) {
+    return variant.source;
+  });
+}
+
+test("a copy says where it is: your bags, bank or mail, or which alt has it and where", function namesPlaceOfCopy() {
+  const { character, snapshot } = resetPlanner();
+  const belt = sampleItem({ id: 73, slot: "WAIST", binding: "ON_EQUIP" });
+  const copies = { 73: [{ bonusIds: [], enchantId: 0 }] };
+  const alt = inventoryCharacter("Bank Alt", { unboundGear: { bank: copies } });
+  assert.deepEqual(sourcesOf(belt, snapshot, character, [holdInBags(snapshot, { gearCopies: { mail: copies, bank: copies } }), alt]), [{ type: "owned", place: "bank" }, { type: "owned", place: "mailbox" }]);
+  assert.deepEqual(sourcesOf(belt, snapshot, character, [holdInBags(snapshot, {}), alt]), [{ type: "owned", place: "bank", holder: "Bank Alt" }]);
 });
 
 function boundFlags(item: Item, snapshot: Snapshot, character: Character, inventory: InventoryCharacter[]): boolean[] {

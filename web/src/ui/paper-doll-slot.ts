@@ -2,6 +2,7 @@ import "../legacy.ts";
 import { mainHandSwing } from "../scoring.ts";
 import type { Candidate, Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { characterPlan } from "./gear-plan.ts";
+import { showsBuys } from "./gear-view.ts";
 import { pickedItem, slotPicks } from "../plan-pruning.ts";
 import { comparisonTooltip, itemTooltip, slotGainBadge } from "./upgrade-card.ts";
 import type { Tooltip } from "./tooltip.ts";
@@ -77,22 +78,27 @@ function slotBadgeText(options: UpgradeOptions | null, character: Character): st
 }
 
 function slotHref(slotKey: string, options: UpgradeOptions | null, picked: Item | null): string | undefined {
-  if (options === null && picked === null) {
+  if (options === null && (picked === null || showsBuys())) {
     return undefined;
   }
   return "#upgrade-" + slotKey;
 }
 
-function slotAriaLabel(slotLabel: string, equipped: Item | null, badge: string, picked: Item | null): string {
+function bestText(options: UpgradeOptions | null, badge: string): string {
+  if (options === null || !badge) {
+    return "";
+  }
+  return ". " + bestLabel(options.best) + " " + badge;
+}
+
+function slotAriaLabel(slotLabel: string, equipped: Item | null, best: string, picked: Item | null): string {
   let text = slotLabel + ": ";
   if (equipped === null) {
     text += "empty";
   } else {
     text += equipped.name;
   }
-  if (badge) {
-    text += ". Best upgrade " + badge;
-  }
+  text += best;
   if (picked !== null) {
     text += ". In your plan: " + picked.name;
   }
@@ -106,7 +112,7 @@ export function paperDollSlotView(slotDefinition: SlotDefinition, snapshot: Snap
   return {
     classes: "slot slot-" + slotDefinition.column,
     href: slotHref(slotDefinition.key, options, picked),
-    label: slotAriaLabel(slotDefinition.label, equipped, badge, picked),
+    label: slotAriaLabel(slotDefinition.label, equipped, bestText(options, badge), picked),
     equipped: equipped,
     ghost: slotGhostItem(equipped, picked, options),
     isPicked: picked !== null,

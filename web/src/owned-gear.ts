@@ -40,6 +40,14 @@ function copiesIn(gear: GearByPlace | undefined, place: InventoryPlace, itemId: 
   return placed[itemId] || [];
 }
 
+function sourceIn(place: InventoryPlace): ItemSource {
+  return { type: "owned", place: PLACE_NAMES[place] };
+}
+
+function altSource(found: AltCopies): ItemSource {
+  return Object.assign(sourceIn(found.place), { holder: found.holder });
+}
+
 function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
   const ownName = character.displayName || "";
   const found: AltCopies[] = [];
@@ -59,6 +67,7 @@ function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, 
 
 export interface OwnedCopy extends GearCopy {
   isBound: boolean;
+  source: ItemSource;
 }
 
 function isSameCopy(first: GearCopy, second: GearCopy): boolean {
@@ -79,12 +88,14 @@ function heldCopies(item: Item, holder: InventoryCharacter, place: InventoryPlac
     if (position !== -1) {
       unbound.splice(position, 1);
     }
-    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: saysWhatIsUnbound && position === -1 };
+    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: saysWhatIsUnbound && position === -1, source: sourceIn(place) };
   });
 }
 
-function unboundCopy(copy: GearCopy): OwnedCopy {
-  return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: false };
+function altCopies(found: AltCopies): OwnedCopy[] {
+  return found.copies.map(function unboundCopy(copy): OwnedCopy {
+    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: false, source: altSource(found) };
+  });
 }
 
 export function ownedGearCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): OwnedCopy[] {
@@ -95,17 +106,9 @@ export function ownedGearCopies(item: Item, snapshot: Snapshot, character: Chara
     }
   }
   if (copies.length === 0) {
-    for (const found of altUnboundCopies(item, snapshot, character, folder)) {
-      copies.push(...found.copies.map(unboundCopy));
-    }
+    copies.push(...altUnboundCopies(item, snapshot, character, folder).flatMap(altCopies));
   }
   return copies;
-}
-
-function altGearSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
-  return altUnboundCopies(item, snapshot, character, folder).map(function sourceOf(found): ItemSource {
-    return { type: "owned", place: PLACE_NAMES[found.place], holder: found.holder };
-  });
 }
 
 export function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
@@ -113,14 +116,14 @@ export function ownedSources(item: Item, snapshot: Snapshot, character: Characte
   for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of INVENTORY_PLACES) {
       if (holder[place][item.id]) {
-        sources.push({ type: "owned", place: PLACE_NAMES[place] });
+        sources.push(sourceIn(place));
       }
     }
   }
   if (sources.length > 0) {
     return sources;
   }
-  return altGearSources(item, snapshot, character, folder);
+  return altUnboundCopies(item, snapshot, character, folder).map(altSource);
 }
 
 export function ownedCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): number {

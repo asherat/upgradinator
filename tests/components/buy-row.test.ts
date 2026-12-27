@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import type { Item } from "../../web/src/types.ts";
+import type { Candidate, Item } from "../../web/src/types.ts";
 
 const calls = vi.hoisted(function sharedCalls() {
   const toggled: unknown[][] = [];
@@ -16,7 +16,7 @@ vi.mock("../../web/src/ui/buy-list.ts", function buyListMock() {
   };
 });
 vi.mock("../../web/src/ui/gear-plan.ts", function gearPlanMock() {
-  return { togglePick: function toggle(slotKey: string, item: unknown) { calls.toggled.push([slotKey, item]); } };
+  return { toggleBuy: function toggle(slotKey: string, candidate: Candidate) { calls.toggled.push([slotKey, candidate.item]); } };
 });
 vi.mock("../../web/src/ui/not-interested.ts", function notInterestedMock() {
   return { hideItem: function hide(itemId: number) { calls.hidden.push(itemId); } };
@@ -44,7 +44,7 @@ beforeEach(function resetCalls() {
 function row() {
   return mount(BuyRow, {
     props: {
-      candidate: { item: SHOTGUN, availableLevel: 22, routeLeg: null, gain: 7.9, buy: { enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: false } },
+      candidate: { item: SHOTGUN, availableLevel: 22, routeLeg: null, gain: 7.9, buy: { enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: false, heldAt: null } },
       character: { slug: "test", displayName: "Test" },
       snapshot: { level: 20, className: "Hunter", factionType: "HORDE", ruleset: "Normal", equipment: {}, professions: [], reputations: {} },
       slotDefinition: { key: "RANGED", label: "Ranged", column: "bottom", itemSlots: [] }

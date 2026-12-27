@@ -9,15 +9,17 @@ import { render } from "../web/src/gear.ts";
 import { pickedItem } from "../web/src/plan-pruning.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
+import type { PlannerState } from "../web/src/state.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanGroup } from "../web/src/ui/gear-plan.ts";
 import { planEntryView } from "../web/src/ui/plan-entry.ts";
 import { chooseGearList } from "../web/src/ui/gear-view.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { offPathText } from "../web/src/ui/upgrade-card.ts";
+import { offPathCandidates } from "../web/src/upgrades.ts";
 import { upgradeRows } from "../web/src/ui/upgrade-rows.ts";
 import type { PairedUpgradeRow, SlotUpgradeRow, UpgradeRow } from "../web/src/ui/upgrade-rows.ts";
-import type { BuyDetails, Candidate, Item, PairedUpgradeOptions, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
+import type { BuyDetails, Candidate, Character, Item, PairedUpgradeOptions, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 function optionsOf(slotKey: string, best: Item, quicker: Item | null): UpgradeOptions {
   let quickerCandidate: Candidate | null = null;
@@ -726,7 +728,7 @@ test("a pick whose enchant can't be priced now still names it, and one without a
 
 function buyOptionsOf(slotKey: string, item: Item, worn: boolean): UpgradeOptions {
   const options = optionsOf(slotKey, item, null);
-  const buy: BuyDetails = { enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: worn };
+  const buy: BuyDetails = { enchant: null, itemCost: null, replacedAt: null, anySuffix: false, worn: worn, heldAt: null };
   options.best.buy = buy;
   return options;
 }
@@ -773,15 +775,69 @@ test("a random-suffix pick for sale is bought at the cheapest version's price, u
   assert.equal(group.title, "Buy on the auction house");
   assert.deepEqual([group.entries[0].kind, group.entries[0].price, group.entries[0].offPathNote], ["auction", 4500, ""]);
   assert.equal(planEntryView(group.entries[0]).priceLabel, "Auction house: from ");
-  assert.equal(offPathText(tiger, snapshot, character), "Buy it on the auction house");
+  assert.deepEqual(offPathCandidates(slotOf("BACK"), snapshot, character, [tiger], state), [], "its row isn't marked");
   character.maxGoldPerUpgrade = 0;
   forgetAllEntries();
   const tooExpensive = planGroups(character, snapshot)[0];
-  assert.deepEqual([tooExpensive.title, tooExpensive.entries[0].offPathNote], ["Other", "No longer obtainable"]);
+  assert.deepEqual([tooExpensive.title, tooExpensive.entries[0].offPathNote], ["Other", ""]);
   character.maxGoldPerUpgrade = undefined;
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 3: 1 }, gearCopies: { bags: { 3: [{ bonusIds: [tigerSuffix.bonusId], enchantId: 0 }] } } })]);
   forgetAllEntries();
   assert.equal(planGroups(character, snapshot)[0].title, "You have it");
+});
+
+const MONKEY: RandomSuffix = { name: "of the Monkey", bonusId: 7001, stats: { AGILITY: 3 } };
+
+interface PlannedPlace {
+  title: string;
+  kind: string;
+  price: number | null;
+  note: string;
+  isMarked: boolean;
+}
+
+function plannedPlace(fields: Partial<Item>, suffix: RandomSuffix | null, prepare: (state: PlannerState, character: Character) => void): PlannedPlace {
+  const cloak = sampleItem(Object.assign({ id: 3, name: "Wild Cloak", slot: "CLOAK", itemSubclass: "Cloth" }, fields));
+  let pick = cloak;
+  if (suffix !== null) {
+    cloak.randomSuffixes = [suffix];
+    pick = itemWithSuffix(cloak, suffix);
+  }
+  const { character, snapshot, state } = resetPlanner([cloak]);
+  snapshot.faction = "Horde";
+  prepare(state, character);
+  togglePick("BACK", pick);
+  const [group] = planGroups(character, snapshot);
+  const [entry] = group.entries;
+  return { title: group.title, kind: entry.kind, price: entry.price, note: entry.offPathNote, isMarked: offPathCandidates(slotOf("BACK"), snapshot, character, [pick], state).length > 0 };
+}
+
+function listAt(state: PlannerState, copper: number): void {
+  state.tsm = tsmPrices({ prices: { 3: listed(copper) } });
+}
+
+const REWARD: Partial<Item> = { sources: [{ type: "quest", questId: 40, quest: "Cloak Quest", zone: "Tanaris", level: 40 }] };
+
+test("a random-suffix pick is filed like any auction house pick, whatever its state", function filesSuffixPicks() {
+  const cases: [Partial<Item>, (state: PlannerState, character: Character) => void][] = [
+    [{}, function forSale(state) { listAt(state, 4500); }],
+    [{}, function soldOut(state) { state.tsm = tsmPrices({}); }],
+    [{}, function withoutPrices(state) { state.tsm = null; }],
+    [{}, function overTheLimit(state, character) { listAt(state, 45000); character.maxGoldPerUpgrade = 1; }],
+    [REWARD, function rewardForSale(state) { listAt(state, 4500); }],
+    [REWARD, function rewardOffPath(state, character) { character.route = { startLevel: 40, legs: [{ zone: "Feralas", toLevel: 50 }] }; state.tsm = null; }],
+    [REWARD, function rewardOffPathForSale(state, character) { character.route = { startLevel: 40, legs: [{ zone: "Feralas", toLevel: 50 }] }; listAt(state, 4500); }]
+  ];
+  for (const [fields, prepare] of cases) {
+    assert.deepEqual(plannedPlace(fields, MONKEY, prepare), plannedPlace(fields, null, prepare), prepare.name);
+  }
+  assert.deepEqual(plannedPlace({}, MONKEY, cases[1][1]), { title: "Other", kind: "unknown", price: null, note: "", isMarked: false });
+  assert.equal(plannedPlace(REWARD, MONKEY, cases[4][1]).title, "Tanaris", "a quest within reach keeps its own place");
+  assert.equal(plannedPlace(REWARD, MONKEY, cases[6][1]).title, "Buy on the auction house");
+});
+
+test("a random-suffix pick that binds when picked up is still no longer obtainable once nothing gives it", function marksBoundSuffixPick() {
+  assert.deepEqual(plannedPlace({ binding: "ON_ACQUIRE" }, MONKEY, function forSale(state) { listAt(state, 4500); }), { title: "Other", kind: "unknown", price: null, note: "No longer obtainable", isMarked: true });
 });
 
 test("the page ranks the list the switch shows: buying lists gear only the auction house sells for its price", function ranksShownList() {

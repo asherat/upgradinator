@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
+import { buysForAnySpec } from "../buy-and-enchant.ts";
 import { itemById, itemName } from "../item-catalog.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
 import { dungeonsWithUpgrades, upgradesForAnySpec } from "../upgrades.ts";
@@ -132,11 +133,17 @@ function hiddenItems(character: Character): Item[] {
   return items;
 }
 
+function hiddenStillListed(character: Character, snapshot: Snapshot): Set<number> {
+  const items = hiddenItems(character);
+  const lookaheadLevels = Number(state.settings.lookaheadLevels);
+  return new Set([...upgradesForAnySpec(items, character, snapshot, lookaheadLevels, state), ...buysForAnySpec(items, character, snapshot, lookaheadLevels, state)]);
+}
+
 export function pruneNotInterested(character: Character, snapshot: Snapshot): PrunedNames {
   const removedItems: string[] = [];
   const removedDungeons: string[] = [];
   const keptItems: number[] = [];
-  const stillUpgrades = upgradesForAnySpec(hiddenItems(character), character, snapshot, Number(state.settings.lookaheadLevels), state);
+  const stillUpgrades = hiddenStillListed(character, snapshot);
   for (const itemId of character.hiddenItemIds || []) {
     if (stillUpgrades.has(itemId)) {
       keptItems.push(itemId);

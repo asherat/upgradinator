@@ -444,6 +444,7 @@ export interface BuyDetails {
   replacedAt: number | null;
   anySuffix: boolean;
   worn: boolean;
+  heldAt: ItemSource | null;
 }
 
 export interface EnchantEffect {
@@ -459,10 +460,18 @@ export interface EnchantFit {
   subclasses?: string[];
 }
 
+export interface EnchantItem {
+  enchant: number;
+  fits: number;
+  requiredLevel: number;
+  itemLevel?: number;
+  skill?: [string, number];
+}
+
 export interface EnchantData {
   effects: Record<string, EnchantEffect>;
   recipes: Record<string, [number, number]>;
-  items: Record<string, [number, number, number]>;
+  items: Record<string, EnchantItem>;
   fits: EnchantFit[][];
 }
 

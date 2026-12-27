@@ -248,6 +248,17 @@ test("gear links from the bags, bank and mailbox reach the inventory as each cop
   assert.deepEqual(inventory?.characters["Test Hero"].gearCopies, { bags: { 7431: [{ bonusIds: [12757], enchantId: 0 }] }, mail: { 7431: [{ bonusIds: [12758], enchantId: 15 }] } });
 });
 
+test("two copies that differ only in their enchant stay two copies, and only the unbound one is listed as unbound", function keepsEnchantedCopyApart() {
+  resetPlanner(CATALOG);
+  const plain = "\"|cnIQ2:|Hitem:7431::::::::22:1490::1:1:12757:1:28:5253:::::|h[Twilight Pants of Fiery Wrath]|h|r\",";
+  const enchanted = plain.replace("Hitem:7431:", "Hitem:7431:15");
+  const links = ["[\"bags\"] = {", "[7431] = 2,", "},", "[\"bagLinks\"] = {", "[7431] = {", enchanted, plain, "},", "},", "[\"bagUnboundLinks\"] = {", "[7431] = {", plain, "},", "},"];
+  const character = parseAddonSave(savedFile([withLines(heroRecord("Test", "true"), "[\"level\"]", links)]))[0];
+  const holder = addonInventory([character])?.characters["Test Hero"];
+  assert.deepEqual(holder?.gearCopies, { bags: { 7431: [{ bonusIds: [12757], enchantId: 15 }, { bonusIds: [12757], enchantId: 0 }] } });
+  assert.deepEqual(holder?.unboundGear, { bags: { 7431: [{ bonusIds: [12757], enchantId: 0 }] } });
+});
+
 test("the bags' and bank's unbound gear links and the trained weapon spells are read from a 0.9.0 save; an older save has neither", function readsUnboundGearAndWeapons() {
   resetPlanner(CATALOG);
   const lines = [

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
-import { rankedBuys } from "../web/src/buy-and-enchant.ts";
+import { buysForAnySpec, rankedBuys } from "../web/src/buy-and-enchant.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { rankedCandidatesForSlot, rankEverySlot } from "../web/src/upgrades.ts";
 import type { PlannerState } from "../web/src/state.ts";
@@ -160,6 +160,16 @@ test("an item lasts until something at least 10% better can be worn", function l
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 22, 109, SILVER), forSale(3, 24, 110, SILVER)]);
   assert.equal(rowOf(player, 1), "Item 1 20 to 24");
   assert.equal(rowOf(player, 2), "Item 2 22 to 60", "nothing is 10% better than it");
+});
+
+test("exactly 10% better replaces an item, and exactly 5% better than the worn one is listed, also with decimals", function countsExactShares() {
+  const replaced = playerAt(20, [forSale(1, 20, 12, SILVER), forSale(2, 24, 13.2, SILVER)]);
+  assert.ok(1.2 / 12 < 0.1);
+  assert.equal(rowOf(replaced, 1), "Item 1 20 to 24");
+  const listedOne = playerAt(20, [forSale(1, 20, 12.6, SILVER)]);
+  listedOne.snapshot.equipment.FEET = gear(9, 10, 12);
+  assert.ok(0.6 / 12 < 0.05);
+  assert.deepEqual(rowsFor(listedOne), ["Item 1 20 to 60"]);
 });
 
 test("an item with nothing better up to 60 lasts for good", function lastsForGood() {
@@ -338,6 +348,27 @@ test("a weapon you can have only one of fills one hand, so the off hand waits fo
   }
 });
 
+function bestItemIn(player: Player, slotKey: string): number | undefined {
+  return rankEverySlot(player.snapshot, player.character, LOOKAHEAD, player.state, rankedBuys).optionsBySlot[slotKey]?.best.item.id;
+}
+
+test("the one copy you have fits one hand, also while the auction house sells another", function fillsOneHandWithOneCopy() {
+  const player = dualWielder([weaponForSale(mace(1, 20, 20)), weaponForSale(mace(2, 20, 15))]);
+  assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 1], "two of the same can be bought");
+  holdInBags(player, [1]);
+  assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 2]);
+  assert.equal(rowOf(player, 2, "OFF_HAND"), "Item 2 20 to 60", "the better one is in the main hand");
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 1: 2 } })]);
+  assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 1]);
+});
+
+test("with a two-hander worn, the one copy you have counts for one hand of a pair", function pairsOneCopy() {
+  const player = dualWielder([weaponForSale(mace(1, 20, 20)), weaponForSale(mace(2, 20, 15))]);
+  player.snapshot.equipment.MAIN_HAND = sampleItem(staff(9, 10, 5));
+  holdInBags(player, [1]);
+  assert.deepEqual([bestItemIn(player, "MAIN_HAND"), bestItemIn(player, "OFF_HAND")], [1, 2]);
+});
+
 function setUpVendorPick(): Player {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), notForSale(2, 23, 130, { binding: "ON_ACQUIRE", vendorPrice: SILVER })]);
   sellAtVendor(player, [2]);
@@ -405,6 +436,33 @@ test("gear you have that something beats from the start isn't listed", function 
 const MIGHT: RandomSuffix = { bonusId: 11, name: "of Might", stats: { ATTACK_POWER: 60 } };
 const SNAIL: RandomSuffix = { bonusId: 12, name: "of the Snail", stats: { ATTACK_POWER: 10 } };
 
+function placesFor(player: Player): (string | null)[] {
+  return buysFor(player, "FEET").map(function placeOf(candidate) {
+    const heldAt = detailsOf(candidate).heldAt;
+    if (heldAt === null) {
+      return null;
+    }
+    return [heldAt.holder, heldAt.place].filter(Boolean).join(": ");
+  });
+}
+
+test("gear you have names the place of the copy it's about, and gear to buy or that you wear names none", function namesOwnCopy() {
+  const player = playerAt(20, [forSale(2, 20, 108, SILVER)]);
+  offerOneEnchant(player, 40, 10);
+  player.snapshot.equipment.FEET = gear(9, 10, 95);
+  const plain = { bonusIds: [], enchantId: 0 };
+  const enchanted = { bonusIds: [], enchantId: BIG_ENCHANT };
+  assert.deepEqual(rowsFor(player), ["Item 2 20 to 60 + Attack Power +40", "Item 9 20 to 60 + Attack Power +40"]);
+  assert.deepEqual(placesFor(player), [null, null]);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 2: 1 }, bank: { 2: 1 }, gearCopies: { bags: { 2: [plain] }, bank: { 2: [enchanted] } } })]);
+  const [best] = buysFor(player, "FEET");
+  assert.deepEqual([rowText(best), best.item.enchantId, detailsOf(best).heldAt], ["Item 2 20 to 60", BIG_ENCHANT, { type: "owned", place: "bank" }]);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { 2: 1 } })]);
+  assert.equal(placesFor(player)[0], "bank", "without the copy's own data too");
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero"), inventoryCharacter("Rune Alt", { bags: { 2: 1 }, unboundGear: { bags: { 2: [plain] } } })]);
+  assert.equal(placesFor(player)[0], "Rune Alt: bags");
+});
+
 test("a random-suffix item for sale counts as its best suffix and says so", function buysAnySuffix() {
   const player = playerAt(20, [forSale(1, 20, 50, SILVER, { randomSuffixes: [SNAIL, MIGHT] }), forSale(2, 23, 115, SILVER)]);
   const [plain, suffixed] = buysFor(player, "FEET");
@@ -424,6 +482,43 @@ test("a pick with another suffix than the best counts while the item is for sale
   assert.equal(rowOf(player, 1), "Item 1 20 to 26");
   planPicks(player, "FEET", [{ itemId: 2, suffixName: SNAIL.name }]);
   assert.equal(rowOf(player, 1), "Item 1 20 to 22");
+});
+
+test("a planned suffix that nobody sells replaces an item like any other auction house pick, but a bound one nothing gives doesn't", function countsSoldOutSuffixPick() {
+  const player = playerAt(20, [forSale(1, 20, 100, SILVER), notForSale(2, 22, 100, { randomSuffixes: [SNAIL, MIGHT] }), notForSale(3, 22, 110)]);
+  planPicks(player, "FEET", [{ itemId: 3 }]);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 22");
+  planPicks(player, "FEET", [{ itemId: 2, suffixName: SNAIL.name }]);
+  assert.equal(rowOf(player, 1), "Item 1 20 to 22");
+  window.FOREVER_ITEMS = [gear(1, 20, 100), gear(2, 22, 100, { randomSuffixes: [SNAIL, MIGHT], binding: "ON_ACQUIRE" })];
+  assert.equal(rowOf(player, 1), "Item 1 20 to 60");
+});
+
+function buyIds(player: Player, itemIds: number[]): number[] {
+  const items = window.FOREVER_ITEMS.filter(function isAsked(item) {
+    return itemIds.indexOf(item.id) !== -1;
+  });
+  return Array.from(buysForAnySpec(items, player.character, player.snapshot, LOOKAHEAD, player.state));
+}
+
+test("an item is worth hiding while its best enchant takes it past the 5% bar, even with the gold for it spent", function countsEnchantForHidden() {
+  const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 20, 92, SILVER)]);
+  player.snapshot.equipment.FEET = gear(9, 10, 100);
+  assert.deepEqual(buyIds(player, [1, 2]), []);
+  offerOneEnchant(player, 10, 90);
+  assert.deepEqual(buyIds(player, [1, 2]), [1], "110 against 100, but only 102 for the other");
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: SILVER })]);
+  assert.deepEqual(rowsFor(player), []);
+  assert.deepEqual(buyIds(player, [1, 2]), [1]);
+});
+
+test("a hidden one-hander counts beside the best off hand this list has", function countsPartnersForHidden() {
+  const player = dualWielder([weaponForSale(mace(1, 20, 10)), weaponForSale(mace(2, 20, 12))]);
+  player.snapshot.equipment.MAIN_HAND = sampleItem(staff(9, 10, 12));
+  assert.deepEqual(buyIds(player, [1]), [1]);
+  window.FOREVER_ITEMS = window.FOREVER_ITEMS.slice(0, 1);
+  player.state.tsm = tsmPrices({ prices: {} });
+  assert.deepEqual(buyIds(player, [1]), []);
 });
 
 test("hidden items, items you wear and items of another class are left out and replace nothing", function leavesOutUnwearable() {

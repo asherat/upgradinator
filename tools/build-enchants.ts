@@ -1,5 +1,6 @@
 import type { Recipe } from "../web/src/crafting-plan.ts";
-import type { CountedEffect, EnchantData, EnchantEffect, EnchantFit, Stats } from "../web/src/types.ts";
+import { professionOfSkillLine } from "../web/src/skill-lines.ts";
+import type { CountedEffect, EnchantData, EnchantEffect, EnchantFit, EnchantItem, Stats } from "../web/src/types.ts";
 import { APPLY_AURA, MAGIC_SCHOOLS, MANA, MOD_ATTACK_POWER, MOD_DAMAGE_DONE, MOD_HEALING_DONE, MOD_RANGED_ATTACK_POWER, MOD_STAT, SPEED_AURAS, STAT_KEYS, gameEffectFiles, gameEffectsByItem, groupBy, procEntry, procRate, spellReader } from "./build-item-effects.ts";
 import type { GameEffectFiles } from "./build-item-effects.ts";
 import { publicData, writePublicData } from "./public-data.ts";
@@ -30,6 +31,10 @@ type PlacedEnchantOf = (spellId: string) => PlacedEnchant | null;
 
 type ProcOf = (enchantId: string, spellId: string) => CountedEffect | null;
 
+type AmountsOf = (enchantment: WagoRow) => Stats;
+
+type NeededSkill = Pick<EnchantItem, "skill">;
+
 const OUTPUT_FILE = "enchants.js";
 const ENCHANTING = "Enchanting";
 const PERMANENT_ENCHANT = "53";
@@ -44,6 +49,7 @@ const PROCS_PER_MINUTE = 1;
 const PERCENT_CHANCE = 2;
 const ANY_CREATURE = "0";
 const TRADEABLE_BINDINGS = ["0", "2", "3"];
+const NO_SKILL = "0";
 
 const GAME_STATS: Record<string, string> = {
   "3": "AGILITY", "4": "STRENGTH", "5": "INTELLECT", "6": "SPIRIT", "7": "STAMINA",
@@ -70,6 +76,8 @@ const MOD_SKILL = "30";
 const DEFENSE_SKILL = "95";
 const MOD_POWER_REGENERATION = "85";
 const HIT_AURAS = ["54", "55"];
+const HIT = "HIT_RATING";
+const RANGED_HIT = "RANGED_HIT_RATING";
 const RATING_PER_PERCENT = 10;
 const ONE_STAT_AURAS: Record<string, string> = Object.assign({
   [MOD_ATTACK_POWER]: "ATTACK_POWER",
@@ -99,6 +107,7 @@ const WEAPON_KINDS: { slots: string[]; subclasses: Record<number, string> }[] = 
   { slots: ["RANGEDRIGHT"], subclasses: { 3: "Gun", 18: "Crossbow", 19: "Wand" } },
   { slots: ["THROWN"], subclasses: { 16: "Thrown" } }
 ];
+const RANGED_SLOTS = ["RANGED", "RANGEDRIGHT", "THROWN"];
 
 const OWN_POINTS = /\$k([123])/g;
 const SPELL_POINTS = /\$(\d+)[sSmM](\d)/g;
@@ -124,7 +133,11 @@ function raisedStats(statIndex: string): string[] {
   return STAT_KEYS.slice(Number(statIndex), Number(statIndex) + 1);
 }
 
-function addAura(amounts: Stats, effect: WagoRow): void {
+function addHit(amounts: Stats, stat: string, percent: number): void {
+  amounts[stat] = Math.max(amounts[stat] || 0, percent * RATING_PER_PERCENT);
+}
+
+function addAura(amounts: Stats, effect: WagoRow, hitStat: string): void {
   const aura = effect.EffectAura;
   const points = Number(effect.EffectBasePointsF);
   const target = effect.EffectMiscValue_0;
@@ -143,7 +156,7 @@ function addAura(amounts: Stats, effect: WagoRow): void {
   } else if (aura === MOD_POWER_REGENERATION && target === MANA) {
     addAmount(amounts, "MANA_REGENERATION", points);
   } else if (HIT_AURAS.indexOf(aura) !== -1) {
-    amounts.HIT_RATING = Math.max(amounts.HIT_RATING || 0, points * RATING_PER_PERCENT);
+    addHit(amounts, hitStat, points);
   } else if (ONE_STAT_AURAS[aura]) {
     addAmount(amounts, ONE_STAT_AURAS[aura], points);
   }
@@ -160,26 +173,35 @@ function mergeEqualStats(amounts: Stats): void {
   }
 }
 
-function raisedAmounts(enchantment: WagoRow, spellEffects: RowsBySpell): Stats {
-  const amounts: Stats = {};
-  for (const position of EFFECT_POSITIONS) {
-    const kind = enchantment["Effect_" + position];
-    const target = enchantment["EffectArg_" + position];
-    const points = Number(enchantment["EffectPointsMin_" + position]);
-    if (kind === STAT && GAME_STATS[target]) {
-      addAmount(amounts, GAME_STATS[target], points);
-    } else if (kind === RESISTANCE) {
-      addSchools(amounts, RESISTANCE_SCHOOLS, 1 << Number(target), points);
-    } else if (kind === EQUIP_SPELL) {
-      for (const effect of spellEffects.get(target) || []) {
-        if (APPLY_AURA.indexOf(effect.Effect) !== -1) {
-          addAura(amounts, effect);
-        }
+function amountsReader(spellEffects: RowsBySpell, rangedSpells: Set<string>): AmountsOf {
+  function addEquipSpell(amounts: Stats, spellId: string): void {
+    let hitStat = HIT;
+    if (rangedSpells.has(spellId)) {
+      hitStat = RANGED_HIT;
+    }
+    for (const effect of spellEffects.get(spellId) || []) {
+      if (APPLY_AURA.indexOf(effect.Effect) !== -1) {
+        addAura(amounts, effect, hitStat);
       }
     }
   }
-  mergeEqualStats(amounts);
-  return amounts;
+  return function raisedAmounts(enchantment) {
+    const amounts: Stats = {};
+    for (const position of EFFECT_POSITIONS) {
+      const kind = enchantment["Effect_" + position];
+      const target = enchantment["EffectArg_" + position];
+      const points = Number(enchantment["EffectPointsMin_" + position]);
+      if (kind === STAT && GAME_STATS[target]) {
+        addAmount(amounts, GAME_STATS[target], points);
+      } else if (kind === RESISTANCE) {
+        addSchools(amounts, RESISTANCE_SCHOOLS, 1 << Number(target), points);
+      } else if (kind === EQUIP_SPELL) {
+        addEquipSpell(amounts, target);
+      }
+    }
+    mergeEqualStats(amounts);
+    return amounts;
+  };
 }
 
 function addedWeaponDamage(enchantment: WagoRow): number {
@@ -272,11 +294,10 @@ function enchantText(enchantment: WagoRow, spellEffects: RowsBySpell, spellNames
   return text.split(NEXT_IN_LIST).map(amountLast).join(", ");
 }
 
-function enchantEffect(enchantment: WagoRow, spellEffects: RowsBySpell, spellNames: Map<string, string>, procOf: ProcOf): EnchantEffect {
-  const effect: EnchantEffect = { text: enchantText(enchantment, spellEffects, spellNames) };
-  const { ARMOR: armor, ...stats } = raisedAmounts(enchantment, spellEffects);
+function enchantEffect(enchantment: WagoRow, text: string, amounts: Stats, proc: CountedEffect | null): EnchantEffect {
+  const effect: EnchantEffect = { text: text };
+  const { ARMOR: armor, ...stats } = amounts;
   const weaponDamage = addedWeaponDamage(enchantment);
-  const proc = enchantProc(enchantment, procOf);
   if (Object.keys(stats).length > 0) {
     effect.stats = stats;
   }
@@ -348,6 +369,23 @@ function spellFit(row: WagoRow | undefined): EnchantFit[] {
   return [];
 }
 
+function isRangedFit(fit: EnchantFit): boolean {
+  return fit.slots.every(function isRangedSlot(slot) {
+    return RANGED_SLOTS.indexOf(slot) !== -1;
+  });
+}
+
+function rangedOnlySpells(equippedItems: WagoRow[]): Set<string> {
+  const spellIds = new Set<string>();
+  for (const row of equippedItems) {
+    const fits = spellFit(row);
+    if (fits.length > 0 && fits.every(isRangedFit)) {
+      spellIds.add(row.SpellID);
+    }
+  }
+  return spellIds;
+}
+
 function fitPosition(fits: EnchantFit[][], fit: EnchantFit[]): number {
   const text = JSON.stringify(fit);
   function isSameFit(known: EnchantFit[]): boolean {
@@ -396,9 +434,34 @@ function recipeEnchants(recipes: Recipe[], skillAbilities: WagoRow[], placedEnch
   return enchants;
 }
 
+function neededSkill(item: WagoRow): NeededSkill | null {
+  if (item.RequiredSkill === NO_SKILL) {
+    return {};
+  }
+  const profession = professionOfSkillLine(Number(item.RequiredSkill));
+  if (profession === null) {
+    return null;
+  }
+  return { skill: [profession, Number(item.RequiredSkillRank)] };
+}
+
+function enchantItem(item: WagoRow, placed: PlacedEnchant, enchantment: WagoRow | undefined): EnchantItem | null {
+  const needed = neededSkill(item);
+  if (needed === null || enchantment === undefined) {
+    return null;
+  }
+  const kit: EnchantItem = { enchant: placed.enchantId, fits: placed.fit, requiredLevel: Number(item.RequiredLevel) };
+  const itemLevel = Number(enchantment.ItemLevelMin);
+  if (itemLevel > 0) {
+    kit.itemLevel = itemLevel;
+  }
+  return Object.assign(kit, needed);
+}
+
 function itemEnchants(recipes: Recipe[], files: EnchantFiles, placedEnchant: PlacedEnchantOf): EnchantData["items"] {
   const effectsByItem = gameEffectsByItem(files.itemEffects, files.itemEffectLinks);
   const sparseItems = rowsById(files.sparseItems, "ID");
+  const enchantments = rowsById(files.enchantments, "ID");
   const enchants: EnchantData["items"] = {};
   for (const recipe of recipes) {
     const item = sparseItems.get(String(recipe.itemId));
@@ -407,8 +470,9 @@ function itemEnchants(recipes: Recipe[], files: EnchantFiles, placedEnchant: Pla
     }
     for (const effect of effectsByItem.get(item.ID) || []) {
       const placed = placedEnchant(effect.SpellID);
-      if (placed !== null) {
-        enchants[recipe.itemId] = [placed.enchantId, placed.fit, Number(item.RequiredLevel)];
+      const kit = placed && enchantItem(item, placed, enchantments.get(String(placed.enchantId)));
+      if (kit) {
+        enchants[recipe.itemId] = kit;
       }
     }
   }
@@ -417,6 +481,7 @@ function itemEnchants(recipes: Recipe[], files: EnchantFiles, placedEnchant: Pla
 
 function enchantEffects(files: EnchantFiles, enchantIds: Set<string>, simulatorEnchants: SimulatorEnchant[]): EnchantData["effects"] {
   const spellEffects = groupBy(files.spellEffects, "SpellID");
+  const amountsOf = amountsReader(spellEffects, rangedOnlySpells(files.equippedItems));
   const procOf = procReader(files, simulatorEnchants);
   const spellNames = new Map(files.spellNames.map(function byId(row): [string, string] {
     return [row.ID, row.Name_lang];
@@ -424,7 +489,7 @@ function enchantEffects(files: EnchantFiles, enchantIds: Set<string>, simulatorE
   const effects: EnchantData["effects"] = {};
   for (const enchantment of files.enchantments) {
     if (enchantIds.has(enchantment.ID)) {
-      effects[enchantment.ID] = enchantEffect(enchantment, spellEffects, spellNames, procOf);
+      effects[enchantment.ID] = enchantEffect(enchantment, enchantText(enchantment, spellEffects, spellNames), amountsOf(enchantment), enchantProc(enchantment, procOf));
     }
   }
   return effects;
@@ -450,6 +515,12 @@ function hasProc(effect: EnchantEffect): boolean {
   return effect.proc !== undefined;
 }
 
+export function refuseEmptyData(data: EnchantData): void {
+  if (Object.keys(data.recipes).length === 0 || Object.keys(data.items).length === 0 || !Object.values(data.effects).some(hasProc)) {
+    throw new Error("The game files and wowsims give no enchanting recipe, no kit or scope, or no proc rate: " + OUTPUT_FILE + " is not written");
+  }
+}
+
 async function enchantFiles(build: string): Promise<EnchantFiles> {
   return Object.assign(await gameEffectFiles(), {
     enchantments: await wagoTable("SpellItemEnchantment", build),
@@ -465,14 +536,10 @@ async function main(): Promise<void> {
   const build = await latestBuild();
   const simulator = await simulatorDatabase();
   const data = enchantData(await enchantFiles(build), publicData("recipes.js", "FOREVER_RECIPES"), simulator.enchants || []);
-  const effects = Object.values(data.effects);
-  const recipeCount = Object.keys(data.recipes).length;
-  const itemCount = Object.keys(data.items).length;
-  if (recipeCount === 0 || itemCount === 0 || !effects.some(hasProc)) {
-    throw new Error("The game files and wowsims give no enchanting recipe, no kit or scope, or no proc rate: " + OUTPUT_FILE + " is not written");
-  }
+  refuseEmptyData(data);
   writePublicData(OUTPUT_FILE, { FOREVER_ENCHANTS: data });
-  console.log("Build " + build + ": " + effects.length + " enchants, " + effects.filter(isValuedEnchant).length + " with a value, " + recipeCount + " enchanting recipes, " + itemCount + " kits and scopes, " + data.fits.length + " kinds of gear");
+  const effects = Object.values(data.effects);
+  console.log("Build " + build + ": " + effects.length + " enchants, " + effects.filter(isValuedEnchant).length + " with a value, " + Object.keys(data.recipes).length + " enchanting recipes, " + Object.keys(data.items).length + " kits and scopes, " + data.fits.length + " kinds of gear");
 }
 
 if (import.meta.main) {

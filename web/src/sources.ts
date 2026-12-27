@@ -376,6 +376,13 @@ function canBeOnAuctionHouse(item: Item): boolean {
   return !item.suffix && !isBoundWhenGot(item);
 }
 
+export function withAnySuffix(item: Item): Item {
+  if (!item.suffix) {
+    return item;
+  }
+  return Object.assign({}, item, { suffix: undefined });
+}
+
 export function unmetNeed(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): UnmetNeed | null {
   for (const source of item.sources || []) {
     if (!isCraftSource(source)) {

@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enchantData } from "../tools/build-enchants.ts";
+import { enchantData, refuseEmptyData } from "../tools/build-enchants.ts";
 import type { EnchantFiles } from "../tools/build-enchants.ts";
 import { publicData } from "../tools/public-data.ts";
 import type { WagoRow } from "../tools/wago.ts";
 import type { SimulatorEnchant } from "../tools/wowsims.ts";
 import type { Recipe } from "../web/src/crafting-plan.ts";
-import type { EnchantData, EnchantEffect, EnchantFit } from "../web/src/types.ts";
+import type { EnchantData, EnchantEffect, EnchantFit, EnchantItem } from "../web/src/types.ts";
 
 type EnchantPart = [kind: number, target: number, points: number];
 
@@ -32,10 +32,14 @@ const TWO_HANDERS = 1378;
 const BOWS_GUNS_CROSSBOWS = 262156;
 const ALL_ARMOR = 31;
 const CLOTH_TO_PLATE = 30;
-const SPEED_STATS = ["ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT"];
+const MANA = 0;
+const ENERGY = 3;
+const BLACKSMITHING = 164;
+const LOCKPICKING = 633;
+const STATS_NO_ITEM_HAS = ["ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT", "RANGED_HIT_RATING"];
 
-function enchantment(id: number, name: string, parts: EnchantPart[]): WagoRow {
-  const row: WagoRow = { ID: String(id), Name_lang: name };
+function enchantment(id: number, name: string, parts: EnchantPart[], itemLevel?: number): WagoRow {
+  const row: WagoRow = { ID: String(id), Name_lang: name, ItemLevelMin: String(itemLevel || 0) };
   for (const position of [0, 1, 2]) {
     const [kind, target, points] = parts[position] || [0, 0, 0];
     row["Effect_" + position] = String(kind);
@@ -73,8 +77,12 @@ function effectOf(row: WagoRow, spellEffects: WagoRow[], more?: Partial<EnchantF
   return enchantData(files, [], simulatorEnchants || []).effects[row.ID];
 }
 
-function equipEffect(auras: WagoRow[]): EnchantEffect {
-  return effectOf(enchantment(50, "Equip", [[EQUIP_SPELL, EQUIP_SPELL_ID, 0]]), auras);
+function equipEffect(auras: WagoRow[], more?: Partial<EnchantFiles>): EnchantEffect {
+  return effectOf(enchantment(50, "Equip", [[EQUIP_SPELL, EQUIP_SPELL_ID, 0]]), auras, more);
+}
+
+function neededWeapon(subclassMask: number): Partial<EnchantFiles> {
+  return { equippedItems: [wornOn(EQUIP_SPELL_ID, WEAPON, 0, subclassMask)] };
 }
 
 function textOf(name: string, parts: EnchantPart[], spellEffects: WagoRow[]): string {
@@ -121,10 +129,22 @@ test("equal spell damage and healing are spell power, and equal melee and ranged
 
 test("a percent of hit is 10 rating, once for weapons and spells together, and so is haste that speeds up both", function ratesPercents() {
   assert.deepEqual(equipEffect([aura(54, 3)]).stats, { HIT_RATING: 30 });
+  assert.deepEqual(equipEffect([aura(55, 2)]).stats, { HIT_RATING: 20 });
   assert.deepEqual(equipEffect([aura(54, 1), aura(55, 1)]).stats, { HIT_RATING: 10 });
   assert.deepEqual(equipEffect([aura(342, 1), aura(65, 1)]).stats, { HASTE_RATING: 10 });
   assert.deepEqual(equipEffect([aura(319, 1), aura(140, 1)]).stats, { ATTACK_SPEED_PERCENT: 1 });
   assert.deepEqual(equipEffect([aura(319, 3)]).stats, { MELEE_SPEED_PERCENT: 3 });
+});
+
+test("hit from a spell that needs a bow, gun or crossbow is hit for ranged attacks only", function tellsRangedHitApart() {
+  assert.deepEqual(equipEffect([aura(54, 3)], neededWeapon(BOWS_GUNS_CROSSBOWS)).stats, { RANGED_HIT_RATING: 30 });
+  assert.deepEqual(equipEffect([aura(54, 3)], neededWeapon(BOWS_GUNS_CROSSBOWS + TWO_HANDERS)).stats, { HIT_RATING: 30 });
+  assert.deepEqual(equipEffect([aura(54, 3)], neededWeapon(MELEE_WEAPONS)).stats, { HIT_RATING: 30 });
+});
+
+test("power regeneration counts only when the power is mana", function readsManaRegeneration() {
+  assert.deepEqual(equipEffect([aura(85, 4, MANA)]).stats, { MANA_REGENERATION: 4 });
+  assert.deepEqual(equipEffect([aura(85, 4, ENERGY)]), { text: "Equip" });
 });
 
 test("crit, dodge, block chance, other skills, creature damage, speed and threat stay text only", function leavesOutTheRest() {
@@ -185,16 +205,50 @@ test("recipes are the enchanting ones, items the kits a recipe makes that can be
     spellEffects: [placing(10, 247), placing(11, 247), placing(12, 8484), placing(13, 8484)],
     equippedItems: [wornOn(10, ARMOR, 512, ALL_ARMOR), wornOn(11, ARMOR, 256, ALL_ARMOR), wornOn(12, ARMOR, 512, ALL_ARMOR), wornOn(13, ARMOR, 64, 0)],
     skillAbilities: [{ ID: "1", Spell: "10" }, { ID: "2", Spell: "11" }, { ID: "3", Spell: "13" }],
-    sparseItems: [{ ID: "4265", Bonding: "0", RequiredLevel: "20" }, { ID: "18251", Bonding: "1", RequiredLevel: "50" }, { ID: "999", Bonding: "0", RequiredLevel: "1" }],
+    sparseItems: [sparseItem(4265, { RequiredLevel: "20" }), sparseItem(18251, { Bonding: "1" }), sparseItem(999)],
     itemEffects: [{ ID: "80", SpellID: "12" }],
     itemEffectLinks: [{ ItemID: "4265", ItemEffectID: "80" }, { ItemID: "18251", ItemEffectID: "80" }, { ItemID: "999", ItemEffectID: "80" }]
   });
   const recipes = [recipe(3, "Engineering", null), recipe(1, "Enchanting", null), recipe(2, "Enchanting", null), recipe(5, "Leatherworking", 4265), recipe(6, "Leatherworking", 18251), recipe(7, "Leatherworking", 2997)];
   const data = enchantData(files, recipes, []);
   assert.deepEqual(data.recipes, { 1: [247, 0], 2: [247, 1] });
-  assert.deepEqual(data.items, { 4265: [8484, 0, 20] });
+  assert.deepEqual(data.items, { 4265: { enchant: 8484, fits: 0, requiredLevel: 20 } });
   assert.deepEqual(data.fits.map(function slotsOf(fit) { return fit[0].slots; }), [["WRIST"], ["FEET"]]);
   assert.deepEqual(Object.keys(data.effects), ["247", "8484"]);
+});
+
+function sparseItem(id: number, fields?: WagoRow): WagoRow {
+  return Object.assign({ ID: String(id), Bonding: "0", RequiredLevel: "0", RequiredSkill: "0", RequiredSkillRank: "0" }, fields);
+}
+
+function kitOf(item: WagoRow, itemLevel: number): EnchantItem | undefined {
+  const files = filesOf({
+    enchantments: [enchantment(34, "Counterweight", [], itemLevel)],
+    spellEffects: [placing(10, 34)],
+    equippedItems: [wornOn(10, WEAPON, 0, TWO_HANDERS)],
+    sparseItems: [item],
+    itemEffects: [{ ID: "80", SpellID: "10" }],
+    itemEffectLinks: [{ ItemID: item.ID, ItemEffectID: "80" }]
+  });
+  return enchantData(files, [recipe(5, "Blacksmithing", Number(item.ID))], []).items[item.ID];
+}
+
+test("a kit has what the game asks of it: a level, a profession skill and an item level of the gear", function readsKitNeeds() {
+  assert.deepEqual(kitOf(sparseItem(6043), 0), { enchant: 34, fits: 0, requiredLevel: 0 });
+  assert.deepEqual(kitOf(sparseItem(6043, { RequiredLevel: "20" }), 15), { enchant: 34, fits: 0, requiredLevel: 20, itemLevel: 15 });
+  assert.deepEqual(kitOf(sparseItem(6043, { RequiredSkill: String(BLACKSMITHING), RequiredSkillRank: "165" }), 0), { enchant: 34, fits: 0, requiredLevel: 0, skill: ["Blacksmithing", 165] });
+});
+
+test("a kit that needs a skill which isn't a profession is left out, since nothing says who has it", function leavesOutUnknownSkills() {
+  assert.equal(kitOf(sparseItem(6043, { RequiredSkill: String(LOCKPICKING), RequiredSkillRank: "100" }), 0), undefined);
+});
+
+test("nothing is written when no recipe, no kit or no proc rate was read", function refusesEmptyData() {
+  const whole: EnchantData = { effects: { 803: { text: "Fiery Weapon", proc: { ppm: 6, damage: 40 } } }, recipes: { 1: [803, 0] }, items: { 4265: { enchant: 803, fits: 0, requiredLevel: 0 } }, fits: [] };
+  assert.doesNotThrow(function writes() { refuseEmptyData(whole); });
+  for (const missing of [{ recipes: {} }, { items: {} }, { effects: { 803: { text: "Fiery Weapon" } } }]) {
+    assert.throws(function refuses() { refuseEmptyData(Object.assign({}, whole, missing)); }, /enchants\.js is not written/, Object.keys(missing).join());
+  }
 });
 
 function shippedEnchants(): EnchantData {
@@ -206,7 +260,7 @@ test("the shipped enchants cover those seen on worn gear, with every text filled
   for (const id of [8481, 8484, 8487, 15, 24, 66, 242, 247, 783, 856, 884, 8203, 8204]) {
     assert.ok(effects[id].stats !== undefined || effects[id].armor !== undefined, "enchant " + id);
   }
-  const statKeys = new Set(SPEED_STATS);
+  const statKeys = new Set(STATS_NO_ITEM_HAS);
   for (const item of publicData("items.js", "FOREVER_ITEMS")) {
     for (const statKey of Object.keys(item.stats)) {
       statKeys.add(statKey);
@@ -218,6 +272,13 @@ test("the shipped enchants cover those seen on worn gear, with every text filled
       assert.ok(statKeys.has(statKey), id + " " + statKey);
     }
   }
+});
+
+test("the shipped kits have their needs, and the hit scope counts for ranged attacks only", function shippedKitsHold() {
+  const { items, effects } = shippedEnchants();
+  assert.equal(items[6043].skill?.join(), "Blacksmithing,165");
+  assert.deepEqual([items[4265].requiredLevel, items[4265].itemLevel, items[4265].skill], [20, 15, undefined]);
+  assert.deepEqual(Object.entries(effects[items[18283].enchant].stats || {}), [["RANGED_HIT_RATING", 30]]);
 });
 
 test("every shipped recipe goes on the gear its name says", function shippedFitsMatchNames() {

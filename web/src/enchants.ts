@@ -2,8 +2,8 @@ import "./legacy.ts";
 import { isBoundWhenGot } from "./craft-access.ts";
 import type { GearCopy } from "./crafting-plan.ts";
 import { ownedGearCopies, suffixesOfBonusIds } from "./owned-gear.ts";
-import { addStat, effectValue, itemWithSuffix } from "./scoring.ts";
-import type { Character, CountedEffect, EnchantEffect, EnchantFit, FolderData, Item, Snapshot, Stats, Swing } from "./types.ts";
+import { effectValue, itemWithSuffix, mergedStats } from "./scoring.ts";
+import type { Character, CountedEffect, EnchantEffect, EnchantFit, FolderData, Item, ItemSource, Snapshot, Swing } from "./types.ts";
 
 const NO_MAIN_HAND: Swing = { seconds: 0, averageHit: 0 };
 const UNKNOWN_ENCHANT = "an unknown enchant";
@@ -11,6 +11,7 @@ const UNKNOWN_ENCHANT = "an unknown enchant";
 export interface OwnedVariant {
   item: Item;
   isBound: boolean;
+  source: ItemSource;
 }
 
 function enchantEffect(enchantId: number): EnchantEffect | null {
@@ -25,9 +26,10 @@ export function enchantText(enchantId: number): string {
   return effect.text;
 }
 
-export function enchantIsCounted(enchantId: number): boolean {
-  const effect = enchantEffect(enchantId);
-  return effect !== null && Boolean(effect.stats || effect.armor || effect.weaponDamage || effect.proc);
+export function isKitEnchant(enchantId: number): boolean {
+  return Object.values(window.FOREVER_ENCHANTS?.items || {}).some(function givesIt(kit) {
+    return kit.enchant === enchantId;
+  });
 }
 
 export function fitsEnchant(fits: EnchantFit[], item: Item): boolean {
@@ -46,10 +48,12 @@ export function withoutEnchant(item: Item): Item {
   return item.unenchanted || item;
 }
 
-function addStats(item: Item, stats: Stats): void {
-  for (const statKey of Object.keys(stats)) {
-    addStat(item.stats, statKey, stats[statKey]);
-  }
+function numbersOf(item: Item): string {
+  return JSON.stringify([item.stats, item.armor || 0, item.weapon?.damagePerSecond || 0]);
+}
+
+export function enchantIsCounted(item: Item): boolean {
+  return numbersOf(item) !== numbersOf(withoutEnchant(item));
 }
 
 function addWeaponDamage(item: Item, amount: number): void {
@@ -67,14 +71,14 @@ function addWeaponDamage(item: Item, amount: number): void {
 
 function addProc(item: Item, proc: CountedEffect): void {
   const value = effectValue(proc, item, NO_MAIN_HAND);
-  addStats(item, value.stats);
+  item.stats = mergedStats(item.stats, value.stats);
   if (item.weapon) {
     item.weapon = Object.assign({}, item.weapon, { damagePerSecond: item.weapon.damagePerSecond + value.damagePerSecond });
   }
 }
 
 function addEnchant(item: Item, effect: EnchantEffect): void {
-  addStats(item, effect.stats || {});
+  item.stats = mergedStats(item.stats, effect.stats || {});
   if (effect.armor) {
     item.armor = (item.armor || 0) + effect.armor;
   }
@@ -91,7 +95,7 @@ export function withEnchant(item: Item, enchantId: number): Item {
   if (enchantId === 0) {
     return bare;
   }
-  const enchanted: Item = Object.assign({}, bare, { enchantId: enchantId, unenchanted: bare, stats: Object.assign({}, bare.stats) });
+  const enchanted: Item = Object.assign({}, bare, { enchantId: enchantId, unenchanted: bare });
   const effect = enchantEffect(enchantId);
   if (effect !== null) {
     addEnchant(enchanted, effect);
@@ -112,7 +116,7 @@ export function ownedVariants(item: Item, snapshot: Snapshot, character: Charact
   for (const copy of ownedGearCopies(item, snapshot, character, folder)) {
     const variant = itemOfCopy(item, copy);
     if (!item.randomSuffixes || variant.suffix) {
-      variants.push({ item: variant, isBound: copy.isBound || isBoundWhenGot(item) });
+      variants.push({ item: variant, isBound: copy.isBound || isBoundWhenGot(item), source: copy.source });
     }
   }
   return variants;

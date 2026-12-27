@@ -203,18 +203,22 @@ function mainStatWeight(weights: Weights): number {
   return strongest;
 }
 
-function hitRatingOf(item: Item | null | undefined): number {
+function hitRatingOf(item: Item | null | undefined, weights: Weights): number {
   if (item === null || item === undefined || item.stats === undefined) {
     return 0;
   }
-  return item.stats.HIT_RATING || 0;
+  const rating = item.stats.HIT_RATING || 0;
+  if (!weights.RANGED_HIT_RATING) {
+    return rating;
+  }
+  return rating + (item.stats.RANGED_HIT_RATING || 0);
 }
 
-function wornHitRating(snapshot: Snapshot): number {
+function wornHitRating(snapshot: Snapshot, weights: Weights): number {
   let rating = 0;
   for (const slotDefinition of rules().equipmentSlots) {
     if (!slotDefinition.cosmetic) {
-      rating += hitRatingOf(snapshot.equipment[slotDefinition.key]);
+      rating += hitRatingOf(snapshot.equipment[slotDefinition.key], weights);
     }
   }
   return rating;
@@ -227,6 +231,12 @@ function isDualWielding(snapshot: Snapshot): boolean {
 
 function talentHitOf(character: Character, snapshot: Snapshot, specKey: string): TalentHit {
   return (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)] || { melee: 0, spell: 0 };
+}
+
+function addRangedHitWeight(weights: Weights, speed: AttackSpeed): void {
+  if (speed === "ranged" && weights.HIT_RATING) {
+    weights.RANGED_HIT_RATING = weights.HIT_RATING;
+  }
 }
 
 function addHitCap(weights: Weights, character: Character, snapshot: Snapshot, specKey: string): void {
@@ -268,6 +278,7 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
   }
   weights.RANGED_DPS = weights.RANGED_DPS || wandDamageWeight(character, snapshot, specKey);
   addSpeedWeights(weights, specPreset(specKey).speed);
+  addRangedHitWeight(weights, specPreset(specKey).speed);
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
   weights.SWING_AVERAGE_HIT = swing.averageHit;
@@ -302,6 +313,13 @@ function itemArmor(item: Item): number {
     return 0;
   }
   return known.armor || 0;
+}
+
+function rangedAttackPowerOf(stats: Stats): number {
+  if (stats.RANGED_ATTACK_POWER === undefined) {
+    return stats.ATTACK_POWER || 0;
+  }
+  return stats.RANGED_ATTACK_POWER;
 }
 
 function statsScore(stats: Stats, weights: Weights): number {
@@ -366,8 +384,19 @@ function procsPerSecond(effect: CountedEffect, swing: Swing): number {
   return perSecond;
 }
 
-export function addStat(stats: Stats, statKey: string, amount: number): void {
+function addStat(stats: Stats, statKey: string, amount: number): void {
   stats[statKey] = oneDecimal((stats[statKey] || 0) + amount);
+}
+
+export function mergedStats(first: Stats, second: Stats): Stats {
+  const merged = Object.assign({}, first);
+  for (const statKey of Object.keys(second)) {
+    addStat(merged, statKey, second[statKey]);
+  }
+  if (merged.RANGED_ATTACK_POWER !== undefined) {
+    merged.RANGED_ATTACK_POWER = oneDecimal(rangedAttackPowerOf(first) + rangedAttackPowerOf(second));
+  }
+  return merged;
 }
 
 export function effectValue(effect: CountedEffect, item: Item, mainHand: Swing): EffectValue {
@@ -425,11 +454,7 @@ export function itemScore(item: Item | null | undefined, weights: Weights, slotK
 }
 
 export function itemWithSuffix(item: Item, suffix: RandomSuffix): Item {
-  const stats = Object.assign({}, item.stats);
-  for (const statKey of Object.keys(suffix.stats)) {
-    stats[statKey] = (stats[statKey] || 0) + suffix.stats[statKey];
-  }
-  return Object.assign({}, item, { name: item.name + " " + suffix.name, stats: stats, suffix: suffix });
+  return Object.assign({}, item, { name: item.name + " " + suffix.name, stats: mergedStats(item.stats, suffix.stats), suffix: suffix });
 }
 
 function bestVariantAmong(start: Item, others: Item[], weights: Weights, slotKey: string): Item {
@@ -642,14 +667,14 @@ function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot
   const twoHanded = isTwoHanded(item);
   let replaced = 0;
   for (const worn of wornItemsReplaced(slotDefinition, snapshot, twoHanded)) {
-    replaced += hitRatingOf(worn.item);
+    replaced += hitRatingOf(worn.item, weights);
   }
   let pastCapShareAfter = weights.HIT_PAST_CAP_SHARE;
   if (twoHanded) {
     pastCapShareAfter = 0;
   }
-  const before = wornHitRating(snapshot);
-  const after = before - replaced + hitRatingOf(item);
+  const before = wornHitRating(snapshot, weights);
+  const after = before - replaced + hitRatingOf(item, weights);
   const counted = countedHitRating(after, weights.HIT_ROOM_RATING, pastCapShareAfter) - countedHitRating(before, weights.HIT_ROOM_RATING, weights.HIT_PAST_CAP_SHARE);
   return (counted - (after - before)) * weights.HIT_RATING;
 }

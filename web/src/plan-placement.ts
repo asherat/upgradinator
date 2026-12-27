@@ -5,7 +5,7 @@ import { activeRouteLegs, dungeonOfSource, routeLegs } from "./route.ts";
 import { firstCraftSource } from "./craft-access.ts";
 import { questLogQuests } from "./quest-access.ts";
 import { isFreeSource, sourceCost } from "./source-costs.ts";
-import { isBuyableOnAuctionHouse, obtainableSources, questsThenDrops } from "./sources.ts";
+import { isBuyableOnAuctionHouse, obtainableSources, questsThenDrops, withAnySuffix } from "./sources.ts";
 import type { Character, FolderData, Item, ItemSource, RouteLeg, Snapshot } from "./types.ts";
 import { countsOnlyPathSources, freeSourceOnPath, ownClassQuests, sourceOnPath } from "./upgrades.ts";
 import type { PathSource } from "./upgrades.ts";
@@ -144,7 +144,8 @@ function auctionPlacement(): Placement {
   return { key: "buy", title: "Buy on the auction house", order: BUY_ORDER, sortName: "Buy", kind: "auction", source: null };
 }
 
-export function placement(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+export function placement(pick: Item, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
+  const item = withAnySuffix(pick);
   const sources = obtainableSources(item, snapshot, character, folder);
   const owned = firstOfType(sources, "owned");
   if (owned !== null) {

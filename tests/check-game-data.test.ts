@@ -75,7 +75,7 @@ test("enchants count three times: all of them, those with a value, and the recip
   const enchants = {
     effects: { 247: { text: "Agility +3", stats: { AGILITY: 3 } }, 911: { text: "Minor Speed Increase" }, 8484: { text: "Stamina +3, Armor +24", stats: { STAMINA: 3 }, armor: 24 } },
     recipes: { 4364: [247, 0], 7669: [911, 1] },
-    items: { 4265: [8484, 2, 20] },
+    items: { 4265: { enchant: 8484, fits: 2, requiredLevel: 20 } },
     fits: [[{ slots: ["WRIST"] }], [{ slots: ["FEET"] }], [{ slots: ["CHEST"] }]]
   };
   function onlyEnchants(fileName: string): string | null {

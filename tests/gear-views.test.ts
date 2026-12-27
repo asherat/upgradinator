@@ -12,12 +12,13 @@ import type { BuyCandidate } from "../web/src/ui/buy-list.ts";
 import { characterHeader, gearPageView } from "../web/src/ui/character-header.ts";
 import { comparisonTooltipView } from "../web/src/ui/comparison-tooltip.ts";
 import { folderTopControlsView } from "../web/src/ui/folder-controls.ts";
-import { characterPlan, gearPlanView, togglePick } from "../web/src/ui/gear-plan.ts";
+import { addBestUpgrades, characterPlan, gearPlanView, toggleBuy, togglePick } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry } from "../web/src/ui/gear-plan.ts";
 import type { PlanKind } from "../web/src/plan-placement.ts";
 import { itemIconUrl } from "../web/src/ui/item-icon.ts";
 import { moneyAmountView } from "../web/src/ui/money-amount.ts";
-import { notInterestedView } from "../web/src/ui/not-interested.ts";
+import { chooseGearList } from "../web/src/ui/gear-view.ts";
+import { notInterestedView, pruneNotInterested } from "../web/src/ui/not-interested.ts";
 import { paperDollSlotView } from "../web/src/ui/paper-doll-slot.ts";
 import { planEntryView } from "../web/src/ui/plan-entry.ts";
 import { chooseGearFor, playControlsView } from "../web/src/ui/play-controls.ts";
@@ -391,6 +392,21 @@ test("a doll slot's label says what you wear, the best gain and your pick", func
   assert.equal(paperDollSlotView(head, snapshot, character, options).label, "Head: Worn Helm. Best upgrade +100%. In your plan: Picked Helm");
 });
 
+test("while Buy and enchant shows, a doll slot links only to a row that list has", function buyListLinks() {
+  const best = sampleItem({ id: 47, name: "Best Helm" });
+  const { character, snapshot } = resetPlanner([best]);
+  const head = slotOf("HEAD");
+  togglePick("HEAD", best);
+  chooseGearList("buys");
+  try {
+    assert.equal(paperDollSlotView(head, snapshot, character, null).href, undefined);
+    assert.equal(paperDollSlotView(head, snapshot, character, optionsWithBest("HEAD", best)).href, "#upgrade-HEAD");
+  } finally {
+    chooseGearList("upgrades");
+  }
+  assert.equal(paperDollSlotView(head, snapshot, character, null).href, "#upgrade-HEAD");
+});
+
 test("only a pick you can't reach says why", function offPathNotes() {
   const helm = sampleItem({ id: 50, name: "Lost Helm", sources: [{ type: "vendor", npcId: 7, npc: "Helm Seller", zone: "Tanaris" }] });
   const { character, snapshot } = resetPlanner([helm]);
@@ -520,7 +536,7 @@ function useEnchants(): void {
   window.FOREVER_ENCHANTS = {
     effects: { [AGILITY_ENCHANT]: { text: "Agility +7", stats: { AGILITY: 7 } }, [SCOPE_ENCHANT]: { text: "Scope (+3 Damage)", weaponDamage: 3 } },
     recipes: { 101: [AGILITY_ENCHANT, 0] },
-    items: { 4407: [SCOPE_ENCHANT, 1, 0] },
+    items: { 4407: { enchant: SCOPE_ENCHANT, fits: 1, requiredLevel: 0 } },
     fits: [[{ slots: ["CLOAK", "HAND"] }], [{ slots: ["RANGEDRIGHT"], subclasses: ["Gun"] }]]
   };
 }
@@ -534,7 +550,7 @@ function scopeBy(maker: EnchantMaker): EnchantChoice {
 }
 
 function buyOf(item: Item, buy: Partial<BuyDetails>, fields?: Partial<Candidate>): BuyCandidate {
-  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, replacedAt: null, anySuffix: false, worn: false }, buy);
+  const details: BuyDetails = Object.assign({ enchant: null, itemCost: 49900, replacedAt: null, anySuffix: false, worn: false, heldAt: null }, buy);
   return Object.assign(candidateOf(item, fields), { buy: details });
 }
 
@@ -563,6 +579,12 @@ test("the buy list has a row for each slot, also of a pair, in the ranking's ord
   assert.equal(view.isEmpty, false);
   state.upgradeOptions = [];
   assert.equal(buyListView()?.isEmpty, true);
+  state.wowFolderConnected = true;
+  state.folderRead = false;
+  assert.equal(buyListView()?.isEmpty, false, "not before the folder has been read");
+  state.folderRead = true;
+  assert.equal(buyListView()?.isEmpty, true);
+  state.wowFolderConnected = false;
   state.snapshots = {};
   assert.equal(buyListView(), null);
 });
@@ -639,17 +661,16 @@ test("gear you have says where it is and that it's yours", function ownedBuyRows
   const cloak = testCloak();
   const { character, snapshot } = resetPlanner([cloak]);
   useEnchants();
-  snapshot.faction = "Horde";
   const back = slotOf("BACK");
-  const enchanted = buyOf(withEnchant(cloak, AGILITY_ENCHANT), { itemCost: null, enchant: agilityBy({ kind: "self" }) });
-  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bank: { 60: 1 } })]);
-  forgetAllEntries();
-  const owned = buyRowView(enchanted, character, snapshot, back);
+  const enchanted = withEnchant(cloak, AGILITY_ENCHANT);
+  const inBank: ItemSource = { type: "owned", place: "bank" };
+  const owned = buyRowView(buyOf(enchanted, { itemCost: null, heldAt: inBank, enchant: agilityBy({ kind: "self" }) }), character, snapshot, back);
   assert.deepEqual(owned.lines, ["+ Agility +7, you can make it", "You have it, in your bank"]);
   assert.deepEqual([owned.cost.text, owned.cost.copper, owned.cost.enchantCopper], ["Yours", null, 700]);
-  state.inventory = inventoryOf([inventoryCharacter("Mira", { bank: { 60: 1 }, unboundGear: { bank: { 60: [{ bonusIds: [], enchantId: 0 }] } } })]);
-  forgetAllEntries();
-  assert.deepEqual(buyRowView(enchanted, character, snapshot, back).lines, ["+ Agility +7, you can make it", "On Mira, in the bank: mail it"]);
+  const onMira = buyOf(enchanted, { itemCost: null, heldAt: { type: "owned", place: "bank", holder: "Mira" }, enchant: agilityBy({ kind: "self" }) });
+  assert.deepEqual(buyRowView(onMira, character, snapshot, back).lines, ["+ Agility +7, you can make it", "On Mira, in the bank: mail it"]);
+  assert.deepEqual(buyRowView(buyOf(enchanted, { itemCost: null, heldAt: inBank }), character, snapshot, back).lines, ["Has Agility +7", "You have it, in your bank"], "it carries the enchant already");
+  assert.deepEqual(buyRowView(buyOf(cloak, { itemCost: null, heldAt: inBank }), character, snapshot, back).lines, ["You have it, in your bank"]);
 });
 
 test("gear you wear shows only its better enchant: no price of its own, no button and no notes", function wornBuyRow() {
@@ -664,7 +685,10 @@ test("gear you wear shows only its better enchant: no price of its own, no butto
   assert.equal(view.notes, null);
   assert.ok(view.tooltip.lines.some(function saysGain(line) { return line.text === "+12 Agility (+7)"; }));
   assert.deepEqual(buyRowPickView(worn, character, "BACK"), { rowClass: "upgrade-option buy-row is-worn", picked: false, button: null });
-  assert.equal(paperDollSlotView(slotOf("BACK"), snapshot, character, buyOptions("BACK", worn)).upgrade?.label, "Best enchant");
+  const slot = paperDollSlotView(slotOf("BACK"), snapshot, character, buyOptions("BACK", worn));
+  assert.equal(slot.upgrade?.label, "Best enchant");
+  assert.equal(slot.label, "Back: Sentry Cloak. Best enchant +50%");
+  assert.equal(paperDollSlotView(slotOf("BACK"), snapshot, character, buyOptions("BACK", buyOf(cloak, {}, { gain: 7 }))).label, "Back: Sentry Cloak. Best upgrade +50%");
 });
 
 test("picking a buy row stores the item with its enchant, and the row shows the tick", function picksEnchantedRow() {
@@ -676,6 +700,82 @@ test("picking a buy row stores the item with its enchant, and the row shows the 
   togglePick("BACK", candidate.item);
   assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 60, enchantId: AGILITY_ENCHANT }] });
   assert.deepEqual(buyRowPickView(candidate, character, "BACK"), { rowClass: "upgrade-option is-picked buy-row", picked: true, button: { icon: "check", label: "Sentry Cloak is in your plan" } });
+});
+
+test("a pick without the enchant its row suggests gets it with the +, and leaves the plan only when it has one", function givesPickItsEnchant() {
+  const cloak = testCloak();
+  const second = sampleItem({ id: 63, name: "Second Cloak", slot: "CLOAK" });
+  const { character } = resetPlanner([cloak, second]);
+  useEnchants();
+  const plain = buyOf(cloak, {});
+  const enchanted = buyOf(withEnchant(cloak, AGILITY_ENCHANT), { enchant: agilityBy({ kind: "self" }) });
+  togglePick("BACK", cloak);
+  togglePick("BACK", second);
+  assert.equal(buyRowPickView(plain, character, "BACK").picked, true, "the row has no enchant to miss");
+  assert.deepEqual(buyRowPickView(enchanted, character, "BACK"), { rowClass: "upgrade-option buy-row", picked: false, button: { icon: "plus", label: "Add the enchant for Sentry Cloak to your plan" } });
+  toggleBuy("BACK", enchanted);
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 60, enchantId: AGILITY_ENCHANT }, { itemId: 63 }] });
+  assert.equal(buyRowPickView(enchanted, character, "BACK").picked, true);
+  toggleBuy("BACK", enchanted);
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 63 }] });
+  toggleBuy("BACK", enchanted);
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 63 }, { itemId: 60, enchantId: AGILITY_ENCHANT }] });
+});
+
+test("a pick planned with another enchant than its row suggests keeps it and its tick", function keepsPlannedEnchant() {
+  const cloak = testCloak();
+  const { character } = resetPlanner([cloak]);
+  useEnchants();
+  const enchanted = buyOf(withEnchant(cloak, AGILITY_ENCHANT), { enchant: agilityBy({ kind: "self" }) });
+  character.plans = { "druid-feral-cat": { BACK: [{ itemId: 60, enchantId: 99 }] } };
+  assert.equal(buyRowPickView(enchanted, character, "BACK").picked, true);
+  state.upgradeOptions = [buyOptions("BACK", enchanted)];
+  addBestUpgrades();
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 60, enchantId: 99 }] });
+});
+
+test("filling the plan gives a pick without its enchant the one the list suggests", function fillsEnchants() {
+  const cloak = testCloak();
+  const { character } = resetPlanner([cloak]);
+  useEnchants();
+  togglePick("BACK", cloak);
+  state.upgradeOptions = [buyOptions("BACK", buyOf(withEnchant(cloak, AGILITY_ENCHANT), { enchant: agilityBy({ kind: "self" }) }))];
+  addBestUpgrades();
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 60, enchantId: AGILITY_ENCHANT }] });
+});
+
+test("a buy row warns about a reputation you miss and a set bonus you'd lose, except for the gear you wear", function buyRowWarnings() {
+  const savedSets = window.FOREVER_ITEM_SETS;
+  const cloak = Object.assign(testCloak(), { reputation: "Requires Warsong Outriders - Honored", reputationRequirement: { factionId: 889, tier: 5 } });
+  const { character, snapshot } = resetPlanner([cloak]);
+  const back = slotOf("BACK");
+  snapshot.equipment = { BACK: sampleItem({ id: 64, slot: "CLOAK" }), HEAD: sampleItem({ id: 65 }) };
+  try {
+    window.FOREVER_ITEM_SETS = { items: { 64: 162, 65: 162 }, sets: { 162: ["Embrace of the Viper", [2]] } };
+    assert.deepEqual(buyRowView(buyOf(cloak, {}), character, snapshot, back).notes, { requirements: ["Requires Warsong Outriders - Honored (you're Neutral)"], setBreak: "Breaks Embrace of the Viper (2 worn)" });
+    assert.equal(buyRowView(buyOf(cloak, { worn: true, itemCost: null }), character, snapshot, back).notes, null);
+  } finally {
+    window.FOREVER_ITEM_SETS = savedSets;
+  }
+});
+
+test("Refresh keeps an item hidden while its enchant makes it worth buying, whichever list shows", function keepsHiddenBuys() {
+  const cloak = sampleItem({ id: 60, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", stats: { AGILITY: 10 } });
+  const { character, snapshot } = resetPlanner([cloak], { hiddenItemIds: [60] });
+  useEnchants();
+  snapshot.equipment = { BACK: sampleItem({ id: 64, name: "Worn Cloak", slot: "CLOAK", stats: { AGILITY: 11 } }) };
+  useRecipes([Object.assign(trainerRecipe(101, "Enchanting"), { reagents: [[DUST, 1]] })]);
+  state.tsm = tsmPrices({ prices: { 60: listed(100), [DUST]: listed(100) } });
+  assert.deepEqual(pruneNotInterested(character, snapshot), { items: [], dungeons: [] });
+  chooseGearList("buys");
+  try {
+    assert.deepEqual(pruneNotInterested(character, snapshot), { items: [], dungeons: [] });
+  } finally {
+    chooseGearList("upgrades");
+  }
+  assert.deepEqual(character.hiddenItemIds, [60]);
+  window.FOREVER_ENCHANTS = undefined;
+  assert.deepEqual(pruneNotInterested(character, snapshot), { items: ["Sentry Cloak"], dungeons: [] });
 });
 
 test("a buy row says what a weapon needs first, like the other list", function buyRowNotes() {

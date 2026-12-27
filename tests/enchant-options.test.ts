@@ -8,7 +8,7 @@ import type { EnchantablePiece, EnchantOffer, EnchantOption } from "../web/src/e
 import { withEnchant } from "../web/src/enchants.ts";
 import { characterWeights } from "../web/src/scoring.ts";
 import type { PlannerState } from "../web/src/state.ts";
-import type { Character, EnchantData, EnchantEffect, Item, Snapshot, Weights } from "../web/src/types.ts";
+import type { Character, EnchantData, EnchantEffect, EnchantItem, Item, Snapshot, Weights } from "../web/src/types.ts";
 
 const DUST = 10;
 const ESSENCE = 11;
@@ -166,9 +166,13 @@ test("another player is named only when others can learn the recipe: from a trai
   assert.deepEqual(offersFor(player).map(makerOf), ["self"], "you know it all the same");
 });
 
+function useKit(needs: Partial<EnchantItem>): void {
+  window.FOREVER_ENCHANTS = enchantData({}, { [KIT]: Object.assign({ enchant: KIT_ENCHANT, fits: ARMOR, requiredLevel: 20 }, needs) });
+}
+
 function setUpKit(kitPrice: number | null): Player {
   const player = setUp();
-  window.FOREVER_ENCHANTS = enchantData({}, { [KIT]: [KIT_ENCHANT, ARMOR, 20] });
+  useKit({});
   useRecipes([kitRecipe()]);
   player.state.tsm = tsmPrices({ prices: { [LEATHER]: listed(100) } });
   if (kitPrice !== null) {
@@ -214,6 +218,59 @@ test("a kit works on bound gear too, whoever makes it, but not on gear worn from
   assert.deepEqual(optionsFor(player, pieceOf(gloves({ itemSubclass: "Cloth" }))), []);
 });
 
+test("a kit that asks for a profession skill is offered only to a character with that skill, whatever an alt has", function kitNeedsSkill() {
+  const player = setUpKit(900);
+  useKit({ skill: ["Blacksmithing", 165] });
+  player.state.inventory = inventoryOf([inventoryCharacter("Forge Alt", { professions: [{ name: "Blacksmithing", recipeIds: [] }] })]);
+  assert.deepEqual(offersFor(player), []);
+  player.snapshot.professions = [{ name: "Blacksmithing", skillPoints: 164, recipeIds: [] }];
+  assert.deepEqual(offersFor(player), []);
+  player.snapshot.professions = [{ name: "Blacksmithing", skillPoints: 165, recipeIds: [] }];
+  assert.deepEqual(offersFor(player).map(makerOf), ["auction"]);
+});
+
+test("a kit goes only on gear of the item level it asks for, and on gear whose item level isn't known", function kitNeedsItemLevel() {
+  const player = setUpKit(900);
+  useKit({ itemLevel: 25 });
+  assert.deepEqual(optionsFor(player, pieceOf(gloves({ itemLevel: 24 }))), []);
+  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves({ itemLevel: 25 })))), ["Sturdy Kit by auction"]);
+  assert.deepEqual(namesOf(optionsFor(player, pieceOf(gloves({ itemLevel: undefined })))), ["Sturdy Kit by auction"]);
+});
+
+function suggestedNames(player: Player): string[] {
+  return offersForSlot(slotOf("HANDS"), offersFor(player), WEIGHTS).offers.map(function nameOf(offer) {
+    return offer.choice.name;
+  });
+}
+
+test("an enchant is suggested only while your characters on that auction house have the gold for it together", function needsGoldTogether() {
+  const player = setUp();
+  const hero = inventoryCharacter("Test Hero", { money: 400 });
+  player.state.inventory = inventoryOf([hero, inventoryCharacter("Bank Alt", { money: 299 }), inventoryCharacter("Ally Alt", { money: 90000, faction: "Alliance" })]);
+  assert.deepEqual(suggestedNames(player), []);
+  assert.equal(offersForSlot(slotOf("HANDS"), offersFor(player), WEIGHTS).mostAdded, 0);
+  player.state.inventory = inventoryOf([hero, inventoryCharacter("Bank Alt", { money: 300 })]);
+  assert.deepEqual(suggestedNames(player), ["Agility +10"]);
+});
+
+test("a save without bags still says what gold the character has", function countsOwnGoldWithoutBags() {
+  const player = setUp();
+  player.snapshot.money = 699;
+  assert.deepEqual(suggestedNames(player), []);
+  player.state.inventory = inventoryOf([inventoryCharacter("Bank Alt", { money: 1 })]);
+  assert.deepEqual(suggestedNames(player), ["Agility +10"]);
+});
+
+test("a kit costs gold too, and without any saved gold nothing is held back", function needsGoldForKits() {
+  const player = setUpKit(900);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: 899 })]);
+  assert.deepEqual(suggestedNames(player), []);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero")]);
+  assert.deepEqual(suggestedNames(player), ["Sturdy Kit"]);
+  player.state.inventory = null;
+  assert.deepEqual(suggestedNames(player), ["Sturdy Kit"]);
+});
+
 test("an enchant must add at least 5% to the item's own score", function needsFivePercent() {
   const player = setUp();
   const [option] = optionsFor(player, pieceOf(gloves({ stats: { AGILITY: 200 } })));
@@ -226,7 +283,7 @@ test("an enchant must add at least 5% to the item's own score", function needsFi
 
 function setUpChoice(otherEnchant: number): Player {
   const player = setUp();
-  window.FOREVER_ENCHANTS = enchantData({ [SMALL_RECIPE]: [SMALL_AGILITY, GLOVES_ONLY], [BIG_RECIPE]: [otherEnchant, GLOVES_ONLY] }, { [KIT]: [KIT_ENCHANT, ARMOR, 0] });
+  window.FOREVER_ENCHANTS = enchantData({ [SMALL_RECIPE]: [SMALL_AGILITY, GLOVES_ONLY], [BIG_RECIPE]: [otherEnchant, GLOVES_ONLY] }, { [KIT]: { enchant: KIT_ENCHANT, fits: ARMOR, requiredLevel: 0 } });
   useRecipes([enchantRecipe(SMALL_RECIPE, [[DUST, 1]]), enchantRecipe(BIG_RECIPE, [[DUST, 5]]), kitRecipe()]);
   player.state.tsm = tsmPrices({ prices: { [DUST]: listed(100), [KIT]: listed(50) } });
   learnEnchanting(player, [SMALL_RECIPE]);

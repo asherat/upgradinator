@@ -4,7 +4,7 @@ import "../legacy.ts";
 import type { Character, SlotDefinition, Snapshot } from "../types.ts";
 import { buyRowPickView, buyRowView } from "../ui/buy-list.ts";
 import type { BuyCandidate } from "../ui/buy-list.ts";
-import { togglePick } from "../ui/gear-plan.ts";
+import { toggleBuy } from "../ui/gear-plan.ts";
 import { hideItem } from "../ui/not-interested.ts";
 import AppIcon from "./AppIcon.vue";
 import ComparisonTooltip from "./ComparisonTooltip.vue";
@@ -23,7 +23,7 @@ const pickView = computed(function rowPickView() {
 });
 
 function pick(): void {
-  togglePick(props.slotDefinition.key, props.candidate.item);
+  toggleBuy(props.slotDefinition.key, props.candidate);
 }
 
 function rowClicked(event: MouseEvent): void {

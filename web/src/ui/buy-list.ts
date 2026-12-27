@@ -1,12 +1,11 @@
 import "../legacy.ts";
-import { canBeEnchanted } from "../enchants.ts";
-import { ownedSources } from "../owned-gear.ts";
+import { canBeEnchanted, enchantText, isKitEnchant } from "../enchants.ts";
 import { moneyWhenShort } from "../prices.ts";
 import { MAX_CHARACTER_LEVEL } from "../route.ts";
 import { selectedPlayer, state } from "../state.ts";
-import type { BuyDetails, Candidate, Character, EnchantChoice, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
+import type { BuyDetails, Candidate, Character, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { enchantLineText, materialsText } from "./enchant-line.ts";
-import { optionParts } from "./gear-plan.ts";
+import { lacksEnchant, optionParts } from "./gear-plan.ts";
 import { isAwaitingFirstRead } from "./missing-data.ts";
 import type { Tooltip } from "./tooltip.ts";
 import { comparisonTooltip, describeSource, gainView, missingReputationText, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
@@ -72,12 +71,6 @@ function buyEntries(part: UpgradeOptions): BuyListEntry[] {
   return [{ key: slotKey, anchor: "upgrade-" + slotKey, slotDefinition: part.slotDefinition, candidate: part.best }];
 }
 
-function isKitEnchant(enchantId: number): boolean {
-  return Object.values(window.FOREVER_ENCHANTS?.items || {}).some(function givesIt(kit) {
-    return kit[0] === enchantId;
-  });
-}
-
 function isMailedToEnchanter(entry: BuyListEntry): boolean {
   const enchant = entry.candidate.buy.enchant;
   return enchant !== null && enchant.maker.kind === "alt" && !isKitEnchant(enchant.enchantId);
@@ -98,32 +91,31 @@ export function buyListView(): BuyListView | null {
   };
 }
 
-function enchantText(item: Item, enchant: EnchantChoice | null): string {
-  if (enchant !== null) {
-    return enchantLineText(enchant);
+function enchantLine(candidate: BuyCandidate): string {
+  if (candidate.buy.enchant !== null) {
+    return enchantLineText(candidate.buy.enchant);
   }
-  if (!canBeEnchanted(item)) {
+  if (candidate.item.enchantId) {
+    return "Has " + enchantText(candidate.item.enchantId);
+  }
+  if (!canBeEnchanted(candidate.item)) {
     return "No enchant for this slot";
   }
   return "";
 }
 
-function isHeld(buy: BuyDetails): boolean {
-  return buy.itemCost === null && !buy.worn;
-}
-
-function placeText(candidate: BuyCandidate, character: Character, snapshot: Snapshot): string {
-  if (candidate.buy.worn) {
+function placeText(buy: BuyDetails): string {
+  if (buy.worn) {
     return "You wear it";
   }
-  if (!isHeld(candidate.buy)) {
+  if (buy.heldAt === null) {
     return "";
   }
-  return ownedSources(candidate.item, snapshot, character, state).slice(0, 1).map(describeSource).join();
+  return describeSource(buy.heldAt);
 }
 
-function rowLines(candidate: BuyCandidate, character: Character, snapshot: Snapshot): string[] {
-  return [enchantText(candidate.item, candidate.buy.enchant), placeText(candidate, character, snapshot)].filter(Boolean);
+function rowLines(candidate: BuyCandidate): string[] {
+  return [enchantLine(candidate), placeText(candidate.buy)].filter(Boolean);
 }
 
 function wearStart(level: number, snapshot: Snapshot): string {
@@ -143,7 +135,7 @@ function wearText(candidate: BuyCandidate, snapshot: Snapshot): string {
 }
 
 function costText(buy: BuyDetails): string {
-  if (isHeld(buy)) {
+  if (buy.heldAt !== null) {
     return "Yours";
   }
   if (buy.anySuffix) {
@@ -183,7 +175,7 @@ function rowNotes(candidate: BuyCandidate, character: Character, snapshot: Snaps
 export function buyRowView(candidate: BuyCandidate, character: Character, snapshot: Snapshot, slotDefinition: SlotDefinition): BuyRowView {
   return {
     tooltip: comparisonTooltip(slotDefinition, snapshot, character, candidate),
-    lines: rowLines(candidate, character, snapshot),
+    lines: rowLines(candidate),
     wear: wearText(candidate, snapshot),
     cost: costView(candidate.buy, snapshot),
     gain: gainView(candidate, character, slotDefinition),
@@ -195,6 +187,9 @@ export function buyRowView(candidate: BuyCandidate, character: Character, snapsh
 export function buyRowPickView(candidate: BuyCandidate, character: Character, slotKey: string): BuyRowPickView {
   if (candidate.buy.worn) {
     return { rowClass: "upgrade-option buy-row is-worn", picked: false, button: null };
+  }
+  if (lacksEnchant(character, slotKey, candidate)) {
+    return { rowClass: "upgrade-option buy-row", picked: false, button: { icon: "plus", label: "Add the enchant for " + candidate.item.name + " to your plan" } };
   }
   const option = upgradeOptionPickView("best", candidate.item, character, slotKey);
   return { rowClass: option.rowClass + " buy-row", picked: option.picked, button: option.button };

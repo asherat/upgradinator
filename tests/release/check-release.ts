@@ -32,6 +32,14 @@ async function checkGearPage(page: Page, origin: string): Promise<void> {
   await page.getByRole("heading", { name: "Your gear plan" }).waitFor({ timeout: TIMEOUT_MILLISECONDS });
 }
 
+async function checkBuyAndEnchantList(page: Page, origin: string): Promise<void> {
+  await page.goto(origin + "/index.html");
+  await page.getByRole("radio", { name: "Buy and enchant" }).check();
+  await page.locator("#buy-list .buy-row").first().waitFor({ timeout: TIMEOUT_MILLISECONDS });
+  await page.getByRole("radio", { name: "All upgrades" }).check();
+  await page.locator("#priority-list .priority").first().waitFor({ timeout: TIMEOUT_MILLISECONDS });
+}
+
 async function checkProfessionsPage(page: Page, origin: string): Promise<void> {
   await page.goto(origin + "/professions.html");
   await page.getByRole("heading", { name: "Professions", level: 1 }).waitFor({ timeout: TIMEOUT_MILLISECONDS });
@@ -115,6 +123,7 @@ async function main(): Promise<void> {
     await page.evaluate(seedWowFolder, folderSeed(WOW_FILES, []));
     await runCheck("gear page shows the addon's character", checkGearPage, page, origin, problems);
     problems.push(...checkVersionStamp(await page.content()));
+    await runCheck("gear page lists what to buy and enchant, and goes back", checkBuyAndEnchantList, page, origin, problems);
     await runCheck("professions page makes a First Aid plan", checkProfessionsPage, page, origin, problems);
     await runCheck("crafting page plans a Linen Bandage", checkCraftingPage, page, origin, problems);
     await runCheck("settings open on every page", checkSettingsOnEveryPage, page, origin, problems);
