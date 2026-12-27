@@ -192,6 +192,17 @@ test("hit counts only until the cap, after what talents and the rest of your gea
   assert.ok(closeTo(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), characterWeights(character, snapshot)), 0));
 });
 
+test("hit past the cap gains nothing at any level, not even a rounding leftover", function hitPastTheCapGainsNothing() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
+  snapshot.talentHit = [{ melee: 5, spell: 0 }];
+  for (let level = 1; level <= 60; level += 1) {
+    snapshot.level = level;
+    for (const rating of [5, 7, 10, 20]) {
+      assert.equal(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", rating), characterWeights(character, snapshot)) > 0, false, level + " " + rating);
+    }
+  }
+});
+
 test("a dual-wielder keeps half of hit past the cap, for the auto-attacks the off hand misses", function dualWieldersKeepHalf() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "questing" });
   snapshot.level = 60;

@@ -701,7 +701,7 @@ function hitPastCapCorrection(slotDefinition: SlotDefinition, snapshot: Snapshot
 }
 
 export function gainOverBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, weights: Weights, baseline: number): number {
-  return itemScore(item, weights, slotDefinition.key) - baseline + hitPastCapCorrection(slotDefinition, snapshot, item, weights);
+  return oneDecimal(exactItemScore(item, weights, slotDefinition.key) + hitPastCapCorrection(slotDefinition, snapshot, item, weights)) - baseline;
 }
 
 export function gainOverVersion(slotDefinition: SlotDefinition, snapshot: Snapshot, item: Item, version: Item, weights: Weights): number {
