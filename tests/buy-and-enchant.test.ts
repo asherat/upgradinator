@@ -193,7 +193,7 @@ test("an item to buy must add what is paid for it: 1 point, and 1 for every gold
   assert.equal(detailsOf(buysFor(player, "FEET")[0]).worth, 0);
   holdInBags(player, [1]);
   assert.deepEqual(rowsFor(player), ["Item 1 20 to 60", "Item 2 20 to 60"]);
-  assert.equal(detailsOf(buysFor(player, "FEET")[0]).worth, 2.4000000000000004);
+  assert.equal(detailsOf(buysFor(player, "FEET")[0]).worth, 2.4);
 });
 
 test("paid at exactly the gain counts, also with decimals, and a copper more doesn't", function countsExactPrice() {

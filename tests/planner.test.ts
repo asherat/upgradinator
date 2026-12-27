@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
 import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
-import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, specPreset, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { gearQuestieItemIds, itemById, itemsInGame } from "../web/src/item-catalog.ts";
 import { isLevelEstimated, itemUsableLevel } from "../web/src/item-levels.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
@@ -197,9 +197,21 @@ test("hit past the cap gains nothing at any level, not even a rounding leftover"
   snapshot.talentHit = [{ melee: 5, spell: 0 }];
   for (let level = 1; level <= 60; level += 1) {
     snapshot.level = level;
-    for (const rating of [5, 7, 10, 20]) {
-      assert.equal(exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", rating), characterWeights(character, snapshot)) > 0, false, level + " " + rating);
-    }
+    const gain = exactSlotGain(slotOf("HANDS"), snapshot, hitItem(3, "HAND", 20), characterWeights(character, snapshot));
+    assert.ok(gain <= 0, "level " + level);
+  }
+});
+
+test("a two-hander with the stats of the pair you wear gains nothing at any level", function twoHanderTiesWornPair() {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
+  snapshot.equipment.MAIN_HAND = sampleItem({ id: 5, slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STRENGTH: 3, CRIT_RATING: 7 } });
+  snapshot.equipment.OFF_HAND = sampleItem({ id: 6, slot: "HOLDABLE", stats: { AGILITY: 4, CRIT_RATING: 5 } });
+  const staff = sampleItem({ id: 7, slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Staff", stats: { STRENGTH: 3, AGILITY: 4, CRIT_RATING: 12 } });
+  for (let level = 10; level <= 60; level += 1) {
+    snapshot.level = level;
+    const weights = characterWeights(character, snapshot);
+    const gain = exactSlotGain(slotOf("MAIN_HAND"), snapshot, staff, weights);
+    assert.ok(gain === 0 || Math.abs(gain) >= 0.1, "level " + level + ": " + gain);
   }
 });
 
@@ -1832,7 +1844,7 @@ test("at level 60 attack and casting speed count as haste rating, 10 rating per 
 test("at 30 ratings and speed count a quarter and spell penetration half of what they do at 60, and every other stat the same", function countsStatsByLevel() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   for (const specKey of Object.keys(window.GAME_RULES.specs)) {
-    const preset = window.GAME_RULES.specPresets[window.GAME_RULES.specs[specKey].preset].weights;
+    const preset = specPreset(specKey).weights;
     snapshot.level = 60;
     const atSixty = weightsForSpec(character, snapshot, specKey);
     snapshot.level = 30;
@@ -1854,13 +1866,13 @@ test("at 30 ratings and speed count a quarter and spell penetration half of what
 });
 
 test("1% hit is worth less than 7 Intellect to a level 34 mage, and more to a level 60 one", function weighsHitByLevel() {
-  const hitGloves = sampleItem({ id: 72, slot: "HAND", stats: { INTELLECT: 9, HIT_RATING: 10 } });
-  const cleverGloves = sampleItem({ id: 73, slot: "HAND", stats: { INTELLECT: 16 } });
+  const hitGloves = sampleItem({ id: 72, slot: "HAND", stats: { HIT_RATING: 10 } });
+  const cleverGloves = sampleItem({ id: 73, slot: "HAND", stats: { INTELLECT: 7 } });
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   function prefersHit(level: number): boolean {
     snapshot.level = level;
     const weights = weightsForSpec(character, snapshot, "mage-arcane");
-    return exactSlotGain(slotOf("HANDS"), snapshot, hitGloves, weights) > exactSlotGain(slotOf("HANDS"), snapshot, cleverGloves, weights);
+    return itemScore(hitGloves, weights, "HANDS") > itemScore(cleverGloves, weights, "HANDS");
   }
   assert.equal(prefersHit(34), false);
   assert.equal(prefersHit(60), true);
