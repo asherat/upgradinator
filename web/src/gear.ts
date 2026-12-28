@@ -14,7 +14,7 @@ import type { SlotRanking } from "./upgrades.ts";
 
 function rankingOfShownList(snapshot: Snapshot, character: Character, lookaheadLevels: number): SlotRanking {
   if (showsBuys()) {
-    return plannedBuys(snapshot, character, state);
+    return plannedBuys(snapshot, character, state, state.settings.usesOtherEnchanters);
   }
   return rankEverySlot(snapshot, character, lookaheadLevels, state);
 }

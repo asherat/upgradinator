@@ -43,7 +43,8 @@ export function defaultSettings(): Settings {
   return {
     characters: [],
     selectedCharacterSlug: null,
-    lookaheadLevels: DEFAULT_LOOKAHEAD_LEVELS
+    lookaheadLevels: DEFAULT_LOOKAHEAD_LEVELS,
+    usesOtherEnchanters: true
   };
 }
 
