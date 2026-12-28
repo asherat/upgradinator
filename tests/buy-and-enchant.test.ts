@@ -8,6 +8,7 @@ import { buysForAnySpec } from "../web/src/buy-hidden.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { upgradesForAnySpec } from "../web/src/upgrades.ts";
 import type { PlannerState } from "../web/src/state.ts";
+import type { TsmPrices } from "../web/src/tsm.ts";
 import type { BuyDetails, Candidate, Character, EnchantEffect, Item, PlanPick, QuestieItemDetail, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 const SILVER = 100;
@@ -881,6 +882,61 @@ function offerKit(player: Player, amount: number, requiredLevel: number): void {
     player.state.tsm.prices[KIT] = listed(SILVER);
   }
 }
+
+function holdKits(player: Player, count: number, holder: string = "Test Hero"): void {
+  const kits = inventoryCharacter(holder, { bags: { [KIT]: count } });
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: 100 * GOLD }), kits]);
+}
+
+function kitRows(player: Player): string[] {
+  return plannedRows(player).map(function textOf(options) {
+    const enchant = detailsOf(options.best).enchant;
+    return options.slotDefinition.key + " " + rowText(options.best) + ", " + (enchant?.maker.kind || "no kit") + ", +" + options.best.gain;
+  });
+}
+
+test("a kit you have goes on for a gain that wouldn't pay for a bought one, and an alt's only when a bought one would", function usesOwnKit() {
+  function kitWith(amount: number, prepare?: (player: Player) => void): string[] {
+    const player = playerAt(20, [forSale(2, 25, 200, SILVER)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 20);
+    offerKit(player, amount, 1);
+    prepare?.(player);
+    return rowsFor(player).slice(0, -1);
+  }
+  assert.deepEqual(kitWith(2.5), [], "2.5 for 5 levels doesn't pay for a bought one");
+  assert.deepEqual(kitWith(2.5, function ownKit(player) { holdKits(player, 1); }), ["20 to 25: Item 9 + Sturdy Kit"]);
+  assert.deepEqual(kitWith(1.4, function ownKit(player) { holdKits(player, 1); }), [], "too little for the trouble");
+  assert.deepEqual(kitWith(2.5, function altKit(player) { holdKits(player, 1, "Hide Alt"); }), []);
+  assert.deepEqual(kitWith(5, function altKit(player) { holdKits(player, 1, "Hide Alt"); }), ["20 to 25: Item 9 + Sturdy Kit"]);
+});
+
+test("one kit you have goes on one item: the next gets a bought one, or none when nobody sells it", function sharesOwnKits() {
+  function rowsWithKits(count: number, isSold: boolean): string[] {
+    const player = playerAt(20, []);
+    player.snapshot.equipment.FEET = gear(9, 10, 60);
+    player.snapshot.equipment.LEGS = gear(8, 10, 50, { slot: "LEGS" });
+    offerKit(player, 20, 1);
+    window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["FEET", "LEGS"] }]] });
+    if (!isSold && player.state.tsm !== null) {
+      player.state.tsm.prices = {};
+    }
+    holdKits(player, count);
+    return kitRows(player);
+  }
+  const both = ["LEGS 20 to 60: Item 8 + Sturdy Kit, owned, +20", "FEET 20 to 60: Item 9 + Sturdy Kit, owned, +20"];
+  assert.deepEqual(rowsWithKits(2, true).sort(), both.slice().sort());
+  assert.deepEqual(rowsWithKits(1, true).map(function makerIn(row) { return row.split(", ")[1]; }), ["owned", "auction"]);
+  assert.equal(rowsWithKits(1, false).length, 1, "gear you wear without an enchant to add is no row");
+});
+
+test("an item to buy keeps its row when the kit you have went on another, with the gain it has without", function dressesAgainWithoutKit() {
+  const player = playerAt(20, [forSale(1, 20, 60, SILVER), forSale(2, 20, 80, SILVER, { slot: "LEGS" })]);
+  offerKit(player, 20, 1);
+  window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["FEET", "LEGS"] }]] });
+  (player.state.tsm as TsmPrices).prices[KIT] = { marketValue: SILVER };
+  holdKits(player, 1);
+  assert.deepEqual(kitRows(player), ["LEGS 20 to 60: Item 2 + Sturdy Kit, owned, +100", "FEET 20 to 60: Item 1, no kit, +60"]);
+});
 
 test("a kit counts for a hidden item from the higher of your level and the item's", function countsKitLevelForHidden() {
   function isWorthHiding(itemLevel: number, kitLevel: number): boolean {

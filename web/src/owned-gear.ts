@@ -2,7 +2,14 @@ import { INVENTORY_PLACES, PLACE_NAMES } from "./crafting-plan.ts";
 import type { GearByPlace, GearCopy, InventoryCharacter, InventoryPlace } from "./crafting-plan.ts";
 import type { Character, FolderData, Item, ItemSource, RandomSuffix, Snapshot } from "./types.ts";
 
-const ALT_GEAR_PLACES: ("bags" | "bank")[] = ["bags", "bank"];
+type AltPlace = "bags" | "bank";
+
+const ALT_PLACES: AltPlace[] = ["bags", "bank"];
+
+export interface HeldStack {
+  source: ItemSource;
+  count: number;
+}
 
 export function inventoryInScope(snapshot: Snapshot, folder: FolderData) {
   if (folder.inventory === null) {
@@ -38,7 +45,7 @@ export function altHolders(snapshot: Snapshot, character: Character, folder: Fol
 
 interface AltCopies {
   holder: string;
-  place: "bags" | "bank";
+  place: AltPlace;
   copies: GearCopy[];
 }
 
@@ -51,14 +58,18 @@ function sourceIn(place: InventoryPlace): ItemSource {
   return { type: "owned", place: PLACE_NAMES[place] };
 }
 
-function altSource(found: AltCopies): ItemSource {
-  return Object.assign(sourceIn(found.place), { holder: found.holder });
+function altSource(holder: string, place: AltPlace): ItemSource {
+  return Object.assign(sourceIn(place), { holder: holder });
+}
+
+function sourceOfFound(found: AltCopies): ItemSource {
+  return altSource(found.holder, found.place);
 }
 
 function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
   const found: AltCopies[] = [];
   for (const holder of altHolders(snapshot, character, folder)) {
-    for (const place of ALT_GEAR_PLACES) {
+    for (const place of ALT_PLACES) {
       const copies = copiesIn(holder.unboundGear, place, item.id);
       if (copies.length > 0) {
         found.push({ holder: holder.name, place: place, copies: copies });
@@ -97,7 +108,7 @@ function heldCopies(item: Item, holder: InventoryCharacter, place: InventoryPlac
 
 function altCopies(found: AltCopies): OwnedCopy[] {
   return found.copies.map(function unboundCopy(copy): OwnedCopy {
-    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: false, source: altSource(found) };
+    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: false, source: sourceOfFound(found) };
   });
 }
 
@@ -118,30 +129,50 @@ export function ownedGearCopies(item: Item, snapshot: Snapshot, character: Chara
   return copies;
 }
 
-export function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
-  const sources: ItemSource[] = [];
+function ownStacks(itemId: number, snapshot: Snapshot, character: Character, folder: FolderData): HeldStack[] {
+  const stacks: HeldStack[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of INVENTORY_PLACES) {
-      if (holder[place][item.id]) {
-        sources.push(sourceIn(place));
+      const count = holder[place][itemId] || 0;
+      if (count > 0) {
+        stacks.push({ source: sourceIn(place), count: count });
       }
     }
   }
+  return stacks;
+}
+
+export function heldStacks(itemId: number, snapshot: Snapshot, character: Character, folder: FolderData): HeldStack[] {
+  const stacks = ownStacks(itemId, snapshot, character, folder);
+  for (const holder of altHolders(snapshot, character, folder)) {
+    for (const place of ALT_PLACES) {
+      const count = holder[place][itemId] || 0;
+      if (count > 0) {
+        stacks.push({ source: altSource(holder.name, place), count: count });
+      }
+    }
+  }
+  return stacks;
+}
+
+function sourceOfStack(stack: HeldStack): ItemSource {
+  return stack.source;
+}
+
+function sourcePerCopy(stack: HeldStack): ItemSource[] {
+  return new Array<ItemSource>(stack.count).fill(stack.source);
+}
+
+export function ownedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
+  const sources = ownStacks(item.id, snapshot, character, folder).map(sourceOfStack);
   if (sources.length > 0) {
     return sources;
   }
-  return altUnboundCopies(item, snapshot, character, folder).map(altSource);
+  return altUnboundCopies(item, snapshot, character, folder).map(sourceOfFound);
 }
 
 export function sourceOfEachCopy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
-  const sources: ItemSource[] = [];
-  for (const holder of ownHolders(snapshot, character, folder)) {
-    for (const place of INVENTORY_PLACES) {
-      for (let copy = 0; copy < (holder[place][item.id] || 0); copy += 1) {
-        sources.push(sourceIn(place));
-      }
-    }
-  }
+  const sources = ownStacks(item.id, snapshot, character, folder).flatMap(sourcePerCopy);
   if (sources.length > 0) {
     return sources;
   }

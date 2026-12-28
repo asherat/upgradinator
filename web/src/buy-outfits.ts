@@ -5,7 +5,7 @@ import type { EnchantOffer, EnchantOption } from "./enchant-options.ts";
 import { pairKeyOf } from "./item-limits.ts";
 import { PLAN_END } from "./level-plan.ts";
 import type { Choice } from "./level-plan.ts";
-import { costOf, paidOverLevels, paidPoints } from "./price-worth.ts";
+import { costOf, enchantPoints, overLevels, paidPoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
 import { isAtLeast, isWeaponPairPart, isWorthwhileGain, oneDecimal, pairedSlotOf, slotBaseline } from "./scoring.ts";
 import { isWithinGoldLimit } from "./sources.ts";
@@ -46,8 +46,8 @@ function plainOutfit(piece: Piece, weights: Weights): Outfit {
   if (piece.itemCost !== null) {
     outfit.shortestWear = LEVELS_FOR_AN_ITEM;
     if (!piece.isPlanned) {
-      outfit.price = paidOverLevels(piece.itemCost, weights);
       outfit.leastGain = paidPoints(piece.itemCost, weights);
+      outfit.price = overLevels(outfit.leastGain);
     }
   }
   return outfit;
@@ -58,18 +58,20 @@ function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights)
     item: option.item,
     enchant: option.choice,
     value: oneDecimal(option.value),
-    price: plain.price + paidOverLevels(troubleOf(option.choice), weights),
+    price: plain.price + overLevels(enchantPoints(troubleOf(option.choice), weights)),
     shortestWear: LEVELS_FOR_AN_ENCHANT,
-    leastGain: paidPoints(plain.piece.itemCost, weights) + paidPoints(option.choice.cost, weights)
+    leastGain: paidPoints(plain.piece.itemCost, weights) + enchantPoints(option.choice.cost, weights)
   });
 }
 
-function outfitsOf(search: SlotSearch, piece: Piece, offers: EnchantOffer[]): Outfit[] {
+function outfitsOf(search: SlotSearch, piece: Piece, offers: EnchantOffer[], gold: number | null): Outfit[] {
   const plain = plainOutfit(piece, search.weights);
   const options = enchantOptions({ item: piece.item, slotDefinition: search.slotDefinition, isBound: piece.isBound, wornFromLevel: piece.wornFrom }, offers, search.weights, search.snapshot);
   return [plain].concat(options.map(function withOption(option) {
     return enchantedOutfit(plain, option, search.weights);
-  }));
+  })).filter(function isCounted(outfit) {
+    return isBetterThanWorn(search, outfit) && canPayFor(search, outfit, gold);
+  });
 }
 
 export function isWorthWearing(value: number, baseline: number, leastGain: number): boolean {
@@ -103,8 +105,10 @@ function canPayFor(search: SlotSearch, outfit: Outfit, gold: number | null): boo
 export function outfitsFor(search: SlotSearch, purse: Purse, stock: Stock): Outfit[] {
   const offers = offersForSlot(search.slotDefinition, purse.offers, search.weights);
   return piecesFor(search, stock).flatMap(function dressed(piece) {
-    return outfitsOf(search, piece, offers);
-  }).filter(function isCounted(outfit) {
-    return isBetterThanWorn(search, outfit) && canPayFor(search, outfit, purse.gold);
+    return outfitsOf(search, piece, offers, purse.gold);
   });
+}
+
+export function outfitsWith(search: SlotSearch, piece: Piece, purse: Purse): Outfit[] {
+  return outfitsOf(search, piece, offersForSlot(search.slotDefinition, purse.offers, search.weights), purse.gold);
 }

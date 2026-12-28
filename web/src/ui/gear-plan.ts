@@ -2,11 +2,11 @@ import { ref } from "vue";
 import "../legacy.ts";
 import { activeSpec, slotDefinitionByKey } from "../scoring.ts";
 import { sourceCost } from "../source-costs.ts";
-import { enchantOffers } from "../enchant-options.ts";
+import { enchantOffers, offersLeft } from "../enchant-options.ts";
 import type { EnchantOffer } from "../enchant-options.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
-import type { Candidate, Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, Snapshot, UpgradeOptions } from "../types.ts";
+import type { Candidate, Character, CraftSource, EnchantChoice, Item, ItemSource, PairedUpgradeOptions, PlanPick, Snapshot, UpgradeOptions } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { redrawBuys } from "./gear-view.ts";
 import { copyOfPick } from "../plan-copies.ts";
@@ -395,12 +395,18 @@ function offersForPicks(planned: PlannedPick[], character: Character, snapshot: 
 export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[] {
   const groups = new Map<string, SortedGroup>();
   const picks = plannedPicks(characterPlan(character));
-  const offers = offersForPicks(picks, character, snapshot);
+  const allOffers = offersForPicks(picks, character, snapshot);
+  const taken: EnchantChoice[] = [];
   for (const planned of picks) {
+    const offers = offersLeft(allOffers, taken);
     const copy = copyOfPick(planned, offers, snapshot, character, state);
+    const enchant = plannedEnchant(planned, copy, offers, snapshot, state);
+    if (enchant !== null && enchant.choice !== null) {
+      taken.push(enchant.choice);
+    }
     const place = placement(planned.pick, planned.item, copy, snapshot, character, state);
     const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
-    group.entries.push(planEntry(planned, place, plannedEnchant(planned, copy, offers, snapshot, state), character, snapshot));
+    group.entries.push(planEntry(planned, place, enchant, character, snapshot));
     groups.set(place.key, group);
   }
   return Array.from(groups.values()).sort(compareGroups);

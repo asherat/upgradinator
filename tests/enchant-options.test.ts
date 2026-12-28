@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
-import { enchantOffers, enchantOptions, offersForSlot, savedGold } from "../web/src/enchant-options.ts";
+import { enchantOffers, enchantOptions, offersForSlot, offersLeft, savedGold } from "../web/src/enchant-options.ts";
 import type { EnchantablePiece, EnchantOffer, EnchantOption } from "../web/src/enchant-options.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { characterWeights } from "../web/src/scoring.ts";
@@ -222,6 +222,39 @@ test("a kit your own character makes is made when that's cheaper or none is list
   const notListed = setUpKit(null);
   notListed.snapshot.professions = [{ name: "Leatherworking", skillPoints: 300, recipeIds: [KIT_RECIPE] }];
   assert.deepEqual(offersFor(notListed).map(makerOf), ["self"]);
+});
+
+function placesOf(offers: EnchantOffer[]): string[] {
+  return offers.map(function placeAndCount(offer) {
+    const maker = offer.choice.maker;
+    if (maker.kind !== "owned") {
+      return maker.kind;
+    }
+    return offer.copies + " in " + (maker.source.holder || "own") + " " + maker.source.place;
+  });
+}
+
+test("a kit you have is free and comes before one to buy; an alt's counts in its bags and bank", function usesOwnKits() {
+  const player = setUpKit(900);
+  player.state.inventory = inventoryOf([
+    inventoryCharacter("Hide Alt", { bags: { [KIT]: 3 }, bank: { [KIT]: 4 }, mail: { [KIT]: 5 } }),
+    inventoryCharacter("Test Hero", { bank: { [KIT]: 2 }, mail: { [KIT]: 1 } }),
+    inventoryCharacter("Ally Alt", { bags: { [KIT]: 9 }, faction: "Alliance" })
+  ]);
+  const offers = offersFor(player);
+  assert.deepEqual(placesOf(offers), ["2 in own bank", "1 in own mailbox", "3 in Hide Alt bags", "4 in Hide Alt bank", "auction"]);
+  const [option] = optionsFor(player, pieceOf(gloves(), { isBound: true }));
+  assert.deepEqual(option.choice, { enchantId: KIT_ENCHANT, name: "Sturdy Kit", maker: { kind: "owned", source: { type: "owned", place: "bank" } }, cost: 0, materials: [] });
+  assert.deepEqual(placesOf(offersFor(setUpKit(null))), []);
+});
+
+test("a kit you have is used once per copy, and then the next way to get one counts", function usesEachKitOnce() {
+  const player = setUpKit(900);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [KIT]: 2 } })]);
+  const offers = offersFor(player);
+  const [own, bought] = offers.map(function choiceOf(offer) { return offer.choice; });
+  assert.deepEqual(placesOf(offersLeft(offers, [own])), ["2 in own bags", "auction"]);
+  assert.deepEqual(placesOf(offersLeft(offers, [own, bought, bought, own])), ["auction"]);
 });
 
 test("a kit from a recipe that makes two costs half its materials", function sharesKitMaterials() {

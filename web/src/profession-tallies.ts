@@ -1,5 +1,6 @@
 import { MADE_EARLIER, collectNodes, marketCost, stackSize } from "./crafting-plan.ts";
 import type { Holding, Plan, PlanNode, ShoppingLine, Supply, TakingLine } from "./crafting-plan.ts";
+import { POSTAGE_PER_STACK } from "./prices.ts";
 import { madeBy } from "./profession-material-tree.ts";
 
 export interface CraftedItem {
@@ -184,7 +185,6 @@ export function altCraftsOf(plans: Plan[], ownName: string): AltCraft[] {
   return Array.from(crafts.values());
 }
 
-const POSTAGE_PER_STACK = 30;
 const ATTACHMENTS_PER_MAIL = 12;
 
 export interface Postage {

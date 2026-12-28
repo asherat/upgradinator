@@ -3,9 +3,9 @@ import { materialSupply } from "./craft-access.ts";
 import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem } from "./crafting-plan.ts";
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
-import { altHolders, ownHolders } from "./owned-gear.ts";
-import { paidPoints } from "./price-worth.ts";
-import { unitCost } from "./prices.ts";
+import { altHolders, heldStacks, ownHolders } from "./owned-gear.ts";
+import { enchantPoints } from "./price-worth.ts";
+import { POSTAGE_PER_STACK, unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
 import { exactItemScore, exactWornScore, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
@@ -23,6 +23,7 @@ export interface EnchantOffer {
   requiredLevel: number;
   itemLevel: number;
   onlyUnbound: boolean;
+  copies: number;
 }
 
 export interface EnchantablePiece {
@@ -40,6 +41,7 @@ export interface EnchantOption {
 
 interface Workshop {
   snapshot: Snapshot;
+  character: Character;
   alts: InventoryCharacter[];
   folder: FolderData;
   supply: Supply;
@@ -50,7 +52,7 @@ interface RecipeMaker {
   onlyUnbound: boolean;
 }
 
-type KitWay = Pick<EnchantChoice, "maker" | "cost" | "materials">;
+type KitWay = Pick<EnchantChoice, "maker" | "cost" | "materials"> & Pick<EnchantOffer, "copies">;
 
 export function savedGold(snapshot: Snapshot, character: Character, folder: FolderData): number | null {
   const [own] = ownHolders(snapshot, character, folder);
@@ -65,7 +67,7 @@ export function savedGold(snapshot: Snapshot, character: Character, folder: Fold
 }
 
 function workshopOf(snapshot: Snapshot, character: Character, folder: FolderData): Workshop {
-  return { snapshot: snapshot, alts: altHolders(snapshot, character, folder), folder: folder, supply: materialSupply(snapshot, folder) };
+  return { snapshot: snapshot, character: character, alts: altHolders(snapshot, character, folder), folder: folder, supply: materialSupply(snapshot, folder) };
 }
 
 function materialsOf(recipe: Recipe): EnchantChoice["materials"] {
@@ -134,7 +136,7 @@ function recipeOffers(recipeId: number, enchantId: number, fits: EnchantFit[], w
   }
   return recipeMakers(recipe, workshop).map(function offerOf(made): EnchantOffer {
     const choice: EnchantChoice = { enchantId: enchantId, name: enchantText(enchantId), maker: made.maker, cost: cost, materials: materialsOf(recipe) };
-    return { choice: choice, fits: fits, requiredLevel: 0, itemLevel: 0, onlyUnbound: made.onlyUnbound };
+    return { choice: choice, fits: fits, requiredLevel: 0, itemLevel: 0, onlyUnbound: made.onlyUnbound, copies: Infinity };
   });
 }
 
@@ -143,7 +145,7 @@ function boughtKit(itemId: number, workshop: Workshop): KitWay | null {
   if (offer === null) {
     return null;
   }
-  return { maker: { kind: "auction" }, cost: offer.price, materials: [] };
+  return { maker: { kind: "auction" }, cost: offer.price, materials: [], copies: Infinity };
 }
 
 function craftedKit(recipe: Recipe, workshop: Workshop): KitWay | null {
@@ -152,7 +154,7 @@ function craftedKit(recipe: Recipe, workshop: Workshop): KitWay | null {
   if (maker === null || cost === null) {
     return null;
   }
-  return { maker: maker, cost: cost / recipe.quantity, materials: materialsOf(recipe) };
+  return { maker: maker, cost: cost / recipe.quantity, materials: materialsOf(recipe), copies: Infinity };
 }
 
 function cheapestKit(itemId: number, workshop: Workshop): KitWay | null {
@@ -166,17 +168,30 @@ function cheapestKit(itemId: number, workshop: Workshop): KitWay | null {
   return cheapest;
 }
 
+function kitWays(itemId: number, workshop: Workshop): KitWay[] {
+  const ways = heldStacks(itemId, workshop.snapshot, workshop.character, workshop.folder).map(function heldKit(stack): KitWay {
+    return { maker: { kind: "owned", source: stack.source }, cost: 0, materials: [], copies: stack.count };
+  });
+  const cheapest = cheapestKit(itemId, workshop);
+  if (cheapest !== null) {
+    ways.push(cheapest);
+  }
+  return ways;
+}
+
 function hasNeededSkill(kit: EnchantItem, snapshot: Snapshot): boolean {
   return kit.skill === undefined || hasSkill(snapshot, kit.skill[0], kit.skill[1]);
 }
 
 function kitOffers(itemId: number, kit: EnchantItem, fits: EnchantFit[], workshop: Workshop): EnchantOffer[] {
-  const way = cheapestKit(itemId, workshop);
-  if (way === null || !hasNeededSkill(kit, workshop.snapshot)) {
+  if (!hasNeededSkill(kit, workshop.snapshot)) {
     return [];
   }
-  const choice: EnchantChoice = Object.assign({ enchantId: kit.enchant, name: craftingItem(itemId).name }, way);
-  return [{ choice: choice, fits: fits, requiredLevel: kit.requiredLevel, itemLevel: kit.itemLevel || 0, onlyUnbound: false }];
+  const name = craftingItem(itemId).name;
+  return kitWays(itemId, workshop).map(function offerOf(way): EnchantOffer {
+    const choice: EnchantChoice = { enchantId: kit.enchant, name: name, maker: way.maker, cost: way.cost, materials: way.materials };
+    return { choice: choice, fits: fits, requiredLevel: kit.requiredLevel, itemLevel: kit.itemLevel || 0, onlyUnbound: false, copies: way.copies };
+  });
 }
 
 export function enchantOffers(snapshot: Snapshot, character: Character, folder: FolderData): EnchantOffer[] {
@@ -193,6 +208,15 @@ export function enchantOffers(snapshot: Snapshot, character: Character, folder: 
     offers.push(...kitOffers(Number(itemId), kit, data.fits[kit.fits], workshop));
   }
   return offers;
+}
+
+export function offersLeft(offers: EnchantOffer[], taken: EnchantChoice[]): EnchantOffer[] {
+  return offers.filter(function hasCopyLeft(offer) {
+    const used = taken.filter(function isThisOne(choice) {
+      return choice === offer.choice;
+    });
+    return used.length < offer.copies;
+  });
 }
 
 export function offersForSlot(slotDefinition: SlotDefinition, offers: EnchantOffer[], weights: Weights): EnchantOffer[] {
@@ -220,9 +244,16 @@ export function isMadeByOthers(choice: EnchantChoice | null): boolean {
   return choice !== null && choice.maker.kind === "other";
 }
 
+export function isOwnKit(choice: EnchantChoice | null): boolean {
+  return choice !== null && choice.maker.kind === "owned";
+}
+
 export function troubleOf(choice: EnchantChoice): number {
   if (isMadeByOthers(choice)) {
     return choice.cost * OWN_ENCHANT_PREFERENCE;
+  }
+  if (choice.maker.kind === "owned" && choice.maker.source.holder) {
+    return POSTAGE_PER_STACK;
   }
   return choice.cost;
 }
@@ -246,7 +277,7 @@ export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], 
     const item = withEnchant(piece.item, offer.choice.enchantId);
     const value = exactWornScore(piece.slotDefinition, snapshot, item, weights);
     const gain = value - plainValue;
-    if (isWorthwhileGain(gain, score) && isAtLeast(gain, paidPoints(offer.choice.cost, weights))) {
+    if (isWorthwhileGain(gain, score) && isAtLeast(gain, enchantPoints(offer.choice.cost, weights))) {
       options.push({ choice: offer.choice, item: item, value: value });
     }
   }
