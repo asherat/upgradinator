@@ -132,6 +132,7 @@ test("turns an addon save into a planner snapshot", function turnsAnAddonSaveInt
   assert.deepEqual(snapshot.talentSpecs, ["druid-feral-cat", "druid-restoration"]);
   assert.deepEqual(snapshot.offTalentSpecs, ["druid-restoration"]);
   assert.deepEqual(snapshot.talentHit, [{ melee: 3, spell: 1 }, null]);
+  assert.deepEqual(snapshot.talentPoints, [{ Balance: 4, "Feral Combat": 31, Restoration: 0 }, { Balance: 0, "Feral Combat": 0, Restoration: 33 }]);
   assert.deepEqual(snapshot.professions, [{ name: "Leatherworking", skillPoints: 165, maxSkillPoints: 225, recipeIds: [2149, 2152] }]);
   assert.deepEqual(snapshot.reputations, { 76: 5 });
   assert.deepEqual(snapshot.completedQuestIds, [2, 25]);
