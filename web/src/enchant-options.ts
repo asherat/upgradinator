@@ -5,7 +5,7 @@ import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { enchantText, fitsEnchant, isKitEnchant, withEnchant } from "./enchants.ts";
 import { altHolders, heldStacks, ownHolders } from "./owned-gear.ts";
 import { kitPoints, paidPoints } from "./price-worth.ts";
-import { unitCost } from "./prices.ts";
+import { priceFor, unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
 import { exactItemScore, exactWornScore, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
@@ -169,10 +169,14 @@ function cheapestKit(itemId: number, workshop: Workshop): KitWay | null {
 }
 
 function worthOfKit(itemId: number, cheapest: KitWay | null, workshop: Workshop): number {
-  if (cheapest !== null) {
+  const usual = priceFor(workshop.folder.tsm, itemId)?.usual || 0;
+  if (cheapest === null) {
+    return usual;
+  }
+  if (usual === 0) {
     return cheapest.cost;
   }
-  return unitCost(workshop.folder.tsm, itemId) || 0;
+  return Math.min(cheapest.cost, usual);
 }
 
 function kitWays(itemId: number, workshop: Workshop): KitWay[] {
