@@ -123,7 +123,7 @@ function specWeights(className: string, specKey: string, level: number, points: 
 
 test("damage a talent gives from Intellect counts only with enough points in that talent's tree", function countsTalentIntellect() {
   const hunter = window.GAME_RULES.specPresets["hunter-beast-mastery"];
-  const carefulAim = (hunter.talents || [])[0].weights.INTELLECT;
+  const carefulAim = (window.GAME_RULES.specs["hunter-beast-mastery"].talents || [])[0].weight;
   function hunterIntellect(points: Record<string, number>): number {
     return specWeights("Hunter", "hunter-beast-mastery", 60, points).INTELLECT;
   }
@@ -145,6 +145,15 @@ test("with every point in the talents, Intellect and Spirit are worth what the s
   assert.ok(closeTo(specWeights("Shaman", "shaman-enhancement", 60, { Enhancement: 43 }).INTELLECT, 2.21));
   assert.ok(closeTo(specWeights("Paladin", "paladin-retribution", 60, { Retribution: 40 }).INTELLECT, 1.11));
   assert.ok(closeTo(specWeights("Priest", "priest-holy", 60, { Holy: 31 }).SPIRIT, 0.3));
+});
+
+test("every talent a spec counts has a place in the tree and a stat the spec weighs", function namesKnownTalents() {
+  for (const [specKey, spec] of Object.entries(window.GAME_RULES.specs)) {
+    for (const talent of spec.talents || []) {
+      assert.ok(window.GAME_RULES.talentPlaces[talent.name] !== undefined, specKey + " " + talent.name);
+      assert.ok(specPreset(specKey).weights[talent.stat] > 0, specKey + " " + talent.stat);
+    }
+  }
 });
 
 test("a Beast Mastery hunter without the Intellect talent keeps the staff with more Agility", function keepsAgilityStaff() {

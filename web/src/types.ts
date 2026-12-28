@@ -249,20 +249,19 @@ interface SpecDefinition {
   talentTree?: string;
   bestArmorOnly?: boolean;
   daggersFromLevel?: number;
+  talents?: { name: string; stat: string; weight: number }[];
 }
 
-export interface TalentWeights {
+export interface TalentPlace {
   tree: string;
   afterPoints: number;
   ranks: number;
-  weights: Weights;
 }
 
 export interface SpecPreset {
   unit: string;
   speed: AttackSpeed;
   weights: Weights;
-  talents?: TalentWeights[];
 }
 
 interface Playstyle {
@@ -291,6 +290,7 @@ export interface GameRules {
   hardcoreRuleset: string;
   hardcorePvpRuleset: string;
   normalRuleset: string;
+  talentPlaces: Record<string, TalentPlace>;
   specPresets: Record<string, SpecPreset>;
   statLabels: Record<string, string>;
   unknownIconId: number;
