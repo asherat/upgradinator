@@ -673,6 +673,19 @@ test("a planned item gets no other enchant than before: its own price still coun
   assert.deepEqual(rowsFor(player), ["20 to 60: Item 1"]);
 });
 
+test("a planned item that binds when picked up gets no enchant only an alt can make", function keepsBoundPickFromAlt() {
+  function rowsWith(binding: string): string[] {
+    const player = playerAt(20, [notForSale(1, 20, 60, { binding: binding, vendorPrice: SILVER }), forSale(2, 20, 62, 8 * GOLD)]);
+    sellAtVendor(player, [1]);
+    offerOneEnchant(player, 20, 1);
+    addEnchanterAlt(player);
+    planPicks(player, "FEET", [{ itemId: 1 }]);
+    return plannedRows(player, false).map(function textOf(options) { return rowText(options.best); });
+  }
+  assert.deepEqual(rowsWith("ON_EQUIP"), [], "80 against 82 isn't worth 8g");
+  assert.deepEqual(rowsWith("ON_ACQUIRE"), ["20 to 60: Item 2 + Attack Power +20"], "60 against 82 is");
+});
+
 test("a planned enchant nobody can make now doesn't count for its item", function ignoresPlannedEnchant() {
   const player = setUpVendorPick();
   window.FOREVER_ITEMS = [gear(1, 20, 100), gear(2, 23, 95, { vendorPrice: SILVER })];
