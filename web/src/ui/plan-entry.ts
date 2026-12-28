@@ -1,3 +1,4 @@
+import { isOwnKit } from "../enchant-options.ts";
 import type { PlannedEnchant } from "../plan-enchants.ts";
 import type { CraftSource, ItemSource } from "../types.ts";
 import { namesPattern } from "./craft-pattern.ts";
@@ -84,6 +85,9 @@ function entryEnchant(planned: PlannedEnchant | null): EntryEnchant | null {
   }
   if (planned.choice === null) {
     return { text: "+ " + enchantName(planned.enchantId), price: null, materials: undefined };
+  }
+  if (isOwnKit(planned.choice)) {
+    return { text: enchantLineText(planned.choice), price: null, materials: undefined };
   }
   return { text: enchantLineText(planned.choice) + ": ", price: planned.choice.cost, materials: materialsText(planned.choice) || undefined };
 }

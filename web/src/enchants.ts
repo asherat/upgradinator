@@ -26,12 +26,6 @@ export function enchantText(enchantId: number): string {
   return effect.text;
 }
 
-export function isKitEnchant(enchantId: number): boolean {
-  return Object.values(window.FOREVER_ENCHANTS?.items || {}).some(function givesIt(kit) {
-    return kit.enchant === enchantId;
-  });
-}
-
 export function fitsEnchant(fits: EnchantFit[], item: Item): boolean {
   return fits.some(function takesItem(fit) {
     return fit.slots.indexOf(item.slot) !== -1 && (fit.subclasses === undefined || fit.subclasses.indexOf(item.itemSubclass) !== -1);

@@ -906,7 +906,7 @@ test("a pick from the list of all upgrades that gets its enchant in Buy and ench
   const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK" });
   const { character } = resetPlanner([cloak]);
   useCloakEnchant();
-  const enchant: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "self" }, cost: 1000, materials: [] };
+  const enchant: EnchantChoice = { enchantId: CLOAK_ENCHANT, isKit: false, name: "Agility +7", maker: { kind: "self" }, cost: 1000, materials: [] };
   const enchanted = withEnchant(cloak, CLOAK_ENCHANT);
   togglePick("BACK", cloak);
   toggleBuy("BACK", buyCandidate(enchanted, { itemCost: 4500, enchant: enchant }));
@@ -1185,11 +1185,35 @@ test("of two recipes for one enchant, the plan names the maker and the price its
     render();
     return [buyRow().buy.enchant, planGroups(page.character, page.snapshot)[0].entries[0].enchant?.choice];
   }
-  const dear: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "alt", name: "Mira" }, cost: 4000, materials: [{ id: DUST, quantity: 8 }] };
+  const dear: EnchantChoice = { enchantId: CLOAK_ENCHANT, isKit: false, name: "Agility +7", maker: { kind: "alt", name: "Mira" }, cost: 4000, materials: [{ id: DUST, quantity: 8 }] };
   assert.deepEqual(waysWith(8), [dear, dear]);
-  const cheap: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "other" }, cost: 3000, materials: [{ id: DUST, quantity: 6 }] };
+  const cheap: EnchantChoice = { enchantId: CLOAK_ENCHANT, isKit: false, name: "Agility +7", maker: { kind: "other" }, cost: 3000, materials: [{ id: DUST, quantity: 6 }] };
   assert.deepEqual(waysWith(10), [cheap, cheap], "more than half as much again");
   chooseGearList("upgrades");
+});
+
+test("one kit you have goes on one item of the plan; the next is bought", function sharesKitsInPlan() {
+  const kit = 20;
+  const kitEnchant = 8;
+  const boots = sampleItem({ id: 71, name: "Trail Boots", slot: "FEET" });
+  const pants = sampleItem({ id: 72, name: "Trail Pants", slot: "LEGS" });
+  const page = resetPlanner([boots, pants]);
+  page.snapshot.faction = "Horde";
+  window.FOREVER_CRAFTING_ITEMS = { [kit]: { name: "Sturdy Kit", quality: "COMMON", icon: null } };
+  window.FOREVER_ENCHANTS = { effects: { [kitEnchant]: { text: "Agility +4", stats: { AGILITY: 4 } } }, recipes: {}, items: { [kit]: { enchant: kitEnchant, fits: 0, requiredLevel: 0 } }, fits: [[{ slots: ["FEET", "LEGS"] }]] };
+  page.state.tsm = tsmPrices({ prices: { 71: listed(1000), 72: listed(1000), [kit]: listed(300) } });
+  page.character.plans = { [CAT]: { FEET: [{ itemId: 71, enchantId: kitEnchant }], LEGS: [{ itemId: 72, enchantId: kitEnchant }] } };
+  function kitLines(count: number): (string | null)[] {
+    page.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [kit]: count } })]);
+    const entries = planGroups(page.character, page.snapshot).flatMap(function entriesOf(group) { return group.entries; });
+    return entries.map(function kitLine(entry) { return JSON.stringify(enchantBrief(entry)); }).sort();
+  }
+  const own = JSON.stringify(["+ Sturdy Kit, in your bags", null]);
+  const bought = JSON.stringify(["+ Sturdy Kit: ", 300]);
+  assert.deepEqual(kitLines(2), [own, own]);
+  assert.deepEqual(kitLines(1), [own, bought].sort());
+  assert.equal(planCost(planGroups(page.character, page.snapshot), page.snapshot)?.total, 2300);
+  assert.deepEqual(kitLines(0), [bought, bought]);
 });
 
 test("your own copy picked in the list of all upgrades gets the enchant Buy and enchant suggests, down to the plan's total", function givesOwnedCopyItsEnchant() {

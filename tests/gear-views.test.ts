@@ -552,11 +552,11 @@ function useEnchants(): void {
 }
 
 function agilityBy(maker: EnchantMaker): EnchantChoice {
-  return { enchantId: AGILITY_ENCHANT, name: "Agility +7", maker: maker, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] };
+  return { enchantId: AGILITY_ENCHANT, isKit: false, name: "Agility +7", maker: maker, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] };
 }
 
 function scopeBy(maker: EnchantMaker): EnchantChoice {
-  return { enchantId: SCOPE_ENCHANT, name: "Accurate Scope", maker: maker, cost: 5000, materials: [] };
+  return { enchantId: SCOPE_ENCHANT, isKit: true, name: "Accurate Scope", maker: maker, cost: 5000, materials: [] };
 }
 
 function buyOf(item: Item, buy: Partial<BuyDetails>, fields?: Partial<Candidate>): BuyCandidate {
@@ -647,6 +647,7 @@ test("the list says to enchant before wearing only when another of your characte
   assert.equal(needsMailing(agilityBy({ kind: "other" })), false);
   assert.equal(needsMailing(agilityBy({ kind: "alt", name: "Mira" })), true);
   assert.equal(needsMailing(scopeBy({ kind: "alt", name: "Mira" })), false);
+  assert.equal(needsMailing(scopeBy({ kind: "owned", source: { type: "owned", place: "bank", holder: "Mira" }, worth: 5000 })), false);
 });
 
 test("a buy row says which enchant to get and who makes it, or that the slot takes none", function enchantLines() {
@@ -663,6 +664,25 @@ test("a buy row says which enchant to get and who makes it, or that the slot tak
   assert.deepEqual(linesOf(scopeBy({ kind: "auction" })), ["+ Accurate Scope"]);
   assert.deepEqual(linesOf(null), []);
   assert.deepEqual(buyRowView(buyOf(ring, {}), character, snapshot, slotOf("FINGER_1")).lines, ["No enchant to buy or make for this slot"]);
+});
+
+test("a kit or scope you have says where it is and costs nothing, in the list and in the plan", function ownScopes() {
+  const cloak = testCloak();
+  const { character, snapshot } = resetPlanner([cloak]);
+  useEnchants();
+  const back = slotOf("BACK");
+  const inBank: ItemSource = { type: "owned", place: "bank" };
+  const own: EnchantChoice = Object.assign(scopeBy({ kind: "owned", source: inBank, worth: 5000 }), { cost: 0 });
+  const onMira: EnchantChoice = Object.assign(scopeBy({ kind: "owned", source: { type: "owned", place: "bags", holder: "Mira" }, worth: 5000 }), { cost: 0 });
+  const bought = buyRowView(buyOf(cloak, { enchant: own }), character, snapshot, back);
+  assert.deepEqual(bought.lines, ["+ Accurate Scope, in your bank"]);
+  assert.deepEqual(bought.cost, { text: "", copper: 49900, enchantCopper: null, materials: undefined, goldShortText: "" });
+  assert.deepEqual(buyRowView(buyOf(cloak, { enchant: onMira }), character, snapshot, back).lines, ["+ Accurate Scope, on Mira, in the bags: mail it"]);
+  const yours = buyRowView(buyOf(cloak, { itemCost: null, source: inBank, enchant: own }), character, snapshot, back);
+  assert.deepEqual([yours.lines, yours.cost.text, yours.cost.enchantCopper], [["+ Accurate Scope, in your bank", "You have it, in your bank"], "Yours", null]);
+  const worn = buyRowView(buyOf(cloak, { worn: true, itemCost: null, enchant: own }), character, snapshot, back);
+  assert.deepEqual([worn.lines, worn.cost.text, worn.cost.enchantCopper], [["+ Accurate Scope, in your bank", "You wear it"], "Yours", null]);
+  assert.deepEqual(planEntryView(planEntryOf("auction", { enchant: { enchantId: SCOPE_ENCHANT, choice: own } })).enchant, { text: "+ Accurate Scope, in your bank", price: null, materials: undefined });
 });
 
 test("a buy row's Not interested button names its item, with its suffix", function buyRowHideLabel() {

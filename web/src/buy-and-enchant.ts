@@ -1,4 +1,5 @@
 import { stepsInHands } from "./buy-hands.ts";
+import { withKitsLeft } from "./buy-kits.ts";
 import { buySearch, isSoon, isWorn, outfitsFor } from "./buy-outfits.ts";
 import type { Outfit, Purse } from "./buy-outfits.ts";
 import { stepsInPair } from "./buy-pairs.ts";
@@ -128,7 +129,7 @@ function buyDetails(step: BuyStep): BuyDetails {
 
 function optionsOf(step: BuyStep): UpgradeOptions {
   const candidate: Candidate = { item: step.outfit.item, availableLevel: step.from, routeLeg: null, gain: step.gain, buy: buyDetails(step) };
-  return { slotDefinition: step.slotDefinition, best: candidate, quicker: null, onTheWay: null, priority: step.gain };
+  return { slotDefinition: step.search.slotDefinition, best: candidate, quicker: null, onTheWay: null, priority: step.gain };
 }
 
 function compareSteps(first: BuyStep, second: BuyStep): number {
@@ -146,15 +147,17 @@ function countedOffers(offers: EnchantOffer[], usesOtherEnchanters: boolean): En
 
 export function plannedBuys(snapshot: Snapshot, character: Character, folder: FolderData, usesOtherEnchanters: boolean): SlotRanking {
   const purse: Purse = { offers: countedOffers(enchantOffers(snapshot, character, folder), usesOtherEnchanters), gold: savedGold(snapshot, character, folder) };
-  const steps = stepsInEverySlot({ snapshot: snapshot, character: character, folder: folder, purse: purse, stock: stockOf(snapshot, folder) });
+  const steps = stepsInEverySlot({ snapshot: snapshot, character: character, folder: folder, purse: purse, stock: stockOf(snapshot, folder) }).filter(function isShownSoon(step) {
+    return isSoon(step.from, snapshot);
+  }).sort(compareSteps);
   const ranking: SlotRanking = { optionsBySlot: {}, allOptions: [] };
-  for (const step of steps.sort(compareSteps)) {
-    if (step.outfit.piece.holding === "planned" || !isSoon(step.from, snapshot)) {
+  for (const step of withKitsLeft(steps, purse).sort(compareSteps)) {
+    if (step.outfit.piece.holding === "planned") {
       continue;
     }
     const options = optionsOf(step);
     ranking.allOptions.push(options);
-    ranking.optionsBySlot[step.slotDefinition.key] = ranking.optionsBySlot[step.slotDefinition.key] || options;
+    ranking.optionsBySlot[options.slotDefinition.key] = ranking.optionsBySlot[options.slotDefinition.key] || options;
   }
   return ranking;
 }

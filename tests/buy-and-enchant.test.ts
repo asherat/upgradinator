@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { GearCopy, InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
 import { plannedBuys } from "../web/src/buy-and-enchant.ts";
 import { buysForAnySpec } from "../web/src/buy-hidden.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { upgradesForAnySpec } from "../web/src/upgrades.ts";
 import type { PlannerState } from "../web/src/state.ts";
+import type { TsmPrices } from "../web/src/tsm.ts";
 import type { BuyDetails, Candidate, Character, EnchantEffect, Item, PlanPick, QuestieItemDetail, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 const SILVER = 100;
@@ -881,6 +882,77 @@ function offerKit(player: Player, amount: number, requiredLevel: number): void {
     player.state.tsm.prices[KIT] = listed(SILVER);
   }
 }
+
+function holdKits(player: Player, count: number): void {
+  holdInBags(player, [], { bags: { [KIT]: count } });
+}
+
+function kitRows(player: Player): string[] {
+  return plannedRows(player).map(function textOf(options) {
+    const enchant = detailsOf(options.best).enchant;
+    return options.slotDefinition.key + " " + rowText(options.best) + ", " + (enchant?.maker.kind || "no kit") + ", +" + options.best.gain;
+  });
+}
+
+test("a kit goes on for a gain that wouldn't pay for an enchant of its price, bought or your own", function asksLessForKits() {
+  function rowsWith(prepare: (player: Player) => void): string[] {
+    const player = playerAt(20, [forSale(2, 25, 200, SILVER)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 20);
+    prepare(player);
+    return rowsFor(player).slice(0, -1);
+  }
+  assert.deepEqual(rowsWith(function enchant(player) { offerOneEnchant(player, 2.5, 1); addEnchanterAlt(player); }), [], "2.5 for 5 levels against 1.5 for 10");
+  assert.deepEqual(rowsWith(function boughtKit(player) { offerKit(player, 2.5, 1); }), ["20 to 25: Item 9 + Sturdy Kit"], "against 0.75 for 10");
+  assert.deepEqual(rowsWith(function ownKit(player) { offerKit(player, 2.5, 1); holdKits(player, 1); }), ["20 to 25: Item 9 + Sturdy Kit"]);
+  assert.deepEqual(rowsWith(function weakKit(player) { offerKit(player, 1.4, 1); holdKits(player, 1); }), []);
+});
+
+test("a better kit to buy beats the one you have when it adds enough for its price", function sellsWeakerKit() {
+  const fineKit = 902;
+  function kitAt(silver: number): string[] {
+    const player = playerAt(20, [forSale(2, 25, 200, SILVER)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 60);
+    offerKit(player, 7, 1);
+    window.FOREVER_CRAFTING_ITEMS[fineKit] = { name: "Fine Kit", quality: "COMMON", icon: null };
+    window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, {
+      effects: { [BIG_ENCHANT]: attackPower(7), [SMALL_ENCHANT]: attackPower(10) },
+      items: { [KIT]: { enchant: BIG_ENCHANT, fits: 0, requiredLevel: 1 }, [fineKit]: { enchant: SMALL_ENCHANT, fits: 0, requiredLevel: 1 } }
+    });
+    (player.state.tsm as TsmPrices).prices[fineKit] = listed(silver * SILVER);
+    holdKits(player, 1);
+    return kitRows(player).slice(0, 1);
+  }
+  assert.deepEqual(kitAt(100), ["FEET 20 to 25: Item 9 + Fine Kit, auction, +10"], "3 more for 5 levels against 1.49 for 10");
+  assert.deepEqual(kitAt(102), ["FEET 20 to 25: Item 9 + Sturdy Kit, owned, +7"]);
+});
+
+test("one kit you have goes on one item: the next gets a bought one, or none when nobody sells it", function sharesOwnKits() {
+  function rowsWithKits(count: number, isSold: boolean): string[] {
+    const player = playerAt(20, []);
+    player.snapshot.equipment.FEET = gear(9, 10, 60);
+    player.snapshot.equipment.LEGS = gear(8, 10, 50, { slot: "LEGS" });
+    offerKit(player, 20, 1);
+    window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["FEET", "LEGS"] }]] });
+    if (!isSold && player.state.tsm !== null) {
+      player.state.tsm.prices = {};
+    }
+    holdKits(player, count);
+    return kitRows(player);
+  }
+  const both = ["LEGS 20 to 60: Item 8 + Sturdy Kit, owned, +20", "FEET 20 to 60: Item 9 + Sturdy Kit, owned, +20"];
+  assert.deepEqual(rowsWithKits(2, true).sort(), both.slice().sort());
+  assert.deepEqual(rowsWithKits(1, true).map(function makerIn(row) { return row.split(", ")[1]; }), ["owned", "auction"]);
+  assert.equal(rowsWithKits(1, false).length, 1, "gear you wear without an enchant to add is no row");
+});
+
+test("an item to buy keeps its row when the kit you have went on another, with the gain it has without", function dressesAgainWithoutKit() {
+  const player = playerAt(20, [forSale(1, 20, 60, SILVER), forSale(2, 20, 80, SILVER, { slot: "LEGS" })]);
+  offerKit(player, 20, 1);
+  window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["FEET", "LEGS"] }]] });
+  (player.state.tsm as TsmPrices).prices[KIT] = auction(SILVER);
+  holdKits(player, 1);
+  assert.deepEqual(kitRows(player), ["LEGS 20 to 60: Item 2 + Sturdy Kit, owned, +100", "FEET 20 to 60: Item 1, no kit, +60"]);
+});
 
 test("a kit counts for a hidden item from the higher of your level and the item's", function countsKitLevelForHidden() {
   function isWorthHiding(itemLevel: number, kitLevel: number): boolean {

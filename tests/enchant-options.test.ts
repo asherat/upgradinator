@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
-import { enchantOffers, enchantOptions, offersForSlot, savedGold } from "../web/src/enchant-options.ts";
+import { enchantOffers, enchantOptions, offersForSlot, offersLeft, savedGold } from "../web/src/enchant-options.ts";
 import type { EnchantablePiece, EnchantOffer, EnchantOption } from "../web/src/enchant-options.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { characterWeights } from "../web/src/scoring.ts";
@@ -114,7 +114,7 @@ test("an enchant you know is made by you and costs its materials", function make
   const player = setUp();
   learnEnchanting(player, [SMALL_RECIPE]);
   assert.deepEqual(offersFor(player).map(function choiceOf(offer) { return offer.choice; }), [
-    { enchantId: SMALL_AGILITY, name: "Agility +10", maker: { kind: "self" }, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] }
+    { enchantId: SMALL_AGILITY, isKit: false, name: "Agility +10", maker: { kind: "self" }, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] }
   ]);
 });
 
@@ -203,7 +203,7 @@ function leatherworker(name: string): InventoryCharacter {
 test("a kit is bought while listed, named by its item, and not offered when nobody sells or makes it", function buysKit() {
   const player = setUpKit(900);
   assert.deepEqual(offersFor(player).map(function choiceOf(offer) { return offer.choice; }), [
-    { enchantId: KIT_ENCHANT, name: "Sturdy Kit", maker: { kind: "auction" }, cost: 900, materials: [] }
+    { enchantId: KIT_ENCHANT, isKit: true, name: "Sturdy Kit", maker: { kind: "auction" }, cost: 900, materials: [] }
   ]);
   assert.deepEqual(offersFor(setUpKit(null)), []);
   const unlisted = setUpKit(null);
@@ -222,6 +222,60 @@ test("a kit your own character makes is made when that's cheaper or none is list
   const notListed = setUpKit(null);
   notListed.snapshot.professions = [{ name: "Leatherworking", skillPoints: 300, recipeIds: [KIT_RECIPE] }];
   assert.deepEqual(offersFor(notListed).map(makerOf), ["self"]);
+});
+
+function placesOf(offers: EnchantOffer[]): string[] {
+  return offers.map(function placeAndCount(offer) {
+    const maker = offer.choice.maker;
+    if (maker.kind !== "owned") {
+      return maker.kind;
+    }
+    return offer.copies + " in " + (maker.source.holder || "own") + " " + maker.source.place;
+  });
+}
+
+test("a kit you have comes before the same one to buy, costs nothing and is worth what another would cost; an alt's counts in its bags and bank", function usesOwnKits() {
+  const player = setUpKit(900);
+  player.state.inventory = inventoryOf([
+    inventoryCharacter("Hide Alt", { bags: { [KIT]: 3 }, bank: { [KIT]: 4 }, mail: { [KIT]: 5 } }),
+    inventoryCharacter("Test Hero", { bank: { [KIT]: 2 }, mail: { [KIT]: 1 } }),
+    inventoryCharacter("Ally Alt", { bags: { [KIT]: 9 }, faction: "Alliance" })
+  ]);
+  const offers = offersFor(player);
+  assert.deepEqual(placesOf(offers), ["2 in own bank", "1 in own mailbox", "3 in Hide Alt bags", "4 in Hide Alt bank", "auction"]);
+  const [option] = optionsFor(player, pieceOf(gloves(), { isBound: true }));
+  assert.deepEqual(option.choice, { enchantId: KIT_ENCHANT, isKit: true, name: "Sturdy Kit", maker: { kind: "owned", source: { type: "owned", place: "bank" }, worth: 900 }, cost: 0, materials: [] });
+  assert.deepEqual(placesOf(offersFor(setUpKit(null))), []);
+});
+
+test("a kit you have is worth what making another costs when that's cheaper, its usual price while none is listed or only for more, and nothing without a price", function valuesOwnKits() {
+  function worthWith(player: Player, alts: InventoryCharacter[]): number | null {
+    player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [KIT]: 1 } }), ...alts]);
+    const maker = offersFor(player)[0].choice.maker;
+    if (maker.kind !== "owned") {
+      return null;
+    }
+    return maker.worth;
+  }
+  assert.equal(worthWith(setUpKit(900), []), 900);
+  assert.equal(worthWith(setUpKit(900), [leatherworker("Hide Alt")]), 400);
+  const unlisted = setUpKit(null);
+  assert.equal(worthWith(unlisted, []), 0);
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { marketValue: 700 } } });
+  assert.equal(worthWith(unlisted, []), 700);
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { marketValue: 700, minBuyout: 50000, numAuctions: 1 } } });
+  assert.equal(worthWith(unlisted, []), 700, "one overpriced listing doesn't make yours worth more");
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { minBuyout: 600, numAuctions: 1 } } });
+  assert.equal(worthWith(unlisted, []), 600, "no usual price known");
+});
+
+test("a kit you have is used once per copy, and then the next way to get one counts", function usesEachKitOnce() {
+  const player = setUpKit(900);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [KIT]: 2 } })]);
+  const offers = offersFor(player);
+  const [own, bought] = offers.map(function choiceOf(offer) { return offer.choice; });
+  assert.deepEqual(placesOf(offersLeft(offers, [own])), ["2 in own bags", "auction"]);
+  assert.deepEqual(placesOf(offersLeft(offers, [own, bought, bought, own])), ["auction"]);
 });
 
 test("a kit from a recipe that makes two costs half its materials", function sharesKitMaterials() {

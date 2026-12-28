@@ -121,7 +121,7 @@ test("a pick without an enchant has none planned, and a planned one names its ma
   assert.equal(plannedFor(player, "HANDS", { itemId: GLOVES }), null);
   assert.deepEqual(plannedFor(player, "HANDS", ENCHANTED_GLOVES), {
     enchantId: AGILITY,
-    choice: { enchantId: AGILITY, name: "Agility +7", maker: { kind: "alt", name: ALT_NAME }, cost: 200, materials: [{ id: DUST, quantity: 2 }] }
+    choice: { enchantId: AGILITY, isKit: false, name: "Agility +7", maker: { kind: "alt", name: ALT_NAME }, cost: 200, materials: [{ id: DUST, quantity: 2 }] }
   });
 });
 
