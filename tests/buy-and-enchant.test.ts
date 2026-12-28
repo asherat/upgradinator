@@ -133,8 +133,8 @@ function weaponForSale(fields: Partial<Item> & { id: number; usableLevel: number
   return forSale(fields.id, fields.usableLevel, 0, SILVER, fields);
 }
 
-function plannedRows(player: Player): UpgradeOptions[] {
-  return plannedBuys(player.snapshot, player.character, player.state).allOptions.map(function singleRow(options) {
+function plannedRows(player: Player, usesOtherEnchanters: boolean = true): UpgradeOptions[] {
+  return plannedBuys(player.snapshot, player.character, player.state, usesOtherEnchanters).allOptions.map(function singleRow(options) {
     if ("parts" in options) {
       throw new Error("this list has no grouped rows");
     }
@@ -193,6 +193,32 @@ function addEnchanterAlt(player: Player, fields?: Partial<InventoryCharacter>): 
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", fields), alt]);
 }
 
+test("without other enchanters only what your own characters make counts, and the list is planned again with that", function leavesOutOthers() {
+  const player = playerAt(20, [forSale(1, 20, 60, SILVER)]);
+  offerEnchants(player, { small: 30, big: 20 }, { small: 1, big: 1 });
+  function rowsWith(usesOtherEnchanters: boolean): string[] {
+    return plannedRows(player, usesOtherEnchanters).map(function textOf(options) { return rowText(options.best); });
+  }
+  assert.deepEqual(rowsWith(true), ["20 to 60: Item 1 + Attack Power +30"]);
+  assert.deepEqual(rowsWith(false), ["20 to 60: Item 1"], "nobody of yours can make either");
+  addEnchanterAlt(player);
+  assert.deepEqual(rowsWith(true), ["20 to 60: Item 1 + Attack Power +30"]);
+  assert.deepEqual(rowsWith(false), ["20 to 60: Item 1 + Attack Power +20"]);
+});
+
+test("without other enchanters gear you wear gets no enchant only an alt can make, but still a kit", function keepsKitsOnWornGear() {
+  const player = playerAt(20, []);
+  player.snapshot.equipment.FEET = gear(9, 10, 60);
+  offerOneEnchant(player, 20, 1);
+  addEnchanterAlt(player);
+  assert.equal(plannedRows(player, true).length, 1);
+  assert.deepEqual(plannedRows(player, false), [], "what you wear can't be mailed to your alt");
+  window.FOREVER_ENCHANTS = { effects: { [BIG_ENCHANT]: attackPower(20) }, recipes: {}, items: { [KIT]: { enchant: BIG_ENCHANT, fits: 0, requiredLevel: 1 } }, fits: [[{ slots: ["FEET"] }]] };
+  window.FOREVER_CRAFTING_ITEMS[KIT] = { name: "Test Kit", quality: "COMMON", icon: null };
+  player.state.tsm = tsmPrices({ prices: { [KIT]: listed(SILVER) } });
+  assert.equal(plannedRows(player, false).length, 1);
+});
+
 test("a good item close by is worth waiting for, and something is bought for now only when it pays for the levels until then", function waitsForGoodItem() {
   function rowsAt(price: number): string[] {
     return rowsFor(playerAt(20, [forSale(1, 20, 30, price), forSale(2, 25, 60, SILVER)]));
@@ -217,7 +243,7 @@ test("the list goes up to 5 levels ahead; what comes later still ends the levels
 
 test("the rows go by level, then by gain, and a slot's first row is the one the character pane shows", function ordersRows() {
   const player = playerAt(20, [forSale(1, 20, 20, SILVER), forSale(2, 23, 90, SILVER), forSale(3, 20, 50, SILVER, RING)]);
-  const ranking = plannedBuys(player.snapshot, player.character, player.state);
+  const ranking = plannedBuys(player.snapshot, player.character, player.state, true);
   assert.deepEqual(rowsIn(player, ["FEET", "FINGER_1", "FINGER_2"]), ["FINGER_1 20 to 60: Item 3, +50", "FEET 20 to 23: Item 1, +20", "FEET 23 to 60: Item 2, +90"]);
   assert.equal(ranking.optionsBySlot.FEET?.best.item.id, 1);
   assert.deepEqual([ranking.optionsBySlot.FEET?.quicker, ranking.optionsBySlot.FEET?.onTheWay], [null, null]);

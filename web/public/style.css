@@ -3097,6 +3097,17 @@ legend {
   margin: 6px 0 8px;
 }
 
+.buy-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+
+.buy-hint .checkbox-line {
+  color: var(--fg);
+}
+
 .buy-header,
 .buy-row {
   grid-template-columns: minmax(0, 1fr) 92px 84px 7rem 32px;
