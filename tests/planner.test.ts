@@ -1943,6 +1943,7 @@ test("at 30 ratings and speed count a quarter and spell penetration half of what
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   for (const specKey of Object.keys(window.GAME_RULES.specs)) {
     const { weights: preset, speed } = specPreset(specKey);
+    snapshot.talentSpecs = [specKey];
     let critStat = "AGILITY";
     if (speed === "spells") {
       critStat = "INTELLECT";

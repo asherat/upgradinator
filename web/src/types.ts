@@ -251,7 +251,7 @@ interface SpecDefinition {
   daggersFromLevel?: number;
 }
 
-interface TalentWeights {
+export interface TalentWeights {
   tree: string;
   afterPoints: number;
   ranks: number;

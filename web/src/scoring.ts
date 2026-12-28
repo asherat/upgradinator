@@ -4,7 +4,7 @@ import { armorTrainingLevel, armorTypeOf, isAccessory, levelWorn } from "./item-
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { hasSkill } from "./quest-access.ts";
 import { itemFaction } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, SpecPreset, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
+import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, SpecPreset, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, TalentWeights, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {
   specKey: string;
@@ -225,9 +225,16 @@ function percentPart(weights: Weights, className: string, statKey: string): numb
   return Math.min(weights[statKey] || 0, perPercent * critPerPoint(className, statKey));
 }
 
-function addTalentWeights(weights: Weights, preset: SpecPreset, points: Record<string, number>): void {
+function talentShare(talent: TalentWeights, points: Record<string, number> | null): number {
+  if (points === null) {
+    return 1;
+  }
+  return Math.min(1, Math.max(0, (points[talent.tree] || 0) - talent.afterPoints) / talent.ranks);
+}
+
+function addTalentWeights(weights: Weights, preset: SpecPreset, points: Record<string, number> | null): void {
   for (const talent of preset.talents || []) {
-    const share = Math.min(1, Math.max(0, (points[talent.tree] || 0) - talent.afterPoints) / talent.ranks);
+    const share = talentShare(talent, points);
     for (const statKey of Object.keys(talent.weights)) {
       weights[statKey] = (weights[statKey] || 0) + talent.weights[statKey] * share;
     }
@@ -293,8 +300,12 @@ function talentHitOf(character: Character, snapshot: Snapshot, specKey: string):
   return (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)] || { melee: 0, spell: 0 };
 }
 
-function talentPointsOf(character: Character, snapshot: Snapshot, specKey: string): Record<string, number> {
-  return (snapshot.talentPoints || [])[characterSpecs(character, snapshot).indexOf(specKey)] || {};
+function talentPointsOf(character: Character, snapshot: Snapshot, specKey: string): Record<string, number> | null {
+  const specIndex = characterSpecs(character, snapshot).indexOf(specKey);
+  if (specIndex === -1) {
+    return null;
+  }
+  return (snapshot.talentPoints || [])[specIndex] || {};
 }
 
 function addRangedHitWeight(weights: Weights, speed: AttackSpeed): void {
