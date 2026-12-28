@@ -1,4 +1,5 @@
 import { stepsInHands } from "./buy-hands.ts";
+import { withKitsLeft } from "./buy-kits.ts";
 import { buySearch, isSoon, isWorn, outfitsFor } from "./buy-outfits.ts";
 import type { Outfit, Purse } from "./buy-outfits.ts";
 import { stepsInPair } from "./buy-pairs.ts";
@@ -146,10 +147,16 @@ function countedOffers(offers: EnchantOffer[], usesOtherEnchanters: boolean): En
 
 export function plannedBuys(snapshot: Snapshot, character: Character, folder: FolderData, usesOtherEnchanters: boolean): SlotRanking {
   const purse: Purse = { offers: countedOffers(enchantOffers(snapshot, character, folder), usesOtherEnchanters), gold: savedGold(snapshot, character, folder) };
-  const steps = stepsInEverySlot({ snapshot: snapshot, character: character, folder: folder, purse: purse, stock: stockOf(snapshot, folder) });
+  const shopper: Shopper = { snapshot: snapshot, character: character, folder: folder, purse: purse, stock: stockOf(snapshot, folder) };
+  const steps = stepsInEverySlot(shopper).filter(function isShownSoon(step) {
+    return isSoon(step.from, snapshot);
+  }).sort(compareSteps);
+  const fitted = withKitsLeft(steps, purse, function searchFor(slotDefinition) {
+    return searchIn(shopper, slotDefinition);
+  });
   const ranking: SlotRanking = { optionsBySlot: {}, allOptions: [] };
-  for (const step of steps.sort(compareSteps)) {
-    if (step.outfit.piece.holding === "planned" || !isSoon(step.from, snapshot)) {
+  for (const step of fitted.sort(compareSteps)) {
+    if (step.outfit.piece.holding === "planned") {
       continue;
     }
     const options = optionsOf(step);

@@ -174,6 +174,7 @@ export function preferredOffer<Offer extends { price: number }>(vendorOffer: Off
 
 export const COPPER_PER_SILVER = 100;
 export const COPPER_PER_GOLD = 10000;
+export const POSTAGE_PER_STACK = 30;
 const GOLD_ONLY_FROM = 10 * COPPER_PER_GOLD;
 
 export function roundedMoney(copper: number): number {

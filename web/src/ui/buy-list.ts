@@ -1,5 +1,6 @@
 import "../legacy.ts";
 import { canBeEnchanted, enchantText, isKitEnchant } from "../enchants.ts";
+import { isOwnKit } from "../enchant-options.ts";
 import { costOf } from "../price-worth.ts";
 import { moneyWhenShort } from "../prices.ts";
 import { isOwnedSource } from "../sources.ts";
@@ -165,7 +166,7 @@ function wearText(candidate: BuyCandidate, snapshot: Snapshot): string {
 }
 
 function costText(buy: BuyDetails): string {
-  if (buy.source !== null && isOwnedSource(buy.source)) {
+  if ((buy.source !== null && isOwnedSource(buy.source)) || (buy.worn && isOwnKit(buy.enchant))) {
     return "Yours";
   }
   if (buy.anySuffix) {
@@ -177,7 +178,7 @@ function costText(buy: BuyDetails): string {
 function costView(buy: BuyDetails, snapshot: Snapshot): BuyCostView {
   let enchantCopper: number | null = null;
   let materials: string | undefined = undefined;
-  if (buy.enchant !== null) {
+  if (buy.enchant !== null && !isOwnKit(buy.enchant)) {
     enchantCopper = buy.enchant.cost;
     materials = materialsText(buy.enchant) || undefined;
   }

@@ -1,6 +1,13 @@
 import { craftingItem } from "../crafting-plan.ts";
 import { enchantText } from "../enchants.ts";
-import type { EnchantChoice, EnchantMaker } from "../types.ts";
+import type { EnchantChoice, EnchantMaker, ItemSource } from "../types.ts";
+
+function heldText(source: ItemSource): string {
+  if (source.holder) {
+    return ", on " + source.holder + ", in the " + String(source.place) + ": mail it";
+  }
+  return ", in your " + String(source.place);
+}
 
 function makerText(maker: EnchantMaker): string {
   if (maker.kind === "self") {
@@ -11,6 +18,9 @@ function makerText(maker: EnchantMaker): string {
   }
   if (maker.kind === "other") {
     return ", by another enchanter";
+  }
+  if (maker.kind === "owned") {
+    return heldText(maker.source);
   }
   return "";
 }

@@ -430,7 +430,7 @@ export interface Candidate {
   buy?: BuyDetails;
 }
 
-export type EnchantMaker = { kind: "self" } | { kind: "alt"; name: string } | { kind: "other" } | { kind: "auction" };
+export type EnchantMaker = { kind: "self" } | { kind: "alt"; name: string } | { kind: "other" } | { kind: "auction" } | { kind: "owned"; source: ItemSource };
 
 export interface EnchantChoice {
   enchantId: number;
