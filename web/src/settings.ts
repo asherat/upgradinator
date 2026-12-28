@@ -277,6 +277,7 @@ export function validatedSettings(imported: unknown): Settings | null {
   const settings = defaultSettings();
   const slugs = new Set<string>();
   settings.lookaheadLevels = clampedLookahead(imported.lookaheadLevels);
+  settings.usesOtherEnchanters = imported.usesOtherEnchanters !== false;
   for (const candidate of imported.characters) {
     const character = validatedCharacter(candidate);
     if (character === null) {

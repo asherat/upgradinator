@@ -206,6 +206,7 @@ export interface Settings {
   characters: Character[];
   selectedCharacterSlug: string | null;
   lookaheadLevels: number;
+  usesOtherEnchanters: boolean;
   professionPlanPath?: PlanPath;
   removedCharacters?: Record<string, number>;
 }

@@ -4,6 +4,7 @@ import { reactive } from "vue";
 import type { CharacterHeader } from "../../web/src/ui/character-header.ts";
 import { chooseGearList } from "../../web/src/ui/gear-view.ts";
 import { usePageRedraw } from "../../web/src/ui/page-redraw.ts";
+import { STORAGE_KEYS, state } from "../../web/src/state.ts";
 
 const calls = vi.hoisted(function sharedCalls() {
   const lookaheads: string[] = [];
@@ -181,12 +182,33 @@ test("a switch between the heading and its line shows every upgrade or what to b
   expect(view.find("#priority-list").exists()).toBe(false);
   expect(view.find("buy-list-stub").exists()).toBe(true);
   expect(view.find("#lookahead-input").exists()).toBe(false);
-  expect(view.find("#priorities p").text()).toBe("Click + to add one to your plan.");
+  expect(view.find("#priorities p").text()).toBe("Click + to add one to your plan. Use other players' enchanters");
   await view.find("#gear-list-choices input[value='upgrades']").trigger("change");
   expect(redraws).toBe(2);
   expect(view.find("#lookahead-input").exists()).toBe(true);
   expect(view.find("#priority-list").exists()).toBe(true);
   expect(view.find("buy-list-stub").exists()).toBe(false);
+});
+
+test("beside the Buy and enchant line a checkbox, ticked at first, leaves other enchanters out, saves that and ranks again", async function otherEnchanters() {
+  let redraws = 0;
+  shown.header = headerWithPortrait();
+  const view = page();
+  expect(view.find("#other-enchanters").exists()).toBe(false);
+  chooseGearList("buys");
+  await view.vm.$nextTick();
+  usePageRedraw(function countRedraw() { redraws += 1; });
+  const checkbox = view.find("#priorities p label.checkbox-line #other-enchanters");
+  expect((checkbox.element as HTMLInputElement).checked).toBe(true);
+  try {
+    await checkbox.setValue(false);
+    expect([state.settings.usesOtherEnchanters, redraws]).toEqual([false, 1]);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "null").usesOtherEnchanters).toBe(false);
+    expect((page().find("#other-enchanters").element as HTMLInputElement).checked).toBe(false);
+  } finally {
+    await checkbox.setValue(true);
+  }
+  expect([state.settings.usesOtherEnchanters, redraws]).toEqual([true, 2]);
 });
 
 test("the upgrades section holds the notices, the list, the undo line that sticks to the window's bottom, and the hidden items in that order", function prioritiesSection() {

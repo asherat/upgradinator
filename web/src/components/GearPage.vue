@@ -17,7 +17,7 @@ import { MAX_LOOKAHEAD_LEVELS } from "../state.ts";
 import { changeLookahead } from "../ui/play-controls.ts";
 import { portraitFailed } from "../ui/portrait.ts";
 import { gearPageView } from "../ui/character-header.ts";
-import { chooseGearList, gearListView } from "../ui/gear-view.ts";
+import { chooseGearList, gearListView, useOtherEnchanters } from "../ui/gear-view.ts";
 
 const view = computed(function pageView() {
   return gearPageView();
@@ -36,6 +36,10 @@ function portraitMissing(): void {
 
 function lookaheadChanged(event: Event): void {
   changeLookahead((event.target as HTMLInputElement).value);
+}
+
+function otherEnchantersToggled(event: Event): void {
+  useOtherEnchanters((event.target as HTMLInputElement).checked);
 }
 </script>
 
@@ -73,7 +77,7 @@ function lookaheadChanged(event: Event): void {
       <section id="priorities" :hidden="view.isWaiting">
         <h2>What to get next</h2>
         <div id="gear-list-choices" class="choices" role="group" aria-label="Upgrades to show"><ChoiceGroup name="gear-list" :group="list.choices" @choose="chooseGearList" /></div>
-        <p v-if="list.showsBuys" class="muted">{{ list.hint }}</p>
+        <p v-if="list.showsBuys" class="buy-hint"><span class="muted">{{ list.hint }}</span><label class="checkbox-line"><input id="other-enchanters" type="checkbox" :checked="list.usesOtherEnchanters" @change="otherEnchantersToggled"> Use other players' enchanters</label></p>
         <p v-else class="muted">Biggest gain first, within <input id="lookahead-input" class="inline-number" type="number" min="0" :max="MAX_LOOKAHEAD_LEVELS" step="1" inputmode="numeric" aria-label="Levels above you" :value="view.lookahead" @change="lookaheadChanged"> levels of you. {{ list.hint }}</p>
         <FolderPermissionNotice />
         <MissingDataNotices />

@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { saveSettings, state } from "../state.ts";
 import { redrawPage } from "./page-redraw.ts";
 import type { ChoiceGroupView } from "./play-controls.ts";
 
@@ -7,6 +8,7 @@ type GearList = "upgrades" | "buys";
 interface GearListView {
   choices: ChoiceGroupView;
   showsBuys: boolean;
+  usesOtherEnchanters: boolean;
   hint: string;
 }
 
@@ -27,6 +29,7 @@ export function gearListView(): GearListView {
   return {
     choices: { choices: [{ value: "upgrades", label: "All upgrades" }, { value: "buys", label: "Buy and enchant" }], selected: shownList.value },
     showsBuys: showsBuys(),
+    usesOtherEnchanters: state.settings.usesOtherEnchanters,
     hint: listHint()
   };
 }
@@ -40,6 +43,12 @@ function gearListOf(value: string): GearList {
 
 export function chooseGearList(value: string): void {
   shownList.value = gearListOf(value);
+  redrawPage();
+}
+
+export function useOtherEnchanters(isUsed: boolean): void {
+  state.settings.usesOtherEnchanters = isUsed;
+  saveSettings();
   redrawPage();
 }
 
