@@ -281,6 +281,7 @@ export interface GameRules {
   unknownIconId: number;
   favorVendorIds: number[];
   favorFactionIds: Record<string, number>;
+  replacedQuestIds: number[];
   capitals: Record<string, string[]>;
   weaponSkills: WeaponSkill[];
 }

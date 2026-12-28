@@ -1609,6 +1609,18 @@ test("a bind-on-equip craft counts for every character, since someone else can m
   assert.deepEqual(obtainableSources(cap, snapshot, character, state).map(sourceType), ["craft"]);
 });
 
+test("a quest Forever replaced gives nothing, with or without QuestieDB", function leavesOutReplacedQuests() {
+  const [replacedId] = window.GAME_RULES.replacedQuestIds;
+  const wraps = sampleItem({ id: 173, name: "Old Wraps", slot: "WRIST", stats: { AGILITY: 15 }, sources: [questSource(replacedId, "Old Trade", "Orgrimmar")] });
+  const { character, snapshot, state } = resetPlanner([wraps]);
+  assert.deepEqual(sourcesForCharacter(wraps, snapshot, character, state), []);
+  const quest = questQuest({ id: replacedId, name: "Old Trade", zone: "Orgrimmar" });
+  state.questie = questieDetails({ items: { 173: questieItem([], { quests: [quest] }) }, quests: { [replacedId]: quest } });
+  assert.deepEqual(sourcesForCharacter(wraps, snapshot, character, state), []);
+  assert.equal(canTakeQuest(quest, snapshot, state.questie as QuestieDetails), false);
+  assert.equal(canTakeQuest(questQuest({ id: 912 }), snapshot, state.questie as QuestieDetails), true);
+});
+
 test("whether a quest can be taken is worked out again for a new snapshot", function followsANewSnapshot() {
   const { snapshot } = resetPlanner([]);
   const questie = questieDetails({ items: {} });

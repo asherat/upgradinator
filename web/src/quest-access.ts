@@ -28,8 +28,12 @@ function isForClass(classes: number, snapshot: Snapshot): boolean {
   return !classes || !classBit || Boolean(classes & classBit);
 }
 
+function isReplacedQuest(questId: number): boolean {
+  return window.GAME_RULES.replacedQuestIds.indexOf(questId) !== -1;
+}
+
 function questSuitsCharacter(quest: QuestieQuest, snapshot: Snapshot): boolean {
-  return (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot) && allowsRace(quest.races, snapshot.raceId);
+  return !isReplacedQuest(quest.id) && (quest.faction === null || quest.faction === snapshot.factionType) && isForClass(quest.classes, snapshot) && allowsRace(quest.races, snapshot.raceId);
 }
 
 export function hasSkill(snapshot: Snapshot, professionName: string, level: number): boolean {
@@ -330,7 +334,7 @@ export function isOtherClassQuest(source: ItemSource, snapshot: Snapshot): boole
 }
 
 export function isQuestForCharacter(questId: number, snapshot: Snapshot, folder: FolderData): boolean {
-  if (completedQuests(snapshot).has(questId)) {
+  if (completedQuests(snapshot).has(questId) || isReplacedQuest(questId)) {
     return false;
   }
   if (folder.questie === null) {
