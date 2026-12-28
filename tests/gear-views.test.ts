@@ -764,6 +764,7 @@ test("gear you wear shows only its better enchant: no price of its own, no butto
   const cloak = testCloak();
   const { character, snapshot } = resetPlanner([cloak]);
   useEnchants();
+  snapshot.level = 60;
   snapshot.equipment = { BACK: cloak };
   const worn = buyOf(withEnchant(cloak, AGILITY_ENCHANT), { worn: true, itemCost: null, enchant: agilityBy({ kind: "other" }) }, { gain: 7 });
   const view = buyRowView(worn, character, snapshot, slotOf("BACK"));

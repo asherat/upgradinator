@@ -4,7 +4,7 @@ import { armorTrainingLevel, armorTypeOf, isAccessory, levelWorn } from "./item-
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { hasSkill } from "./quest-access.ts";
 import { itemFaction } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
+import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, SpecPreset, Stats, TalentGroup, TalentHit, TalentSpecializations, TalentTreePoints, TalentWeights, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {
   specKey: string;
@@ -105,6 +105,18 @@ export function detectTalentHit(className: string, specializations: TalentSpecia
   });
 }
 
+function pointsByTree(entry: SpecGroup): Record<string, number> {
+  const points: Record<string, number> = {};
+  for (const tree of entry.group.specializations || []) {
+    points[tree.specialization_name] = tree.spent_points;
+  }
+  return points;
+}
+
+export function detectTalentPoints(className: string, specializations: TalentSpecializations | null): Record<string, number>[] {
+  return groupsBySpec(className, specializations).map(pointsByTree);
+}
+
 export function specWithoutTalents(className: string): string {
   const classSpecKeys = rules().classSpecs[className] || ["druid-feral-cat"];
   return classSpecKeys[0];
@@ -170,12 +182,18 @@ export function isKnownSpec(specKey: string): boolean {
   return rules().specs[specKey] !== undefined;
 }
 
-export function specPreset(specKey: string) {
+export function specPreset(specKey: string): SpecPreset {
   return rules().specPresets[rules().specs[specKey].preset];
 }
 
 const HASTE_RATING_PER_PERCENT = 10;
 const HIT_RATING_PER_PERCENT = 10;
+const CRIT_RATING_PER_PERCENT = 14;
+const DODGE_RATING_PER_PERCENT = 12;
+const CRIT_STATS: Record<AttackSpeed, string> = { melee: "AGILITY", ranged: "AGILITY", spells: "INTELLECT" };
+const CRIT_PER_INTELLECT = 0.0167;
+const CRIT_PER_AGILITY = 0.05;
+const CLASS_CRIT_PER_AGILITY: Record<string, number> = { Hunter: 0.0189, Rogue: 0.0345 };
 const LEVEL_OF_WEIGHTS = 60;
 const LEVEL_POWERS: Record<string, number> = {
   HIT_RATING: 2, CRIT_RATING: 2, HASTE_RATING: 2, EXPERTISE_RATING: 2, DEFENSE_SKILL_RATING: 2, DODGE_RATING: 2, PARRY_RATING: 2, SPELL_PENETRATION: 1
@@ -195,7 +213,38 @@ export function isPercentStat(statKey: string): boolean {
   return PERCENT_STATS.indexOf(statKey) !== -1;
 }
 
-function weighStatsAtLevel(weights: Weights, level: number): void {
+function critPerPoint(className: string, statKey: string): number {
+  if (statKey === "INTELLECT") {
+    return CRIT_PER_INTELLECT;
+  }
+  return CLASS_CRIT_PER_AGILITY[className] || CRIT_PER_AGILITY;
+}
+
+function percentPart(weights: Weights, className: string, statKey: string): number {
+  const perPercent = (weights.CRIT_RATING || 0) * CRIT_RATING_PER_PERCENT + (weights.DODGE_RATING || 0) * DODGE_RATING_PER_PERCENT;
+  return Math.min(weights[statKey] || 0, perPercent * critPerPoint(className, statKey));
+}
+
+function talentShare(talent: TalentWeights, points: Record<string, number> | null): number {
+  if (points === null) {
+    return 1;
+  }
+  return Math.min(1, Math.max(0, (points[talent.tree] || 0) - talent.afterPoints) / talent.ranks);
+}
+
+function addTalentWeights(weights: Weights, preset: SpecPreset, points: Record<string, number> | null): void {
+  for (const talent of preset.talents || []) {
+    const share = talentShare(talent, points);
+    for (const statKey of Object.keys(talent.weights)) {
+      weights[statKey] = (weights[statKey] || 0) + talent.weights[statKey] * share;
+    }
+  }
+}
+
+function weighStatsAtLevel(weights: Weights, level: number, className: string, critStat: string): void {
+  if (weights[critStat]) {
+    weights[critStat] = weights[critStat] - percentPart(weights, className, critStat) * (1 - level / LEVEL_OF_WEIGHTS);
+  }
   for (const statKey of Object.keys(LEVEL_POWERS)) {
     if (weights[statKey]) {
       weights[statKey] = weights[statKey] * Math.pow(level / LEVEL_OF_WEIGHTS, LEVEL_POWERS[statKey]);
@@ -217,9 +266,8 @@ function mainStatWeight(weights: Weights): number {
   return strongest;
 }
 
-function mainStatPoints(specKey: string): number {
-  const preset = specPreset(specKey);
-  return Math.max(mainStatWeight(preset.weights), preset.weights.STAMINA || 0) * (SCORE_PER_MAIN_STAT[preset.unit] || 1);
+function mainStatPoints(weights: Weights, unit: string): number {
+  return Math.max(mainStatWeight(weights), weights.STAMINA || 0) * (SCORE_PER_MAIN_STAT[unit] || 1);
 }
 
 function hitRatingOf(item: Item | null | undefined, weights: Weights): number {
@@ -250,6 +298,14 @@ function isDualWielding(snapshot: Snapshot): boolean {
 
 function talentHitOf(character: Character, snapshot: Snapshot, specKey: string): TalentHit {
   return (snapshot.talentHit || [])[characterSpecs(character, snapshot).indexOf(specKey)] || { melee: 0, spell: 0 };
+}
+
+function talentPointsOf(character: Character, snapshot: Snapshot, specKey: string): Record<string, number> | null {
+  const specIndex = characterSpecs(character, snapshot).indexOf(specKey);
+  if (specIndex === -1) {
+    return null;
+  }
+  return (snapshot.talentPoints || [])[specIndex] || {};
 }
 
 function addRangedHitWeight(weights: Weights, speed: AttackSpeed): void {
@@ -286,7 +342,10 @@ function wandDamageWeight(character: Character, snapshot: Snapshot, specKey: str
 
 export function weightsForSpec(character: Character, snapshot: Snapshot, specKey: string): Weights {
   const playstyle = rules().playstyles[characterPlaystyle(character)];
-  const weights: Weights = Object.assign({}, specPreset(specKey).weights);
+  const preset = specPreset(specKey);
+  const weights: Weights = Object.assign({}, preset.weights);
+  addTalentWeights(weights, preset, talentPointsOf(character, snapshot, specKey));
+  weighStatsAtLevel(weights, snapshot.level, snapshot.className, CRIT_STATS[preset.speed]);
   for (const statKey of Object.keys(playstyle.multipliers)) {
     if (weights[statKey]) {
       weights[statKey] = weights[statKey] * playstyle.multipliers[statKey];
@@ -296,14 +355,13 @@ export function weightsForSpec(character: Character, snapshot: Snapshot, specKey
     weights.STAMINA = Math.max(weights.STAMINA || 0, playstyle.pvpRulesetStaminaShare * mainStatWeight(weights));
   }
   weights.RANGED_DPS = weights.RANGED_DPS || wandDamageWeight(character, snapshot, specKey);
-  weighStatsAtLevel(weights, snapshot.level);
-  addSpeedWeights(weights, specPreset(specKey).speed);
-  addRangedHitWeight(weights, specPreset(specKey).speed);
+  addSpeedWeights(weights, preset.speed);
+  addRangedHitWeight(weights, preset.speed);
   const swing = mainHandSwing(snapshot);
   weights.SWING_SECONDS = swing.seconds;
   weights.SWING_AVERAGE_HIT = swing.averageHit;
   addHitCap(weights, character, snapshot, specKey);
-  weights.MAIN_STAT_POINTS = mainStatPoints(specKey);
+  weights.MAIN_STAT_POINTS = mainStatPoints(weights, preset.unit);
   return weights;
 }
 

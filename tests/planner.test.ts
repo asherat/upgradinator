@@ -20,7 +20,7 @@ import { changeLookahead } from "../web/src/ui/play-controls.ts";
 import { planGroups, togglePick } from "../web/src/ui/gear-plan.ts";
 import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, missingReputationText, offPathText, rowPrices, slotGainBadge, weaponTrainingText } from "../web/src/ui/upgrade-card.ts";
 import { statLabel } from "../web/src/ui/tooltip.ts";
-import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup } from "../web/src/types.ts";
+import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup, Weights } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 
 const LOOKAHEAD_LEVELS = 3;
@@ -102,6 +102,7 @@ test("the suffix versions of an item follow a new item list", function suffixesF
 
 test("a point of main stat scores as the spec's strongest one, and twice for healers and tanks", function scoresMainStat() {
   const { character, snapshot } = resetPlanner();
+  snapshot.level = 60;
   function pointsOf(specKey: string): number {
     return weightsForSpec(character, snapshot, specKey).MAIN_STAT_POINTS;
   }
@@ -110,6 +111,72 @@ test("a point of main stat scores as the spec's strongest one, and twice for hea
   assert.equal(pointsOf("paladin-retribution"), presets["paladin-retribution"].weights.STRENGTH);
   assert.deepEqual([pointsOf("druid-balance"), pointsOf("mage-frost")], [1, 1]);
   assert.deepEqual([pointsOf("druid-restoration"), pointsOf("druid-feral-bear"), pointsOf("warrior-protection")], [2, 2, 2]);
+  snapshot.level = 30;
+  assert.equal(pointsOf("druid-feral-cat"), presets["feral-cat"].weights.STRENGTH);
+});
+
+function specWeights(className: string, specKey: string, level: number, points: Record<string, number>): Weights {
+  const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
+  Object.assign(snapshot, { className: className, level: level, talentSpecs: [specKey], talentPoints: [points] });
+  return weightsForSpec(character, snapshot, specKey);
+}
+
+test("damage a talent gives from Intellect counts only with enough points in that talent's tree", function countsTalentIntellect() {
+  const hunter = window.GAME_RULES.specPresets["hunter-beast-mastery"];
+  const carefulAim = (hunter.talents || [])[0].weights.INTELLECT;
+  function hunterIntellect(points: Record<string, number>): number {
+    return specWeights("Hunter", "hunter-beast-mastery", 60, points).INTELLECT;
+  }
+  assert.equal(hunterIntellect({ "Beast Mastery": 51 }), hunter.weights.INTELLECT);
+  assert.equal(hunterIntellect({ "Beast Mastery": 46, Marksmanship: 5 }), hunter.weights.INTELLECT);
+  assert.ok(closeTo(hunterIntellect({ "Beast Mastery": 44, Marksmanship: 7 }), hunter.weights.INTELLECT + carefulAim * 0.4));
+  assert.ok(closeTo(hunterIntellect({ "Beast Mastery": 31, Marksmanship: 20 }), hunter.weights.INTELLECT + carefulAim));
+  function shamanIntellect(enhancement: number): number {
+    return specWeights("Shaman", "shaman-enhancement", 60, { Enhancement: enhancement }).INTELLECT;
+  }
+  assert.ok(shamanIntellect(5) < shamanIntellect(8));
+  assert.ok(closeTo(shamanIntellect(8), shamanIntellect(20)));
+  assert.ok(shamanIntellect(20) < shamanIntellect(22));
+});
+
+test("with every point in the talents, Intellect and Spirit are worth what the simulator gives them with its builds", function keepsSimulatorWeights() {
+  assert.ok(closeTo(specWeights("Mage", "mage-arcane", 60, { Arcane: 31 }).INTELLECT, 1));
+  assert.ok(closeTo(specWeights("Hunter", "hunter-marksmanship", 60, { Marksmanship: 41 }).INTELLECT, 1.56));
+  assert.ok(closeTo(specWeights("Shaman", "shaman-enhancement", 60, { Enhancement: 43 }).INTELLECT, 2.21));
+  assert.ok(closeTo(specWeights("Paladin", "paladin-retribution", 60, { Retribution: 40 }).INTELLECT, 1.11));
+  assert.ok(closeTo(specWeights("Priest", "priest-holy", 60, { Holy: 31 }).SPIRIT, 0.3));
+});
+
+test("a Beast Mastery hunter without the Intellect talent keeps the staff with more Agility", function keepsAgilityStaff() {
+  const spiderLeg = sampleItem({ id: 74, slot: "TWOHWEAPON", stats: { AGILITY: 9, SPIRIT: 5 } });
+  const orgrimmarStaff = sampleItem({ id: 75, slot: "TWOHWEAPON", stats: { AGILITY: 6, INTELLECT: 6, SPELL_POWER: 18 } });
+  const weights = specWeights("Hunter", "hunter-beast-mastery", 21, { "Beast Mastery": 12 });
+  assert.ok(itemScore(spiderLeg, weights, "MAIN_HAND") > itemScore(orgrimmarStaff, weights, "MAIN_HAND") * 1.2);
+});
+
+test("a level 20 warrior gains more from Strength than from the same Agility and a bit, a level 60 one from Agility", function weighsCritFromAgilityByLevel() {
+  const strongBelt = sampleItem({ id: 76, slot: "WAIST", stats: { STRENGTH: 10 } });
+  const agileBelt = sampleItem({ id: 77, slot: "WAIST", stats: { AGILITY: 14 } });
+  function prefersAgility(level: number): boolean {
+    const weights = specWeights("Warrior", "warrior-arms", level, {});
+    return itemScore(agileBelt, weights, "WAIST") > itemScore(strongBelt, weights, "WAIST");
+  }
+  assert.equal(prefersAgility(20), false);
+  assert.equal(prefersAgility(60), true);
+});
+
+test("the crit and dodge a point of Agility or Intellect gives count by level, the rest of its worth doesn't", function countsCritPartByLevel() {
+  const presets = window.GAME_RULES.specPresets;
+  function lost(className: string, specKey: string, statKey: string): number {
+    return specWeights(className, specKey, 60, {})[statKey] - specWeights(className, specKey, 30, {})[statKey];
+  }
+  assert.ok(closeTo(lost("Druid", "druid-feral-cat", "AGILITY"), presets["feral-cat"].weights.CRIT_RATING * 14 * 0.05 / 2));
+  assert.ok(closeTo(lost("Hunter", "hunter-marksmanship", "AGILITY"), presets["hunter-marksmanship"].weights.CRIT_RATING * 14 * 0.0189 / 2));
+  assert.ok(closeTo(lost("Mage", "mage-fire", "INTELLECT"), presets["mage-fire"].weights.CRIT_RATING * 14 * 0.0167 / 2));
+  const bear = presets["feral-bear"].weights;
+  assert.ok(closeTo(lost("Druid", "druid-feral-bear", "AGILITY"), (bear.CRIT_RATING * 14 + bear.DODGE_RATING * 12) * 0.05 / 2));
+  assert.ok(closeTo(lost("Shaman", "shaman-enhancement", "AGILITY"), presets["shaman-enhancement"].weights.AGILITY / 2));
+  assert.equal(lost("Hunter", "hunter-marksmanship", "INTELLECT"), 0);
 });
 
 test("every spec preset weighs the stat its gain badge counts in at exactly 1", function everyPresetWeighsItsUnit() {
@@ -1861,7 +1928,7 @@ test("at level 60 attack and casting speed count as haste rating, 10 rating per 
   assert.ok(Math.abs(itemScore(kiss, cat, "TRINKET_1") - 2.5 * catHaste * 10) < 0.06);
   assert.equal(itemScore(gem, cat, "TRINKET_1"), 0);
   const hunter = weightsForSpec(character, snapshot, "hunter-marksmanship");
-  assert.equal(hunter.RANGED_SPEED_PERCENT, window.GAME_RULES.specPresets["hunter-ranged"].weights.HASTE_RATING * 10);
+  assert.equal(hunter.RANGED_SPEED_PERCENT, window.GAME_RULES.specPresets["hunter-marksmanship"].weights.HASTE_RATING * 10);
   assert.equal(hunter.MELEE_SPEED_PERCENT, undefined);
   const mage = weightsForSpec(character, snapshot, "mage-fire");
   const mageHaste = window.GAME_RULES.specPresets["mage-fire"].weights.HASTE_RATING;
@@ -1872,10 +1939,15 @@ test("at level 60 attack and casting speed count as haste rating, 10 rating per 
   window.FOREVER_ITEM_EFFECTS = {};
 });
 
-test("at 30 ratings and speed count a quarter and spell penetration half of what they do at 60, and every other stat the same", function countsStatsByLevel() {
+test("at 30 ratings and speed count a quarter and spell penetration half of what they do at 60, and stats without crit the same", function countsStatsByLevel() {
   const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   for (const specKey of Object.keys(window.GAME_RULES.specs)) {
-    const preset = specPreset(specKey).weights;
+    const { weights: preset, speed } = specPreset(specKey);
+    snapshot.talentSpecs = [specKey];
+    let critStat = "AGILITY";
+    if (speed === "spells") {
+      critStat = "INTELLECT";
+    }
     snapshot.level = 60;
     const atSixty = weightsForSpec(character, snapshot, specKey);
     snapshot.level = 30;
@@ -1888,7 +1960,9 @@ test("at 30 ratings and speed count a quarter and spell penetration half of what
         share = 0.5;
       }
       assert.equal(atSixty[statKey], preset[statKey], specKey + " " + statKey);
-      assert.equal(atThirty[statKey], preset[statKey] * share, specKey + " " + statKey);
+      if (statKey !== critStat) {
+        assert.equal(atThirty[statKey], preset[statKey] * share, specKey + " " + statKey);
+      }
     }
     for (const statKey of ["RANGED_HIT_RATING", "ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT", "RANGED_SPEED_PERCENT", "CASTING_SPEED_PERCENT"]) {
       assert.equal(atThirty[statKey] || 0, (atSixty[statKey] || 0) / 4, specKey + " " + statKey);
@@ -1899,10 +1973,8 @@ test("at 30 ratings and speed count a quarter and spell penetration half of what
 test("1% hit is worth less than 7 Intellect to a level 34 mage, and more to a level 60 one", function weighsHitByLevel() {
   const hitGloves = sampleItem({ id: 72, slot: "HAND", stats: { HIT_RATING: 10 } });
   const cleverGloves = sampleItem({ id: 73, slot: "HAND", stats: { INTELLECT: 7 } });
-  const { character, snapshot } = resetPlanner(null, { playstyle: "dungeons" });
   function prefersHit(level: number): boolean {
-    snapshot.level = level;
-    const weights = weightsForSpec(character, snapshot, "mage-arcane");
+    const weights = specWeights("Mage", "mage-arcane", level, { Arcane: 25 });
     return itemScore(hitGloves, weights, "HANDS") > itemScore(cleverGloves, weights, "HANDS");
   }
   assert.equal(prefersHit(34), false);
