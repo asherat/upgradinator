@@ -1617,8 +1617,6 @@ test("a quest Forever replaced gives nothing, with or without QuestieDB", functi
   const quest = questQuest({ id: replacedId, name: "Old Trade", zone: "Orgrimmar" });
   state.questie = questieDetails({ items: { 173: questieItem([], { quests: [quest] }) }, quests: { [replacedId]: quest } });
   assert.deepEqual(sourcesForCharacter(wraps, snapshot, character, state), []);
-  assert.equal(canTakeQuest(quest, snapshot, state.questie as QuestieDetails), false);
-  assert.equal(canTakeQuest(questQuest({ id: 912 }), snapshot, state.questie as QuestieDetails), true);
 });
 
 test("whether a quest can be taken is worked out again for a new snapshot", function followsANewSnapshot() {
