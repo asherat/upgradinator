@@ -3,7 +3,7 @@ import "./legacy.ts";
 import { isLuaTable, listOf, parseLuaValue, tableOf } from "./lua.ts";
 import type { LuaTable, LuaValue } from "./lua.ts";
 import { itemOfCopy } from "./enchants.ts";
-import { detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, weaponTypeOf } from "./scoring.ts";
+import { detectOffTalentSpecs, detectTalentHit, detectTalentPoints, detectTalentSpecs, weaponTypeOf } from "./scoring.ts";
 import { itemById } from "./item-catalog.ts";
 import { professionOfSkillLine } from "./skill-lines.ts";
 import { STORAGE_KEYS, characterSlug, findCharacter, forgetStorage, readStorage, saveSettings, state, writeStorage } from "./state.ts";
@@ -480,6 +480,7 @@ export function addonSnapshot(character: AddonCharacter): Snapshot {
     talentSpecs: detectTalentSpecs(className, specializations),
     offTalentSpecs: detectOffTalentSpecs(className, specializations),
     talentHit: detectTalentHit(className, specializations),
+    talentPoints: detectTalentPoints(className, specializations),
     reputations: reputationTiers(record.reputations),
     completedQuestIds: numbersOf(record.completedQuestIds),
     questLog: questLogOf(record.questLog),

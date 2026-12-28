@@ -7,7 +7,7 @@ import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, s
 import type { GearCopy, InventoryCharacter } from "../web/src/crafting-plan.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { render } from "../web/src/gear.ts";
-import { pickedItem } from "../web/src/plan-pruning.ts";
+import { pickedItem, prunePlans } from "../web/src/plan-pruning.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import type { PlannerState } from "../web/src/state.ts";
@@ -1250,4 +1250,16 @@ test("giving a planned item its enchant ranks the buy list again", function rera
   toggleBuy("BACK", row);
   assert.equal(redraws, 2);
   chooseGearList("upgrades");
+});
+
+test("after a respec, the old spec's plan keeps the picks its talents made better", function keepsPicksOfOldSpec() {
+  const wornBoots = sampleItem({ id: 961, slot: "FEET", stats: { STRENGTH: 6 } });
+  const cleverBoots = sampleItem({ id: 962, slot: "FEET", stats: { INTELLECT: 12 } });
+  const { character, snapshot } = resetPlanner([wornBoots, cleverBoots]);
+  Object.assign(snapshot, { className: "Shaman", level: 50, equipment: { FEET: wornBoots }, talentSpecs: ["shaman-elemental"], talentPoints: [{ Elemental: 41 }] });
+  character.plans = { "shaman-enhancement": { FEET: [{ itemId: 962 }] } };
+  assert.deepEqual(prunePlans(character, snapshot), []);
+  assert.deepEqual(character.plans["shaman-enhancement"], { FEET: [{ itemId: 962 }] });
+  Object.assign(snapshot, { talentSpecs: ["shaman-enhancement"], talentPoints: [{ Enhancement: 5 }] });
+  assert.deepEqual(prunePlans(character, snapshot), [cleverBoots.name]);
 });

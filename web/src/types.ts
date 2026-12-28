@@ -135,6 +135,7 @@ export interface Snapshot {
   talentSpecs?: string[];
   offTalentSpecs?: string[];
   talentHit?: (TalentHit | null)[];
+  talentPoints?: Record<string, number>[];
   completedQuestIds?: number[];
   questLog?: QuestLogEntry[];
   professions: { name: string; skillPoints?: number; maxSkillPoints?: number; recipeIds?: number[] }[];
@@ -248,6 +249,19 @@ interface SpecDefinition {
   talentTree?: string;
   bestArmorOnly?: boolean;
   daggersFromLevel?: number;
+  talents?: { name: string; stat: string; weight: number }[];
+}
+
+export interface TalentPlace {
+  tree: string;
+  afterPoints: number;
+  ranks: number;
+}
+
+export interface SpecPreset {
+  unit: string;
+  speed: AttackSpeed;
+  weights: Weights;
 }
 
 interface Playstyle {
@@ -276,7 +290,8 @@ export interface GameRules {
   hardcoreRuleset: string;
   hardcorePvpRuleset: string;
   normalRuleset: string;
-  specPresets: Record<string, { unit: string; speed: AttackSpeed; weights: Weights }>;
+  talentPlaces: Record<string, TalentPlace>;
+  specPresets: Record<string, SpecPreset>;
   statLabels: Record<string, string>;
   unknownIconId: number;
   favorVendorIds: number[];

@@ -140,6 +140,6 @@ test("behind a worn two-hander a unique weapon isn't counted in both hands", fun
   withLimits({}, [], function countTwice() {
     twice = mainHandGain();
   });
-  const offHandWeight = window.GAME_RULES.specPresets["hunter-melee"].weights.OFF_HAND_DPS;
+  const offHandWeight = window.GAME_RULES.specPresets["hunter-survival"].weights.OFF_HAND_DPS;
   assert.ok(Math.abs(twice - once - 10 * offHandWeight) < 0.11, twice + " and " + once);
 });

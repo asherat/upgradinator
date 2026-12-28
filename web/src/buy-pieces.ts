@@ -173,7 +173,7 @@ function addPlannedPiece(search: SlotSearch, pieces: Piece[], pick: PlanPick): v
   const item = withoutEnchant(picked);
   const level = levelOfPick(search, item);
   if (level !== null) {
-    pieces.push(pieceOf(search, item, { holding: "planned", isBound: false, itemCost: null, source: null, level: level }));
+    pieces.push(pieceOf(search, item, { holding: "planned", isBound: isBoundWhenGot(item), itemCost: null, source: null, level: level }));
   }
 }
 
