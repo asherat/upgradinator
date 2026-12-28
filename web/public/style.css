@@ -3104,10 +3104,6 @@ legend {
   gap: 4px 20px;
 }
 
-.buy-hint .checkbox-line {
-  color: var(--fg);
-}
-
 .buy-header,
 .buy-row {
   grid-template-columns: minmax(0, 1fr) 92px 84px 7rem 32px;

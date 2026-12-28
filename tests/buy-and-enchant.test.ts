@@ -213,9 +213,7 @@ test("without other enchanters gear you wear gets no enchant only an alt can mak
   addEnchanterAlt(player);
   assert.equal(plannedRows(player, true).length, 1);
   assert.deepEqual(plannedRows(player, false), [], "what you wear can't be mailed to your alt");
-  window.FOREVER_ENCHANTS = { effects: { [BIG_ENCHANT]: attackPower(20) }, recipes: {}, items: { [KIT]: { enchant: BIG_ENCHANT, fits: 0, requiredLevel: 1 } }, fits: [[{ slots: ["FEET"] }]] };
-  window.FOREVER_CRAFTING_ITEMS[KIT] = { name: "Test Kit", quality: "COMMON", icon: null };
-  player.state.tsm = tsmPrices({ prices: { [KIT]: listed(SILVER) } });
+  offerKit(player, 20, 1);
   assert.equal(plannedRows(player, false).length, 1);
 });
 
