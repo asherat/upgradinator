@@ -647,7 +647,7 @@ test("the list says to enchant before wearing only when another of your characte
   assert.equal(needsMailing(agilityBy({ kind: "other" })), false);
   assert.equal(needsMailing(agilityBy({ kind: "alt", name: "Mira" })), true);
   assert.equal(needsMailing(scopeBy({ kind: "alt", name: "Mira" })), false);
-  assert.equal(needsMailing(scopeBy({ kind: "owned", source: { type: "owned", place: "bank", holder: "Mira" } })), false);
+  assert.equal(needsMailing(scopeBy({ kind: "owned", source: { type: "owned", place: "bank", holder: "Mira" }, worth: 5000 })), false);
 });
 
 test("a buy row says which enchant to get and who makes it, or that the slot takes none", function enchantLines() {
@@ -672,8 +672,8 @@ test("a kit or scope you have says where it is and costs nothing, in the list an
   useEnchants();
   const back = slotOf("BACK");
   const inBank: ItemSource = { type: "owned", place: "bank" };
-  const own: EnchantChoice = Object.assign(scopeBy({ kind: "owned", source: inBank }), { cost: 0 });
-  const onMira: EnchantChoice = Object.assign(scopeBy({ kind: "owned", source: { type: "owned", place: "bags", holder: "Mira" } }), { cost: 0 });
+  const own: EnchantChoice = Object.assign(scopeBy({ kind: "owned", source: inBank, worth: 5000 }), { cost: 0 });
+  const onMira: EnchantChoice = Object.assign(scopeBy({ kind: "owned", source: { type: "owned", place: "bags", holder: "Mira" }, worth: 5000 }), { cost: 0 });
   const bought = buyRowView(buyOf(cloak, { enchant: own }), character, snapshot, back);
   assert.deepEqual(bought.lines, ["+ Accurate Scope, in your bank"]);
   assert.deepEqual(bought.cost, { text: "", copper: 49900, enchantCopper: null, materials: undefined, goldShortText: "" });

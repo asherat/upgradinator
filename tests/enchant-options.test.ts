@@ -234,7 +234,7 @@ function placesOf(offers: EnchantOffer[]): string[] {
   });
 }
 
-test("a kit you have is free and comes before one to buy; an alt's counts in its bags and bank", function usesOwnKits() {
+test("a kit you have comes before the same one to buy, costs nothing and is worth what another would cost; an alt's counts in its bags and bank", function usesOwnKits() {
   const player = setUpKit(900);
   player.state.inventory = inventoryOf([
     inventoryCharacter("Hide Alt", { bags: { [KIT]: 3 }, bank: { [KIT]: 4 }, mail: { [KIT]: 5 } }),
@@ -244,8 +244,29 @@ test("a kit you have is free and comes before one to buy; an alt's counts in its
   const offers = offersFor(player);
   assert.deepEqual(placesOf(offers), ["2 in own bank", "1 in own mailbox", "3 in Hide Alt bags", "4 in Hide Alt bank", "auction"]);
   const [option] = optionsFor(player, pieceOf(gloves(), { isBound: true }));
-  assert.deepEqual(option.choice, { enchantId: KIT_ENCHANT, name: "Sturdy Kit", maker: { kind: "owned", source: { type: "owned", place: "bank" } }, cost: 0, materials: [] });
+  assert.deepEqual(option.choice, { enchantId: KIT_ENCHANT, name: "Sturdy Kit", maker: { kind: "owned", source: { type: "owned", place: "bank" }, worth: 900 }, cost: 0, materials: [] });
   assert.deepEqual(placesOf(offersFor(setUpKit(null))), []);
+});
+
+test("a kit you have is worth what making another costs when that's cheaper, its usual price while none is listed or only for more, and nothing without a price", function valuesOwnKits() {
+  function worthWith(player: Player, alts: InventoryCharacter[]): number | null {
+    player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [KIT]: 1 } }), ...alts]);
+    const maker = offersFor(player)[0].choice.maker;
+    if (maker.kind !== "owned") {
+      return null;
+    }
+    return maker.worth;
+  }
+  assert.equal(worthWith(setUpKit(900), []), 900);
+  assert.equal(worthWith(setUpKit(900), [leatherworker("Hide Alt")]), 400);
+  const unlisted = setUpKit(null);
+  assert.equal(worthWith(unlisted, []), 0);
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { marketValue: 700 } } });
+  assert.equal(worthWith(unlisted, []), 700);
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { marketValue: 700, minBuyout: 50000, numAuctions: 1 } } });
+  assert.equal(worthWith(unlisted, []), 700, "one overpriced listing doesn't make yours worth more");
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { minBuyout: 600, numAuctions: 1 } } });
+  assert.equal(worthWith(unlisted, []), 600, "no usual price known");
 });
 
 test("a kit you have is used once per copy, and then the next way to get one counts", function usesEachKitOnce() {

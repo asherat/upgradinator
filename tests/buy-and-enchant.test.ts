@@ -895,19 +895,36 @@ function kitRows(player: Player): string[] {
   });
 }
 
-test("a kit you have goes on for a gain that wouldn't pay for a bought one, and an alt's only when a bought one would", function usesOwnKit() {
-  function kitWith(amount: number, prepare?: (player: Player) => void): string[] {
+test("a kit goes on for a gain that wouldn't pay for an enchant of its price, bought or your own", function asksLessForKits() {
+  function rowsWith(prepare: (player: Player) => void): string[] {
     const player = playerAt(20, [forSale(2, 25, 200, SILVER)]);
     player.snapshot.equipment.FEET = gear(9, 10, 20);
-    offerKit(player, amount, 1);
-    prepare?.(player);
+    prepare(player);
     return rowsFor(player).slice(0, -1);
   }
-  assert.deepEqual(kitWith(2.5), [], "2.5 for 5 levels doesn't pay for a bought one");
-  assert.deepEqual(kitWith(2.5, function ownKit(player) { holdKits(player, 1); }), ["20 to 25: Item 9 + Sturdy Kit"]);
-  assert.deepEqual(kitWith(1.4, function ownKit(player) { holdKits(player, 1); }), [], "too little for the trouble");
-  assert.deepEqual(kitWith(2.5, function altKit(player) { holdKits(player, 1, "Hide Alt"); }), []);
-  assert.deepEqual(kitWith(5, function altKit(player) { holdKits(player, 1, "Hide Alt"); }), ["20 to 25: Item 9 + Sturdy Kit"]);
+  assert.deepEqual(rowsWith(function enchant(player) { offerOneEnchant(player, 2.5, 1); addEnchanterAlt(player); }), [], "2.5 for 5 levels against 1.5 for 10");
+  assert.deepEqual(rowsWith(function boughtKit(player) { offerKit(player, 2.5, 1); }), ["20 to 25: Item 9 + Sturdy Kit"], "against 0.75 for 10");
+  assert.deepEqual(rowsWith(function ownKit(player) { offerKit(player, 2.5, 1); holdKits(player, 1); }), ["20 to 25: Item 9 + Sturdy Kit"]);
+  assert.deepEqual(rowsWith(function weakKit(player) { offerKit(player, 1.4, 1); holdKits(player, 1); }), []);
+});
+
+test("a better kit to buy beats the one you have when it adds enough for its price", function sellsWeakerKit() {
+  const fineKit = 902;
+  function kitAt(silver: number): string[] {
+    const player = playerAt(20, [forSale(2, 25, 200, SILVER)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 60);
+    offerKit(player, 7, 1);
+    window.FOREVER_CRAFTING_ITEMS[fineKit] = { name: "Fine Kit", quality: "COMMON", icon: null };
+    window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, {
+      effects: { [BIG_ENCHANT]: attackPower(7), [SMALL_ENCHANT]: attackPower(10) },
+      items: { [KIT]: { enchant: BIG_ENCHANT, fits: 0, requiredLevel: 1 }, [fineKit]: { enchant: SMALL_ENCHANT, fits: 0, requiredLevel: 1 } }
+    });
+    (player.state.tsm as TsmPrices).prices[fineKit] = listed(silver * SILVER);
+    holdKits(player, 1);
+    return kitRows(player).slice(0, 1);
+  }
+  assert.deepEqual(kitAt(100), ["FEET 20 to 25: Item 9 + Fine Kit, auction, +10"], "3 more for 5 levels against 1.49 for 10");
+  assert.deepEqual(kitAt(102), ["FEET 20 to 25: Item 9 + Sturdy Kit, owned, +7"]);
 });
 
 test("one kit you have goes on one item: the next gets a bought one, or none when nobody sells it", function sharesOwnKits() {

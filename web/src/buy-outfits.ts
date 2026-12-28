@@ -1,11 +1,11 @@
 import { piecesFor } from "./buy-pieces.ts";
 import type { Piece, Stock } from "./buy-pieces.ts";
-import { enchantOptions, offersForSlot, troubleOf } from "./enchant-options.ts";
+import { enchantOptions, enchantPoints, offersForSlot, troublePoints } from "./enchant-options.ts";
 import type { EnchantOffer, EnchantOption } from "./enchant-options.ts";
 import { pairKeyOf } from "./item-limits.ts";
 import { PLAN_END } from "./level-plan.ts";
 import type { Choice } from "./level-plan.ts";
-import { costOf, enchantPoints, overLevels, paidPoints } from "./price-worth.ts";
+import { costOf, overLevels, paidPoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
 import { isAtLeast, isWeaponPairPart, isWorthwhileGain, oneDecimal, pairedSlotOf, slotBaseline } from "./scoring.ts";
 import { isWithinGoldLimit } from "./sources.ts";
@@ -58,9 +58,9 @@ function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights)
     item: option.item,
     enchant: option.choice,
     value: oneDecimal(option.value),
-    price: plain.price + overLevels(enchantPoints(troubleOf(option.choice), weights)),
+    price: plain.price + overLevels(troublePoints(option.choice, weights)),
     shortestWear: LEVELS_FOR_AN_ENCHANT,
-    leastGain: paidPoints(plain.piece.itemCost, weights) + enchantPoints(option.choice.cost, weights)
+    leastGain: paidPoints(plain.piece.itemCost, weights) + enchantPoints(option.choice, weights)
   });
 }
 

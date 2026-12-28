@@ -2,10 +2,10 @@ import "./legacy.ts";
 import { materialSupply } from "./craft-access.ts";
 import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem } from "./crafting-plan.ts";
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
-import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
+import { enchantText, fitsEnchant, isKitEnchant, withEnchant } from "./enchants.ts";
 import { altHolders, heldStacks, ownHolders } from "./owned-gear.ts";
-import { enchantPoints } from "./price-worth.ts";
-import { POSTAGE_PER_STACK, unitCost } from "./prices.ts";
+import { kitPoints, paidPoints } from "./price-worth.ts";
+import { priceFor, unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
 import { exactItemScore, exactWornScore, isAtLeast, isWorthwhileGain, itemScore } from "./scoring.ts";
@@ -168,11 +168,23 @@ function cheapestKit(itemId: number, workshop: Workshop): KitWay | null {
   return cheapest;
 }
 
+function worthOfKit(itemId: number, cheapest: KitWay | null, workshop: Workshop): number {
+  const usual = priceFor(workshop.folder.tsm, itemId)?.usual || 0;
+  if (cheapest === null) {
+    return usual;
+  }
+  if (usual === 0) {
+    return cheapest.cost;
+  }
+  return Math.min(cheapest.cost, usual);
+}
+
 function kitWays(itemId: number, workshop: Workshop): KitWay[] {
-  const ways = heldStacks(itemId, workshop.snapshot, workshop.character, workshop.folder).map(function heldKit(stack): KitWay {
-    return { maker: { kind: "owned", source: stack.source }, cost: 0, materials: [], copies: stack.count };
-  });
   const cheapest = cheapestKit(itemId, workshop);
+  const worth = worthOfKit(itemId, cheapest, workshop);
+  const ways = heldStacks(itemId, workshop.snapshot, workshop.character, workshop.folder).map(function heldKit(stack): KitWay {
+    return { maker: { kind: "owned", source: stack.source, worth: worth }, cost: 0, materials: [], copies: stack.count };
+  });
   if (cheapest !== null) {
     ways.push(cheapest);
   }
@@ -248,14 +260,33 @@ export function isOwnKit(choice: EnchantChoice | null): boolean {
   return choice !== null && choice.maker.kind === "owned";
 }
 
-export function troubleOf(choice: EnchantChoice): number {
+function worthOf(choice: EnchantChoice): number {
+  if (choice.maker.kind === "owned") {
+    return choice.maker.worth;
+  }
+  return choice.cost;
+}
+
+function troubleOf(choice: EnchantChoice): number {
   if (isMadeByOthers(choice)) {
     return choice.cost * OWN_ENCHANT_PREFERENCE;
   }
-  if (choice.maker.kind === "owned" && choice.maker.source.holder) {
-    return POSTAGE_PER_STACK;
+  return worthOf(choice);
+}
+
+function pointsFor(choice: EnchantChoice, copper: number, weights: Weights): number {
+  if (isKitEnchant(choice.enchantId)) {
+    return kitPoints(copper, weights);
   }
-  return choice.cost;
+  return paidPoints(copper, weights);
+}
+
+export function enchantPoints(choice: EnchantChoice, weights: Weights): number {
+  return pointsFor(choice, worthOf(choice), weights);
+}
+
+export function troublePoints(choice: EnchantChoice, weights: Weights): number {
+  return pointsFor(choice, troubleOf(choice), weights);
 }
 
 export function bestWays(piece: EnchantablePiece, offers: EnchantOffer[]): EnchantOffer[] {
@@ -277,7 +308,7 @@ export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], 
     const item = withEnchant(piece.item, offer.choice.enchantId);
     const value = exactWornScore(piece.slotDefinition, snapshot, item, weights);
     const gain = value - plainValue;
-    if (isWorthwhileGain(gain, score) && isAtLeast(gain, enchantPoints(offer.choice.cost, weights))) {
+    if (isWorthwhileGain(gain, score) && isAtLeast(gain, enchantPoints(offer.choice, weights))) {
       options.push({ choice: offer.choice, item: item, value: value });
     }
   }
