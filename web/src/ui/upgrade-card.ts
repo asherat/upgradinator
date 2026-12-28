@@ -16,6 +16,7 @@ import { enchantIsCounted, enchantText } from "../enchants.ts";
 import type { ReachProblem } from "../upgrades.ts";
 import { tierColor } from "./tiers.ts";
 import { placeForSource } from "./map-popover.ts";
+import { mailedFrom } from "./inventory-text.ts";
 import { factionLetterOf, formatMoney, isListed, priceFor, qualityClass, unitCost } from "../prices.ts";
 import { CREATURE_RANK, questStarterFor } from "../questie.ts";
 import { selectedPlayer, snapshotOf, state } from "../state.ts";
@@ -101,7 +102,7 @@ export function describeSource(source: ItemSource): string {
     return "Crafted: " + String(source.profession) + patternText(source.learning as CraftLearning | undefined);
   }
   if (source.type === "owned" && source.holder) {
-    return "On " + source.holder + ", in the " + String(source.place) + ": mail it";
+    return "On " + mailedFrom(source);
   }
   if (source.type === "owned") {
     return "You have it, in your " + String(source.place);

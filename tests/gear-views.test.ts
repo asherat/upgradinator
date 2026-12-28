@@ -552,11 +552,11 @@ function useEnchants(): void {
 }
 
 function agilityBy(maker: EnchantMaker): EnchantChoice {
-  return { enchantId: AGILITY_ENCHANT, name: "Agility +7", maker: maker, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] };
+  return { enchantId: AGILITY_ENCHANT, isKit: false, name: "Agility +7", maker: maker, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] };
 }
 
 function scopeBy(maker: EnchantMaker): EnchantChoice {
-  return { enchantId: SCOPE_ENCHANT, name: "Accurate Scope", maker: maker, cost: 5000, materials: [] };
+  return { enchantId: SCOPE_ENCHANT, isKit: true, name: "Accurate Scope", maker: maker, cost: 5000, materials: [] };
 }
 
 function buyOf(item: Item, buy: Partial<BuyDetails>, fields?: Partial<Candidate>): BuyCandidate {

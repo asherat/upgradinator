@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { materialSupply } from "./craft-access.ts";
 import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem } from "./crafting-plan.ts";
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
-import { enchantText, fitsEnchant, isKitEnchant, withEnchant } from "./enchants.ts";
+import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
 import { altHolders, heldStacks, ownHolders } from "./owned-gear.ts";
 import { kitPoints, paidPoints } from "./price-worth.ts";
 import { priceFor, unitCost } from "./prices.ts";
@@ -135,7 +135,7 @@ function recipeOffers(recipeId: number, enchantId: number, fits: EnchantFit[], w
     return [];
   }
   return recipeMakers(recipe, workshop).map(function offerOf(made): EnchantOffer {
-    const choice: EnchantChoice = { enchantId: enchantId, name: enchantText(enchantId), maker: made.maker, cost: cost, materials: materialsOf(recipe) };
+    const choice: EnchantChoice = { enchantId: enchantId, isKit: false, name: enchantText(enchantId), maker: made.maker, cost: cost, materials: materialsOf(recipe) };
     return { choice: choice, fits: fits, requiredLevel: 0, itemLevel: 0, onlyUnbound: made.onlyUnbound, copies: Infinity };
   });
 }
@@ -201,7 +201,7 @@ function kitOffers(itemId: number, kit: EnchantItem, fits: EnchantFit[], worksho
   }
   const name = craftingItem(itemId).name;
   return kitWays(itemId, workshop).map(function offerOf(way): EnchantOffer {
-    const choice: EnchantChoice = { enchantId: kit.enchant, name: name, maker: way.maker, cost: way.cost, materials: way.materials };
+    const choice: EnchantChoice = { enchantId: kit.enchant, isKit: true, name: name, maker: way.maker, cost: way.cost, materials: way.materials };
     return { choice: choice, fits: fits, requiredLevel: kit.requiredLevel, itemLevel: kit.itemLevel || 0, onlyUnbound: false, copies: way.copies };
   });
 }
@@ -275,7 +275,7 @@ function troubleOf(choice: EnchantChoice): number {
 }
 
 function pointsFor(choice: EnchantChoice, copper: number, weights: Weights): number {
-  if (isKitEnchant(choice.enchantId)) {
+  if (choice.isKit) {
     return kitPoints(copper, weights);
   }
   return paidPoints(copper, weights);

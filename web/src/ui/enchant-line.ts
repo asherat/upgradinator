@@ -1,10 +1,11 @@
 import { craftingItem } from "../crafting-plan.ts";
 import { enchantText } from "../enchants.ts";
 import type { EnchantChoice, EnchantMaker, ItemSource } from "../types.ts";
+import { mailedFrom } from "./inventory-text.ts";
 
 function heldText(source: ItemSource): string {
   if (source.holder) {
-    return ", on " + source.holder + ", in the " + String(source.place) + ": mail it";
+    return ", on " + mailedFrom(source);
   }
   return ", in your " + String(source.place);
 }

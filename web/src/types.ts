@@ -434,6 +434,7 @@ export type EnchantMaker = { kind: "self" } | { kind: "alt"; name: string } | { 
 
 export interface EnchantChoice {
   enchantId: number;
+  isKit: boolean;
   name: string;
   maker: EnchantMaker;
   cost: number;

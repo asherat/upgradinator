@@ -5,37 +5,37 @@ import type { BuyStep } from "./buy-steps.ts";
 import { offersLeft } from "./enchant-options.ts";
 import { stretchesAtAnyLevel } from "./level-plan.ts";
 import { oneDecimal } from "./scoring.ts";
-import type { EnchantChoice, SlotDefinition } from "./types.ts";
-import type { SlotSearch } from "./upgrades.ts";
+import type { EnchantChoice } from "./types.ts";
 
-type SearchFinder = (slotDefinition: SlotDefinition) => SlotSearch;
-
-function dressedAgain(step: BuyStep, search: SlotSearch, purse: Purse): BuyStep[] {
-  const dressed = stretchesAtAnyLevel(outfitsWith(search, step.outfit.piece, purse))(step.from, step.until);
+function dressedAgain(step: BuyStep, purse: Purse): BuyStep | null {
+  const dressed = stretchesAtAnyLevel(outfitsWith(step.search, [step.outfit.piece], purse))(step.from, step.until);
   if (dressed === null || !isChange(dressed)) {
-    return [];
+    return null;
   }
   const gain = oneDecimal(step.gain + dressed.choice.value - step.outfit.value);
-  return [Object.assign({}, step, { outfit: dressed.choice, gain: gain })];
+  return Object.assign({}, step, { outfit: dressed.choice, gain: gain });
 }
 
-export function withKitsLeft(steps: BuyStep[], purse: Purse, searchIn: SearchFinder): BuyStep[] {
-  const taken: EnchantChoice[] = [];
-  function fitted(step: BuyStep): BuyStep[] {
-    const enchant = step.outfit.enchant;
-    const offers = offersLeft(purse.offers, taken);
-    if (enchant === null || offers.some(function isStillLeft(offer) { return offer.choice === enchant; })) {
-      return [step];
-    }
-    return dressedAgain(step, searchIn(step.slotDefinition), { offers: offers, gold: purse.gold });
+function fitted(step: BuyStep, purse: Purse): BuyStep | null {
+  const enchant = step.outfit.enchant;
+  if (enchant === null || purse.offers.some(function isStillLeft(offer) { return offer.choice === enchant; })) {
+    return step;
   }
-  return steps.flatMap(function takeKit(step) {
-    const steppedAgain = fitted(step);
-    for (const { outfit } of steppedAgain) {
-      if (outfit.enchant !== null) {
-        taken.push(outfit.enchant);
-      }
+  return dressedAgain(step, purse);
+}
+
+export function withKitsLeft(steps: BuyStep[], purse: Purse): BuyStep[] {
+  const taken: EnchantChoice[] = [];
+  const kept: BuyStep[] = [];
+  for (const step of steps) {
+    const left = fitted(step, { offers: offersLeft(purse.offers, taken), gold: purse.gold });
+    if (left === null) {
+      continue;
     }
-    return steppedAgain;
-  });
+    kept.push(left);
+    if (left.outfit.enchant !== null) {
+      taken.push(left.outfit.enchant);
+    }
+  }
+  return kept;
 }

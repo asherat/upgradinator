@@ -40,7 +40,7 @@ test("a craft pick whose pattern costs Favor shows its source line, and a standi
 test("a pick's enchant says who makes it, its cost, and its materials on hover", function enchantLine() {
   const entry = craftEntry("");
   expect(mountPlanEntry(entry).find(".plan-entry-enchant").exists()).toBe(false);
-  const choice: EnchantChoice = { enchantId: 5, name: "Stamina +7", maker: { kind: "alt", name: "Mira" }, cost: 700, materials: [{ id: 10, quantity: 2 }] };
+  const choice: EnchantChoice = { enchantId: 5, isKit: false, name: "Stamina +7", maker: { kind: "alt", name: "Mira" }, cost: 700, materials: [{ id: 10, quantity: 2 }] };
   window.FOREVER_CRAFTING_ITEMS = { 10: { name: "Soul Dust", quality: "COMMON", icon: null } };
   entry.enchant = { enchantId: 5, choice: choice };
   const line = mountPlanEntry(entry).find(".plan-entry-enchant");

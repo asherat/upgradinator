@@ -114,7 +114,7 @@ test("an enchant you know is made by you and costs its materials", function make
   const player = setUp();
   learnEnchanting(player, [SMALL_RECIPE]);
   assert.deepEqual(offersFor(player).map(function choiceOf(offer) { return offer.choice; }), [
-    { enchantId: SMALL_AGILITY, name: "Agility +10", maker: { kind: "self" }, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] }
+    { enchantId: SMALL_AGILITY, isKit: false, name: "Agility +10", maker: { kind: "self" }, cost: 700, materials: [{ id: DUST, quantity: 2 }, { id: ESSENCE, quantity: 1 }] }
   ]);
 });
 
@@ -203,7 +203,7 @@ function leatherworker(name: string): InventoryCharacter {
 test("a kit is bought while listed, named by its item, and not offered when nobody sells or makes it", function buysKit() {
   const player = setUpKit(900);
   assert.deepEqual(offersFor(player).map(function choiceOf(offer) { return offer.choice; }), [
-    { enchantId: KIT_ENCHANT, name: "Sturdy Kit", maker: { kind: "auction" }, cost: 900, materials: [] }
+    { enchantId: KIT_ENCHANT, isKit: true, name: "Sturdy Kit", maker: { kind: "auction" }, cost: 900, materials: [] }
   ]);
   assert.deepEqual(offersFor(setUpKit(null)), []);
   const unlisted = setUpKit(null);
@@ -244,7 +244,7 @@ test("a kit you have comes before the same one to buy, costs nothing and is wort
   const offers = offersFor(player);
   assert.deepEqual(placesOf(offers), ["2 in own bank", "1 in own mailbox", "3 in Hide Alt bags", "4 in Hide Alt bank", "auction"]);
   const [option] = optionsFor(player, pieceOf(gloves(), { isBound: true }));
-  assert.deepEqual(option.choice, { enchantId: KIT_ENCHANT, name: "Sturdy Kit", maker: { kind: "owned", source: { type: "owned", place: "bank" }, worth: 900 }, cost: 0, materials: [] });
+  assert.deepEqual(option.choice, { enchantId: KIT_ENCHANT, isKit: true, name: "Sturdy Kit", maker: { kind: "owned", source: { type: "owned", place: "bank" }, worth: 900 }, cost: 0, materials: [] });
   assert.deepEqual(placesOf(offersFor(setUpKit(null))), []);
 });
 

@@ -3,11 +3,10 @@ import type { Outfit } from "./buy-outfits.ts";
 import { PLAN_END, planTo, spansStartingWith, stretchesOf } from "./level-plan.ts";
 import type { Choice, Stretch } from "./level-plan.ts";
 import { exactSlotGain } from "./scoring.ts";
-import type { SlotDefinition } from "./types.ts";
 import type { SlotSearch } from "./upgrades.ts";
 
 export interface BuyStep {
-  slotDefinition: SlotDefinition;
+  search: SlotSearch;
   outfit: Outfit;
   from: number;
   until: number;
@@ -39,7 +38,7 @@ export function isChange(dressed: Dressed): boolean {
 }
 
 export function stepOf(search: SlotSearch, dressed: Dressed): BuyStep {
-  return { slotDefinition: search.slotDefinition, outfit: dressed.choice, from: dressed.from, until: dressed.until, gain: exactSlotGain(search.slotDefinition, search.snapshot, dressed.choice.item, search.weights) };
+  return { search: search, outfit: dressed.choice, from: dressed.from, until: dressed.until, gain: exactSlotGain(search.slotDefinition, search.snapshot, dressed.choice.item, search.weights) };
 }
 
 export function stepsInSlot(search: SlotSearch, outfits: Outfit[]): BuyStep[] {

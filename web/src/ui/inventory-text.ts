@@ -1,5 +1,10 @@
 import { PLACE_NAMES } from "../crafting-plan.ts";
 import type { TakingLine } from "../crafting-plan.ts";
+import type { ItemSource } from "../types.ts";
+
+export function mailedFrom(source: ItemSource): string {
+  return source.holder + ", in the " + String(source.place) + ": mail it";
+}
 
 export function placeLabel(place: string): string {
   return PLACE_NAMES[place];
