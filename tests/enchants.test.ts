@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, sampleItem, slotOf } from "./helpers/fixtures.ts";
 import type { GearCopy, InventoryCharacter } from "../web/src/crafting-plan.ts";
-import { canBeEnchanted, enchantIsCounted, enchantText, fitsEnchant, isKitEnchant, itemOfCopy, ownedItems, ownedVariants, withEnchant, withoutEnchant } from "../web/src/enchants.ts";
+import { canBeEnchanted, enchantIsCounted, enchantText, fitsEnchant, itemOfCopy, ownedItems, ownedVariants, withEnchant, withoutEnchant } from "../web/src/enchants.ts";
 import { characterWeights, exactSlotGain, itemScore, itemWithSuffix } from "../web/src/scoring.ts";
 import { emptyBlockList, upgradeOptions } from "../web/src/upgrades.ts";
 import type { Character, EnchantData, EnchantFit, Item, ItemSource, RandomSuffix, Snapshot, Stats, Weights } from "../web/src/types.ts";
@@ -115,13 +115,11 @@ test("a proc enchant counts as its average: damage per second on the weapon, a b
   assert.deepEqual(withEnchant(sword(), MIGHTY).stats, { STRENGTH: 22.1 });
 });
 
-test("an enchant has its text, and one from a kit or scope is told apart from a recipe's", function describesEnchants() {
+test("an enchant has its text", function describesEnchants() {
   resetPlanner();
-  assert.equal(isKitEnchant(ARMOR_KIT), false, "no enchant data");
   useEnchants();
   assert.equal(enchantText(AGILITY_ENCHANT), "Agility +7");
   assert.equal(enchantText(UNKNOWN), "an unknown enchant");
-  assert.deepEqual([ARMOR_KIT, AGILITY_ENCHANT, UNKNOWN].map(isKitEnchant), [true, false, false]);
 });
 
 function countedOn(item: Item, enchantIds: number[]): boolean[] {

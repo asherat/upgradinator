@@ -58,12 +58,8 @@ function sourceIn(place: InventoryPlace): ItemSource {
   return { type: "owned", place: PLACE_NAMES[place] };
 }
 
-function altSource(holder: string, place: AltPlace): ItemSource {
-  return Object.assign(sourceIn(place), { holder: holder });
-}
-
-function sourceOfFound(found: AltCopies): ItemSource {
-  return altSource(found.holder, found.place);
+function altSource(found: Pick<AltCopies, "holder" | "place">): ItemSource {
+  return Object.assign(sourceIn(found.place), { holder: found.holder });
 }
 
 function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
@@ -108,7 +104,7 @@ function heldCopies(item: Item, holder: InventoryCharacter, place: InventoryPlac
 
 function altCopies(found: AltCopies): OwnedCopy[] {
   return found.copies.map(function unboundCopy(copy): OwnedCopy {
-    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: false, source: sourceOfFound(found) };
+    return { bonusIds: copy.bonusIds, enchantId: copy.enchantId, isBound: false, source: altSource(found) };
   });
 }
 
@@ -148,7 +144,7 @@ export function heldStacks(itemId: number, snapshot: Snapshot, character: Charac
     for (const place of ALT_PLACES) {
       const count = holder[place][itemId] || 0;
       if (count > 0) {
-        stacks.push({ source: altSource(holder.name, place), count: count });
+        stacks.push({ source: altSource({ holder: holder.name, place: place }), count: count });
       }
     }
   }
@@ -168,7 +164,7 @@ export function ownedSources(item: Item, snapshot: Snapshot, character: Characte
   if (sources.length > 0) {
     return sources;
   }
-  return altUnboundCopies(item, snapshot, character, folder).map(sourceOfFound);
+  return altUnboundCopies(item, snapshot, character, folder).map(altSource);
 }
 
 export function sourceOfEachCopy(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {

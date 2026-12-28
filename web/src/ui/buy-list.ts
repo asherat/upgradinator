@@ -1,5 +1,5 @@
 import "../legacy.ts";
-import { canBeEnchanted, enchantText, isKitEnchant } from "../enchants.ts";
+import { canBeEnchanted, enchantText } from "../enchants.ts";
 import { isOwnKit } from "../enchant-options.ts";
 import { costOf } from "../price-worth.ts";
 import { moneyWhenShort } from "../prices.ts";
@@ -111,7 +111,7 @@ function byLevel(entries: BuyListEntry[], snapshot: Snapshot): BuyLevel[] {
 
 function isMailedToEnchanter(entry: BuyListEntry): boolean {
   const enchant = entry.candidate.buy.enchant;
-  return enchant !== null && enchant.maker.kind === "alt" && !isKitEnchant(enchant.enchantId);
+  return enchant !== null && enchant.maker.kind === "alt" && !enchant.isKit;
 }
 
 export function buyListView(): BuyListView | null {

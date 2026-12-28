@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { GearCopy, InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
 import { plannedBuys } from "../web/src/buy-and-enchant.ts";
 import { buysForAnySpec } from "../web/src/buy-hidden.ts";
@@ -883,9 +883,8 @@ function offerKit(player: Player, amount: number, requiredLevel: number): void {
   }
 }
 
-function holdKits(player: Player, count: number, holder: string = "Test Hero"): void {
-  const kits = inventoryCharacter(holder, { bags: { [KIT]: count } });
-  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { money: 100 * GOLD }), kits]);
+function holdKits(player: Player, count: number): void {
+  holdInBags(player, [], { bags: { [KIT]: count } });
 }
 
 function kitRows(player: Player): string[] {
@@ -950,7 +949,7 @@ test("an item to buy keeps its row when the kit you have went on another, with t
   const player = playerAt(20, [forSale(1, 20, 60, SILVER), forSale(2, 20, 80, SILVER, { slot: "LEGS" })]);
   offerKit(player, 20, 1);
   window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["FEET", "LEGS"] }]] });
-  (player.state.tsm as TsmPrices).prices[KIT] = { marketValue: SILVER };
+  (player.state.tsm as TsmPrices).prices[KIT] = auction(SILVER);
   holdKits(player, 1);
   assert.deepEqual(kitRows(player), ["LEGS 20 to 60: Item 2 + Sturdy Kit, owned, +100", "FEET 20 to 60: Item 1, no kit, +60"]);
 });

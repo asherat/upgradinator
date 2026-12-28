@@ -64,14 +64,12 @@ function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights)
   });
 }
 
-function outfitsOf(search: SlotSearch, piece: Piece, offers: EnchantOffer[], gold: number | null): Outfit[] {
+function outfitsOf(search: SlotSearch, piece: Piece, offers: EnchantOffer[]): Outfit[] {
   const plain = plainOutfit(piece, search.weights);
   const options = enchantOptions({ item: piece.item, slotDefinition: search.slotDefinition, isBound: piece.isBound, wornFromLevel: piece.wornFrom }, offers, search.weights, search.snapshot);
   return [plain].concat(options.map(function withOption(option) {
     return enchantedOutfit(plain, option, search.weights);
-  })).filter(function isCounted(outfit) {
-    return isBetterThanWorn(search, outfit) && canPayFor(search, outfit, gold);
-  });
+  }));
 }
 
 export function isWorthWearing(value: number, baseline: number, leastGain: number): boolean {
@@ -102,13 +100,15 @@ function canPayFor(search: SlotSearch, outfit: Outfit, gold: number | null): boo
   return isWithinGoldLimit(cost, search.character) && (gold === null || cost <= gold);
 }
 
-export function outfitsFor(search: SlotSearch, purse: Purse, stock: Stock): Outfit[] {
+export function outfitsWith(search: SlotSearch, pieces: Piece[], purse: Purse): Outfit[] {
   const offers = offersForSlot(search.slotDefinition, purse.offers, search.weights);
-  return piecesFor(search, stock).flatMap(function dressed(piece) {
-    return outfitsOf(search, piece, offers, purse.gold);
+  return pieces.flatMap(function dressed(piece) {
+    return outfitsOf(search, piece, offers);
+  }).filter(function isCounted(outfit) {
+    return isBetterThanWorn(search, outfit) && canPayFor(search, outfit, purse.gold);
   });
 }
 
-export function outfitsWith(search: SlotSearch, piece: Piece, purse: Purse): Outfit[] {
-  return outfitsOf(search, piece, offersForSlot(search.slotDefinition, purse.offers, search.weights), purse.gold);
+export function outfitsFor(search: SlotSearch, purse: Purse, stock: Stock): Outfit[] {
+  return outfitsWith(search, piecesFor(search, stock), purse);
 }

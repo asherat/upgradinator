@@ -906,7 +906,7 @@ test("a pick from the list of all upgrades that gets its enchant in Buy and ench
   const cloak = sampleItem({ id: 3, name: "Wild Cloak", slot: "CLOAK" });
   const { character } = resetPlanner([cloak]);
   useCloakEnchant();
-  const enchant: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "self" }, cost: 1000, materials: [] };
+  const enchant: EnchantChoice = { enchantId: CLOAK_ENCHANT, isKit: false, name: "Agility +7", maker: { kind: "self" }, cost: 1000, materials: [] };
   const enchanted = withEnchant(cloak, CLOAK_ENCHANT);
   togglePick("BACK", cloak);
   toggleBuy("BACK", buyCandidate(enchanted, { itemCost: 4500, enchant: enchant }));
@@ -1185,9 +1185,9 @@ test("of two recipes for one enchant, the plan names the maker and the price its
     render();
     return [buyRow().buy.enchant, planGroups(page.character, page.snapshot)[0].entries[0].enchant?.choice];
   }
-  const dear: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "alt", name: "Mira" }, cost: 4000, materials: [{ id: DUST, quantity: 8 }] };
+  const dear: EnchantChoice = { enchantId: CLOAK_ENCHANT, isKit: false, name: "Agility +7", maker: { kind: "alt", name: "Mira" }, cost: 4000, materials: [{ id: DUST, quantity: 8 }] };
   assert.deepEqual(waysWith(8), [dear, dear]);
-  const cheap: EnchantChoice = { enchantId: CLOAK_ENCHANT, name: "Agility +7", maker: { kind: "other" }, cost: 3000, materials: [{ id: DUST, quantity: 6 }] };
+  const cheap: EnchantChoice = { enchantId: CLOAK_ENCHANT, isKit: false, name: "Agility +7", maker: { kind: "other" }, cost: 3000, materials: [{ id: DUST, quantity: 6 }] };
   assert.deepEqual(waysWith(10), [cheap, cheap], "more than half as much again");
   chooseGearList("upgrades");
 });
