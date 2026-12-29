@@ -7,7 +7,7 @@ import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapsho
 import type { Candidate, Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { redrawBuys } from "./gear-view.ts";
-import { offersForPicks, settledPick, settledPicks } from "../plan-copies.ts";
+import { settledPick, settledPicks } from "../plan-copies.ts";
 import type { PlanOwner } from "../plan-copies.ts";
 import type { PlannedEnchant } from "../plan-enchants.ts";
 import { addPick, holdsPick, isSamePick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "../plan-picks.ts";
@@ -155,7 +155,7 @@ export function lacksEnchant(character: Character, slotKey: string, candidate: C
   const pickedKey = slotOfPick(character, slotKey, candidate.item);
   const picks = plannedPicks(characterPlan(character));
   return picks.some(function isPickWithoutIt(planned) {
-    return planned.slotDefinition.key === pickedKey && isSamePick(planned.pick, candidate.item) && planned.pick.enchantId !== suggestedId && settledPick(planned, picks, [], planOwner(character, snapshot)).enchant === null;
+    return planned.slotDefinition.key === pickedKey && isSamePick(planned.pick, candidate.item) && planned.pick.enchantId !== suggestedId && settledPick(planned, picks, planOwner(character, snapshot)).enchant === null;
   });
 }
 
@@ -373,7 +373,7 @@ export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[
   const groups = new Map<string, SortedGroup>();
   const picks = plannedPicks(characterPlan(character));
   const owner = planOwner(character, snapshot);
-  for (const { planned, copy, item, enchant } of settledPicks(picks, offersForPicks(picks, owner), owner)) {
+  for (const { planned, copy, item, enchant } of settledPicks(picks, owner)) {
     const place = placement(planned.pick, planned.item, copy, snapshot, character, state);
     const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
     group.entries.push(planEntry(planned.slotDefinition, item, place, enchant, character, snapshot));

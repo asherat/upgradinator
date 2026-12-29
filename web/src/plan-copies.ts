@@ -35,7 +35,7 @@ function isEnchanted(planned: PlannedPick): boolean {
   return planned.pick.enchantId !== undefined;
 }
 
-export function offersForPicks(picks: PlannedPick[], owner: PlanOwner): EnchantOffer[] {
+function offersForPicks(picks: PlannedPick[], owner: PlanOwner): EnchantOffer[] {
   if (!picks.some(isEnchanted)) {
     return [];
   }
@@ -142,23 +142,24 @@ function addEfforts(total: Effort, effort: Effort): Effort {
   });
 }
 
+function effortOfDivision(settled: SettledPick[], owner: PlanOwner): Effort {
+  const efforts = settled.map(function effortOfOne(pick) {
+    return effortOf(pick, owner);
+  });
+  return efforts.reduce(addEfforts).concat(efforts[0]);
+}
+
 function easiestDivision(picks: PlannedPick[], offers: EnchantOffer[], taken: EnchantChoice[], owner: PlanOwner): SettledPick[] {
-  function effortsOf(settled: SettledPick[]): Effort[] {
-    return settled.map(function effort(pick) {
-      return effortOf(pick, owner);
-    });
-  }
   const [easiest] = divisionsOver(picks.length, copiesOfPick(picks[0], owner)).map(function settle(division) {
     return settledWith(division, picks, offers, taken, owner);
   }).sort(function compareDivisions(first, second) {
-    const firstEfforts = effortsOf(first);
-    const secondEfforts = effortsOf(second);
-    return compareEfforts(firstEfforts.reduce(addEfforts), secondEfforts.reduce(addEfforts)) || compareEfforts(firstEfforts[0], secondEfforts[0]);
+    return compareEfforts(effortOfDivision(first, owner), effortOfDivision(second, owner));
   });
   return easiest;
 }
 
-export function settledPicks(picks: PlannedPick[], offers: EnchantOffer[], owner: PlanOwner): SettledPick[] {
+export function settledPicks(picks: PlannedPick[], owner: PlanOwner): SettledPick[] {
+  const offers = offersForPicks(picks, owner);
   const settled = new Map<PlannedPick, SettledPick>();
   for (const planned of picks) {
     if (settled.has(planned)) {
@@ -173,8 +174,9 @@ export function settledPicks(picks: PlannedPick[], offers: EnchantOffer[], owner
   });
 }
 
-export function settledPick(planned: PlannedPick, picks: PlannedPick[], offers: EnchantOffer[], owner: PlanOwner): SettledPick {
-  return settledPicks(picksOfSameItem(planned, picks), offers, owner).find(function isThisPick(settled) {
+export function settledPick(planned: PlannedPick, picks: PlannedPick[], owner: PlanOwner): SettledPick {
+  const sharing = picksOfSameItem(planned, picks);
+  return easiestDivision(sharing, offersForPicks(sharing, owner), [], owner).find(function isThisPick(settled) {
     return settled.planned === planned;
   }) as SettledPick;
 }
@@ -183,5 +185,5 @@ export function itemOfPick(planned: PlannedPick, picks: PlannedPick[], owner: Pl
   if (isEnchanted(planned)) {
     return planned.item;
   }
-  return settledPick(planned, picks, offersForPicks(picksOfSameItem(planned, picks), owner), owner).item;
+  return settledPick(planned, picks, owner).item;
 }

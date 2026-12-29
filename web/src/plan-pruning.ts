@@ -1,27 +1,25 @@
 import "./legacy.ts";
 import { isLimitWorn } from "./item-limits.ts";
-import { itemOfPick } from "./plan-copies.ts";
-import type { PlanOwner } from "./plan-copies.ts";
+import { settledPicks } from "./plan-copies.ts";
+import type { PlanOwner, SettledPick } from "./plan-copies.ts";
 import { addPick, holdsPick, isSamePick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
-import type { PlannedPick, SpecPlans } from "./plan-picks.ts";
+import type { SpecPlans } from "./plan-picks.ts";
 import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
 import type { Character, FolderData, Item, PlanPick, Snapshot } from "./types.ts";
 
-type ItemsOfPicks = Map<PlanPick, Item>;
-
-function itemsAsOwned(picks: PlannedPick[], owner: PlanOwner): ItemsOfPicks {
-  return new Map(picks.map(function withItem(planned): [PlanPick, Item] {
-    return [planned.pick, itemOfPick(planned, picks, owner)];
-  }));
+function itemAsOwned(pick: PlanPick, settled: SettledPick[]): Item | null {
+  const found = settled.find(function isThisPick(other) {
+    return other.planned.pick === pick;
+  });
+  return found?.item || pickedItem(pick);
 }
 
-function bestOneHandedPickGain(picks: PlannedPick[], items: ItemsOfPicks, slotKey: string, owner: PlanOwner): number | null {
+function bestOneHandedPickGain(settled: SettledPick[], slotKey: string, owner: PlanOwner): number | null {
   let best: number | null = null;
-  for (const { slotDefinition, pick } of picks) {
-    const item = items.get(pick) as Item;
-    if (slotDefinition.key === slotKey && !isTwoHanded(item)) {
-      const gain = exactSlotGain(slotDefinition, owner.snapshot, item, owner.weights);
+  for (const { planned, item } of settled) {
+    if (planned.slotDefinition.key === slotKey && !isTwoHanded(item)) {
+      const gain = exactSlotGain(planned.slotDefinition, owner.snapshot, item, owner.weights);
       if (best === null || gain > best) {
         best = gain;
       }
@@ -30,11 +28,11 @@ function bestOneHandedPickGain(picks: PlannedPick[], items: ItemsOfPicks, slotKe
   return best;
 }
 
-function plannedPartners(picks: PlannedPick[], items: ItemsOfPicks, owner: PlanOwner): WeaponPartners {
+function plannedPartners(settled: SettledPick[], owner: PlanOwner): WeaponPartners {
   if (!isTwoHanded(owner.snapshot.equipment.MAIN_HAND)) {
     return NO_WEAPON_PARTNERS;
   }
-  return { mainHand: Math.max(0, bestOneHandedPickGain(picks, items, "OFF_HAND", owner) || 0), offHand: bestOneHandedPickGain(picks, items, "MAIN_HAND", owner) };
+  return { mainHand: Math.max(0, bestOneHandedPickGain(settled, "OFF_HAND", owner) || 0), offHand: bestOneHandedPickGain(settled, "MAIN_HAND", owner) };
 }
 
 interface PruneContext extends PlanOwner {
@@ -112,14 +110,13 @@ export function prunePlans(character: Character, snapshot: Snapshot, folder: Fol
   for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
     const plan = plans[specKey];
     const owner: PlanOwner = { weights: weightsForSpec(character, snapshot, specKey), snapshot: snapshot, character: character, folder: folder, usesOtherEnchanters: usesOtherEnchanters };
-    const picks = plannedPicks(plan);
-    const items = itemsAsOwned(picks, owner);
-    const context: PruneContext = Object.assign({ partners: plannedPartners(picks, items, owner) }, owner);
+    const settled = settledPicks(plannedPicks(plan), owner);
+    const context: PruneContext = Object.assign({ partners: plannedPartners(settled, owner) }, owner);
     const moved: MovedPick[] = [];
     for (const slotKey of Object.keys(plan)) {
       const kept: PlanPick[] = [];
       for (const pick of slotPicks(plan, slotKey)) {
-        const item = items.get(pick) || pickedItem(pick);
+        const item = itemAsOwned(pick, settled);
         if (item === null) {
           kept.push(pick);
           continue;

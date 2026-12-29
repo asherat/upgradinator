@@ -705,7 +705,9 @@ export function suitsSpec(item: Item, specKey: string, snapshot: Snapshot, folde
 }
 
 function levelsGearChanges(specKey: string, className: string): number[] {
-  const armorLevels = Object.values(rules().classProficiencies[className]?.armorFromLevel || {});
+  const armorLevels = ARMOR_TYPES.map(function trainedAt(armorType) {
+    return armorTrainingLevel(className, armorType);
+  });
   return armorLevels.concat(rules().specs[specKey].daggersFromLevel || []);
 }
 
