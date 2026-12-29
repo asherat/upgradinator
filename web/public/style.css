@@ -1520,6 +1520,15 @@ legend {
   background: var(--surface-raised);
 }
 
+.character-list.is-hidden .character-row-name {
+  color: var(--muted);
+}
+
+.character-list-title {
+  margin: 0 0 -6px;
+  font-size: var(--text-sm);
+}
+
 .character-list .character-row .muted {
   font-size: var(--text-sm);
   overflow: hidden;
@@ -1542,15 +1551,14 @@ legend {
   color: var(--tier-orange);
 }
 
-.character-remove {
+.character-toggle {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: var(--text-sm);
 }
 
-.character-removed {
-  margin: 8px 0 0;
+.settings-note {
   padding: 6px 8px;
   border-radius: var(--radius);
   background: var(--surface-raised);

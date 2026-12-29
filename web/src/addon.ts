@@ -638,7 +638,7 @@ export function addonInventory(characters: AddonCharacter[] | null): Inventory |
   }
   const byName: Record<string, InventoryCharacter> = {};
   for (const character of holders) {
-    if (!isRemovedSave(character)) {
+    if (isShownSave(character)) {
       byName[character.displayName] = inventoryCharacterOf(character);
     }
   }
@@ -697,40 +697,21 @@ function selectListedCharacter(snapshots: Record<string, Snapshot>): void {
   }
 }
 
-function isKeptSave(character: AddonCharacter): boolean {
-  return !isRemovedSave(character);
+function isShownSave(character: AddonCharacter): boolean {
+  return !findCharacter(character.slug)?.isHidden;
 }
 
-export function keptAddonCharacters(): AddonCharacter[] {
-  return (state.addonCharacters || []).filter(isKeptSave);
-}
-
-function isRemovedSave(character: AddonCharacter): boolean {
-  const removed = state.settings.removedCharacters;
-  return removed !== undefined && removed[character.slug] !== undefined && character.savedAt <= removed[character.slug];
-}
-
-function isStillRemoved(character: AddonCharacter): boolean {
-  if (isRemovedSave(character)) {
-    return true;
-  }
-  const removed = state.settings.removedCharacters;
-  if (removed && removed[character.slug] !== undefined) {
-    delete removed[character.slug];
-    saveSettings();
-  }
-  return false;
+export function shownAddonCharacters(): AddonCharacter[] {
+  return (state.addonCharacters || []).filter(isShownSave);
 }
 
 export function applyAddonCharacters(): void {
   const active: Record<string, Snapshot> = {};
   if (state.addonCharacters !== null) {
     addMissingAddonCharacters();
-    for (const character of state.addonCharacters) {
-      if (!isStillRemoved(character)) {
-        active[character.slug] = markRaw(addonSnapshot(character));
-      }
-    }
+  }
+  for (const character of shownAddonCharacters()) {
+    active[character.slug] = markRaw(addonSnapshot(character));
   }
   state.snapshots = active;
   selectListedCharacter(active);

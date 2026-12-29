@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import "../legacy.ts";
-import { characterRows, removal, removeCharacter, undoRemoval } from "../ui/settings.ts";
+import { characterListView, hideCharacter, showCharacter } from "../ui/settings.ts";
 import AppIcon from "./AppIcon.vue";
+import SettingsCharacterRow from "./SettingsCharacterRow.vue";
 
-const rows = computed(function rowsView() {
-  return characterRows();
+const view = computed(function listView() {
+  return characterListView();
 });
 </script>
 
 <template>
-  <div id="character-list" class="character-list">
-    <div v-for="row in rows" :key="row.slug" class="character-row">
-      <span class="character-row-text"><span class="character-row-name" :class="row.nameClass">{{ row.name }}</span><span class="muted">{{ row.summary }}</span></span>
-      <span class="character-saved" :class="{ 'is-stale': row.isStale }">{{ row.saved }}</span>
-      <button type="button" class="link character-remove" @click="removeCharacter(row.slug)"><AppIcon name="remove" />Remove</button>
-    </div>
+  <div class="character-list">
+    <SettingsCharacterRow v-for="row in view.shown" :key="row.slug" :row="row">
+      <button v-if="view.canHide" type="button" class="link character-toggle" :aria-label="'Hide ' + row.name" @click="hideCharacter(row.slug)"><AppIcon name="notInterested" />Hide</button>
+    </SettingsCharacterRow>
   </div>
-  <p v-if="removal.name" class="character-removed">{{ removal.name + " removed: it's left out of every page until you log in with it again." }} <button type="button" class="link" @click="undoRemoval">Undo</button></p>
-  <p class="muted">Characters appear here once you've played them with the Upgradinator addon.<template v-if="!removal.name"> A removed character comes back the next time the addon saves it.</template></p>
+  <template v-if="view.hidden.length > 0">
+    <h3 class="character-list-title">Hidden</h3>
+    <div class="character-list is-hidden">
+      <SettingsCharacterRow v-for="row in view.hidden" :key="row.slug" :row="row">
+        <button type="button" class="link character-toggle" :aria-label="'Show ' + row.name" @click="showCharacter(row.slug)"><AppIcon name="show" />Show</button>
+      </SettingsCharacterRow>
+    </div>
+  </template>
+  <p class="muted">Characters appear here once you've played them with the Upgradinator addon.</p>
 </template>

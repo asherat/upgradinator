@@ -131,9 +131,24 @@ export function saveSettings(): void {
   knownSettingsText = storedText(STORAGE_KEYS.settings);
 }
 
+interface StoredSettings extends Partial<Settings> {
+  removedCharacters?: Record<string, unknown>;
+}
+
+export function hideRemovedCharacters(characters: Character[], removed: Record<string, unknown>): void {
+  for (const character of characters) {
+    if (removed[character.slug] !== undefined) {
+      character.isHidden = true;
+    }
+  }
+}
+
 function storedSettings(): Settings {
   knownSettingsText = storedText(STORAGE_KEYS.settings);
-  return Object.assign(defaultSettings(), readStorage(STORAGE_KEYS.settings, {}));
+  const { removedCharacters, ...stored } = readStorage<StoredSettings>(STORAGE_KEYS.settings, {});
+  const settings = Object.assign(defaultSettings(), stored);
+  hideRemovedCharacters(settings.characters, removedCharacters || {});
+  return settings;
 }
 
 export function adoptSettings(settings: Settings): void {

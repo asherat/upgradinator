@@ -3,21 +3,30 @@ import type { BuyDetails, Weights } from "./types.ts";
 
 const MAIN_STAT_PER_GOLD = 1.5;
 const LEVELS_TO_EARN_IT_BACK = 10;
+const FULL_BAR_LEVEL = 20;
 const KIT_SHARE = 0.5;
 
-export function fewestPoints(weights: Weights): number {
+function pointsPerGold(weights: Weights): number {
   return MAIN_STAT_PER_GOLD * weights.MAIN_STAT_POINTS;
 }
 
-export function paidPoints(cost: number | null, weights: Weights): number {
+function pricePoints(cost: number, weights: Weights): number {
+  return pointsPerGold(weights) * cost / COPPER_PER_GOLD;
+}
+
+export function fewestPoints(weights: Weights, level: number): number {
+  return pointsPerGold(weights) * Math.min(1, level / FULL_BAR_LEVEL);
+}
+
+export function paidPoints(cost: number | null, weights: Weights, level: number): number {
   if (!cost) {
     return 0;
   }
-  return fewestPoints(weights) * (1 + cost / COPPER_PER_GOLD);
+  return fewestPoints(weights, level) + pricePoints(cost, weights);
 }
 
-export function kitPoints(cost: number, weights: Weights): number {
-  return fewestPoints(weights) * (KIT_SHARE + cost / COPPER_PER_GOLD);
+export function kitPoints(cost: number, weights: Weights, level: number): number {
+  return KIT_SHARE * fewestPoints(weights, level) + pricePoints(cost, weights);
 }
 
 export function overLevels(points: number): number {

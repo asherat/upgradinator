@@ -1,5 +1,5 @@
 import "./legacy.ts";
-import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, keptAddonCharacters, readAddonSaves, rememberAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, readAddonSaves, rememberAddonCharacters, shownAddonCharacters, withEarlierCharacters } from "./addon.ts";
 import { buildQuestieDetails, parseDungeonEntrances, QUESTIE_FILES, withDungeonAreas } from "./questie.ts";
 import { state } from "./state.ts";
 import type { FolderSource } from "./state.ts";
@@ -131,10 +131,6 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
   state.disenchant = Object.assign(parseDisenchantTable(disenchantFile.text, excludedText), { modifiedAt: disenchantFile.modifiedAt });
 }
 
-function noteAddonVersion(): void {
-  state.addonVersion = installedAddonVersion(keptAddonCharacters());
-}
-
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   const files = await WOW_FOLDER.readSavedVariablesFiles(places.root, ADDON_SAVED_VARIABLES_FILE);
   folderReads.addonSaves = saveTimesByAccount(files);
@@ -149,7 +145,7 @@ async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   } else {
     rememberAddonCharacters(characters);
   }
-  noteAddonVersion();
+  state.addonVersion = installedAddonVersion(characters);
   state.inventory = addonInventory(state.addonCharacters);
 }
 
@@ -157,11 +153,8 @@ function hasReadAddonSaves(): boolean {
   return state.wowFolderConnected && state.folderErrors.addon === undefined;
 }
 
-export function leaveOutRemovedCharacters(): void {
+export function leaveOutHiddenCharacters(): void {
   applyAddonCharacters();
-  if (hasReadAddonSaves()) {
-    noteAddonVersion();
-  }
   if (hasReadAddonSaves() || state.inventory !== null) {
     state.inventory = addonInventory(state.addonCharacters);
   }
@@ -195,7 +188,7 @@ export type SourceStatus = "found" | "missing" | "unreadable" | "no-scope";
 
 function hasData(source: DataSource): boolean {
   if (source === "addon") {
-    return keptAddonCharacters().length > 0;
+    return shownAddonCharacters().length > 0;
   }
   if (source === "inventory") {
     return state.inventory !== null;

@@ -53,7 +53,7 @@ function plainOutfit(search: SlotSearch, piece: Piece): Outfit {
   if (piece.itemCost !== null) {
     outfit.shortestWear = LEVELS_FOR_AN_ITEM;
     if (!piece.isPlanned) {
-      outfit.leastGain = paidPoints(piece.itemCost, search.weights);
+      outfit.leastGain = paidPoints(piece.itemCost, search.weights, piece.wornFrom);
       outfit.price = overLevels(outfit.leastGain);
     }
   }
@@ -65,14 +65,17 @@ function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights)
     item: option.item,
     enchant: option.choice,
     value: oneDecimal(option.value),
-    price: plain.price + overLevels(troublePoints(option.choice, weights)),
+    price: plain.price + overLevels(troublePoints(option.choice, weights, plain.piece.wornFrom)),
     shortestWear: LEVELS_FOR_AN_ENCHANT,
-    leastGain: paidPoints(plain.piece.itemCost, weights) + enchantPoints(option.choice, weights)
+    leastGain: paidPoints(plain.piece.itemCost, weights, plain.piece.wornFrom) + enchantPoints(option.choice, weights, plain.piece.wornFrom)
   });
 }
 
 function outfitsOf(search: SlotSearch, piece: Piece, offers: EnchantOffer[]): Outfit[] {
   const plain = plainOutfit(search, piece);
+  if (piece.item.quality === "POOR") {
+    return [plain];
+  }
   const options = enchantOptions({ item: piece.item, slotDefinition: search.slotDefinition, isBound: piece.isBound, wornFromLevel: piece.wornFrom }, offers, search.weights, search.snapshot);
   return [plain].concat(options.map(function withOption(option) {
     return enchantedOutfit(plain, option, search.weights);
