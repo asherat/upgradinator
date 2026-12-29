@@ -22,6 +22,7 @@ import { auctionOnlyText, describeSource, effectNote, gainView, goldShortOf, mis
 import { statLabel } from "../web/src/ui/tooltip.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup, Weights } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
+import type { GearCopy } from "../web/src/crafting-plan.ts";
 
 const LOOKAHEAD_LEVELS = 3;
 const PLAIN_COPY = { bonusIds: [], enchantId: 0 };
@@ -1472,6 +1473,38 @@ test("one weapon you have is suggested for one hand, two of them or one you can 
   assert.deepEqual(hands(), ["MAIN_HAND"]);
   state.tsm = tsmPrices({ prices: { 145: listed(5000) } });
   assert.deepEqual(hands(), ["MAIN_HAND", "OFF_HAND"]);
+});
+
+test("the off hand gets the copy the main hand leaves, or the weapon as it's sold, and never the main hand's enchant", function sharesCopiesOverHands() {
+  const dagger = sampleItem({ id: 145, name: "Spare Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([dagger]);
+  window.FOREVER_ENCHANTS = { effects: { 5: { text: "Agility +15", stats: { AGILITY: 15 } } }, recipes: {}, items: {}, fits: [] };
+  snapshot.faction = "Horde";
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  const enchanted = { bonusIds: [], enchantId: 5 };
+  function hold(copies: GearCopy[]): void {
+    state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: copies.length }, gearCopies: { bags: { 145: copies } } })]);
+  }
+  function enchantsInHands(): (number | undefined)[] {
+    const options = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot;
+    return [options.MAIN_HAND.best.item.enchantId, options.OFF_HAND.best.item.enchantId];
+  }
+  function offHandGain(): number {
+    return rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot.OFF_HAND.best.gain;
+  }
+  hold([PLAIN_COPY, PLAIN_COPY]);
+  const plainGain = offHandGain();
+  hold([enchanted, PLAIN_COPY]);
+  assert.deepEqual(enchantsInHands(), [5, undefined]);
+  assert.equal(offHandGain(), plainGain);
+  hold([enchanted, enchanted]);
+  assert.deepEqual(enchantsInHands(), [5, 5]);
+  hold([enchanted]);
+  state.tsm = tsmPrices({ prices: { 145: listed(5000) } });
+  assert.deepEqual(enchantsInHands(), [5, undefined], "the second one is still to buy");
+  snapshot.equipment = { MAIN_HAND: sampleItem({ id: 146, name: "Old Staff", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Staff", weapon: { damagePerSecond: 5 } }) };
+  assert.deepEqual(enchantsInHands(), [5, undefined], "and instead of a two-hander too");
 });
 
 test("a random-suffix item on an alt is scored as the suffix that copy has", function scoresAltSuffix() {

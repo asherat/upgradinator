@@ -16,7 +16,7 @@ vi.mock("../../web/src/ui/gear-plan.ts", function gearPlanMock() {
 vi.mock("../../web/src/plan-pruning.ts", function planPruningMock() {
   return {
     slotPicks: function picksOf() { return plan.picks; },
-    pickedItem: function itemOf(pick: { item: Item }) { return pick.item; }
+    pickAsOwned: function itemOf(pick: { item: Item }) { return pick.item; }
   };
 });
 vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
@@ -27,7 +27,7 @@ vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
   };
 });
 vi.mock("../../web/src/scoring.ts", function scoringMock() {
-  return { mainHandSwing: function swing() { return null; } };
+  return { mainHandSwing: function swing() { return null; }, characterWeights: function weightsOf() { return {}; } };
 });
 
 const PaperDollSlot = (await import("../../web/src/components/PaperDollSlot.vue")).default;

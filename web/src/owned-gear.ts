@@ -62,11 +62,34 @@ function altSource(found: Pick<AltCopies, "holder" | "place">): ItemSource {
   return Object.assign(sourceIn(found.place), { holder: found.holder });
 }
 
+function everyCopy<Copy extends GearCopy>(copies: Copy[], count: number): Copy[] {
+  const missing = count - copies.length;
+  if (copies.length === 0 || missing <= 0) {
+    return copies;
+  }
+  const repeated = copies.find(function isPlain(copy) {
+    return copy.enchantId === 0;
+  }) || copies[0];
+  return copies.concat(new Array<Copy>(missing).fill(repeated));
+}
+
+function countIn(holder: InventoryCharacter, place: InventoryPlace, itemId: number): number {
+  return holder[place][itemId] || 0;
+}
+
+function unboundCopies(holder: InventoryCharacter, place: InventoryPlace, itemId: number): GearCopy[] {
+  const unbound = copiesIn(holder.unboundGear, place, itemId);
+  if (copiesIn(holder.gearCopies, place, itemId).length > unbound.length) {
+    return unbound;
+  }
+  return everyCopy(unbound, countIn(holder, place, itemId));
+}
+
 function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
   const found: AltCopies[] = [];
   for (const holder of altHolders(snapshot, character, folder)) {
     for (const place of ALT_PLACES) {
-      const copies = copiesIn(holder.unboundGear, place, item.id);
+      const copies = unboundCopies(holder, place, item.id);
       if (copies.length > 0) {
         found.push({ holder: holder.name, place: place, copies: copies });
       }
@@ -116,7 +139,7 @@ export function ownedGearCopies(item: Item, snapshot: Snapshot, character: Chara
   const copies: OwnedCopy[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of INVENTORY_PLACES) {
-      copies.push(...heldCopies(item, holder, place));
+      copies.push(...everyCopy(heldCopies(item, holder, place), countIn(holder, place, item.id)));
     }
   }
   if (copies.length === 0) {
@@ -129,7 +152,7 @@ function ownStacks(itemId: number, snapshot: Snapshot, character: Character, fol
   const stacks: HeldStack[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of INVENTORY_PLACES) {
-      const count = holder[place][itemId] || 0;
+      const count = countIn(holder, place, itemId);
       if (count > 0) {
         stacks.push({ source: sourceIn(place), count: count });
       }
@@ -142,7 +165,7 @@ export function heldStacks(itemId: number, snapshot: Snapshot, character: Charac
   const stacks = ownStacks(itemId, snapshot, character, folder);
   for (const holder of altHolders(snapshot, character, folder)) {
     for (const place of ALT_PLACES) {
-      const count = holder[place][itemId] || 0;
+      const count = countIn(holder, place, itemId);
       if (count > 0) {
         stacks.push({ source: altSource({ holder: holder.name, place: place }), count: count });
       }
