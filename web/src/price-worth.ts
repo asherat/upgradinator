@@ -10,6 +10,10 @@ function pointsPerGold(weights: Weights): number {
   return MAIN_STAT_PER_GOLD * weights.MAIN_STAT_POINTS;
 }
 
+function pricePoints(cost: number, weights: Weights): number {
+  return pointsPerGold(weights) * cost / COPPER_PER_GOLD;
+}
+
 export function fewestPoints(weights: Weights, level: number): number {
   return pointsPerGold(weights) * Math.min(1, level / FULL_BAR_LEVEL);
 }
@@ -18,11 +22,11 @@ export function paidPoints(cost: number | null, weights: Weights, level: number)
   if (!cost) {
     return 0;
   }
-  return fewestPoints(weights, level) + pointsPerGold(weights) * cost / COPPER_PER_GOLD;
+  return fewestPoints(weights, level) + pricePoints(cost, weights);
 }
 
 export function kitPoints(cost: number, weights: Weights, level: number): number {
-  return KIT_SHARE * fewestPoints(weights, level) + pointsPerGold(weights) * cost / COPPER_PER_GOLD;
+  return KIT_SHARE * fewestPoints(weights, level) + pricePoints(cost, weights);
 }
 
 export function overLevels(points: number): number {
