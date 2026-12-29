@@ -1,14 +1,15 @@
 import { STORAGE_KEYS, reloadSettings, state } from "../state.ts";
+import type { Character } from "../types.ts";
 import { reloadCraftingList } from "./crafting-settings.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { followCharacterChange } from "./folder-actions.ts";
 
-function slugOf(character: { slug: string }): string {
-  return character.slug;
+function whoAndWhetherHidden(character: Character): [string, boolean] {
+  return [character.slug, character.isHidden === true];
 }
 
 function charactersText(): string {
-  return JSON.stringify([state.settings.characters.map(slugOf), state.settings.removedCharacters || {}]);
+  return JSON.stringify(state.settings.characters.map(whoAndWhetherHidden));
 }
 
 export function takeChangeFromOtherTab(key: string | null): void {

@@ -61,7 +61,7 @@ function heroSave(name: string): string {
   ].join("\r\n");
 }
 
-test("a character another tab removed leaves this tab's pages and stock at once", function takesOtherTabRemoval() {
+test("a character another tab hid leaves this tab's pages and stock at once, and comes back when shown there", function takesOtherTabHiding() {
   resetPlanner();
   usePageRedraw(function noRedraw() {
     return;
@@ -70,11 +70,16 @@ test("a character another tab removed leaves this tab's pages and stock at once"
   state.wowFolderConnected = true;
   state.folderErrors = {};
   state.inventory = addonInventory(state.addonCharacters);
-  const saved = Object.assign({}, state.settings, { removedCharacters: { "other-hero": Date.now() } });
+  const shown = JSON.stringify(state.settings);
+  const saved = JSON.parse(shown);
+  saved.characters[1].isHidden = true;
   localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(saved));
   takeChangeFromOtherTab(STORAGE_KEYS.settings);
   assert.deepEqual(Object.keys(state.snapshots), ["test-hero"]);
   assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero"]);
+  localStorage.setItem(STORAGE_KEYS.settings, shown);
+  takeChangeFromOtherTab(STORAGE_KEYS.settings);
+  assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero", "Other Hero"]);
   localStorage.clear();
 });
 

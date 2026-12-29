@@ -1,5 +1,5 @@
 import { SETUP_ADDONS, readWowFolder } from "../folder-data.ts";
-import { keptAddonCharacters } from "../addon.ts";
+import { shownAddonCharacters } from "../addon.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { selectedPlayer, state } from "../state.ts";
 import { FOLDER_REFUSALS, canReadFolders, isWrongFolder } from "./folder-picker.ts";
@@ -43,7 +43,7 @@ function missingSetupAddons(): string[] {
 }
 
 function savedCharacterCount(): number {
-  return keptAddonCharacters().length;
+  return shownAddonCharacters().length;
 }
 
 function isStepDone(key: SetupStepKey): boolean {

@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, tsmPrices } from "./helpers/fixtures.ts";
-import type { Item, Snapshot } from "../web/src/types.ts";
+import type { Character, Item, Snapshot } from "../web/src/types.ts";
 import { NEWEST_ADDON_VERSION, installedAddonVersion, addonInventory, addonSnapshot, applyAddonCharacters, charactersFromSaves, isOlderVersion, parseAddonSave, parseItemLink, readAddonSaves, rememberAddonCharacters, restoreAddonCharacters, withEarlierCharacters } from "../web/src/addon.ts";
-import { STORAGE_KEYS, barteringRankOf, listedCharacters, workingOvertimeRankOf } from "../web/src/state.ts";
+import { STORAGE_KEYS, barteringRankOf, findCharacter, listedCharacters, workingOvertimeRankOf } from "../web/src/state.ts";
 import { includedInventoryCharacters } from "../web/src/ui/price-scope.ts";
-import { importSettings, removeCharacter, undoRemoval } from "../web/src/ui/settings.ts";
+import { characterListView, hideCharacter, importSettings, showCharacter } from "../web/src/ui/settings.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { addonNoticeView } from "../web/src/ui/addon-notice.ts";
 import { setupStepsView } from "../web/src/ui/setup-steps.ts";
@@ -425,7 +425,7 @@ test("mail on its way counts for its receiver whatever capitals the name was typ
   assert.deepEqual(inventory.characters["Other Hero"].mail, { 2589: 20, 2592: 3 });
 });
 
-test("a removed character is left out, its inventory too, until the addon saves it again", function aRemovedCharacterIsLeft() {
+test("a hidden character is left out, its inventory too, however often the addon saves it", function aHiddenCharacterStaysOut() {
   const { state } = resetPlanner(CATALOG);
   function namesOf(characters: { displayName?: string; name?: string }[]): (string | undefined)[] {
     return characters.map(function nameOf(character) { return character.displayName || character.name; });
@@ -438,7 +438,7 @@ test("a removed character is left out, its inventory too, until the addon saves 
   }
   rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), withBags(heroRecord("Other", "true"))])));
   state.settings.selectedCharacterSlug = "other-hero";
-  state.settings.removedCharacters = { "other-hero": savedSeconds * 1000 + 1000 };
+  (findCharacter("other-hero") as Character).isHidden = true;
   applyAddonCharacters();
   state.inventory = addonInventory(state.addonCharacters);
   assert.deepEqual(namesOf(listedCharacters()), ["Test Hero"]);
@@ -449,12 +449,11 @@ test("a removed character is left out, its inventory too, until the addon saves 
   const newer = withBags(heroRecord("Other", "true")).map(function savedLater(line) { return line.replace(String(savedSeconds), String(savedSeconds + 60)); });
   rememberAddonCharacters(parseAddonSave(savedFile([withBags(heroRecord("Test", "true")), newer])));
   state.inventory = addonInventory(state.addonCharacters);
-  assert.deepEqual(namesOf(listedCharacters()), ["Test Hero", "Other Hero"]);
-  assert.equal(state.settings.removedCharacters["other-hero"], undefined);
-  assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero", "Other Hero"]);
+  assert.deepEqual(namesOf(listedCharacters()), ["Test Hero"]);
+  assert.deepEqual(namesOf(includedInventoryCharacters()), ["Test Hero"]);
 });
 
-test("removing a character in the settings leaves its bags out at once, and Undo brings them back", function removingLeavesBagsOut() {
+test("hiding a character in the settings leaves its bags out at once, and Show brings them back", function hidingLeavesBagsOut() {
   const { state } = resetPlanner(CATALOG);
   function holding(name: string): string[] {
     const record = heroRecord(name, "true");
@@ -469,32 +468,41 @@ test("removing a character in the settings leaves its bags out at once, and Undo
   usePageRedraw(function countedRedraw() {
     redraws += 1;
   });
-  removeCharacter("other-hero");
+  hideCharacter("other-hero");
   assert.equal(redraws, 1);
   assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero"]);
-  undoRemoval();
+  showCharacter("other-hero");
   assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero", "Other Hero"]);
   state.folderErrors = { addon: "could not read" };
   state.inventory = null;
-  removeCharacter("other-hero");
+  hideCharacter("other-hero");
   assert.equal(state.inventory, null);
 });
 
-test("a character saved while the PC's clock was ahead can still be removed", function removesSaveFromTheFuture() {
+test("the settings list hidden characters apart, and the last one shown can't be hidden", function listsHiddenApart() {
   const { state } = resetPlanner(CATALOG);
   usePageRedraw(function noRedraw() {
     return;
   });
-  const characters = parseAddonSave(savedFile([heroRecord("Test", "true"), heroRecord("Other", "false")]));
-  characters[1].savedAt = Date.now() + 2 * 60 * 60 * 1000;
-  rememberAddonCharacters(characters);
-  removeCharacter("other-hero");
-  assert.deepEqual(Object.keys(state.snapshots), ["test-hero"]);
-  undoRemoval();
-  assert.deepEqual(Object.keys(state.snapshots), ["test-hero", "other-hero"]);
+  function namesOf(rows: { name: string }[]): string[] {
+    return rows.map(function nameOf(row) { return row.name; });
+  }
+  rememberAddonCharacters(parseAddonSave(savedFile([heroRecord("Test", "true"), heroRecord("Other", "true")])));
+  assert.deepEqual(namesOf(characterListView().shown), ["Test Hero", "Other Hero"]);
+  assert.equal(characterListView().canHide, true);
+  const shownSummary = characterListView().shown[1].summary;
+  hideCharacter("other-hero");
+  const view = characterListView();
+  assert.deepEqual(namesOf(view.shown), ["Test Hero"]);
+  assert.deepEqual(namesOf(view.hidden), ["Other Hero"]);
+  assert.equal(view.hidden[0].summary, shownSummary);
+  assert.equal(view.canHide, false);
+  rememberAddonCharacters(parseAddonSave(savedFile([heroRecord("Test", "true")])));
+  assert.deepEqual(namesOf(characterListView().hidden), [], "a hidden character without a save has nothing to show");
+  assert.equal(state.settings.characters.length, 2);
 });
 
-test("a removal still leaves the bags out after the folder permission lapses, and a backup without it brings them back", async function removalAfterPermissionLapse() {
+test("a hidden character still leaves the bags out after the folder permission lapses, and a backup without it brings them back", async function hiddenAfterPermissionLapse() {
   const { state } = resetPlanner(CATALOG);
   function holding(name: string): string[] {
     const record = heroRecord(name, "true");
@@ -506,7 +514,7 @@ test("a removal still leaves the bags out after the folder permission lapses, an
   state.wowFolderConnected = false;
   state.folderErrors = {};
   const backup = JSON.stringify(state.settings);
-  removeCharacter("other-hero");
+  hideCharacter("other-hero");
   assert.deepEqual(Object.keys(state.inventory?.characters || {}), ["Test Hero"]);
   const statusLine = { textContent: "", dataset: {} };
   globalThis.document = { getElementById: function statusElement() { return statusLine; } } as unknown as Document;

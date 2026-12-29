@@ -1,6 +1,6 @@
 import type { SourceType } from "../types.ts";
 
-export type IconName = "auction" | "vendor" | "owned" | "craft" | "quest" | "drop" | "object" | "world" | "check" | "plus" | "remove" | "quicker" | "onTheWay" | "notInterested" | "skip" | "tooExpensive" | "locked" | "search" | "warning";
+export type IconName = "auction" | "vendor" | "owned" | "craft" | "quest" | "drop" | "object" | "world" | "check" | "plus" | "remove" | "quicker" | "onTheWay" | "notInterested" | "show" | "skip" | "tooExpensive" | "locked" | "search" | "warning";
 
 export const ICON_PATHS: Record<IconName, string> = {
   auction: "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zm-8 3v4c0 1.7 3.6 3 8 3s8-1.3 8-3V6m-16 4v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4m-16 4v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4",
@@ -17,6 +17,7 @@ export const ICON_PATHS: Record<IconName, string> = {
   quicker: "M13 3L5 14h6l-1 7 8-11h-6l1-7z",
   onTheWay: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM15.5 8.5l-2 5-5 2 2-5z",
   notInterested: "M3 12s3.5-6 9-6c1.6 0 3 .5 4.2 1.2M21 12s-3.5 6-9 6c-1.6 0-3-.5-4.2-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2M4 4l16 16",
+  show: "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z",
   skip: "M6 6v12l9-6zM18 6v12",
   tooExpensive: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM9.5 9.5c.4-.9 1.3-1.5 2.5-1.5 1.4 0 2.5.8 2.5 2M14.5 14.5c-.4.9-1.3 1.5-2.5 1.5M5.6 5.6l12.8 12.8",
   locked: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",

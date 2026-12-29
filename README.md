@@ -30,7 +30,7 @@ The planner also reads two addons if you have them. They don't need to be turned
 
 **Chrome says the folder "contains system files"?** The game is in `C:\Program Files (x86)`, which Chrome never lets a website open. Close WoW and Battle.net, move the `World of Warcraft` folder to a folder like `C:\Games`, then click **Locate the game** in Battle.net and pick the new folder.
 
-A character you deleted in game can be removed in **Settings → Characters**.
+A character you don't want in the planner, such as one you deleted in game, can be hidden in **Settings → Characters**.
 
 ## Privacy
 
