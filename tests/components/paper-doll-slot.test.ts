@@ -4,20 +4,21 @@ import type { Candidate, Item, Snapshot, UpgradeOptions } from "../../web/src/ty
 import type { Tooltip } from "../../web/src/ui/tooltip.ts";
 
 const plan = vi.hoisted(function sharedPlan() {
-  const picks: { item: Item }[] = [];
+  const picks: { slotDefinition: { key: string }; item: Item }[] = [];
   return { picks: picks };
 });
 
 vi.mock("../../web/src/ui/gear-plan.ts", function gearPlanMock() {
   return {
-    characterPlan: function planOf() { return {}; }
+    characterPlan: function planOf() { return {}; },
+    planOwner: function ownerOf() { return {}; }
   };
 });
-vi.mock("../../web/src/plan-pruning.ts", function planPruningMock() {
-  return {
-    slotPicks: function picksOf() { return plan.picks; },
-    pickAsOwned: function itemOf(pick: { item: Item }) { return pick.item; }
-  };
+vi.mock("../../web/src/plan-picks.ts", function planPicksMock() {
+  return { plannedPicks: function picksOf() { return plan.picks; } };
+});
+vi.mock("../../web/src/plan-copies.ts", function planCopiesMock() {
+  return { itemOfPick: function itemOf(planned: { item: Item }) { return planned.item; } };
 });
 vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
   return {
@@ -27,7 +28,7 @@ vi.mock("../../web/src/ui/upgrade-card.ts", function upgradeCardMock() {
   };
 });
 vi.mock("../../web/src/scoring.ts", function scoringMock() {
-  return { mainHandSwing: function swing() { return null; }, characterWeights: function weightsOf() { return {}; } };
+  return { mainHandSwing: function swing() { return null; } };
 });
 
 const PaperDollSlot = (await import("../../web/src/components/PaperDollSlot.vue")).default;
@@ -85,7 +86,7 @@ test("a slot with an upgrade shows its gain and jumps to its upgrades, comparing
 });
 
 test("a slot with a pick shows the tick and compares with the pick", function pickedSlot() {
-  plan.picks.push({ item: UPGRADE });
+  plan.picks.push({ slotDefinition: { key: "MAIN_HAND" }, item: UPGRADE });
   const view = slot({ MAIN_HAND: MACE }, optionsOf(UPGRADE));
   expect(view.find(".slot-badge-picked").text()).toBe("✓");
   expect(view.find(".slot-badge-gain").exists()).toBe(false);
@@ -97,7 +98,7 @@ test("an empty slot shows its pick, or else its best upgrade, faded in the slot"
   const upgradeOnly = slot({}, optionsOf(UPGRADE));
   expect(upgradeOnly.find(".slot-ghost item-icon-stub").exists()).toBe(true);
   expect(upgradeOnly.find(".icon-empty").exists()).toBe(false);
-  plan.picks.push({ item: MACE });
+  plan.picks.push({ slotDefinition: { key: "MAIN_HAND" }, item: MACE });
   const picked = slot({}, optionsOf(UPGRADE));
   expect(picked.find(".slot-ghost item-icon-stub").exists()).toBe(true);
   expect(picked.find(".slot-badge-picked").exists()).toBe(true);

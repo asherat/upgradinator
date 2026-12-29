@@ -548,7 +548,7 @@ export function itemWithSuffix(item: Item, suffix: RandomSuffix): Item {
   return Object.assign({}, item, { name: item.name + " " + suffix.name, stats: mergedStats(item.stats, suffix.stats), suffix: suffix });
 }
 
-export function bestVariantAmong(start: Item, others: Item[], weights: Weights, slotKey: string): Item {
+function bestVariantAmong(start: Item, others: Item[], weights: Weights, slotKey: string): Item {
   let best = start;
   let bestScore = itemScore(start, weights, slotKey);
   for (const variant of others) {

@@ -4,13 +4,8 @@ import type { EnchantablePiece, EnchantOffer } from "./enchant-options.ts";
 import { withoutEnchant } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
 import { levelWorn } from "./item-levels.ts";
-import type { EnchantChoice, FolderData, Item, PlanPick, SlotDefinition, Snapshot } from "./types.ts";
-
-export interface PlannedPick {
-  slotDefinition: SlotDefinition;
-  pick: PlanPick;
-  item: Item;
-}
+import type { PlannedPick } from "./plan-picks.ts";
+import type { EnchantChoice, FolderData, Snapshot } from "./types.ts";
 
 export interface PlannedEnchant {
   enchantId: number;
