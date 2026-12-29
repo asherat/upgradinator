@@ -78,7 +78,7 @@ function countIn(holder: InventoryCharacter, place: InventoryPlace, itemId: numb
 
 function unboundCopies(holder: InventoryCharacter, place: InventoryPlace, itemId: number): GearCopy[] {
   const unbound = copiesIn(holder.unboundGear, place, itemId);
-  if (copiesIn(holder.gearCopies, place, itemId).length > unbound.length) {
+  if (unbound.length === 0 || copiesIn(holder.gearCopies, place, itemId).length > unbound.length) {
     return unbound;
   }
   return withTwin(unbound, countIn(holder, place, itemId));
