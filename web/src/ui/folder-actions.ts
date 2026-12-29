@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { folderReadsDone, forgetFolderData, hasChangedAddonSave, hasPricesOfAnotherScope, isFolderBeingRead, leaveOutRemovedCharacters, readWowFolder } from "../folder-data.ts";
+import { folderReadsDone, forgetFolderData, hasChangedAddonSave, hasPricesOfAnotherScope, isFolderBeingRead, leaveOutHiddenCharacters, readWowFolder } from "../folder-data.ts";
 import { setStatus, state } from "../state.ts";
 import { WOW_FOLDER } from "../wow-folder.ts";
 import { FOLDER_REFUSALS, isWrongFolder, pickWowFolder } from "./folder-picker.ts";
@@ -60,7 +60,7 @@ export function dropPricesOfAnotherScope(): void {
 }
 
 export function followCharacterChange(): void {
-  leaveOutRemovedCharacters();
+  leaveOutHiddenCharacters();
   dropPricesOfAnotherScope();
 }
 

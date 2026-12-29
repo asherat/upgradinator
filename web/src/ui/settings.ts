@@ -4,10 +4,11 @@ import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
 import { sourceStatus } from "../folder-data.ts";
 import type { DataSource, SourceStatus } from "../folder-data.ts";
-import { keptAddonCharacters } from "../addon.ts";
+import { addonCharacterFor, addonSnapshot, shownAddonCharacters } from "../addon.ts";
+import type { AddonCharacter } from "../addon.ts";
 import { adoptSettings, findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
-import type { Settings, Snapshot } from "../types.ts";
+import type { Character, Settings, Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { followCharacterChange } from "./folder-actions.ts";
@@ -23,8 +24,6 @@ const SETTINGS_TABS = [
 export const settingsForm = reactive({
   tab: "characters"
 });
-
-export const removal = reactive({ slug: "", name: "" });
 
 const settingsLoad: { before: Settings | null; isRefused: boolean } = reactive({ before: null, isRefused: false });
 
@@ -136,60 +135,59 @@ export interface CharacterRow {
   isStale: boolean;
 }
 
-function savedAtOf(slug: string): number {
-  for (const character of state.addonCharacters || []) {
-    if (character.slug === slug) {
-      return character.savedAt;
-    }
+export interface CharacterListView {
+  shown: CharacterRow[];
+  hidden: CharacterRow[];
+  canHide: boolean;
+}
+
+function characterRow(character: Character, snapshot: Snapshot): CharacterRow {
+  const specNames = characterSpecs(character, snapshot).map(specLabel);
+  const savedAt = addonCharacterFor(character.slug)?.savedAt || 0;
+  return {
+    slug: character.slug,
+    name: character.displayName,
+    nameClass: "class-name-" + String(snapshot.className).toLowerCase(),
+    summary: "Level " + snapshot.level + " " + snapshot.className + " · " + specNames.join(" / "),
+    saved: "saved " + shortDateTime(savedAt),
+    isStale: Date.now() - savedAt > STALE_AFTER_MILLISECONDS
+  };
+}
+
+function shownRow(character: Character): CharacterRow {
+  return characterRow(character, snapshotOf(character) as Snapshot);
+}
+
+function hiddenRow(character: Character): CharacterRow {
+  return characterRow(character, addonSnapshot(addonCharacterFor(character.slug) as AddonCharacter));
+}
+
+function isHiddenWithSave(character: Character): boolean {
+  return character.isHidden === true && addonCharacterFor(character.slug) !== null;
+}
+
+export function characterListView(): CharacterListView {
+  const shown = listedCharacters().map(shownRow);
+  return { shown: shown, hidden: state.settings.characters.filter(isHiddenWithSave).map(hiddenRow), canHide: shown.length > 1 };
+}
+
+function setCharacterHidden(slug: string, isHidden: boolean): void {
+  const character = findCharacter(slug);
+  if (character === null) {
+    return;
   }
-  return 0;
-}
-
-export function characterRows(): CharacterRow[] {
-  const now = Date.now();
-  return listedCharacters().map(function rowOf(character) {
-    const snapshot = snapshotOf(character) as Snapshot;
-    const specNames = characterSpecs(character, snapshot).map(specLabel);
-    const savedAt = savedAtOf(character.slug);
-    return {
-      slug: character.slug,
-      name: character.displayName,
-      nameClass: "class-name-" + String(snapshot.className).toLowerCase(),
-      summary: "Level " + snapshot.level + " " + snapshot.className + " · " + specNames.join(" / "),
-      saved: "saved " + shortDateTime(savedAt),
-      isStale: now - savedAt > STALE_AFTER_MILLISECONDS
-    };
-  });
-}
-
-function showCharacterChange(): void {
+  character.isHidden = isHidden;
   saveSettings();
   followCharacterChange();
   redrawPage();
 }
 
-export function removeCharacter(slug: string): void {
-  const character = findCharacter(slug);
-  if (character === null) {
-    return;
-  }
-  if (!state.settings.removedCharacters) {
-    state.settings.removedCharacters = {};
-  }
-  state.settings.removedCharacters[slug] = Math.max(Date.now(), savedAtOf(slug));
-  removal.slug = slug;
-  removal.name = character.displayName;
-  showCharacterChange();
+export function hideCharacter(slug: string): void {
+  setCharacterHidden(slug, true);
 }
 
-export function undoRemoval(): void {
-  if (removal.slug === "" || !state.settings.removedCharacters) {
-    return;
-  }
-  delete state.settings.removedCharacters[removal.slug];
-  removal.slug = "";
-  removal.name = "";
-  showCharacterChange();
+export function showCharacter(slug: string): void {
+  setCharacterHidden(slug, false);
 }
 
 function readErrorOf(source: FolderSource): string {
@@ -204,7 +202,7 @@ function characterCountText(count: number): string {
 }
 
 function savedAddonText(): string {
-  const characters = keptAddonCharacters();
+  const characters = shownAddonCharacters();
   let newest = 0;
   for (const character of characters) {
     newest = Math.max(newest, character.savedAt);

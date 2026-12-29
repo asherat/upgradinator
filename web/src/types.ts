@@ -157,6 +157,7 @@ export type FeralForm = "cat" | "bear";
 export interface Character {
   slug: string;
   displayName: string;
+  isHidden?: boolean;
   hiddenItemIds?: number[];
   skippedDungeons?: string[];
   playstyle?: string;
@@ -209,7 +210,6 @@ export interface Settings {
   lookaheadLevels: number;
   usesOtherEnchanters: boolean;
   professionPlanPath?: PlanPath;
-  removedCharacters?: Record<string, number>;
 }
 
 export interface SavedLeg {

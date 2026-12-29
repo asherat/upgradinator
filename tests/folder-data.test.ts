@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { folderReadsDone, forgetFolderData, readWowFolder, sourceStatus, useFolderScope } from "../web/src/folder-data.ts";
 import type { DataSource, SourceStatus } from "../web/src/folder-data.ts";
 import { folderPermissionNotice, missingDataNotices } from "../web/src/ui/missing-data.ts";
-import { removeCharacter, settingsFolderView, undoRemoval } from "../web/src/ui/settings.ts";
+import { hideCharacter, settingsFolderView, showCharacter } from "../web/src/ui/settings.ts";
 import { disconnectFolder, refreshFolderData } from "../web/src/ui/folder-actions.ts";
 import { setupStepsView } from "../web/src/ui/setup-steps.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
@@ -236,7 +236,7 @@ function useFolder(root: FakeFolder | null): void {
 const OLD_SAVED_AT = 1700000000;
 const NEW_SAVED_AT = 1790000000;
 
-test("characters removed in the settings don't decide the addon version or the character counts", async function removedSavesLeftOut() {
+test("a hidden character counts for no character count, but its save still tells the addon version", async function hiddenSavesLeftOut() {
   const { state } = resetPlanner();
   usePageRedraw(function noRedraw() {
     return;
@@ -244,14 +244,13 @@ test("characters removed in the settings don't decide the addon version or the c
   useFolder(gameWithSaves({ Main: save("New", NEW_SAVED_AT, "0.4.0"), Old: save("Old", OLD_SAVED_AT, "0.6.0") }, {}));
   await readWowFolder(false);
   assert.equal(state.addonVersion, "0.4.0", "the addon that wrote the newest save");
-  removeCharacter("new-hero");
-  assert.equal(state.addonVersion, "0.6.0");
+  hideCharacter("new-hero");
   await readWowFolder(false);
-  assert.equal(state.addonVersion, "0.6.0");
+  assert.equal(state.addonVersion, "0.4.0", "one install serves every character, hidden or not");
   assert.equal(setupStepsView().steps[2].note, "Found 1 character");
   assert.match(settingsFolderView().sources[0].text, /: 1 character, saved/);
-  undoRemoval();
-  assert.equal(state.addonVersion, "0.4.0");
+  showCharacter("new-hero");
+  assert.equal(setupStepsView().steps[2].note, "Found 2 characters");
   localStorage.clear();
 });
 

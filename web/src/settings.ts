@@ -1,7 +1,7 @@
 import "./legacy.ts";
 import type { Guide, GuideLesson, GuideSkipCost, GuideStep } from "./profession-guide.ts";
 import type { Character, PrepTick, SavedGuide, Settings } from "./types.ts";
-import { DEFAULT_LOOKAHEAD_LEVELS, MAX_LOOKAHEAD_LEVELS, defaultSettings } from "./state.ts";
+import { DEFAULT_LOOKAHEAD_LEVELS, MAX_LOOKAHEAD_LEVELS, defaultSettings, hideRemovedCharacters } from "./state.ts";
 
 export function clampedLookahead(value: unknown): number {
   const levels = Math.round(Number(value));
@@ -224,6 +224,9 @@ function keepValidParts(candidate: Record<string, unknown>): void {
       delete candidate[key];
     }
   }
+  if (candidate.isHidden !== true) {
+    delete candidate.isHidden;
+  }
   if (candidate.route !== undefined && !isSavedRoute(candidate.route)) {
     delete candidate.route;
   }
@@ -256,20 +259,6 @@ function validatedCharacter(candidate: unknown): Character | null {
   return character;
 }
 
-function validatedRemovals(value: unknown): Record<string, number> | null {
-  if (!isObject(value)) {
-    return null;
-  }
-  const removals: Record<string, number> = {};
-  for (const slug of Object.keys(value)) {
-    const removedAt = value[slug];
-    if (typeof removedAt === "number" && removedAt >= 0) {
-      removals[slug] = removedAt;
-    }
-  }
-  return removals;
-}
-
 export function validatedSettings(imported: unknown): Settings | null {
   if (!isObject(imported) || !Array.isArray(imported.characters)) {
     return null;
@@ -299,9 +288,8 @@ export function validatedSettings(imported: unknown): Settings | null {
   if (imported.professionPlanPath === "easy" || imported.professionPlanPath === "profit") {
     settings.professionPlanPath = imported.professionPlanPath;
   }
-  const removals = validatedRemovals(imported.removedCharacters);
-  if (removals !== null) {
-    settings.removedCharacters = removals;
+  if (isObject(imported.removedCharacters)) {
+    hideRemovedCharacters(settings.characters, imported.removedCharacters);
   }
   return settings;
 }
