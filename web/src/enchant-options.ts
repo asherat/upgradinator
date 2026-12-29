@@ -256,6 +256,15 @@ export function isMadeByOthers(choice: EnchantChoice | null): boolean {
   return choice !== null && choice.maker.kind === "other";
 }
 
+export function countedOffers(offers: EnchantOffer[], usesOtherEnchanters: boolean): EnchantOffer[] {
+  if (usesOtherEnchanters) {
+    return offers;
+  }
+  return offers.filter(function isOwnWay(offer) {
+    return !isMadeByOthers(offer.choice);
+  });
+}
+
 export function isOwnKit(choice: EnchantChoice | null): boolean {
   return choice !== null && choice.maker.kind === "owned";
 }

@@ -1,4 +1,4 @@
-import { isWorn } from "./buy-outfits.ts";
+import { isWorn, isWorthWearing } from "./buy-outfits.ts";
 import type { Outfit } from "./buy-outfits.ts";
 import { isChange, stepOf, wornOverLevels } from "./buy-steps.ts";
 import type { BuyStep, Dressed } from "./buy-steps.ts";
@@ -107,11 +107,25 @@ function fingerFor(outfit: Outfit, fingers: Finger[]): Finger {
   });
 }
 
+function beatsRingOn(finger: Finger, outfit: Outfit): boolean {
+  return finger.step !== null || isWorn(outfit.piece) || isWorthWearing(outfit.value, finger.value, outfit.leastGain);
+}
+
+function without(outfits: Outfit[], turnedDown: Outfit): Outfit[] {
+  return outfits.filter(function isOther(outfit) {
+    return outfit.piece !== turnedDown.piece || outfit.enchant !== turnedDown.enchant;
+  });
+}
+
 export function stepsInPair(weaker: SlotSearch, stronger: SlotSearch, outfits: Outfit[]): BuyStep[] {
   const fingers = [fingerOf(weaker), fingerOf(stronger)];
-  return changesInPair(outfits, weaker.snapshot.level).sort(compareChanges).map(function putOn(dressed): BuyStep {
+  const steps: BuyStep[] = [];
+  for (const dressed of changesInPair(outfits, weaker.snapshot.level).sort(compareChanges)) {
     const outfit = dressed.choice;
     const finger = fingerFor(outfit, fingers);
+    if (!beatsRingOn(finger, outfit)) {
+      return stepsInPair(weaker, stronger, without(outfits, outfit));
+    }
     if (finger.step !== null) {
       finger.step.until = dressed.from;
     }
@@ -119,6 +133,7 @@ export function stepsInPair(weaker: SlotSearch, stronger: SlotSearch, outfits: O
     finger.item = outfit.item;
     finger.value = outfit.value;
     finger.step = step;
-    return step;
-  });
+    steps.push(step);
+  }
+  return steps;
 }

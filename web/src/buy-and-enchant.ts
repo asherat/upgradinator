@@ -7,8 +7,7 @@ import { stockOf } from "./buy-pieces.ts";
 import type { Stock } from "./buy-pieces.ts";
 import { stepsInSlot } from "./buy-steps.ts";
 import type { BuyStep } from "./buy-steps.ts";
-import { enchantOffers, isMadeByOthers, savedGold } from "./enchant-options.ts";
-import type { EnchantOffer } from "./enchant-options.ts";
+import { countedOffers, enchantOffers, savedGold } from "./enchant-options.ts";
 import { isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
 import { activeSpec, pairedSlotOf, slotDefinitionByKey } from "./scoring.ts";
@@ -134,15 +133,6 @@ function optionsOf(step: BuyStep): UpgradeOptions {
 
 function compareSteps(first: BuyStep, second: BuyStep): number {
   return first.from - second.from || second.gain - first.gain;
-}
-
-function countedOffers(offers: EnchantOffer[], usesOtherEnchanters: boolean): EnchantOffer[] {
-  if (usesOtherEnchanters) {
-    return offers;
-  }
-  return offers.filter(function isOwnWay(offer) {
-    return !isMadeByOthers(offer.choice);
-  });
 }
 
 export function plannedBuys(snapshot: Snapshot, character: Character, folder: FolderData, usesOtherEnchanters: boolean): SlotRanking {

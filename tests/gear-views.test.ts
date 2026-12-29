@@ -785,8 +785,8 @@ test("picking a buy row stores the item with its enchant, and the row shows the 
   useEnchants();
   const candidate = buyOf(withEnchant(cloak, AGILITY_ENCHANT), { enchant: agilityBy({ kind: "self" }) });
   assert.deepEqual(buyRowPickView(candidate, character, "BACK"), { rowClass: "upgrade-option buy-row", picked: false, button: { icon: "plus", label: "Add Sentry Cloak to your plan" } });
-  togglePick("BACK", candidate.item);
-  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 60, enchantId: AGILITY_ENCHANT }] });
+  toggleBuy("BACK", candidate);
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 60, enchantId: AGILITY_ENCHANT, toBuy: true }] });
   assert.deepEqual(buyRowPickView(candidate, character, "BACK"), { rowClass: "upgrade-option is-picked buy-row", picked: true, button: { icon: "check", label: "Sentry Cloak is in your plan" } });
 });
 

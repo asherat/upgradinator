@@ -1,7 +1,7 @@
 import path from "node:path";
 import { chromium } from "playwright-core";
 import type { BrowserContext, Page } from "playwright-core";
-import { FOLDER_FILES, MADE_UP_SAVE, folderFileOf } from "./capture-pages.ts";
+import { ENCHANTER_SAVE, FOLDER_FILES, MADE_UP_SAVE, folderFileOf } from "./capture-pages.ts";
 import { folderSeed, launchOptions, originOf, seedWowFolder, startServer } from "../tests/release/site.ts";
 import { NEWEST_ADDON_VERSION } from "../web/src/addon.ts";
 
@@ -15,6 +15,7 @@ const SETTLE_MILLISECONDS = 1500;
 const PLANNED_SLOTS = [0, 1, 3, 5];
 const TARGET_SKILL = "225";
 const CRAFTED_ITEM = "Dusky Leather Leggings";
+const LIST_HEADING = "#priorities h2";
 
 interface Shot {
   page: Page;
@@ -36,9 +37,9 @@ function saveOfToday(race: string | undefined): Record<string, string> {
   return files;
 }
 
-async function save(shot: Shot, name: string): Promise<void> {
-  await shot.page.evaluate(function toTop() {
-    window.scrollTo(0, 0);
+async function save(shot: Shot, name: string, showFrom = "body"): Promise<void> {
+  await shot.page.locator(showFrom).evaluate(function toTop(element) {
+    element.scrollIntoView({ block: "start" });
   });
   await shot.page.mouse.move(0, 0);
   await shot.page.waitForTimeout(SETTLE_MILLISECONDS);
@@ -83,6 +84,16 @@ async function crafting(shot: Shot): Promise<void> {
   await save(shot, "crafting");
 }
 
+async function buyAndEnchant(shot: Shot): Promise<void> {
+  const page = shot.page;
+  await page.goto(shot.origin + "/index.html");
+  await page.evaluate(seedWowFolder, folderSeed(ENCHANTER_SAVE, []));
+  await page.reload();
+  await page.getByRole("radio", { name: "Buy and enchant" }).check({ timeout: LOAD_TIMEOUT });
+  await page.locator("#buy-list .buy-row").first().waitFor({ timeout: LOAD_TIMEOUT });
+  await save(shot, "buy-and-enchant", LIST_HEADING);
+}
+
 async function usePortrait(context: BrowserContext, portrait: string | undefined): Promise<void> {
   if (portrait === undefined) {
     return;
@@ -106,14 +117,14 @@ async function main(): Promise<void> {
     await usePortrait(context, portrait);
     const page = await context.newPage();
     const shot: Shot = { page: page, origin: originOf(server), version: version, save: saveOfToday(race) };
-    for (const takeShot of [gear, professions, crafting]) {
+    for (const takeShot of [gear, professions, crafting, buyAndEnchant]) {
       await takeShot(shot);
     }
   } finally {
     await browser.close();
     server.close();
   }
-  console.log("Wrote the gear, professions and crafting screenshots to docs/images. Look at them before committing.");
+  console.log("Wrote the gear, professions, crafting and Buy and enchant screenshots to docs/images. Look at them before committing.");
 }
 
 if (import.meta.main) {

@@ -7,7 +7,7 @@ import { PLAN_END } from "./level-plan.ts";
 import type { Choice } from "./level-plan.ts";
 import { costOf, overLevels, paidPoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
-import { isAtLeast, isWeaponPairPart, isWorthwhileGain, oneDecimal, pairedSlotOf, slotBaseline } from "./scoring.ts";
+import { isAtLeast, isWeaponPairPart, isWorthwhileGain, levelItStopsCounting, oneDecimal, pairedSlotOf, slotBaseline } from "./scoring.ts";
 import { isWithinGoldLimit } from "./sources.ts";
 import type { Character, EnchantChoice, FolderData, Item, SlotDefinition, Snapshot, Weights } from "./types.ts";
 import { slotSearch, wornBaseline } from "./upgrades.ts";
@@ -41,12 +41,19 @@ export function isWorn(piece: Piece): boolean {
   return piece.holding === "worn";
 }
 
-function plainOutfit(piece: Piece, weights: Weights): Outfit {
-  const outfit: Outfit = { piece: piece, item: piece.item, enchant: null, wornFrom: piece.wornFrom, wornUntil: PLAN_END, value: piece.value, price: 0, shortestWear: 0, leastGain: 0 };
+function lastsUntil(search: SlotSearch, piece: Piece): number {
+  if (isWorn(piece)) {
+    return PLAN_END;
+  }
+  return levelItStopsCounting(piece.item, search.specKey, search.character, search.snapshot) || PLAN_END;
+}
+
+function plainOutfit(search: SlotSearch, piece: Piece): Outfit {
+  const outfit: Outfit = { piece: piece, item: piece.item, enchant: null, wornFrom: piece.wornFrom, wornUntil: lastsUntil(search, piece), value: piece.value, price: 0, shortestWear: 0, leastGain: 0 };
   if (piece.itemCost !== null) {
     outfit.shortestWear = LEVELS_FOR_AN_ITEM;
     if (!piece.isPlanned) {
-      outfit.leastGain = paidPoints(piece.itemCost, weights);
+      outfit.leastGain = paidPoints(piece.itemCost, search.weights);
       outfit.price = overLevels(outfit.leastGain);
     }
   }
@@ -65,7 +72,7 @@ function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights)
 }
 
 function outfitsOf(search: SlotSearch, piece: Piece, offers: EnchantOffer[]): Outfit[] {
-  const plain = plainOutfit(piece, search.weights);
+  const plain = plainOutfit(search, piece);
   const options = enchantOptions({ item: piece.item, slotDefinition: search.slotDefinition, isBound: piece.isBound, wornFromLevel: piece.wornFrom }, offers, search.weights, search.snapshot);
   return [plain].concat(options.map(function withOption(option) {
     return enchantedOutfit(plain, option, search.weights);
