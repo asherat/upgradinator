@@ -314,7 +314,7 @@ export interface SlotSearch extends PathContext {
   partners: WeaponPartners;
   equippedIds: Set<number>;
   hiddenIds: Set<number>;
-  mainHandIds: Set<number>;
+  mainHandItems: Item[];
   specKey: string;
 }
 
@@ -341,7 +341,7 @@ function slotSearchIn(context: PathContext, slotDefinition: SlotDefinition, look
     partners: partners,
     equippedIds: equippedItemIds(snapshot),
     hiddenIds: new Set(character.hiddenItemIds || []),
-    mainHandIds: new Set<number>(),
+    mainHandItems: [],
     specKey: scale.specKey
   });
 }
@@ -416,13 +416,17 @@ export function whenAvailable(search: SlotSearch, item: Item, variant: Item): Av
   return { level: Math.max(itemUsableLevel(item, search.snapshot, search.folder), earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
 }
 
+function isSameVariant(first: Item, second: Item): boolean {
+  return first.id === second.id && first.suffix?.name === second.suffix?.name && first.enchantId === second.enchantId;
+}
+
 function searchVariant(search: SlotSearch, item: Item): Item {
   const copies = ownedItems(item, search.snapshot, search.character, search.folder);
-  const best = bestOwnedVariant(item, copies, search.weights, search.slotDefinition.key);
-  if (!search.mainHandIds.has(item.id)) {
-    return best;
-  }
-  const inMainHand = copies.indexOf(best);
+  const inMainHand = copies.findIndex(function isInMainHand(copy) {
+    return search.mainHandItems.some(function isThatCopy(mainHand) {
+      return isSameVariant(mainHand, copy);
+    });
+  });
   return bestOwnedVariant(item, copies.filter(function isLeft(_copy, position) {
     return position !== inMainHand;
   }), search.weights, search.slotDefinition.key);
@@ -509,14 +513,20 @@ function fitsOneHandOnly(item: Item, snapshot: Snapshot, character: Character, f
   return isWornOnce(item) || isOnlyCopy(item, snapshot, character, folder);
 }
 
-function idOfCandidate(candidate: Candidate): number {
-  return candidate.item.id;
+function itemOfCandidate(candidate: Candidate): Item {
+  return candidate.item;
+}
+
+function hasItem(candidates: Candidate[], itemId: number): boolean {
+  return candidates.some(function isThatItem(candidate) {
+    return candidate.item.id === itemId;
+  });
 }
 
 function offHandsBeside(mainHands: Candidate[], offHands: Candidate[], search: SlotSearch): Candidate[] {
-  const besideMainHand: SlotSearch = Object.assign({}, search, { mainHandIds: new Set(mainHands.map(idOfCandidate)) });
+  const besideMainHand: SlotSearch = Object.assign({}, search, { mainHandItems: mainHands.map(itemOfCandidate) });
   return offHands.map(function withCopyLeft(offHand): Candidate | Rejection {
-    if (!besideMainHand.mainHandIds.has(offHand.item.id)) {
+    if (!hasItem(mainHands, offHand.item.id)) {
       return offHand;
     }
     return rankedCandidate(besideMainHand, itemById(offHand.item.id) as Item);
@@ -700,7 +710,7 @@ function addItemUpgrades(found: PlaceUpgrades, item: Item, slots: CountedSlot[])
     }
     for (const nextLeg of slot.nextLegs) {
       const candidate = placedCandidate(nextLeg.search, item, upgrade);
-      if (typeof candidate !== "string" && candidate.routeLeg === nextLeg.leg) {
+      if (isRanked(candidate) && candidate.routeLeg === nextLeg.leg) {
         addPlaceUpgrade(found, String(nextLeg.leg.zone), slot.search.slotDefinition, item);
       }
     }

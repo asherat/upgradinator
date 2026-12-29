@@ -1,7 +1,7 @@
 import "./legacy.ts";
 import { ownedItems, withEnchant } from "./enchants.ts";
 import { isLimitWorn } from "./item-limits.ts";
-import { activeSpec, beatsWornItem, bestOwnedVariant, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
+import { activeSpec, beatsWornItem, bestVariantAmong, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
 import { itemById } from "./item-catalog.ts";
 import type { Character, FolderData, Item, PlanPick, Snapshot, Weights } from "./types.ts";
@@ -79,7 +79,7 @@ export function pickAsOwned(pick: PlanPick, slotKey: string, owner: PickOwner): 
   const copies = ownedItems(itemById(pick.itemId) as Item, owner.snapshot, owner.character, owner.folder).filter(function isPicked(copy) {
     return isSamePick(pick, copy);
   });
-  return bestOwnedVariant(item, [item].concat(copies), owner.weights, slotKey);
+  return bestVariantAmong(item, copies, owner.weights, slotKey);
 }
 
 function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string, owner: PickOwner): number | null {

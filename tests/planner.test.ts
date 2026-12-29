@@ -1507,6 +1507,23 @@ test("the off hand gets the copy the main hand leaves, or the weapon as it's sol
   assert.deepEqual(enchantsInHands(), [5, undefined], "and instead of a two-hander too");
 });
 
+test("of two copies whose enchants suit another hand, the off hand gets the one the main hand leaves", function keepsMainHandCopy() {
+  const dagger = sampleItem({ id: 145, name: "Spare Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40, speed: 2 }, sources: [] });
+  const { character, snapshot, state } = resetPlanner([dagger]);
+  window.FOREVER_ENCHANTS = { effects: { 5: { text: "Agility +15", stats: { AGILITY: 15 } }, 6: { text: "Weapon Damage +8", weaponDamage: 8 } }, recipes: {}, items: {}, fits: [] };
+  snapshot.faction = "Horde";
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  for (const enchantIds of [[5, 6], [6, 5]]) {
+    const copies = enchantIds.map(function copyWith(enchantId): GearCopy {
+      return { bonusIds: [], enchantId: enchantId };
+    });
+    state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 145: 2 }, gearCopies: { bags: { 145: copies } } })]);
+    const options = rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot;
+    assert.deepEqual([options.MAIN_HAND.best.item.enchantId, options.OFF_HAND.best.item.enchantId], [6, 5]);
+  }
+});
+
 test("a random-suffix item on an alt is scored as the suffix that copy has", function scoresAltSuffix() {
   const suffixes: RandomSuffix[] = [
     { bonusId: 12758, name: "of the Monkey", stats: { AGILITY: 13, STAMINA: 13 } },
