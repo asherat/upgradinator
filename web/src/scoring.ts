@@ -688,27 +688,38 @@ function isMeleeWeapon(item: Item): boolean {
   return item.itemClass === "Weapon" && !isRangedWeapon(item);
 }
 
-export function suitsSpec(item: Item, specKey: string, snapshot: Snapshot, folder: FolderData): boolean {
+function suitsSpecAt(level: number, item: Item, specKey: string, className: string): boolean {
   const spec = rules().specs[specKey];
   if (spec.daggersFromLevel !== undefined && isMeleeWeapon(item)) {
-    return item.itemSubclass === "Dagger" || levelWorn(item, snapshot, folder) < spec.daggersFromLevel;
+    return item.itemSubclass === "Dagger" || level < spec.daggersFromLevel;
   }
   const armorType = armorTypeOf(item);
   if (!spec.bestArmorOnly || armorType === null || ARMOR_TYPES.indexOf(armorType) === -1) {
     return true;
   }
-  return armorType === bestArmorType(snapshot.className, levelWorn(item, snapshot, folder));
+  return armorType === bestArmorType(className, level);
 }
 
-export function levelItStopsCounting(item: Item, specKey: string, character: Character, snapshot: Snapshot): number | null {
-  const daggersFrom = rules().specs[specKey].daggersFromLevel;
-  if (daggersFrom !== undefined && snapshot.level < daggersFrom && isMeleeWeapon(item) && item.itemSubclass !== "Dagger") {
-    return daggersFrom;
-  }
+export function suitsSpec(item: Item, specKey: string, snapshot: Snapshot, folder: FolderData): boolean {
+  return suitsSpecAt(levelWorn(item, snapshot, folder), item, specKey, snapshot.className);
+}
+
+function levelsGearChanges(specKey: string, className: string): number[] {
+  const armorLevels = Object.values(rules().classProficiencies[className]?.armorFromLevel || {});
+  return armorLevels.concat(rules().specs[specKey].daggersFromLevel || []);
+}
+
+export function levelItStopsCounting(item: Item, wornFrom: number, specKey: string, character: Character, snapshot: Snapshot): number | null {
   if (item.itemSubclass === "Wand" && wandDamageWeight(character, snapshot, specKey) > 0) {
     return wandDamageLastLevel(character) + 1;
   }
-  return null;
+  const levels = levelsGearChanges(specKey, snapshot.className).filter(function isOutgrownAt(level) {
+    return level > wornFrom && !suitsSpecAt(level, item, specKey, snapshot.className);
+  });
+  if (levels.length === 0) {
+    return null;
+  }
+  return Math.min(...levels);
 }
 
 export function isTwoHanded(item: Item | null | undefined): boolean {
