@@ -85,7 +85,7 @@ function isBuyForSpec(item: Item, check: SpecCheck): boolean {
     return versionsForSlot(item, slotDefinition, owned, check);
   });
   return gainsInEverySlot(item, check.snapshot, check.weights, versions, partnersOf(item, check)).some(function isWorthSlot(slot: SlotGain) {
-    return isWorthwhileGain(slot.gain, slot.baseline) && isAtLeast(slot.gain, fewestPoints(check.weights));
+    return isWorthwhileGain(slot.gain, slot.baseline) && isAtLeast(slot.gain, fewestPoints(check.weights, check.snapshot.level));
   });
 }
 

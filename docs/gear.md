@@ -25,11 +25,11 @@
 - The list plans each slot up to level 60, so you spend little and don't change gear every level. **Now** is what to put on today. **Wait for level 35** is a good item close by, up to 5 levels ahead: save your gold for it. Something for now shows only when it's worth its price until then.
 - Gear to buy lasts at least 3 levels, and a new enchant at least 5. A piece worn for only a few levels shows without an enchant.
 - **Wear** shows the levels you'd wear it: "22 to 27" means that something better for its price comes at 27, on the auction house, in your bags or in your plan. Other quest rewards and drops don't count. The list is worked out again at every Refresh, so it follows the prices.
-- Price counts: every gold you'd spend must add about 1.5 of your main stat, and over a few levels more, so cheap gear usually wins. Rows stay within your gold limit and within the gold all your characters have together.
+- Price counts: every gold you'd spend must add about 1.5 of your main stat, and over a few levels more, so cheap gear usually wins. Below level 20 cheap pieces need to add less. Rows stay within your gold limit and within the gold all your characters have together.
 - Enchants your own characters make, and kits and scopes, come first. A kit or scope you already have counts at what it sells for, so a better one shows when it's worth its price; when yours is the best choice, the row says where it is. Another enchanter's shows only when it's a lot better for its price. Untick **Use other players' enchanters** to leave those out: your own characters' enchants still count. The setting is for all your characters.
 - The line under the name says who can make the enchant: you, one of your characters, or another enchanter. Its materials' price is under the item's price; hover it to see them. Gear you have says where it is, and which enchant it has when there's no better one to get. Have it enchanted before you wear the item: once worn, an item can't be mailed to your enchanter.
 - Gear with a random ending, such as "of the Tiger", shows its price as "from": that's the cheapest version's, so search for the full name.
-- When a new enchant on the item you wear is the best value, the list shows that item with it.
+- When a new enchant on the item you wear is the best value, the list shows that item with it. Grey gear never gets one.
 - Enchants on your gear count in both lists. Hover an item to see its enchant.
 
 ## Leveling path

@@ -275,6 +275,16 @@ test("an item to buy must add 1.5 of the main stat, and 1.5 for every gold; one 
   assert.deepEqual([isListedAt(20 * SILVER), isListedAt(20 * SILVER + 1)], [true, false], "exactly 1.8 counts");
 });
 
+test("below level 20 an item to buy needs to add less, by the level you can wear it from", function asksLessAtLowLevels() {
+  function isListedAt(level: number, added: number): boolean {
+    const player = playerAt(5, [forSale(1, level, 2 + added, 1)]);
+    player.snapshot.equipment.FEET = gear(9, 1, 2);
+    return rowsFor(player).length > 0;
+  }
+  assert.deepEqual([isListedAt(5, 0.3), isListedAt(5, 0.4)], [false, true]);
+  assert.deepEqual([isListedAt(10, 0.7), isListedAt(10, 0.8)], [false, true]);
+});
+
 test("a more expensive item is taken when what it adds over its levels pays for the difference", function weighsPrices() {
   function bestAt(price: number): string[] {
     return rowsFor(playerAt(20, [forSale(1, 20, 120, price), forSale(2, 20, 100, SILVER)]));
@@ -382,6 +392,16 @@ test("the item you wear is listed only for a new enchant, by someone who can rea
   assert.deepEqual([worn.gain, detailsOf(worn).worn, detailsOf(worn).itemCost, detailsOf(worn).enchant?.maker.kind], [10, true, null, "other"]);
   player.snapshot.equipment.FEET = withEnchant(gear(9, 10, 100), BIG_ENCHANT);
   assert.deepEqual(rowsFor(player), [], "it has that enchant");
+});
+
+test("grey gear you wear gets no enchant and no kit", function leavesGreyGearPlain() {
+  const player = playerAt(20, []);
+  offerKit(player, 20, 1);
+  holdKits(player, 1);
+  player.snapshot.equipment.FEET = gear(9, 10, 100, { quality: "COMMON" });
+  assert.deepEqual(rowsFor(player), ["20 to 60: Item 9 + Sturdy Kit"]);
+  player.snapshot.equipment.FEET = gear(9, 10, 100, { quality: "POOR" });
+  assert.deepEqual(rowsFor(player), []);
 });
 
 function ring(attackPowerAmount: number, id: number, level: number, fields?: Partial<Item>): Good {
