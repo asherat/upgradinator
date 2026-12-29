@@ -415,6 +415,13 @@ test("a second new ring must beat the stronger ring you wear, once the first one
   assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 20 to 60: Item 1, +70", "FINGER_1 20 to 60: Item 2, +10"]);
 });
 
+test("a ring that doesn't beat the stronger one makes room for a better one that does", function plansAgainWithoutWeakRing() {
+  const player = playerAt(52, [ring(120, 1, 20), ring(104, 2, 20), forSale(3, 20, 106, 3 * GOLD, RING)]);
+  player.snapshot.equipment.FINGER_1 = wornRing(8, 100);
+  player.snapshot.equipment.FINGER_2 = wornRing(9, 50);
+  assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 52 to 60: Item 1, +70", "FINGER_1 52 to 60: Item 3, +6"]);
+});
+
 test("a new enchant on a ring you wear stays on its own finger", function enchantsBothRings() {
   const player = playerAt(20, []);
   offerOneEnchant(player, 20, 1, "FINGER");

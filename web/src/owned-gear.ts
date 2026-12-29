@@ -62,15 +62,14 @@ function altSource(found: Pick<AltCopies, "holder" | "place">): ItemSource {
   return Object.assign(sourceIn(found.place), { holder: found.holder });
 }
 
-function everyCopy<Copy extends GearCopy>(copies: Copy[], count: number): Copy[] {
-  const missing = count - copies.length;
-  if (copies.length === 0 || missing <= 0) {
+function withTwin<Copy extends GearCopy>(copies: Copy[], count: number): Copy[] {
+  if (copies.length === 0 || count <= copies.length) {
     return copies;
   }
   const repeated = copies.find(function isPlain(copy) {
     return copy.enchantId === 0;
   }) || copies[0];
-  return copies.concat(new Array<Copy>(missing).fill(repeated));
+  return copies.concat([repeated]);
 }
 
 function countIn(holder: InventoryCharacter, place: InventoryPlace, itemId: number): number {
@@ -82,7 +81,7 @@ function unboundCopies(holder: InventoryCharacter, place: InventoryPlace, itemId
   if (copiesIn(holder.gearCopies, place, itemId).length > unbound.length) {
     return unbound;
   }
-  return everyCopy(unbound, countIn(holder, place, itemId));
+  return withTwin(unbound, countIn(holder, place, itemId));
 }
 
 function altUnboundCopies(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): AltCopies[] {
@@ -139,7 +138,7 @@ export function ownedGearCopies(item: Item, snapshot: Snapshot, character: Chara
   const copies: OwnedCopy[] = [];
   for (const holder of ownHolders(snapshot, character, folder)) {
     for (const place of INVENTORY_PLACES) {
-      copies.push(...everyCopy(heldCopies(item, holder, place), countIn(holder, place, item.id)));
+      copies.push(...withTwin(heldCopies(item, holder, place), countIn(holder, place, item.id)));
     }
   }
   if (copies.length === 0) {
