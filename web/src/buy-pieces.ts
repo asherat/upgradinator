@@ -5,7 +5,7 @@ import { ownedVariants, withoutEnchant } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
 import { itemUsableLevel } from "./item-levels.ts";
 import { inventoryInScope, sourceOfEachCopy } from "./owned-gear.ts";
-import { isSamePick, pickedItem, slotPicks } from "./plan-pruning.ts";
+import { isSamePick, pickedItem, slotPicks } from "./plan-picks.ts";
 import { bestSuffixVariant, gainOverBaseline, pairedSlotOf, pairKeys } from "./scoring.ts";
 import { cheapestAtAnyPrice } from "./source-costs.ts";
 import { isWithinGoldLimit, withAnySuffix } from "./sources.ts";

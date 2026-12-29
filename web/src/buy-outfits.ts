@@ -45,7 +45,7 @@ function lastsUntil(search: SlotSearch, piece: Piece): number {
   if (isWorn(piece)) {
     return PLAN_END;
   }
-  return levelItStopsCounting(piece.item, search.specKey, search.character, search.snapshot) || PLAN_END;
+  return levelItStopsCounting(piece.item, piece.wornFrom, search.specKey, search.character, search.snapshot) || PLAN_END;
 }
 
 function plainOutfit(search: SlotSearch, piece: Piece): Outfit {

@@ -2,6 +2,11 @@
 
 Versions follow `vX.Y.Z` tags on `main`; the live site shows the current version in its header.
 
+## v1.0.1 — 2026-12-29
+
+- Buy and enchant no longer plans leather past level 40 for hunters and Enhancement shamans, or mail for warriors and for Protection and Retribution paladins: from 40 on it plans the heavier armor they can wear then.
+- A copy of a weapon, ring or trinket you have counts for one slot only, also in the character view and when Refresh tidies your gear plan.
+
 ## v1.0.0 — 2026-12-29
 
 The first full release. What Upgradinator does:

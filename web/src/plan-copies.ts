@@ -1,13 +1,14 @@
-import { isMadeByOthers } from "./enchant-options.ts";
+import { countedOffers, enchantOffers, isMadeByOthers, offersLeft } from "./enchant-options.ts";
 import type { EnchantOffer } from "./enchant-options.ts";
 import { ownedVariants } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
 import { itemById } from "./item-catalog.ts";
 import { plannedEnchant } from "./plan-enchants.ts";
-import type { PlannedPick } from "./plan-enchants.ts";
-import { isSamePick, slotPicks } from "./plan-pruning.ts";
-import { activeSpec, characterWeights, itemScore, pairKeys, slotDefinitionByKey } from "./scoring.ts";
-import type { Character, FolderData, Item, SlotDefinition, Snapshot } from "./types.ts";
+import type { PlannedEnchant } from "./plan-enchants.ts";
+import { isSamePick } from "./plan-picks.ts";
+import type { PlannedPick } from "./plan-picks.ts";
+import { itemScore, pairKeys } from "./scoring.ts";
+import type { Character, EnchantChoice, FolderData, Item, Snapshot, Weights } from "./types.ts";
 
 const HANDS = ["MAIN_HAND", "OFF_HAND"];
 
@@ -15,17 +16,38 @@ type Division = (OwnedVariant | null)[];
 
 type Effort = number[];
 
-function copiesOfPick(planned: PlannedPick, snapshot: Snapshot, character: Character, folder: FolderData): OwnedVariant[] {
-  const pick = planned.pick;
-  const item = itemById(pick.itemId);
-  if (item === null) {
+export interface PlanOwner {
+  weights: Weights;
+  snapshot: Snapshot;
+  character: Character;
+  folder: FolderData;
+  usesOtherEnchanters: boolean;
+}
+
+export interface SettledPick {
+  planned: PlannedPick;
+  copy: OwnedVariant | null;
+  item: Item;
+  enchant: PlannedEnchant | null;
+}
+
+function isEnchanted(planned: PlannedPick): boolean {
+  return planned.pick.enchantId !== undefined;
+}
+
+function offersForPicks(picks: PlannedPick[], owner: PlanOwner): EnchantOffer[] {
+  if (!picks.some(isEnchanted)) {
     return [];
   }
-  const weights = characterWeights(character, snapshot);
+  return enchantOffers(owner.snapshot, owner.character, owner.folder);
+}
+
+function copiesOfPick(planned: PlannedPick, owner: PlanOwner): OwnedVariant[] {
+  const pick = planned.pick;
   function scoreOf(copy: OwnedVariant): number {
-    return itemScore(copy.item, weights, planned.slotDefinition.key);
+    return itemScore(copy.item, owner.weights, planned.slotDefinition.key);
   }
-  return ownedVariants(item, snapshot, character, folder).filter(function isPicked(copy) {
+  return ownedVariants(itemById(pick.itemId) as Item, owner.snapshot, owner.character, owner.folder).filter(function isPicked(copy) {
     return !pick.suffixName || isSamePick(pick, copy.item);
   }).sort(function bestFirst(first, second) {
     return scoreOf(second) - scoreOf(first);
@@ -39,21 +61,11 @@ function slotsOfPair(slotKey: string): string[] {
   return pairKeys(slotKey).sort();
 }
 
-function pickInOtherSlot(slotKey: string, item: Item, snapshot: Snapshot, character: Character): PlannedPick[] {
-  const plan = (character.plans || {})[activeSpec(character, snapshot)] || {};
-  return slotPicks(plan, slotKey).filter(function isSameItem(pick) {
-    return isSamePick(pick, item);
-  }).map(function inSlot(pick): PlannedPick {
-    return { slotDefinition: slotDefinitionByKey(slotKey) as SlotDefinition, pick: pick, item: item };
-  });
-}
-
-function picksOfSameItem(planned: PlannedPick, snapshot: Snapshot, character: Character): PlannedPick[] {
-  return slotsOfPair(planned.slotDefinition.key).flatMap(function pickIn(slotKey) {
-    if (slotKey === planned.slotDefinition.key) {
-      return [planned];
-    }
-    return pickInOtherSlot(slotKey, planned.item, snapshot, character);
+function picksOfSameItem(planned: PlannedPick, picks: PlannedPick[]): PlannedPick[] {
+  return slotsOfPair(planned.slotDefinition.key).flatMap(function picksIn(slotKey) {
+    return picks.filter(function isSameItem(other) {
+      return other.slotDefinition.key === slotKey && isSamePick(other.pick, planned.item);
+    });
   });
 }
 
@@ -75,6 +87,46 @@ function divisionsOver(pickCount: number, copies: OwnedVariant[]): Division[] {
   });
 }
 
+function easiestEnchant(planned: PlannedPick, copy: OwnedVariant | null, offers: EnchantOffer[], owner: PlanOwner): PlannedEnchant | null {
+  const enchant = plannedEnchant(planned, copy, countedOffers(offers, owner.usesOtherEnchanters), owner.snapshot, owner.folder);
+  if (enchant === null || enchant.choice !== null) {
+    return enchant;
+  }
+  return plannedEnchant(planned, copy, offers, owner.snapshot, owner.folder);
+}
+
+function itemWithCopy(planned: PlannedPick, copy: OwnedVariant | null): Item {
+  if (copy === null || isEnchanted(planned) || !isSamePick(planned.pick, copy.item)) {
+    return planned.item;
+  }
+  return copy.item;
+}
+
+function choicesOf(settled: SettledPick[]): EnchantChoice[] {
+  return settled.flatMap(function choiceOf(pick) {
+    return pick.enchant?.choice || [];
+  });
+}
+
+function settledWith(division: Division, picks: PlannedPick[], offers: EnchantOffer[], taken: EnchantChoice[], owner: PlanOwner): SettledPick[] {
+  const settled: SettledPick[] = [];
+  for (const [position, copy] of division.entries()) {
+    const planned = picks[position];
+    const enchant = easiestEnchant(planned, copy, offersLeft(offers, taken.concat(choicesOf(settled))), owner);
+    settled.push({ planned: planned, copy: copy, item: itemWithCopy(planned, copy), enchant: enchant });
+  }
+  return settled;
+}
+
+function effortOf(settled: SettledPick, owner: PlanOwner): Effort {
+  if (settled.enchant === null) {
+    return [0, 0, 0, 0, 0];
+  }
+  const choice = settled.enchant.choice;
+  const byOthers = isMadeByOthers(choice);
+  return [1, Number(choice === null), Number(byOthers && !owner.usesOtherEnchanters), choice?.cost || 0, Number(byOthers)];
+}
+
 function compareEfforts(first: Effort, second: Effort): number {
   for (const [position, amount] of first.entries()) {
     if (amount !== second[position]) {
@@ -90,28 +142,48 @@ function addEfforts(total: Effort, effort: Effort): Effort {
   });
 }
 
-export function copyOfPick(planned: PlannedPick, offers: EnchantOffer[], snapshot: Snapshot, character: Character, folder: FolderData): OwnedVariant | null {
-  const picks = picksOfSameItem(planned, snapshot, character);
-  function effortWith(copy: OwnedVariant | null, position: number): Effort {
-    const pick = picks[position];
-    const needed = plannedEnchant(pick, copy, offers, snapshot, folder);
-    if (needed === null) {
-      return [0, 0, 0, 0];
-    }
-    return [1, Number(needed.choice === null), needed.choice?.cost || 0, Number(isMadeByOthers(needed.choice))];
-  }
-  function compareDivisions(first: Division, second: Division): number {
-    const firstEfforts = first.map(effortWith);
-    const secondEfforts = second.map(effortWith);
-    return compareEfforts(firstEfforts.reduce(addEfforts), secondEfforts.reduce(addEfforts)) || compareEfforts(firstEfforts[0], secondEfforts[0]);
-  }
-  const [easiest] = divisionsOver(picks.length, copiesOfPick(picks[0], snapshot, character, folder)).sort(compareDivisions);
-  return easiest[picks.indexOf(planned)];
+function effortOfDivision(settled: SettledPick[], owner: PlanOwner): Effort {
+  const efforts = settled.map(function effortOfOne(pick) {
+    return effortOf(pick, owner);
+  });
+  return efforts.reduce(addEfforts).concat(efforts[0]);
 }
 
-export function itemOfPick(planned: PlannedPick, copy: OwnedVariant | null): Item {
-  if (copy === null || planned.pick.enchantId !== undefined || !isSamePick(planned.pick, copy.item)) {
+function easiestDivision(picks: PlannedPick[], offers: EnchantOffer[], taken: EnchantChoice[], owner: PlanOwner): SettledPick[] {
+  const [easiest] = divisionsOver(picks.length, copiesOfPick(picks[0], owner)).map(function settle(division) {
+    return settledWith(division, picks, offers, taken, owner);
+  }).sort(function compareDivisions(first, second) {
+    return compareEfforts(effortOfDivision(first, owner), effortOfDivision(second, owner));
+  });
+  return easiest;
+}
+
+export function settledPicks(picks: PlannedPick[], owner: PlanOwner): SettledPick[] {
+  const offers = offersForPicks(picks, owner);
+  const settled = new Map<PlannedPick, SettledPick>();
+  for (const planned of picks) {
+    if (settled.has(planned)) {
+      continue;
+    }
+    for (const pick of easiestDivision(picksOfSameItem(planned, picks), offers, choicesOf([...settled.values()]), owner)) {
+      settled.set(pick.planned, pick);
+    }
+  }
+  return picks.map(function settledOf(planned) {
+    return settled.get(planned) as SettledPick;
+  });
+}
+
+export function settledPick(planned: PlannedPick, picks: PlannedPick[], owner: PlanOwner): SettledPick {
+  const sharing = picksOfSameItem(planned, picks);
+  return easiestDivision(sharing, offersForPicks(sharing, owner), [], owner).find(function isThisPick(settled) {
+    return settled.planned === planned;
+  }) as SettledPick;
+}
+
+export function itemOfPick(planned: PlannedPick, picks: PlannedPick[], owner: PlanOwner): Item {
+  if (isEnchanted(planned)) {
     return planned.item;
   }
-  return copy.item;
+  return settledPick(planned, picks, owner).item;
 }

@@ -1,94 +1,25 @@
 import "./legacy.ts";
-import { ownedItems, withEnchant } from "./enchants.ts";
 import { isLimitWorn } from "./item-limits.ts";
-import { activeSpec, beatsWornItem, bestVariantAmong, exactSlotGain, isKnownSpec, isTwoHanded, itemWithSuffix, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
+import { settledPicks } from "./plan-copies.ts";
+import type { PlanOwner, SettledPick } from "./plan-copies.ts";
+import { addPick, holdsPick, isSamePick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
+import type { SpecPlans } from "./plan-picks.ts";
+import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
-import { itemById } from "./item-catalog.ts";
-import type { Character, FolderData, Item, PlanPick, Snapshot, Weights } from "./types.ts";
+import type { Character, FolderData, Item, PlanPick, Snapshot } from "./types.ts";
 
-export type StoredPlan = Record<string, PlanPick[] | PlanPick>;
-
-export type SpecPlans = Record<string, Record<string, PlanPick[]>>;
-
-export function slotPicks(plan: StoredPlan, slotKey: string): PlanPick[] {
-  const picks = plan[slotKey];
-  if (!picks) {
-    return [];
-  }
-  if (Array.isArray(picks)) {
-    return picks;
-  }
-  return [picks];
-}
-
-export function isSamePick(pick: PlanPick, item: Item): boolean {
-  return pick.itemId === item.id && (pick.suffixName || "") === ((item.suffix && item.suffix.name) || "");
-}
-
-export function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
-  return slotPicks(plan, slotKey).some(function matches(pick) {
-    return isSamePick(pick, item);
+function itemAsOwned(pick: PlanPick, settled: SettledPick[]): Item | null {
+  const found = settled.find(function isThisPick(other) {
+    return other.planned.pick === pick;
   });
+  return found?.item || pickedItem(pick);
 }
 
-export function addPick(plan: Record<string, PlanPick[]>, slotKey: string, pick: PlanPick): void {
-  setSlotPicks(plan, slotKey, slotPicks(plan, slotKey).concat([pick]));
-}
-
-export function setSlotPicks(plan: Record<string, PlanPick[]>, slotKey: string, picks: PlanPick[]): void {
-  if (picks.length === 0) {
-    delete plan[slotKey];
-  } else {
-    plan[slotKey] = picks;
-  }
-}
-
-function pickedVariant(pick: PlanPick): Item | null {
-  const item = itemById(pick.itemId);
-  if (item === null || !pick.suffixName) {
-    return item;
-  }
-  for (const suffix of item.randomSuffixes || []) {
-    if (suffix.name === pick.suffixName) {
-      return itemWithSuffix(item, suffix);
-    }
-  }
-  return null;
-}
-
-export interface PickOwner {
-  weights: Weights;
-  snapshot: Snapshot;
-  character: Character;
-  folder: FolderData;
-}
-
-export function pickedItem(pick: PlanPick): Item | null {
-  const item = pickedVariant(pick);
-  if (item === null) {
-    return null;
-  }
-  return withEnchant(item, pick.enchantId || 0);
-}
-
-export function pickAsOwned(pick: PlanPick, slotKey: string, owner: PickOwner): Item | null {
-  const item = pickedItem(pick);
-  if (item === null || pick.enchantId !== undefined) {
-    return item;
-  }
-  const copies = ownedItems(itemById(pick.itemId) as Item, owner.snapshot, owner.character, owner.folder).filter(function isPicked(copy) {
-    return isSamePick(pick, copy);
-  });
-  return bestVariantAmong(item, copies, owner.weights, slotKey);
-}
-
-function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string, owner: PickOwner): number | null {
-  const slotDefinition = slotDefinitionByKey(slotKey);
+function bestOneHandedPickGain(settled: SettledPick[], slotKey: string, owner: PlanOwner): number | null {
   let best: number | null = null;
-  for (const pick of slotPicks(plan, slotKey)) {
-    const item = pickAsOwned(pick, slotKey, owner);
-    if (slotDefinition !== null && item !== null && !isTwoHanded(item)) {
-      const gain = exactSlotGain(slotDefinition, owner.snapshot, item, owner.weights);
+  for (const { planned, item } of settled) {
+    if (planned.slotDefinition.key === slotKey && !isTwoHanded(item)) {
+      const gain = exactSlotGain(planned.slotDefinition, owner.snapshot, item, owner.weights);
       if (best === null || gain > best) {
         best = gain;
       }
@@ -97,14 +28,14 @@ function bestOneHandedPickGain(plan: Record<string, PlanPick[]>, slotKey: string
   return best;
 }
 
-function plannedPartners(plan: Record<string, PlanPick[]>, owner: PickOwner): WeaponPartners {
+function plannedPartners(settled: SettledPick[], owner: PlanOwner): WeaponPartners {
   if (!isTwoHanded(owner.snapshot.equipment.MAIN_HAND)) {
     return NO_WEAPON_PARTNERS;
   }
-  return { mainHand: Math.max(0, bestOneHandedPickGain(plan, "OFF_HAND", owner) || 0), offHand: bestOneHandedPickGain(plan, "MAIN_HAND", owner) };
+  return { mainHand: Math.max(0, bestOneHandedPickGain(settled, "OFF_HAND", owner) || 0), offHand: bestOneHandedPickGain(settled, "MAIN_HAND", owner) };
 }
 
-interface PruneContext extends PickOwner {
+interface PruneContext extends PlanOwner {
   partners: WeaponPartners;
 }
 
@@ -172,19 +103,20 @@ function startFromPlanWithoutTalents(plans: SpecPlans, character: Character, sna
   }
 }
 
-export function prunePlans(character: Character, snapshot: Snapshot, folder: FolderData): string[] {
+export function prunePlans(character: Character, snapshot: Snapshot, folder: FolderData, usesOtherEnchanters: boolean): string[] {
   const plans: SpecPlans = character.plans || {};
   startFromPlanWithoutTalents(plans, character, snapshot);
   const removedNames: string[] = [];
   for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
     const plan = plans[specKey];
-    const owner: PickOwner = { weights: weightsForSpec(character, snapshot, specKey), snapshot: snapshot, character: character, folder: folder };
-    const context: PruneContext = Object.assign({ partners: plannedPartners(plan, owner) }, owner);
+    const owner: PlanOwner = { weights: weightsForSpec(character, snapshot, specKey), snapshot: snapshot, character: character, folder: folder, usesOtherEnchanters: usesOtherEnchanters };
+    const settled = settledPicks(plannedPicks(plan), owner);
+    const context: PruneContext = Object.assign({ partners: plannedPartners(settled, owner) }, owner);
     const moved: MovedPick[] = [];
     for (const slotKey of Object.keys(plan)) {
       const kept: PlanPick[] = [];
       for (const pick of slotPicks(plan, slotKey)) {
-        const item = pickAsOwned(pick, slotKey, owner);
+        const item = itemAsOwned(pick, settled);
         if (item === null) {
           kept.push(pick);
           continue;

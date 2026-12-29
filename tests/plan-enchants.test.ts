@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { inventoryCharacter, inventoryOf, listed, sampleItem, slotOf, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { inventoryCharacter, inventoryOf, listed, sampleItem, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { GearCopy, InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
-import { enchantOffers } from "../web/src/enchant-options.ts";
-import { plannedEnchant } from "../web/src/plan-enchants.ts";
-import type { PlannedEnchant, PlannedPick } from "../web/src/plan-enchants.ts";
-import { copyOfPick, itemOfPick } from "../web/src/plan-copies.ts";
-import { pickedItem } from "../web/src/plan-pruning.ts";
+import type { PlannedEnchant } from "../web/src/plan-enchants.ts";
+import { settledPick } from "../web/src/plan-copies.ts";
+import type { SettledPick } from "../web/src/plan-copies.ts";
+import { pickedItem, plannedPicks } from "../web/src/plan-picks.ts";
+import type { PlannedPick } from "../web/src/plan-picks.ts";
 import type { PlannerState } from "../web/src/state.ts";
-import { activeSpec } from "../web/src/scoring.ts";
+import { activeSpec, characterWeights } from "../web/src/scoring.ts";
 import type { Character, Item, PlanPick, RandomSuffix, Snapshot } from "../web/src/types.ts";
 
 const DUST = 10;
@@ -79,11 +79,17 @@ function setUp(held: HeldGear): Player {
   return player;
 }
 
+function settledFor(player: Player, slotKey: string, pick: PlanPick): SettledPick {
+  const { character, snapshot, state } = player;
+  const plan = (character.plans || {})[activeSpec(character, snapshot)] || {};
+  const picks = plannedPicks(Object.assign({}, plan, { [slotKey]: [pick] }));
+  const planned = picks.find(function isInSlot(other) { return other.slotDefinition.key === slotKey; }) as PlannedPick;
+  const owner = { weights: characterWeights(character, snapshot), snapshot: snapshot, character: character, folder: state, usesOtherEnchanters: true };
+  return settledPick(planned, picks, owner);
+}
+
 function plannedFor(player: Player, slotKey: string, pick: PlanPick): PlannedEnchant | null {
-  const offers = enchantOffers(player.snapshot, player.character, player.state);
-  const planned: PlannedPick = { slotDefinition: slotOf(slotKey), pick: pick, item: pickedItem(pick) as Item };
-  const copy = copyOfPick(planned, offers, player.snapshot, player.character, player.state);
-  return plannedEnchant(planned, copy, offers, player.snapshot, player.state);
+  return settledFor(player, slotKey, pick).enchant;
 }
 
 function wayOf(planned: PlannedEnchant | null): string {
@@ -243,11 +249,11 @@ test("a copy that carries one hand's enchant is that hand's, whichever hand it i
 test("a pick without an enchant means your best copy, wherever the other one is", function meansBestCopy() {
   const player = setUp({ bags: { [GLOVES]: 1 }, bank: { [GLOVES]: 1 }, gearCopies: { bags: { [GLOVES]: [copy(0)] }, bank: { [GLOVES]: [copy(AGILITY)] } } });
   const pick: PlanPick = { itemId: GLOVES };
-  const planned: PlannedPick = { slotDefinition: slotOf("HANDS"), pick: pick, item: pickedItem(pick) as Item };
-  const best = copyOfPick(planned, [], player.snapshot, player.character, player.state);
+  const { copy: best, item } = settledFor(player, "HANDS", pick);
   assert.deepEqual([best?.source, best?.item.enchantId], [{ type: "owned", place: "bank" }, AGILITY]);
-  assert.equal(itemOfPick(planned, best), best?.item);
-  assert.equal(itemOfPick(planned, null), planned.item);
+  assert.equal(item, best?.item);
+  const without = settledFor(setUp({}), "HANDS", pick);
+  assert.deepEqual([without.copy, without.item], [null, pickedItem(pick)]);
 });
 
 test("two copies whose enchants suit another hand each go to one hand, never both the same", function sharesOutEnchantedCopies() {
@@ -260,7 +266,7 @@ test("two copies whose enchants suit another hand each go to one hand, never bot
   const pick: PlanPick = { itemId: DAGGER };
   character.plans = { "rogue-combat": { MAIN_HAND: [pick], OFF_HAND: [pick] } };
   function enchantIn(slotKey: string): number | undefined {
-    return copyOfPick({ slotDefinition: slotOf(slotKey), pick: pick, item: pickedItem(pick) as Item }, [], snapshot, character, state)?.item.enchantId;
+    return settledFor({ character: character, snapshot: snapshot, state: state }, slotKey, pick).item.enchantId;
   }
   for (const copies of [[copy(SCOPE_ENCHANT), copy(AGILITY)], [copy(AGILITY), copy(SCOPE_ENCHANT)]]) {
     state.inventory = inventoryOf([inventoryCharacter("Test Hero", inBags(DAGGER, copies, []))]);

@@ -1,25 +1,21 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { activeSpec, pairKeys, slotDefinitionByKey } from "../scoring.ts";
+import { activeSpec, characterWeights, pairKeys } from "../scoring.ts";
 import { sourceCost } from "../source-costs.ts";
-import { countedOffers, enchantOffers, offersLeft } from "../enchant-options.ts";
-import type { EnchantOffer } from "../enchant-options.ts";
-import type { OwnedVariant } from "../enchants.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
-import type { Candidate, Character, CraftSource, EnchantChoice, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
+import type { Candidate, Character, CraftSource, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { reachProblem } from "../upgrades.ts";
 import { redrawBuys } from "./gear-view.ts";
-import { copyOfPick, itemOfPick } from "../plan-copies.ts";
-import { plannedEnchant } from "../plan-enchants.ts";
-import type { PlannedEnchant, PlannedPick } from "../plan-enchants.ts";
+import { settledPick, settledPicks } from "../plan-copies.ts";
+import type { PlanOwner } from "../plan-copies.ts";
+import type { PlannedEnchant } from "../plan-enchants.ts";
+import { addPick, holdsPick, isSamePick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "../plan-picks.ts";
+import type { SpecPlans } from "../plan-picks.ts";
 import { placement } from "../plan-placement.ts";
-import { addPick, holdsPick, isSamePick, pickedItem, prunePlans, setSlotPicks, slotPicks } from "../plan-pruning.ts";
-import type { SpecPlans } from "../plan-pruning.ts";
+import { prunePlans } from "../plan-pruning.ts";
 import type { Placement, PlanKind } from "../plan-placement.ts";
 import { missingReputationText, patternReputationText, reachNote, weaponTrainingText } from "./upgrade-card.ts";
-
-const NO_OFFERS: EnchantOffer[] = [];
 
 export interface PlanEntry {
   key: string;
@@ -146,24 +142,20 @@ export function isPicked(character: Character, slotKey: string, item: Item): boo
   return holdsPick(characterPlan(character), slotOfPick(character, slotKey, item), item);
 }
 
-function waitsForEnchant(pick: PlanPick, item: Item, slotKey: string, character: Character): boolean {
-  const snapshot = snapshotOf(character);
-  const slotDefinition = slotDefinitionByKey(slotKey);
-  if (snapshot === null || slotDefinition === null) {
-    return false;
-  }
-  const planned: PlannedPick = { slotDefinition: slotDefinition, pick: pick, item: item };
-  return finishWith(planned, NO_OFFERS, character, snapshot).enchant !== null;
+export function planOwner(character: Character, snapshot: Snapshot): PlanOwner {
+  return { weights: characterWeights(character, snapshot), snapshot: snapshot, character: character, folder: state, usesOtherEnchanters: state.settings.usesOtherEnchanters };
 }
 
 export function lacksEnchant(character: Character, slotKey: string, candidate: Candidate): boolean {
-  if (!candidate.buy || candidate.buy.enchant === null) {
+  const snapshot = snapshotOf(character);
+  if (snapshot === null || !candidate.buy || candidate.buy.enchant === null) {
     return false;
   }
   const suggestedId = candidate.buy.enchant.enchantId;
   const pickedKey = slotOfPick(character, slotKey, candidate.item);
-  return slotPicks(characterPlan(character), pickedKey).some(function isPickWithoutIt(pick) {
-    return isSamePick(pick, candidate.item) && pick.enchantId !== suggestedId && !waitsForEnchant(pick, candidate.item, pickedKey, character);
+  const picks = plannedPicks(characterPlan(character));
+  return picks.some(function isPickWithoutIt(planned) {
+    return planned.slotDefinition.key === pickedKey && isSamePick(planned.pick, candidate.item) && planned.pick.enchantId !== suggestedId && settledPick(planned, picks, planOwner(character, snapshot)).enchant === null;
   });
 }
 
@@ -377,62 +369,14 @@ function compareGroups(first: SortedGroup, second: SortedGroup): number {
   return first.sortName.localeCompare(second.sortName);
 }
 
-function plannedPicks(plan: Record<string, PlanPick[]>): PlannedPick[] {
-  const planned: PlannedPick[] = [];
-  for (const slotKey of Object.keys(plan)) {
-    const slotDefinition = slotDefinitionByKey(slotKey);
-    for (const pick of slotPicks(plan, slotKey)) {
-      const item = pickedItem(pick);
-      if (slotDefinition !== null && item !== null) {
-        planned.push({ slotDefinition: slotDefinition, pick: pick, item: item });
-      }
-    }
-  }
-  return planned;
-}
-
-function isEnchanted(planned: PlannedPick): boolean {
-  return planned.pick.enchantId !== undefined;
-}
-
-function offersForPicks(planned: PlannedPick[], character: Character, snapshot: Snapshot): EnchantOffer[] {
-  if (!planned.some(isEnchanted)) {
-    return [];
-  }
-  return enchantOffers(snapshot, character, state);
-}
-
-interface PickFinish {
-  copy: OwnedVariant | null;
-  enchant: PlannedEnchant | null;
-}
-
-function finishWith(planned: PlannedPick, offers: EnchantOffer[], character: Character, snapshot: Snapshot): PickFinish {
-  const copy = copyOfPick(planned, offers, snapshot, character, state);
-  return { copy: copy, enchant: plannedEnchant(planned, copy, offers, snapshot, state) };
-}
-
-function easiestFinish(planned: PlannedPick, offers: EnchantOffer[], character: Character, snapshot: Snapshot): PickFinish {
-  const finish = finishWith(planned, countedOffers(offers, state.settings.usesOtherEnchanters), character, snapshot);
-  if (finish.enchant === null || finish.enchant.choice !== null) {
-    return finish;
-  }
-  return finishWith(planned, offers, character, snapshot);
-}
-
 export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[] {
   const groups = new Map<string, SortedGroup>();
   const picks = plannedPicks(characterPlan(character));
-  const allOffers = offersForPicks(picks, character, snapshot);
-  const taken: EnchantChoice[] = [];
-  for (const planned of picks) {
-    const { copy, enchant } = easiestFinish(planned, offersLeft(allOffers, taken), character, snapshot);
-    if (enchant !== null && enchant.choice !== null) {
-      taken.push(enchant.choice);
-    }
+  const owner = planOwner(character, snapshot);
+  for (const { planned, copy, item, enchant } of settledPicks(picks, owner)) {
     const place = placement(planned.pick, planned.item, copy, snapshot, character, state);
     const group = groups.get(place.key) || { key: place.key, title: place.title, order: place.order, sortName: place.sortName, entries: [] };
-    group.entries.push(planEntry(planned.slotDefinition, itemOfPick(planned, copy), place, enchant, character, snapshot));
+    group.entries.push(planEntry(planned.slotDefinition, item, place, enchant, character, snapshot));
     groups.set(place.key, group);
   }
   return Array.from(groups.values()).sort(compareGroups);
@@ -492,7 +436,7 @@ export function gearPlanView(): GearPlanView | null {
 }
 
 export function pruneGearPlan(character: Character, snapshot: Snapshot): string[] {
-  const removedNames = prunePlans(character, snapshot, state);
+  const removedNames = prunePlans(character, snapshot, state, state.settings.usesOtherEnchanters);
   saveSettings();
   return removedNames;
 }

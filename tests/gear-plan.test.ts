@@ -7,7 +7,8 @@ import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, s
 import type { GearCopy, InventoryCharacter } from "../web/src/crafting-plan.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { render } from "../web/src/gear.ts";
-import { pickedItem, prunePlans } from "../web/src/plan-pruning.ts";
+import { pickedItem } from "../web/src/plan-picks.ts";
+import { prunePlans } from "../web/src/plan-pruning.ts";
 import { itemWithSuffix } from "../web/src/scoring.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import type { PlannerState } from "../web/src/state.ts";
@@ -1150,7 +1151,48 @@ test("of the same ring planned twice, each entry names a copy of its own", funct
   snapshot.faction = "Horde";
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 71: 1 }, bank: { 71: 1 }, gearCopies: { bags: { 71: [{ bonusIds: [], enchantId: 0 }] }, bank: { 71: [{ bonusIds: [], enchantId: 0 }] } } })]);
   character.plans = { [CAT]: { FINGER_1: [{ itemId: 71 }], FINGER_2: [{ itemId: 71 }] } };
-  assert.deepEqual(planGroups(character, snapshot)[0].entries.map(function placeOf(entry) { return describeSource(entry.source as ItemSource); }), ["You have it, in your bags", "You have it, in your bank"]);
+  assert.deepEqual(placesInPlan(character, snapshot), ["You have it, in your bags", "You have it, in your bank"]);
+});
+
+function planDaggers(bagEnchantId: number, bankEnchantId: number, mainHand: PlanPick, offHand: PlanPick): ReturnType<typeof resetPlanner> {
+  const dagger = sampleItem({ id: 71, name: "Plain Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", binding: "ON_EQUIP", weapon: { damagePerSecond: 40 } });
+  const page = resetPlanner([dagger]);
+  useStatEnchants();
+  Object.assign(page.snapshot, { faction: "Horde", className: "Rogue", talentSpecs: ["rogue-combat"] });
+  const bagCopy = copyOf([], bagEnchantId);
+  const bankCopy = copyOf([], bankEnchantId);
+  const held: Partial<InventoryCharacter> = { bags: { 71: 1 }, bank: { 71: 1 }, gearCopies: { bags: { 71: [bagCopy] }, bank: { 71: [bankCopy] } }, unboundGear: { bags: {}, bank: { 71: [bankCopy] } } };
+  page.state.inventory = inventoryOf([inventoryCharacter("Test Hero", held), inventoryCharacter("Mira", { professions: [{ name: "Enchanting", recipeIds: [101] }] })]);
+  page.character.plans = { "rogue-combat": { MAIN_HAND: [mainHand], OFF_HAND: [offHand] } };
+  return page;
+}
+
+function placesInPlan(character: Character, snapshot: Snapshot): string[] {
+  return planGroups(character, snapshot).flatMap(entriesOf).map(function placeOf(entry) { return describeSource(entry.source as ItemSource); });
+}
+
+test("without other players' enchanters, two hands that need another enchant still each get their own copy", function sharesCopiesWithoutOthers() {
+  const page = planDaggers(0, 0, { itemId: 71, enchantId: 5 }, { itemId: 71, enchantId: 6 });
+  window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { recipes: { 101: [5, 0], 102: [5, 0], 103: [6, 0] }, fits: [[{ slots: ["WEAPON"] }]] });
+  useRecipes([[101, 10], [102, 1], [103, 1]].map(function recipeOf([id, dust]) {
+    return { id: id, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[DUST, dust]] };
+  }));
+  page.state.tsm = tsmPrices({ prices: { [DUST]: listed(500) } });
+  page.state.settings.usesOtherEnchanters = false;
+  assert.deepEqual(placesInPlan(page.character, page.snapshot), ["You have it, in your bank", "You have it, in your bags"]);
+});
+
+test("the character view and Refresh count your one enchanted copy for one hand, as the plan does", function countsEnchantedCopyOnce() {
+  const { character, snapshot } = planDaggers(5, 0, { itemId: 71 }, { itemId: 71 });
+  assert.deepEqual(planGroups(character, snapshot).flatMap(entriesOf).map(function enchantOf(entry) { return entry.item.enchantId; }), [5, undefined]);
+  function shownEnchant(slotKey: string): number | undefined {
+    return paperDollSlotView(slotOf(slotKey), snapshot, character, null).ghost?.enchantId;
+  }
+  assert.deepEqual([shownEnchant("MAIN_HAND"), shownEnchant("OFF_HAND")], [5, undefined]);
+  const worn = sampleItem({ id: 72, name: "Old Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40 }, stats: { AGILITY: 1 } });
+  snapshot.equipment = { MAIN_HAND: worn, OFF_HAND: worn };
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Dagger"]);
+  assert.deepEqual(Object.keys(characterPlan(character)), ["MAIN_HAND"]);
 });
 
 test("Refresh drops a pick to buy once you wear it, and keeps it to buy when it moves to the ring it beats", function prunesPicksToBuy() {
@@ -1257,11 +1299,12 @@ test("one kit you have goes on one item of the plan; the next is bought", functi
   const kitEnchant = 8;
   const boots = sampleItem({ id: 71, name: "Trail Boots", slot: "FEET" });
   const pants = sampleItem({ id: 72, name: "Trail Pants", slot: "LEGS" });
-  const page = resetPlanner([boots, pants]);
+  const dagger = sampleItem({ id: 73, name: "Trail Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger" });
+  const page = resetPlanner([boots, pants, dagger]);
   page.snapshot.faction = "Horde";
   window.FOREVER_CRAFTING_ITEMS = { [kit]: { name: "Sturdy Kit", quality: "COMMON", icon: null } };
-  window.FOREVER_ENCHANTS = { effects: { [kitEnchant]: { text: "Agility +4", stats: { AGILITY: 4 } } }, recipes: {}, items: { [kit]: { enchant: kitEnchant, fits: 0, requiredLevel: 0 } }, fits: [[{ slots: ["FEET", "LEGS"] }]] };
-  page.state.tsm = tsmPrices({ prices: { 71: listed(1000), 72: listed(1000), [kit]: listed(300) } });
+  window.FOREVER_ENCHANTS = { effects: { [kitEnchant]: { text: "Agility +4", stats: { AGILITY: 4 } } }, recipes: {}, items: { [kit]: { enchant: kitEnchant, fits: 0, requiredLevel: 0 } }, fits: [[{ slots: ["FEET", "LEGS", "WEAPON"] }]] };
+  page.state.tsm = tsmPrices({ prices: { 71: listed(1000), 72: listed(1000), 73: listed(1000), [kit]: listed(300) } });
   page.character.plans = { [CAT]: { FEET: [{ itemId: 71, enchantId: kitEnchant }], LEGS: [{ itemId: 72, enchantId: kitEnchant }] } };
   function kitLines(count: number): (string | null)[] {
     page.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { [kit]: count } })]);
@@ -1274,6 +1317,8 @@ test("one kit you have goes on one item of the plan; the next is bought", functi
   assert.deepEqual(kitLines(1), [own, bought].sort());
   assert.equal(planCost(planGroups(page.character, page.snapshot), page.snapshot)?.total, 2300);
   assert.deepEqual(kitLines(0), [bought, bought]);
+  page.character.plans = { [CAT]: { MAIN_HAND: [{ itemId: 73, enchantId: kitEnchant }], OFF_HAND: [{ itemId: 73, enchantId: kitEnchant }] } };
+  assert.deepEqual(kitLines(1), [own, bought].sort(), "the same weapon in both hands");
 });
 
 test("your own copy picked in the list of all upgrades gets the enchant Buy and enchant suggests, down to the plan's total", function givesOwnedCopyItsEnchant() {
@@ -1338,8 +1383,8 @@ test("after a respec, the old spec's plan keeps the picks its talents made bette
   const { character, snapshot, state } = resetPlanner([wornBoots, cleverBoots]);
   Object.assign(snapshot, { className: "Shaman", level: 50, equipment: { FEET: wornBoots }, talentSpecs: ["shaman-elemental"], talentPoints: [{ Elemental: 41 }] });
   character.plans = { "shaman-enhancement": { FEET: [{ itemId: 962 }] } };
-  assert.deepEqual(prunePlans(character, snapshot, state), []);
+  assert.deepEqual(prunePlans(character, snapshot, state, true), []);
   assert.deepEqual(character.plans["shaman-enhancement"], { FEET: [{ itemId: 962 }] });
   Object.assign(snapshot, { talentSpecs: ["shaman-enhancement"], talentPoints: [{ Enhancement: 5 }] });
-  assert.deepEqual(prunePlans(character, snapshot, state), [cleverBoots.name]);
+  assert.deepEqual(prunePlans(character, snapshot, state, true), [cleverBoots.name]);
 });
