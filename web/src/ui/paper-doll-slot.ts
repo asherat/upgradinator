@@ -1,9 +1,9 @@
 import "../legacy.ts";
-import { mainHandSwing } from "../scoring.ts";
+import { characterWeights, mainHandSwing } from "../scoring.ts";
 import type { Candidate, Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
 import { characterPlan } from "./gear-plan.ts";
 import { showsBuys } from "./gear-view.ts";
-import { pickedItem, slotPicks } from "../plan-pruning.ts";
+import { pickAsOwned, slotPicks } from "../plan-pruning.ts";
 import { comparisonTooltip, itemTooltip, slotGainBadge } from "./upgrade-card.ts";
 import { hasOffPathRow } from "./upgrade-rows.ts";
 import type { Tooltip } from "./tooltip.ts";
@@ -33,12 +33,12 @@ function equippedSlotTooltip(slotDefinition: SlotDefinition, snapshot: Snapshot,
   return itemTooltip(equipped, slotDefinition.label, mainHandSwing(snapshot));
 }
 
-function firstPickedItem(character: Character, slotKey: string): Item | null {
+function firstPickedItem(character: Character, snapshot: Snapshot, slotKey: string): Item | null {
   const picks = slotPicks(characterPlan(character), slotKey);
   if (picks.length === 0) {
     return null;
   }
-  return pickedItem(picks[0]);
+  return pickAsOwned(picks[0], slotKey, { weights: characterWeights(character, snapshot), snapshot: snapshot, character: character, folder: state });
 }
 
 function bestLabel(best: Candidate): string {
@@ -115,7 +115,7 @@ function slotAriaLabel(slotLabel: string, equipped: Item | null, best: string, p
 
 export function paperDollSlotView(slotDefinition: SlotDefinition, snapshot: Snapshot, character: Character, options: UpgradeOptions | null): PaperDollSlotView {
   const equipped = snapshot.equipment[slotDefinition.key] || null;
-  const picked = firstPickedItem(character, slotDefinition.key);
+  const picked = firstPickedItem(character, snapshot, slotDefinition.key);
   const badge = slotBadgeText(options, character);
   return {
     classes: "slot slot-" + slotDefinition.column,

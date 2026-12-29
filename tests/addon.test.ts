@@ -401,6 +401,19 @@ test("mail a character sent counts in the receiver's mailbox until the receiver 
   assert.deepEqual(inventory.characters["Other Hero"].mail, { 2589: 21, 2592: 3 });
 });
 
+test("gear on its way by mail keeps its suffix and enchant, next to a copy already in the mailbox", function mailedGearKeepsItsLinks() {
+  resetPlanner();
+  const plain = "\"|cnIQ2:|Hitem:7431::::::::24:1484::1:1:12757:::::|h[Pants]|h|r\",";
+  const enchanted = "\"|cnIQ2:|Hitem:7431:15:::::::24:1484::1:1:12757:::::|h[Pants]|h|r\",";
+  const sender = heroRecord("Test", "true");
+  sender.splice(sender.length - 1, 0, "[\"bags\"] = {", "},", "[\"sentMail\"] = {", "{", "[\"to\"] = \"Other\",", "[\"at\"] = 1795956300,", "[\"items\"] = {", "[7431] = 1,", "},", "[\"links\"] = {", "[7431] = {", enchanted, "},", "},", "},", "},");
+  const receiver = heroRecord("Other", "true");
+  receiver.splice(receiver.length - 1, 0, "[\"mail\"] = {", "[7431] = 1,", "},", "[\"mailLinks\"] = {", "[7431] = {", plain, "},", "},", "[\"mailReadAt\"] = 1795956200,");
+  const holder = addonInventory(parseAddonSave(savedFile([sender, receiver])))?.characters["Other Hero"];
+  assert.deepEqual(holder?.mail, { 7431: 2 });
+  assert.deepEqual(holder?.gearCopies?.mail, { 7431: [{ bonusIds: [12757], enchantId: 0 }, { bonusIds: [12757], enchantId: 15 }] });
+});
+
 test("mail on its way counts for its receiver whatever capitals the name was typed with", function mailToLowerCaseName() {
   resetPlanner();
   const sender = heroRecord("Test", "true");

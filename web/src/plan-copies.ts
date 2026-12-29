@@ -6,8 +6,8 @@ import { itemById } from "./item-catalog.ts";
 import { plannedEnchant } from "./plan-enchants.ts";
 import type { PlannedPick } from "./plan-enchants.ts";
 import { isSamePick, slotPicks } from "./plan-pruning.ts";
-import { activeSpec, pairKeys, slotDefinitionByKey } from "./scoring.ts";
-import type { Character, FolderData, Item, PlanPick, SlotDefinition, Snapshot } from "./types.ts";
+import { activeSpec, characterWeights, itemScore, pairKeys, slotDefinitionByKey } from "./scoring.ts";
+import type { Character, FolderData, Item, SlotDefinition, Snapshot } from "./types.ts";
 
 const HANDS = ["MAIN_HAND", "OFF_HAND"];
 
@@ -15,13 +15,20 @@ type Division = (OwnedVariant | null)[];
 
 type Effort = number[];
 
-function copiesOfPick(pick: PlanPick, snapshot: Snapshot, character: Character, folder: FolderData): OwnedVariant[] {
+function copiesOfPick(planned: PlannedPick, snapshot: Snapshot, character: Character, folder: FolderData): OwnedVariant[] {
+  const pick = planned.pick;
   const item = itemById(pick.itemId);
   if (item === null) {
     return [];
   }
+  const weights = characterWeights(character, snapshot);
+  function scoreOf(copy: OwnedVariant): number {
+    return itemScore(copy.item, weights, planned.slotDefinition.key);
+  }
   return ownedVariants(item, snapshot, character, folder).filter(function isPicked(copy) {
     return !pick.suffixName || isSamePick(pick, copy.item);
+  }).sort(function bestFirst(first, second) {
+    return scoreOf(second) - scoreOf(first);
   });
 }
 
@@ -89,15 +96,22 @@ export function copyOfPick(planned: PlannedPick, offers: EnchantOffer[], snapsho
     const pick = picks[position];
     const needed = plannedEnchant(pick, copy, offers, snapshot, folder);
     if (needed === null) {
-      return [0, 0, 0, 0, Number(copy?.item.enchantId !== pick.pick.enchantId)];
+      return [0, 0, 0, 0];
     }
-    return [1, Number(needed.choice === null), needed.choice?.cost || 0, Number(isMadeByOthers(needed.choice)), 0];
+    return [1, Number(needed.choice === null), needed.choice?.cost || 0, Number(isMadeByOthers(needed.choice))];
   }
   function compareDivisions(first: Division, second: Division): number {
     const firstEfforts = first.map(effortWith);
     const secondEfforts = second.map(effortWith);
     return compareEfforts(firstEfforts.reduce(addEfforts), secondEfforts.reduce(addEfforts)) || compareEfforts(firstEfforts[0], secondEfforts[0]);
   }
-  const [easiest] = divisionsOver(picks.length, copiesOfPick(planned.pick, snapshot, character, folder)).sort(compareDivisions);
+  const [easiest] = divisionsOver(picks.length, copiesOfPick(picks[0], snapshot, character, folder)).sort(compareDivisions);
   return easiest[picks.indexOf(planned)];
+}
+
+export function itemOfPick(planned: PlannedPick, copy: OwnedVariant | null): Item {
+  if (copy === null || planned.pick.enchantId !== undefined || !isSamePick(planned.pick, copy.item)) {
+    return planned.item;
+  }
+  return copy.item;
 }

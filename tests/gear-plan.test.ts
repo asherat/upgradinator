@@ -13,6 +13,7 @@ import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { addBestUpgrades, canUndoEmptyPlan, characterPlan, emptiedPlan, emptyPlan, isPicked, planCost, planGroups, plannedItemsBySlot, pruneGearPlan, removePick, toggleBuy, togglePick, undoEmptyPlan } from "../web/src/ui/gear-plan.ts";
 import type { PlanEntry, PlanGroup } from "../web/src/ui/gear-plan.ts";
+import { paperDollSlotView } from "../web/src/ui/paper-doll-slot.ts";
 import { buyListView, buyRowPickView } from "../web/src/ui/buy-list.ts";
 import type { BuyCandidate } from "../web/src/ui/buy-list.ts";
 import { planEntryView } from "../web/src/ui/plan-entry.ts";
@@ -405,6 +406,11 @@ function buyCandidate(item: Item, details: Partial<BuyDetails>): Candidate {
   return candidateOf(item, { gain: 1, buy: buy });
 }
 
+function pickToEnchant(slotKey: string, item: Item, enchantId: number): void {
+  const enchant: EnchantChoice = { enchantId: enchantId, isKit: false, name: "", maker: { kind: "self" }, cost: 0, materials: [] };
+  toggleBuy(slotKey, buyCandidate(withEnchant(item, enchantId), { enchant: enchant }));
+}
+
 function useStatEnchants(): void {
   window.FOREVER_ENCHANTS = { effects: { 5: { text: "Agility +7", stats: { AGILITY: 7 } }, 6: { text: "Agility +3", stats: { AGILITY: 3 } } }, recipes: {}, items: {}, fits: [] };
 }
@@ -416,8 +422,8 @@ test("a pick remembers its suffix and the enchant it's meant to get, and is the 
   const { character } = resetPlanner([cloak, belt]);
   useStatEnchants();
   const tigerCloak = itemWithSuffix(cloak, tigerSuffix);
-  togglePick("BACK", withEnchant(tigerCloak, 5));
-  togglePick("WAIST", withEnchant(belt, 5));
+  pickToEnchant("BACK", tigerCloak, 5);
+  pickToEnchant("WAIST", belt, 5);
   assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 3, suffixName: "of the Tiger", enchantId: 5 }], WAIST: [{ itemId: 5, enchantId: 5 }] });
   assert.equal(isPicked(character, "BACK", tigerCloak), true);
   assert.equal(isPicked(character, "BACK", withEnchant(tigerCloak, 6)), true);
@@ -426,6 +432,45 @@ test("a pick remembers its suffix and the enchant it's meant to get, and is the 
   assert.deepEqual(characterPlan(character), {});
   togglePick("WAIST", belt);
   assert.deepEqual(characterPlan(character), { WAIST: [{ itemId: 5 }] });
+});
+
+test("a pick doesn't remember the enchant your copy already has, so a better one put on later is fine", function forgetsOwnEnchant() {
+  const belt = sampleItem({ id: 5, name: "Plain Belt", slot: "WAIST", stats: { AGILITY: 5 } });
+  const { character, snapshot, state } = resetPlanner([belt]);
+  useStatEnchants();
+  snapshot.faction = "Horde";
+  function holdBelt(enchantId: number): void {
+    state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 5: 1 }, gearCopies: { bags: { 5: [{ bonusIds: [], enchantId: enchantId }] } } })]);
+    forgetAllEntries();
+  }
+  function entry(): PlanEntry {
+    return planGroups(character, snapshot)[0].entries[0];
+  }
+  holdBelt(6);
+  togglePick("WAIST", withEnchant(belt, 6));
+  assert.deepEqual(characterPlan(character), { WAIST: [{ itemId: 5 }] });
+  assert.deepEqual([entry().kind, entry().enchant, entry().item.enchantId], ["owned", null, 6]);
+  holdBelt(5);
+  assert.deepEqual([entry().kind, entry().enchant, entry().item.enchantId], ["owned", null, 5]);
+  toggleBuy("WAIST", buyCandidate(withEnchant(belt, 5), YOURS));
+  assert.deepEqual(characterPlan(character), {}, "a row of Buy and enchant that suggests no enchant is the same pick");
+  toggleBuy("WAIST", buyCandidate(withEnchant(belt, 5), YOURS));
+  assert.deepEqual(characterPlan(character), { WAIST: [{ itemId: 5 }] });
+});
+
+test("Refresh keeps a pick that beats the worn item only with the enchant your copy has", function keepsPickForOwnEnchant() {
+  const belt = sampleItem({ id: 5, name: "Plain Belt", slot: "WAIST", stats: { AGILITY: 10 } });
+  const { character, snapshot, state } = resetPlanner([belt]);
+  useStatEnchants();
+  snapshot.faction = "Horde";
+  snapshot.equipment.WAIST = sampleItem({ id: 6, name: "Old Belt", slot: "WAIST", stats: { AGILITY: 12 } });
+  character.plans = { [CAT]: { WAIST: [{ itemId: 5 }] } };
+  state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 5: 1 }, gearCopies: { bags: { 5: [{ bonusIds: [], enchantId: 5 }] } } })]);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  assert.equal(paperDollSlotView(slotOf("WAIST"), snapshot, character, null).upgrade?.tooltip.lines.some(function saysGain(line) { return line.text === "+17 Agility (+5)"; }), true);
+  state.inventory = null;
+  forgetAllEntries();
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Belt"]);
 });
 
 test("a pick stands for the item with its enchant, and a bare one for the item itself", function picksEnchantedItem() {
@@ -446,7 +491,7 @@ test("Refresh keeps a pick that beats the worn item only with its enchant, and d
   useStatEnchants();
   const wornBelt = sampleItem({ id: 6, name: "Old Belt", slot: "WAIST", stats: { AGILITY: 12 } });
   snapshot.equipment.WAIST = wornBelt;
-  togglePick("WAIST", withEnchant(belt, 5));
+  pickToEnchant("WAIST", belt, 5);
   assert.deepEqual(pruneGearPlan(character, snapshot), []);
   assert.deepEqual(characterPlan(character), { WAIST: [{ itemId: 5, enchantId: 5 }] });
   snapshot.equipment.WAIST = withEnchant(wornBelt, 5);
@@ -500,8 +545,7 @@ test("Refresh drops a planned trinket of a group you can wear only one of once a
 test("Refresh drops a ring moved to the other slot when that slot already plans the same ring", function dropsMovedDuplicate() {
   const ring = sampleItem({ id: 79, name: "Twin Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot } = resetPlanner([ring]);
-  togglePick("FINGER_1", ring);
-  togglePick("FINGER_2", ring);
+  character.plans = { [CAT]: { FINGER_1: [{ itemId: 79 }], FINGER_2: [{ itemId: 79 }] } };
   snapshot.equipment.FINGER_1 = sampleItem({ id: 80, name: "Strong Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 20 } });
   snapshot.equipment.FINGER_2 = sampleItem({ id: 81, name: "Weak Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 2 } });
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Ring"]);
@@ -723,7 +767,7 @@ test("a pick's enchant shows its maker and counts in the total until your own co
   state.tsm = tsmPrices({ prices: { 70: listed(49900), [DUST]: listed(500) } });
   const alt = inventoryCharacter("Mira", { professions: [{ name: "Enchanting", recipeIds: [CLOAK_RECIPE] }] });
   state.inventory = inventoryOf([alt]);
-  togglePick("BACK", withEnchant(cloak, CLOAK_ENCHANT));
+  pickToEnchant("BACK", cloak, CLOAK_ENCHANT);
   function shown(): PlanEntry {
     forgetAllEntries();
     return planGroups(character, snapshot)[0].entries[0];
@@ -743,7 +787,7 @@ test("a pick whose enchant can't be priced now still names it, and one without a
   const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth" });
   const { character, snapshot } = resetPlanner([cloak]);
   useCloakEnchant();
-  togglePick("BACK", withEnchant(cloak, CLOAK_ENCHANT));
+  pickToEnchant("BACK", cloak, CLOAK_ENCHANT);
   assert.deepEqual(enchantBrief(planGroups(character, snapshot)[0].entries[0]), ["+ Agility +7", null]);
   togglePick("BACK", cloak);
   togglePick("BACK", cloak);
@@ -759,9 +803,9 @@ test("filling the plan from the buy list skips the gear you already wear", funct
   const belt = sampleItem({ id: 71, name: "Plain Belt", slot: "WAIST" });
   const { character, state } = resetPlanner([cloak, belt]);
   useCloakEnchant();
-  state.upgradeOptions = [buyOptionsOf("WAIST", belt, true), buyOptionsOf("BACK", withEnchant(cloak, CLOAK_ENCHANT), false)];
+  state.upgradeOptions = [buyOptionsOf("WAIST", belt, true), buyOptionsOf("BACK", cloak, false)];
   addBestUpgrades();
-  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 70, enchantId: CLOAK_ENCHANT }] });
+  assert.deepEqual(characterPlan(character), { BACK: [{ itemId: 70 }] });
 });
 
 test("a change to the plan ranks the buy list again, which counts your picks, and not the list of all upgrades", function rerankOnPick() {
@@ -1084,6 +1128,22 @@ test("a random-suffix pick is one you have only once a copy has its suffix, or w
   assert.equal(ownedPlace({ toBuy: true, suffixName: TIGER.name }, heldBy({ bags: { 3: 1 } })), "You have it, in your bags", "no link is saved");
 });
 
+test("a ring picked for one finger is picked when a list shows it for the other one, and a second click takes it out", function followsRingToOtherFinger() {
+  const ring = sampleItem({ id: 71, name: "Plain Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
+  const { character, state } = resetPlanner([ring]);
+  const candidate = buyCandidate(ring, FOR_SALE);
+  toggleBuy("FINGER_1", candidate);
+  assert.equal(isPicked(character, "FINGER_2", ring), true);
+  state.upgradeOptions = [Object.assign(optionsOf("FINGER_2", ring, null), { best: candidate })];
+  addBestUpgrades();
+  assert.deepEqual(characterPlan(character), { FINGER_1: [{ itemId: 71, toBuy: true }] });
+  toggleBuy("FINGER_2", candidate);
+  assert.deepEqual(characterPlan(character), {});
+  togglePick("FINGER_2", ring);
+  togglePick("FINGER_1", ring);
+  assert.deepEqual(characterPlan(character), {});
+});
+
 test("of the same ring planned twice, each entry names a copy of its own", function namesBothRings() {
   const ring = sampleItem({ id: 71, name: "Plain Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot, state } = resetPlanner([ring]);
@@ -1239,6 +1299,26 @@ test("your own copy picked in the list of all upgrades gets the enchant Buy and 
   chooseGearList("upgrades");
 });
 
+test("without other players' enchanters the plan names your own enchanter, also when a cheaper recipe of someone else gives the same", function namesOwnEnchanterFirst() {
+  const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", binding: "ON_EQUIP", stats: { AGILITY: 20 } });
+  const page = openBuyList(cloak, []);
+  const cheapRecipe = 102;
+  useRecipes([{ id: CLOAK_RECIPE, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[DUST, 2]] }, { id: cheapRecipe, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[DUST, 1]] }]);
+  (window.FOREVER_ENCHANTS as EnchantData).recipes[cheapRecipe] = [CLOAK_ENCHANT, 0];
+  pickToEnchant("BACK", cloak, CLOAK_ENCHANT);
+  function enchantLine(): [string, number | null] | null {
+    forgetAllEntries();
+    return enchantBrief(planGroups(page.character, page.snapshot)[0].entries[0]);
+  }
+  assert.deepEqual(enchantLine(), ["+ Agility +7, by another enchanter: ", 500]);
+  page.state.settings.usesOtherEnchanters = false;
+  assert.deepEqual(enchantLine(), ["+ Agility +7, by Mira: ", 1000]);
+  page.state.inventory = inventoryOf([inventoryCharacter("Mira", { money: 100000 })]);
+  assert.deepEqual(enchantLine(), ["+ Agility +7, by another enchanter: ", 500], "an enchant only others make keeps its price");
+  page.state.settings.usesOtherEnchanters = true;
+  chooseGearList("upgrades");
+});
+
 test("giving a planned item its enchant ranks the buy list again", function rerankOnEnchant() {
   const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", stats: { AGILITY: 20 } });
   openBuyList(cloak, []);
@@ -1255,11 +1335,11 @@ test("giving a planned item its enchant ranks the buy list again", function rera
 test("after a respec, the old spec's plan keeps the picks its talents made better", function keepsPicksOfOldSpec() {
   const wornBoots = sampleItem({ id: 961, slot: "FEET", stats: { STRENGTH: 6 } });
   const cleverBoots = sampleItem({ id: 962, slot: "FEET", stats: { INTELLECT: 12 } });
-  const { character, snapshot } = resetPlanner([wornBoots, cleverBoots]);
+  const { character, snapshot, state } = resetPlanner([wornBoots, cleverBoots]);
   Object.assign(snapshot, { className: "Shaman", level: 50, equipment: { FEET: wornBoots }, talentSpecs: ["shaman-elemental"], talentPoints: [{ Elemental: 41 }] });
   character.plans = { "shaman-enhancement": { FEET: [{ itemId: 962 }] } };
-  assert.deepEqual(prunePlans(character, snapshot), []);
+  assert.deepEqual(prunePlans(character, snapshot, state), []);
   assert.deepEqual(character.plans["shaman-enhancement"], { FEET: [{ itemId: 962 }] });
   Object.assign(snapshot, { talentSpecs: ["shaman-enhancement"], talentPoints: [{ Enhancement: 5 }] });
-  assert.deepEqual(prunePlans(character, snapshot), [cleverBoots.name]);
+  assert.deepEqual(prunePlans(character, snapshot, state), [cleverBoots.name]);
 });

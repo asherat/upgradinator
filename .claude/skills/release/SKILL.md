@@ -19,7 +19,7 @@ git tag --merged origin/main --list "v*" --sort=-v:refname | head -1
 
 When `main` and `develop` hold the same files, nothing waits: say so and stop. The second line lists the waiting features. The third lists hotfixes (a data refresh or addon update) whose merge into `develop` conflicted; step 3 merges them.
 
-From the last `vA.B.C`: **patch** (`A.B.C+1`) when what waits is fixes, tools, docs and data; **minor** (`A.B+1.0`) when any of it is a feature players can see. **Never 1.0.0, or any major bump, without the user's explicit OK** in this conversation. `addon-v*` and `refresh-*` tags never count.
+From the last `vA.B.C`: **patch** (`A.B.C+1`) when what waits is fixes, tools, docs and data; **minor** (`A.B+1.0`) when any of it is a feature players can see. **Never a major bump without the user's explicit OK** in this conversation. `addon-v*` and `refresh-*` tags never count.
 
 ## 2. Take the release lock
 
@@ -77,7 +77,7 @@ V=X.Y.Z; git switch --no-track -c "release/$V" refs/heads/develop
    - nothing under `web/`: neither.
 
    Every difference must be one a change in the release meant to make; anything else is a bug to fix here. A layout change also gets one look in the browser.
-4. From 1.0 on, add the entry at the top of `CHANGELOG.md`: `## vX.Y.Z — YYYY-MM-DD` and a line per change players notice.
+4. Add the entry at the top of `CHANGELOG.md`: `## vX.Y.Z — YYYY-MM-DD` and a line per change players notice.
 
 Commit every fix on `release/$V`, and run the checks it touches again.
 

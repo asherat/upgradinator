@@ -406,6 +406,22 @@ test("a ring to buy goes in the finger with the weaker ring, and must beat that 
   assert.deepEqual(rowsIn(player, FINGER_SLOTS), []);
 });
 
+test("a second new ring must beat the stronger ring you wear, once the first one took the weaker one's finger", function measuresAgainstStrongerRing() {
+  const player = playerAt(20, [ring(120, 1, 20), ring(104, 2, 20)]);
+  player.snapshot.equipment.FINGER_1 = wornRing(8, 100);
+  player.snapshot.equipment.FINGER_2 = wornRing(9, 50);
+  assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 20 to 60: Item 1, +70"]);
+  window.FOREVER_ITEMS = [gear(1, 20, 120, RING), gear(2, 20, 110, RING)];
+  assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 20 to 60: Item 1, +70", "FINGER_1 20 to 60: Item 2, +10"]);
+});
+
+test("a ring that doesn't beat the stronger one makes room for a better one that does", function plansAgainWithoutWeakRing() {
+  const player = playerAt(52, [ring(120, 1, 20), ring(104, 2, 20), forSale(3, 20, 106, 3 * GOLD, RING)]);
+  player.snapshot.equipment.FINGER_1 = wornRing(8, 100);
+  player.snapshot.equipment.FINGER_2 = wornRing(9, 50);
+  assert.deepEqual(rowsIn(player, FINGER_SLOTS), ["FINGER_2 52 to 60: Item 1, +70", "FINGER_1 52 to 60: Item 3, +6"]);
+});
+
 test("a new enchant on a ring you wear stays on its own finger", function enchantsBothRings() {
   const player = playerAt(20, []);
   offerOneEnchant(player, 20, 1, "FINGER");
@@ -516,6 +532,21 @@ test("a pair is weighed against the two-hander you wear with its new enchant", f
   assert.deepEqual(rowsIn(player, HAND_SLOTS), ["MAIN_HAND 20 to 60: Item 9 + Attack Power +18, +18"], "97.9 against 98");
   window.FOREVER_ITEMS = [gear(1, 20, 60, ONE_HANDER), gear(2, 20, 38.1, OFF_HAND_ITEM)];
   assert.deepEqual(rowsIn(player, HAND_SLOTS), ["MAIN_HAND 20 to 60: Item 1, +18.1", "OFF_HAND 20 to 60: Item 2, +18.1"]);
+});
+
+test("behind a two-hander an off hand is never bought without a one-hander", function needsMainHandForPair() {
+  const orb = forSale(2, 20, 200, SILVER, OFF_HAND_ITEM);
+  const player = playerAt(20, [orb]);
+  player.snapshot.equipment.MAIN_HAND = gear(9, 10, 50, TWO_HANDER);
+  assert.deepEqual(rowsIn(player, HAND_SLOTS), []);
+  window.FOREVER_ITEMS = [orb.item, gear(1, 20, 5, ONE_HANDER)];
+  if (player.state.tsm !== null) {
+    player.state.tsm.prices[1] = listed(SILVER);
+  }
+  assert.equal(rowsIn(player, HAND_SLOTS).length, 2);
+  player.snapshot.equipment = {};
+  window.FOREVER_ITEMS = [orb.item];
+  assert.deepEqual(rowsIn(player, HAND_SLOTS), ["OFF_HAND 20 to 60: Item 2, +200"], "with empty hands it's fine by itself");
 });
 
 test("a two-hander to buy is weighed against both hands together", function weighsTwoHanderAgainstPair() {
@@ -631,6 +662,28 @@ function setUpVendorPick(): Player {
   sellAtVendor(player, [2]);
   return player;
 }
+
+test("a wand bought for its damage lasts to level 21 when questing, as casters stop using it then", function endsWandDamage() {
+  const wand: Partial<Item> = { slot: "RANGEDRIGHT", itemClass: "Weapon", itemSubclass: "Wand", weapon: weaponOf(20) };
+  const player = playerAt(14, [forSale(1, 14, 0, SILVER, wand)]);
+  Object.assign(player.snapshot, { className: "Mage", talentSpecs: ["mage-frost"] });
+  assert.deepEqual(rowsFor(player, "RANGED"), ["14 to 21: Item 1"]);
+  player.snapshot.level = 19;
+  assert.deepEqual(rowsFor(player, "RANGED"), [], "2 levels are too few");
+  Object.assign(player.snapshot, { className: "Hunter", talentSpecs: ["hunter-marksmanship"], level: 14 });
+  window.FOREVER_ITEMS = [gear(1, 14, 0, Object.assign({}, wand, { itemSubclass: "Bow" }))];
+  assert.deepEqual(rowsFor(player, "RANGED"), ["14 to 60: Item 1"], "a hunter's bow counts at every level");
+});
+
+test("an assassination rogue wears other weapons to level 40, and daggers from then on", function endsOtherWeapons() {
+  const player = playerAt(36, [weaponForSale(mace(1, 36, 60)), weaponForSale(Object.assign(mace(2, 36, 40), { itemSubclass: "Dagger" }))]);
+  Object.assign(player.snapshot, { className: "Rogue", talentSpecs: ["rogue-assassination"] });
+  assert.deepEqual(rowsFor(player, "MAIN_HAND"), ["36 to 40: Item 1", "40 to 60: Item 2"]);
+  player.snapshot.level = 38;
+  assert.deepEqual(rowsFor(player, "MAIN_HAND"), ["38 to 60: Item 2"], "2 levels are too few");
+  player.snapshot.talentSpecs = ["rogue-combat"];
+  assert.deepEqual(rowsFor(player, "MAIN_HAND"), ["38 to 60: Item 1"]);
+});
 
 test("a pick in the plan replaces an item from the level it can be had, without being listed when it isn't for sale", function countsPlannedPick() {
   const player = setUpVendorPick();

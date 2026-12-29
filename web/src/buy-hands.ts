@@ -45,12 +45,16 @@ function handOf(outfits: Outfit[], level: number): Hand {
   return { onTime: stretchesOf(choices), atAnyLevel: stretchesAtAnyLevel(choices) };
 }
 
-function canStartPair(search: SlotSearch, from: number, firsts: AnyStretch[]): boolean {
+function canStartPair(search: SlotSearch, from: number, main: AnyStretch[], off: AnyStretch[]): boolean {
+  const firsts = main.concat(off);
   const startsOnTime = firsts.some(function isNew(first) {
     return startsAt(first.choice, from);
   });
   if (!startsOnTime || !wearsTwoHander(search.snapshot)) {
     return startsOnTime;
+  }
+  if (dressedAmong(main).length === 0) {
+    return false;
   }
   let value = 0;
   let leastGain = 0;
@@ -78,7 +82,7 @@ function pairSpans(search: SlotSearch, mainHand: Hand, offHand: Hand): SpanFinde
     const offStart = bestStart(offPlan, from, offHand.atAnyLevel);
     const main = spansStartingWith(mainPlan, mainStart);
     const off = spansStartingWith(offPlan, offStart);
-    if (!canStartPair(search, from, [...main.slice(0, 1), ...off.slice(0, 1)])) {
+    if (!canStartPair(search, from, main.slice(0, 1), off.slice(0, 1))) {
       return null;
     }
     return { isPair: true, from: from, until: until, worth: worthOfStart(mainPlan, mainStart) + worthOfStart(offPlan, offStart), main: main, off: off };

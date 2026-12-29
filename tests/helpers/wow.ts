@@ -192,6 +192,14 @@ function GetSendMailItem(index)
   return nil
 end
 
+function GetSendMailItemLink(index)
+  local item = player.sendSlots[index]
+  if item then
+    return item.link
+  end
+  return nil
+end
+
 recipeScans = 0
 NUM_BAG_SLOTS = 4
 NUM_BANKBAGSLOTS = 6

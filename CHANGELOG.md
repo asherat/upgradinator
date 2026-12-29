@@ -2,12 +2,24 @@
 
 Versions follow `vX.Y.Z` tags on `main`; the live site shows the current version in its header.
 
-## Before 1.0
+## v1.0.0 — 2026-12-29
 
-Upgradinator hasn't reached 1.0 yet, so its versions aren't listed one by one here; each one is a git tag. What it does so far:
+The first full release. What Upgradinator does:
 
 - **Gear:** upgrades for every slot that you can get on your leveling path and within your budget, with stat weights from the Forever simulator and item effects counted, and a gear plan for each spec grouped by where to get each pick.
+- **Buy and enchant:** what to buy on the auction house and which enchant, armor kit or scope to put on it, planned level by level up to 60 so you spend little.
 - **Leveling path:** zone suggestions for your level and faction, with gaps between zones filled and finished zones dropped.
 - **Professions:** "Sell to vendors" and "Use the auction house" plans to any skill, as a checklist per trainer rank, using your characters' materials, today's auction house prices and the money back for what you make.
 - **Crafting:** every material of a craft, with what to buy, craft or take from your characters.
 - The Upgradinator addon saves your characters; Questie and TradeSkillMaster are read from your WoW folder. Game data is refreshed twice a month.
+
+New since the last version, with addon 1.0.0:
+
+- An enchant or armor kit you put on gear you're wearing is saved at once, so the planner stops asking for it after your next /reload.
+- Gear on its way by mail to another of your characters keeps its enchant and suffix.
+- Two copies of the same weapon count as two, each with its own enchant or suffix, so each hand can get one.
+- Gear that stops counting at some level, such as a wand for a leveling caster, is no longer planned past it.
+
+## Before 1.0
+
+Versions before 1.0 aren't listed here; each one is a git tag.

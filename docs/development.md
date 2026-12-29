@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-Code conventions and the architecture are in [CLAUDE.md](../CLAUDE.md), the design decisions and every data step in [docs/decisions/](decisions/); release notes will be in [CHANGELOG.md](../CHANGELOG.md) from 1.0 on.
+Code conventions and the architecture are in [CLAUDE.md](../CLAUDE.md), the design decisions and every data step in [docs/decisions/](decisions/); release notes are in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Running it locally
 
@@ -33,7 +33,7 @@ Three tools read your real WoW folder (`<WoW folder>` is the `_forever_` folder)
 
 Claude Code runs them through the project skills in `.claude/skills/` (`real-data-check`, `why-not`), finishes features into `develop` with the `finish-feature` skill and releases with the `release` skill.
 
-`node tools/take-screenshots.ts "<WoW folder>" <version> [portrait.png] [race]` retakes the three screenshots in `docs/images` from the built site, with a made-up character. They are uploaded to the CurseForge page by hand.
+`node tools/take-screenshots.ts "<WoW folder>" <version> [portrait.png] [race]` retakes the four screenshots in `docs/images` from the built site, with a made-up character. They are uploaded to the CurseForge page by hand.
 
 ## Game data
 

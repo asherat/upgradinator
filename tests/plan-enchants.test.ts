@@ -6,7 +6,7 @@ import type { GearCopy, InventoryCharacter, Recipe } from "../web/src/crafting-p
 import { enchantOffers } from "../web/src/enchant-options.ts";
 import { plannedEnchant } from "../web/src/plan-enchants.ts";
 import type { PlannedEnchant, PlannedPick } from "../web/src/plan-enchants.ts";
-import { copyOfPick } from "../web/src/plan-copies.ts";
+import { copyOfPick, itemOfPick } from "../web/src/plan-copies.ts";
 import { pickedItem } from "../web/src/plan-pruning.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import { activeSpec } from "../web/src/scoring.ts";
@@ -44,7 +44,7 @@ interface Player {
   state: PlannerState;
 }
 
-type HeldGear = Pick<InventoryCharacter, "gearCopies" | "unboundGear">;
+type HeldGear = Pick<Partial<InventoryCharacter>, "bags" | "bank" | "gearCopies" | "unboundGear">;
 
 function gear(): Item[] {
   return [
@@ -238,6 +238,34 @@ test("a copy that carries one hand's enchant is that hand's, whichever hand it i
   assert.deepEqual(waysInHands([copy(POWER), copy(0)], [copy(0)], SMALL_POWER, POWER), ["no way", "done"]);
   assert.deepEqual(waysInHands([copy(SMALL_POWER), copy(0)], [copy(0)], POWER, SMALL_POWER), [ALT_NAME, "done"]);
   assert.deepEqual(waysInHands([copy(POWER), copy(0)], [copy(0)], undefined, POWER), ["done", "done"], "a pick without an enchant takes the plain one");
+});
+
+test("a pick without an enchant means your best copy, wherever the other one is", function meansBestCopy() {
+  const player = setUp({ bags: { [GLOVES]: 1 }, bank: { [GLOVES]: 1 }, gearCopies: { bags: { [GLOVES]: [copy(0)] }, bank: { [GLOVES]: [copy(AGILITY)] } } });
+  const pick: PlanPick = { itemId: GLOVES };
+  const planned: PlannedPick = { slotDefinition: slotOf("HANDS"), pick: pick, item: pickedItem(pick) as Item };
+  const best = copyOfPick(planned, [], player.snapshot, player.character, player.state);
+  assert.deepEqual([best?.source, best?.item.enchantId], [{ type: "owned", place: "bank" }, AGILITY]);
+  assert.equal(itemOfPick(planned, best), best?.item);
+  assert.equal(itemOfPick(planned, null), planned.item);
+});
+
+test("two copies whose enchants suit another hand each go to one hand, never both the same", function sharesOutEnchantedCopies() {
+  const dagger = sampleItem({ id: DAGGER, name: "Hunting Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40, speed: 2 } });
+  const { character, snapshot, state } = resetPlanner([dagger]);
+  window.FOREVER_ENCHANTS = { effects: { [SCOPE_ENCHANT]: { text: "Weapon Damage +8", weaponDamage: 8 }, [AGILITY]: { text: "Agility +15", stats: { AGILITY: 15 } } }, recipes: {}, items: {}, fits: [] };
+  snapshot.faction = "Horde";
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  const pick: PlanPick = { itemId: DAGGER };
+  character.plans = { "rogue-combat": { MAIN_HAND: [pick], OFF_HAND: [pick] } };
+  function enchantIn(slotKey: string): number | undefined {
+    return copyOfPick({ slotDefinition: slotOf(slotKey), pick: pick, item: pickedItem(pick) as Item }, [], snapshot, character, state)?.item.enchantId;
+  }
+  for (const copies of [[copy(SCOPE_ENCHANT), copy(AGILITY)], [copy(AGILITY), copy(SCOPE_ENCHANT)]]) {
+    state.inventory = inventoryOf([inventoryCharacter("Test Hero", inBags(DAGGER, copies, []))]);
+    assert.deepEqual([enchantIn("MAIN_HAND"), enchantIn("OFF_HAND")], [SCOPE_ENCHANT, AGILITY]);
+  }
 });
 
 test("the copy your alt can enchant goes to the hand that needs your alt", function sharesOutUnboundCopy() {
