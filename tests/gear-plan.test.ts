@@ -1151,7 +1151,7 @@ test("of the same ring planned twice, each entry names a copy of its own", funct
   snapshot.faction = "Horde";
   state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 71: 1 }, bank: { 71: 1 }, gearCopies: { bags: { 71: [{ bonusIds: [], enchantId: 0 }] }, bank: { 71: [{ bonusIds: [], enchantId: 0 }] } } })]);
   character.plans = { [CAT]: { FINGER_1: [{ itemId: 71 }], FINGER_2: [{ itemId: 71 }] } };
-  assert.deepEqual(planGroups(character, snapshot)[0].entries.map(function placeOf(entry) { return describeSource(entry.source as ItemSource); }), ["You have it, in your bags", "You have it, in your bank"]);
+  assert.deepEqual(placesInPlan(character, snapshot), ["You have it, in your bags", "You have it, in your bank"]);
 });
 
 function planDaggers(bagEnchantId: number, bankEnchantId: number, mainHand: PlanPick, offHand: PlanPick): ReturnType<typeof resetPlanner> {
@@ -1159,8 +1159,8 @@ function planDaggers(bagEnchantId: number, bankEnchantId: number, mainHand: Plan
   const page = resetPlanner([dagger]);
   useStatEnchants();
   Object.assign(page.snapshot, { faction: "Horde", className: "Rogue", talentSpecs: ["rogue-combat"] });
-  const bagCopy = { bonusIds: [], enchantId: bagEnchantId };
-  const bankCopy = { bonusIds: [], enchantId: bankEnchantId };
+  const bagCopy = copyOf([], bagEnchantId);
+  const bankCopy = copyOf([], bankEnchantId);
   const held: Partial<InventoryCharacter> = { bags: { 71: 1 }, bank: { 71: 1 }, gearCopies: { bags: { 71: [bagCopy] }, bank: { 71: [bankCopy] } }, unboundGear: { bags: {}, bank: { 71: [bankCopy] } } };
   page.state.inventory = inventoryOf([inventoryCharacter("Test Hero", held), inventoryCharacter("Mira", { professions: [{ name: "Enchanting", recipeIds: [101] }] })]);
   page.character.plans = { "rogue-combat": { MAIN_HAND: [mainHand], OFF_HAND: [offHand] } };
@@ -1179,11 +1179,7 @@ test("without other players' enchanters, two hands that need another enchant sti
   }));
   page.state.tsm = tsmPrices({ prices: { [DUST]: listed(500) } });
   page.state.settings.usesOtherEnchanters = false;
-  try {
-    assert.deepEqual(placesInPlan(page.character, page.snapshot), ["You have it, in your bank", "You have it, in your bags"]);
-  } finally {
-    page.state.settings.usesOtherEnchanters = true;
-  }
+  assert.deepEqual(placesInPlan(page.character, page.snapshot), ["You have it, in your bank", "You have it, in your bags"]);
 });
 
 test("the character view and Refresh count your one enchanted copy for one hand, as the plan does", function countsEnchantedCopyOnce() {

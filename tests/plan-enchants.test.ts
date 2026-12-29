@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { inventoryCharacter, inventoryOf, listed, sampleItem, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { GearCopy, InventoryCharacter, Recipe } from "../web/src/crafting-plan.ts";
-import { enchantOffers } from "../web/src/enchant-options.ts";
 import type { PlannedEnchant } from "../web/src/plan-enchants.ts";
 import { settledPick } from "../web/src/plan-copies.ts";
 import type { SettledPick } from "../web/src/plan-copies.ts";
@@ -86,7 +85,7 @@ function settledFor(player: Player, slotKey: string, pick: PlanPick): SettledPic
   const picks = plannedPicks(Object.assign({}, plan, { [slotKey]: [pick] }));
   const planned = picks.find(function isInSlot(other) { return other.slotDefinition.key === slotKey; }) as PlannedPick;
   const owner = { weights: characterWeights(character, snapshot), snapshot: snapshot, character: character, folder: state, usesOtherEnchanters: true };
-  return settledPick(planned, picks, enchantOffers(snapshot, character, state), owner);
+  return settledPick(planned, picks, owner);
 }
 
 function plannedFor(player: Player, slotKey: string, pick: PlanPick): PlannedEnchant | null {
