@@ -336,12 +336,15 @@ function addHitCap(weights: Weights, character: Character, snapshot: Snapshot, s
   }
 }
 
+function wandDamageLastLevel(character: Character): number {
+  return rules().playstyles[characterPlaystyle(character)].wandDamageLastLevel || 0;
+}
+
 function wandDamageWeight(character: Character, snapshot: Snapshot, specKey: string): number {
-  const playstyle = rules().playstyles[characterPlaystyle(character)];
-  if (specPreset(specKey).speed !== "spells" || snapshot.level > (playstyle.wandDamageLastLevel || 0)) {
+  if (specPreset(specKey).speed !== "spells" || snapshot.level > wandDamageLastLevel(character)) {
     return 0;
   }
-  return playstyle.wandDamageWeight || 0;
+  return rules().playstyles[characterPlaystyle(character)].wandDamageWeight || 0;
 }
 
 export function weightsForSpec(character: Character, snapshot: Snapshot, specKey: string): Weights {
@@ -695,6 +698,17 @@ export function suitsSpec(item: Item, specKey: string, snapshot: Snapshot, folde
     return true;
   }
   return armorType === bestArmorType(snapshot.className, levelWorn(item, snapshot, folder));
+}
+
+export function levelItStopsCounting(item: Item, specKey: string, character: Character, snapshot: Snapshot): number | null {
+  const daggersFrom = rules().specs[specKey].daggersFromLevel;
+  if (daggersFrom !== undefined && snapshot.level < daggersFrom && isMeleeWeapon(item) && item.itemSubclass !== "Dagger") {
+    return daggersFrom;
+  }
+  if (item.itemSubclass === "Wand" && wandDamageWeight(character, snapshot, specKey) > 0) {
+    return wandDamageLastLevel(character) + 1;
+  }
+  return null;
 }
 
 export function isTwoHanded(item: Item | null | undefined): boolean {

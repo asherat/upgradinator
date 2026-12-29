@@ -1,9 +1,10 @@
 import { ref } from "vue";
 import "../legacy.ts";
-import { activeSpec, slotDefinitionByKey } from "../scoring.ts";
+import { activeSpec, pairKeys, slotDefinitionByKey } from "../scoring.ts";
 import { sourceCost } from "../source-costs.ts";
-import { enchantOffers, offersLeft } from "../enchant-options.ts";
+import { countedOffers, enchantOffers, offersLeft } from "../enchant-options.ts";
 import type { EnchantOffer } from "../enchant-options.ts";
+import type { OwnedVariant } from "../enchants.ts";
 import { moneyWhenShort, unitCost } from "../prices.ts";
 import { findCharacter, saveSettings, selectedCharacter, selectedPlayer, snapshotOf, state } from "../state.ts";
 import type { Candidate, Character, CraftSource, EnchantChoice, Item, ItemSource, PairedUpgradeOptions, PlanPick, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
@@ -134,8 +135,15 @@ function pickOfCandidate(candidate: Candidate): PlanPick {
   return pick;
 }
 
+function slotOfPick(character: Character, slotKey: string, item: Item): string | undefined {
+  const plan = characterPlan(character);
+  return pairKeys(slotKey).find(function holdsIt(key) {
+    return holdsPick(plan, key, item);
+  });
+}
+
 export function isPicked(character: Character, slotKey: string, item: Item): boolean {
-  return holdsPick(characterPlan(character), slotKey, item);
+  return slotOfPick(character, slotKey, item) !== undefined;
 }
 
 function waitsForEnchant(pick: PlanPick, item: Item, slotKey: string, character: Character): boolean {
@@ -153,8 +161,9 @@ export function lacksEnchant(character: Character, slotKey: string, candidate: C
     return false;
   }
   const suggestedId = candidate.buy.enchant.enchantId;
-  return slotPicks(characterPlan(character), slotKey).some(function isPickWithoutIt(pick) {
-    return isSamePick(pick, candidate.item) && pick.enchantId !== suggestedId && !waitsForEnchant(pick, candidate.item, slotKey, character);
+  const pickedKey = slotOfPick(character, slotKey, candidate.item) || slotKey;
+  return slotPicks(characterPlan(character), pickedKey).some(function isPickWithoutIt(pick) {
+    return isSamePick(pick, candidate.item) && pick.enchantId !== suggestedId && !waitsForEnchant(pick, candidate.item, pickedKey, character);
   });
 }
 
@@ -260,12 +269,14 @@ function changePicks(character: Character, slotKey: string, picks: PlanPick[]): 
   savePlan();
 }
 
-function toggledPicks(character: Character, slotKey: string, item: Item, pick: PlanPick): PlanPick[] {
-  const picks = slotPicks(characterPlan(character), slotKey);
-  if (isPicked(character, slotKey, item)) {
-    return withoutItem(picks, item);
+function changePick(character: Character, slotKey: string, item: Item, pick: PlanPick): void {
+  const plan = characterPlan(character);
+  const pickedKey = slotOfPick(character, slotKey, item);
+  if (pickedKey === undefined) {
+    changePicks(character, slotKey, slotPicks(plan, slotKey).concat([pick]));
+    return;
   }
-  return picks.concat([pick]);
+  changePicks(character, pickedKey, withoutItem(slotPicks(plan, pickedKey), item));
 }
 
 export function togglePick(slotKey: string, item: Item): void {
@@ -273,7 +284,7 @@ export function togglePick(slotKey: string, item: Item): void {
   if (character === null) {
     return;
   }
-  changePicks(character, slotKey, toggledPicks(character, slotKey, item, pickOf(item)));
+  changePick(character, slotKey, item, pickOf(item));
 }
 
 export function toggleBuy(slotKey: string, candidate: Candidate): void {
@@ -282,10 +293,11 @@ export function toggleBuy(slotKey: string, candidate: Candidate): void {
     return;
   }
   if (lacksEnchant(character, slotKey, candidate)) {
-    changePicks(character, slotKey, withEnchantOf(slotPicks(characterPlan(character), slotKey), candidate));
+    const pickedKey = slotOfPick(character, slotKey, candidate.item) as string;
+    changePicks(character, pickedKey, withEnchantOf(slotPicks(characterPlan(character), pickedKey), candidate));
     return;
   }
-  changePicks(character, slotKey, toggledPicks(character, slotKey, candidate.item, pickOfCandidate(candidate)));
+  changePick(character, slotKey, candidate.item, pickOfCandidate(candidate));
 }
 
 export function removePick(slotKey: string, item: Item): void {
@@ -390,15 +402,31 @@ function offersForPicks(planned: PlannedPick[], character: Character, snapshot: 
   return enchantOffers(snapshot, character, state);
 }
 
+interface PickFinish {
+  copy: OwnedVariant | null;
+  enchant: PlannedEnchant | null;
+}
+
+function finishWith(planned: PlannedPick, offers: EnchantOffer[], character: Character, snapshot: Snapshot): PickFinish {
+  const copy = copyOfPick(planned, offers, snapshot, character, state);
+  return { copy: copy, enchant: plannedEnchant(planned, copy, offers, snapshot, state) };
+}
+
+function easiestFinish(planned: PlannedPick, offers: EnchantOffer[], character: Character, snapshot: Snapshot): PickFinish {
+  const finish = finishWith(planned, countedOffers(offers, state.settings.usesOtherEnchanters), character, snapshot);
+  if (finish.enchant === null || finish.enchant.choice !== null) {
+    return finish;
+  }
+  return finishWith(planned, offers, character, snapshot);
+}
+
 export function planGroups(character: Character, snapshot: Snapshot): PlanGroup[] {
   const groups = new Map<string, SortedGroup>();
   const picks = plannedPicks(characterPlan(character));
   const allOffers = offersForPicks(picks, character, snapshot);
   const taken: EnchantChoice[] = [];
   for (const planned of picks) {
-    const offers = offersLeft(allOffers, taken);
-    const copy = copyOfPick(planned, offers, snapshot, character, state);
-    const enchant = plannedEnchant(planned, copy, offers, snapshot, state);
+    const { copy, enchant } = easiestFinish(planned, offersLeft(allOffers, taken), character, snapshot);
     if (enchant !== null && enchant.choice !== null) {
       taken.push(enchant.choice);
     }

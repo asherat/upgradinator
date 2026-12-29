@@ -545,8 +545,7 @@ test("Refresh drops a planned trinket of a group you can wear only one of once a
 test("Refresh drops a ring moved to the other slot when that slot already plans the same ring", function dropsMovedDuplicate() {
   const ring = sampleItem({ id: 79, name: "Twin Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot } = resetPlanner([ring]);
-  togglePick("FINGER_1", ring);
-  togglePick("FINGER_2", ring);
+  character.plans = { [CAT]: { FINGER_1: [{ itemId: 79 }], FINGER_2: [{ itemId: 79 }] } };
   snapshot.equipment.FINGER_1 = sampleItem({ id: 80, name: "Strong Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 20 } });
   snapshot.equipment.FINGER_2 = sampleItem({ id: 81, name: "Weak Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 2 } });
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Ring"]);
@@ -1129,6 +1128,22 @@ test("a random-suffix pick is one you have only once a copy has its suffix, or w
   assert.equal(ownedPlace({ toBuy: true, suffixName: TIGER.name }, heldBy({ bags: { 3: 1 } })), "You have it, in your bags", "no link is saved");
 });
 
+test("a ring picked for one finger is picked when a list shows it for the other one, and a second click takes it out", function followsRingToOtherFinger() {
+  const ring = sampleItem({ id: 71, name: "Plain Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
+  const { character, state } = resetPlanner([ring]);
+  const candidate = buyCandidate(ring, FOR_SALE);
+  toggleBuy("FINGER_1", candidate);
+  assert.equal(isPicked(character, "FINGER_2", ring), true);
+  state.upgradeOptions = [Object.assign(optionsOf("FINGER_2", ring, null), { best: candidate })];
+  addBestUpgrades();
+  assert.deepEqual(characterPlan(character), { FINGER_1: [{ itemId: 71, toBuy: true }] });
+  toggleBuy("FINGER_2", candidate);
+  assert.deepEqual(characterPlan(character), {});
+  togglePick("FINGER_2", ring);
+  togglePick("FINGER_1", ring);
+  assert.deepEqual(characterPlan(character), {});
+});
+
 test("of the same ring planned twice, each entry names a copy of its own", function namesBothRings() {
   const ring = sampleItem({ id: 71, name: "Plain Ring", slot: "FINGER", itemSubclass: "Miscellaneous", stats: { AGILITY: 8 } });
   const { character, snapshot, state } = resetPlanner([ring]);
@@ -1281,6 +1296,26 @@ test("your own copy picked in the list of all upgrades gets the enchant Buy and 
   assert.equal(totalOf(page), 1000);
   toggleBuy("BACK", buyRow());
   assert.deepEqual(characterPlan(page.character), {}, "with the enchant planned, a click takes it out");
+  chooseGearList("upgrades");
+});
+
+test("without other players' enchanters the plan names your own enchanter, also when a cheaper recipe of someone else gives the same", function namesOwnEnchanterFirst() {
+  const cloak = sampleItem({ id: 70, name: "Sentry Cloak", slot: "CLOAK", itemSubclass: "Cloth", binding: "ON_EQUIP", stats: { AGILITY: 20 } });
+  const page = openBuyList(cloak, []);
+  const cheapRecipe = 102;
+  useRecipes([{ id: CLOAK_RECIPE, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[DUST, 2]] }, { id: cheapRecipe, profession: "Enchanting", itemId: null, quantity: 1, reagents: [[DUST, 1]] }]);
+  (window.FOREVER_ENCHANTS as EnchantData).recipes[cheapRecipe] = [CLOAK_ENCHANT, 0];
+  pickToEnchant("BACK", cloak, CLOAK_ENCHANT);
+  function enchantLine(): [string, number | null] | null {
+    forgetAllEntries();
+    return enchantBrief(planGroups(page.character, page.snapshot)[0].entries[0]);
+  }
+  assert.deepEqual(enchantLine(), ["+ Agility +7, by another enchanter: ", 500]);
+  page.state.settings.usesOtherEnchanters = false;
+  assert.deepEqual(enchantLine(), ["+ Agility +7, by Mira: ", 1000]);
+  page.state.inventory = inventoryOf([inventoryCharacter("Mira", { money: 100000 })]);
+  assert.deepEqual(enchantLine(), ["+ Agility +7, by another enchanter: ", 500], "an enchant only others make keeps its price");
+  page.state.settings.usesOtherEnchanters = true;
   chooseGearList("upgrades");
 });
 
