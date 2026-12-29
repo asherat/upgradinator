@@ -105,7 +105,7 @@ export function copyOfPick(planned: PlannedPick, offers: EnchantOffer[], snapsho
     const secondEfforts = second.map(effortWith);
     return compareEfforts(firstEfforts.reduce(addEfforts), secondEfforts.reduce(addEfforts)) || compareEfforts(firstEfforts[0], secondEfforts[0]);
   }
-  const [easiest] = divisionsOver(picks.length, copiesOfPick(planned, snapshot, character, folder)).sort(compareDivisions);
+  const [easiest] = divisionsOver(picks.length, copiesOfPick(picks[0], snapshot, character, folder)).sort(compareDivisions);
   return easiest[picks.indexOf(planned)];
 }
 

@@ -5,16 +5,7 @@ from pathlib import Path
 
 CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 NEWEST_ENTRY = re.compile(r"^## v\d", re.MULTILINE)
-FIRST_SECTION = re.compile(r"^## ", re.MULTILINE)
 DATA_LINE = "- Game data refreshed from the Battle.net API and the wowsims database."
-
-
-def entry_position(text):
-    for heading in (NEWEST_ENTRY, FIRST_SECTION):
-        match = heading.search(text)
-        if match is not None:
-            return match.start()
-    return len(text)
 
 
 def addon_line(addon_version, game_version):
@@ -28,10 +19,8 @@ def entry_line(arguments):
 
 
 def with_refresh_entry(text, version, today, line=DATA_LINE):
-    if version.startswith("0."):
-        return text
     entry = "## v" + version + " — " + today + "\n\n" + line + "\n\n"
-    position = entry_position(text)
+    position = NEWEST_ENTRY.search(text).start()
     return text[:position] + entry + text[position:]
 
 

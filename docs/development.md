@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-Code conventions and the architecture are in [CLAUDE.md](../CLAUDE.md), the design decisions and every data step in [docs/decisions/](decisions/); release notes will be in [CHANGELOG.md](../CHANGELOG.md) from 1.0 on.
+Code conventions and the architecture are in [CLAUDE.md](../CLAUDE.md), the design decisions and every data step in [docs/decisions/](decisions/); release notes are in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Running it locally
 
