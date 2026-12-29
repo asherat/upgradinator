@@ -34,7 +34,7 @@ export const FOLDER_FILES = [
   "Interface/AddOns/TradeSkillMaster/LibTSMData/Item/NonDisenchantable.lua"
 ];
 export const MADE_UP_SAVE: Record<string, string> = { "WTF/Account/Account1/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save.lua"), "utf8") };
-const ENCHANTER_SAVE: Record<string, string> = { "WTF/Account/Account2/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save-enchanter.lua"), "utf8") };
+export const ENCHANTER_SAVE: Record<string, string> = { "WTF/Account/Account2/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save-enchanter.lua"), "utf8") };
 
 function pageHtml(): string {
   return document.body.innerHTML.replace(/ data-v-[a-z0-9]+=""/g, "");
