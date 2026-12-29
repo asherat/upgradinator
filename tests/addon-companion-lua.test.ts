@@ -166,6 +166,8 @@ test("an enchant put on worn gear is saved at once, and another player's gear ch
   assert.equal((await savedCharacter(wow)).equipment.HEAD, HELM_LINK);
   await wow.run("fireEvent(\"UNIT_INVENTORY_CHANGED\", \"player\")");
   assert.equal((await savedCharacter(wow)).equipment.HEAD, ENCHANTED_HELM_LINK);
+  await wow.run("advanceTime(60); fireEvent(\"UNIT_INVENTORY_CHANGED\", \"player\")");
+  assert.equal(await savedField(wow, "time() - saved.savedAt >= 58"), true, "the game repeats the event dozens of times, and unchanged gear isn't read again");
   wow.close();
 });
 

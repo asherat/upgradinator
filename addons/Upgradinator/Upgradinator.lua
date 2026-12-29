@@ -802,8 +802,18 @@ local function updateEquipment()
   scheduleEquipmentDetailsUpdate()
 end
 
+local function wearsSomethingNew()
+  local saved = current.equipment or {}
+  for slot, slotName in ipairs(SLOT_NAMES) do
+    if GetInventoryItemLink("player", slot) ~= saved[slotName] then
+      return true
+    end
+  end
+  return false
+end
+
 local function updateEquipmentOf(unit)
-  if unit == "player" then
+  if unit == "player" and wearsSomethingNew() then
     updateEquipment()
   end
 end
