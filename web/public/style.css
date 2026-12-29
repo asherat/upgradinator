@@ -1559,7 +1559,6 @@ legend {
 }
 
 .settings-note {
-  margin: 8px 0 0;
   padding: 6px 8px;
   border-radius: var(--radius);
   background: var(--surface-raised);

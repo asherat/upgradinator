@@ -2,6 +2,12 @@
 
 Versions follow `vX.Y.Z` tags on `main`; the live site shows the current version in its header.
 
+## v1.1.0 — 2026-12-29
+
+- Settings → Characters has Hide instead of Remove: a hidden character stays out of your lists however often you log in to it, until you click Show.
+- Buy and enchant finds cheap better gear for characters below level 20, where it used to show little more than the gear you had.
+- Buy and enchant never suggests an enchant or a kit for grey gear.
+
 ## v1.0.1 — 2026-12-29
 
 - Buy and enchant no longer plans leather past level 40 for hunters and Enhancement shamans, or mail for warriors and for Protection and Retribution paladins: from 40 on it plans the heavier armor they can wear then.

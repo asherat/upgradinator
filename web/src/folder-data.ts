@@ -131,10 +131,6 @@ async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
   state.disenchant = Object.assign(parseDisenchantTable(disenchantFile.text, excludedText), { modifiedAt: disenchantFile.modifiedAt });
 }
 
-function noteAddonVersion(): void {
-  state.addonVersion = installedAddonVersion(state.addonCharacters || []);
-}
-
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   const files = await WOW_FOLDER.readSavedVariablesFiles(places.root, ADDON_SAVED_VARIABLES_FILE);
   folderReads.addonSaves = saveTimesByAccount(files);
@@ -149,7 +145,7 @@ async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
   } else {
     rememberAddonCharacters(characters);
   }
-  noteAddonVersion();
+  state.addonVersion = installedAddonVersion(characters);
   state.inventory = addonInventory(state.addonCharacters);
 }
 
