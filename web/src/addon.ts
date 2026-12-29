@@ -28,7 +28,7 @@ const EQUIP_LOCATION_PREFIX = "INVTYPE_";
 const EQUIP_LOCATION_SLOTS: Record<string, string> = { INVTYPE_2HWEAPON: "TWOHWEAPON" };
 const PORTRAIT_HOST = "https://render.worldofwarcraft.com/forever-eu";
 const ADDON_VERSION_PATTERN = /\["addonVersion"\]\s*=\s*"([^"]*)"/;
-export const NEWEST_ADDON_VERSION = "0.10.0";
+export const NEWEST_ADDON_VERSION = "1.0.0";
 const PERKS_BY_NODE: Record<string, string> = { "110286": "Bartering", "110290": "Working Overtime" };
 const CLASS_NAMES: Record<string, string> = { DRUID: "Druid", HUNTER: "Hunter", MAGE: "Mage", PALADIN: "Paladin", PRIEST: "Priest", ROGUE: "Rogue", SHAMAN: "Shaman", WARLOCK: "Warlock", WARRIOR: "Warrior" };
 const PORTRAIT_FOLDERS = 256;
@@ -523,7 +523,7 @@ function linkedCopies(links: LuaValue): GearCopy[] {
   return copies;
 }
 
-function copiesByItem(value: LuaValue): Record<string, GearCopy[]> {
+function copiesByItem(value: LuaValue | undefined): Record<string, GearCopy[]> {
   const byItem: Record<string, GearCopy[]> = {};
   const links = tableOf(value);
   for (const itemId of Object.keys(links)) {
@@ -577,12 +577,13 @@ interface SentMail {
   to: string;
   at: number;
   items: Record<string, number>;
+  copies: Record<string, GearCopy[]>;
 }
 
 function sentMailOf(character: AddonCharacter): SentMail[] {
   return listOf(character.record.sentMail).map(function sentMailEntry(value) {
     const entry = tableOf(value);
-    return { to: textOf(entry.to), at: numberOf(entry.at), items: itemCountsOf(entry.items) };
+    return { to: textOf(entry.to), at: numberOf(entry.at), items: itemCountsOf(entry.items), copies: copiesByItem(entry.links) };
   });
 }
 
@@ -606,6 +607,18 @@ function recipientOf(name: string, characters: AddonCharacter[]): AddonCharacter
   return null;
 }
 
+function addLetter(holder: InventoryCharacter, sent: SentMail): void {
+  for (const itemId of Object.keys(sent.items)) {
+    holder.mail[itemId] = (holder.mail[itemId] || 0) + sent.items[itemId];
+  }
+  const gear = holder.gearCopies || {};
+  const copies = Object.assign({}, gear.mail);
+  for (const itemId of Object.keys(sent.copies)) {
+    copies[itemId] = (copies[itemId] || []).concat(sent.copies[itemId]);
+  }
+  holder.gearCopies = Object.assign(gear, { mail: copies });
+}
+
 function addMailOnItsWay(byName: Record<string, InventoryCharacter>, characters: AddonCharacter[]): void {
   for (const sender of characters) {
     for (const sent of sentMailOf(sender)) {
@@ -613,10 +626,7 @@ function addMailOnItsWay(byName: Record<string, InventoryCharacter>, characters:
       if (recipient === null || byName[recipient.displayName] === undefined || numberOf(recipient.record.mailReadAt) >= sent.at) {
         continue;
       }
-      const mail = byName[recipient.displayName].mail;
-      for (const itemId of Object.keys(sent.items)) {
-        mail[itemId] = (mail[itemId] || 0) + sent.items[itemId];
-      }
+      addLetter(byName[recipient.displayName], sent);
     }
   }
 }

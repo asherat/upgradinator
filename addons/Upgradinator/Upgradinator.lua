@@ -1,4 +1,4 @@
-local ADDON_VERSION = "0.10.0"
+local ADDON_VERSION = "1.0.0"
 local DATA_VERSION = 1
 local REFRESH_DELAY_SECONDS = 5
 local CHANGE_DELAY_SECONDS = 2
@@ -8,7 +8,7 @@ local LEGACY_TREE_ID = 1188
 local WEAPON_SPELL_IDS = { 196, 197, 198, 199, 200, 201, 202, 227, 264, 266, 1180, 2567, 5009, 5011, 15590 }
 local SECOND_COLUMN_FROM_X = 4000
 local THIRD_COLUMN_FROM_X = 8000
-local FIRST_SAVE_MESSAGE = "|cff33ff99Upgradinator|r saved %s. /reload or log out, then press Refresh on the website."
+local FIRST_SAVE_MESSAGE = "|cff33ff99Upgradinator|r saved %s. /reload or log out, then press Refresh on asherat.github.io/upgradinator"
 local SLOT_NAMES = {
   "HEAD", "NECK", "SHOULDER", "SHIRT", "CHEST", "WAIST", "LEGS", "FEET", "WRIST", "HANDS",
   "FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2", "BACK", "MAIN_HAND", "OFF_HAND", "RANGED", "TABARD"
@@ -22,6 +22,7 @@ local LISTENED_EVENTS = {
   "PLAYER_LOGIN",
   "PLAYER_ENTERING_WORLD",
   "PLAYER_EQUIPMENT_CHANGED",
+  "UNIT_INVENTORY_CHANGED",
   "PLAYER_MONEY",
   "PLAYER_LEVEL_UP",
   "TRAIT_CONFIG_UPDATED",
@@ -628,27 +629,22 @@ local function updateMail()
   end
 end
 
-local function sentItems()
-  local items = {}
-  local found = false
+local function attachments()
+  local holdings = noHoldings()
   for slot = 1, ATTACHMENTS_MAX_SEND or 12 do
     local name, itemId, _, count = GetSendMailItem(slot)
     if name and itemId then
-      items[itemId] = (items[itemId] or 0) + (count or 1)
-      found = true
+      addItem(holdings, itemId, count, GetSendMailItemLink(slot))
     end
   end
-  if found then
-    return items
-  end
-  return nil
+  return holdings
 end
 
 local function rememberSend(recipient)
   pendingSend = nil
-  local items = sentItems()
-  if type(recipient) == "string" and recipient ~= "" and items then
-    pendingSend = { to = recipient, items = items }
+  local holdings = attachments()
+  if type(recipient) == "string" and recipient ~= "" and next(holdings.counts) ~= nil then
+    pendingSend = { to = recipient, items = holdings.counts, links = holdings.links }
   end
 end
 
@@ -672,7 +668,7 @@ local function keepSentMail()
   end
   local now = time()
   local sentMail = recentSentMail(now)
-  sentMail[#sentMail + 1] = { to = pendingSend.to, at = now, items = pendingSend.items }
+  sentMail[#sentMail + 1] = { to = pendingSend.to, at = now, items = pendingSend.items, links = pendingSend.links }
   current.sentMail = sentMail
   current.savedAt = now
   pendingSend = nil
@@ -800,6 +796,18 @@ local function scheduleEquipmentDetailsUpdate()
   C_Timer.After(CHANGE_DELAY_SECONDS, runEquipmentDetailsUpdate)
 end
 
+local function updateEquipment()
+  update("equipment", equipment)
+  update("equipmentIcons", equipmentIcons)
+  scheduleEquipmentDetailsUpdate()
+end
+
+local function updateEquipmentOf(unit)
+  if unit == "player" then
+    updateEquipment()
+  end
+end
+
 local function runReputationsUpdate()
   reputationsScheduled = false
   update("reputations", reputations)
@@ -884,9 +892,9 @@ local function onEvent(_, event, ...)
   elseif event == "PLAYER_ENTERING_WORLD" then
     scheduleRefresh()
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then
-    update("equipment", equipment)
-    update("equipmentIcons", equipmentIcons)
-    scheduleEquipmentDetailsUpdate()
+    updateEquipment()
+  elseif event == "UNIT_INVENTORY_CHANGED" then
+    updateEquipmentOf(...)
   elseif event == "PLAYER_MONEY" then
     update("money", money)
   elseif event == "PLAYER_LEVEL_UP" then

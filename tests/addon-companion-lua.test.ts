@@ -24,6 +24,7 @@ interface SavedVariables {
 }
 
 const HELM_LINK = "|cnIQ2:|Hitem:100::::::::44:1484::1::1:28:5245:::::|h[Hawk Helm]|h|r";
+const ENCHANTED_HELM_LINK = HELM_LINK.replace("item:100::", "item:100:15:");
 
 async function playedCharacter(savedLua?: string): Promise<WowClient> {
   const wow = await wowClient();
@@ -48,7 +49,7 @@ async function savedCharacter(wow: WowClient): Promise<SavedCharacter> {
 
 test("the companion addon listens for every event it saves on", async function theCompanionAddonListensFor() {
   const wow = await playedCharacter();
-  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
+  for (const event of ["PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "TRADE_SKILL_LIST_UPDATE", "QUEST_LOG_UPDATE", "UPDATE_FACTION", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED"]) {
     assert.equal(await wow.run("return isListening(\"" + event + "\")"), true, event);
   }
   wow.close();
@@ -158,6 +159,16 @@ test("a talent group switch is read five seconds later, once the game gives the 
   wow.close();
 });
 
+test("an enchant put on worn gear is saved at once, and another player's gear change reads nothing", async function savesWornEnchant() {
+  const wow = await playedCharacter();
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
+  await wow.run("player.links[1] = \"" + ENCHANTED_HELM_LINK + "\"; fireEvent(\"UNIT_INVENTORY_CHANGED\", \"target\")");
+  assert.equal((await savedCharacter(wow)).equipment.HEAD, HELM_LINK);
+  await wow.run("fireEvent(\"UNIT_INVENTORY_CHANGED\", \"player\")");
+  assert.equal((await savedCharacter(wow)).equipment.HEAD, ENCHANTED_HELM_LINK);
+  wow.close();
+});
+
 test("turned-in quests, money and level ups are saved as they happen", async function turnedInQuestsMoneyAnd() {
   const wow = await playedCharacter();
   await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"QUEST_TURNED_IN\", 77); fireEvent(\"QUEST_TURNED_IN\", 77)");
@@ -188,7 +199,7 @@ function savedField(wow: WowClient, path: string): Promise<unknown> {
 test("a character's first save says so once in chat, and a character saved before says nothing", async function aCharacterSFirstSave() {
   const wow = await playedCharacter();
   await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
-  assert.deepEqual(wow.printed(), ["|cff33ff99Upgradinator|r saved Testa Hero. /reload or log out, then press Refresh on the website."]);
+  assert.deepEqual(wow.printed(), ["|cff33ff99Upgradinator|r saved Testa Hero. /reload or log out, then press Refresh on asherat.github.io/upgradinator"]);
   await wow.run("fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(5)");
   assert.equal(wow.printed().length, 1);
   wow.close();
@@ -394,6 +405,15 @@ test("a mail sent with items is kept once the game confirms it, a failed one isn
   await wow.run("advanceTime(30 * 24 * 60 * 60); player.sendSlots = { { itemID = 2592, count = 3 } }; SendMail(\"Pell\", \"\", \"\"); fireEvent(\"MAIL_SEND_SUCCESS\")");
   assert.equal(await savedField(wow, "#saved.sentMail"), 1);
   assert.equal(await savedField(wow, "saved.sentMail[1].to"), "Pell");
+  wow.close();
+});
+
+test("mailed gear keeps its links with the letter, so its suffix and enchant count before the receiver opens the mailbox", async function keepsLinksOfSentGear() {
+  const wow = await playedCharacter();
+  await wow.run("player.equipLocations = { [7431] = \"INVTYPE_LEGS\" }; fireEvent(\"PLAYER_LOGIN\")");
+  await wow.run("player.sendSlots = { { itemID = 7431, count = 1, link = \"" + SUFFIX_PANTS_LINK + "\" }, { itemID = 2589, count = 5, link = \"cloth\" } }; SendMail(\"Pell\", \"\", \"\"); player.sendSlots = {}; fireEvent(\"MAIL_SEND_SUCCESS\")");
+  assert.equal(await savedField(wow, "saved.sentMail[1].links[7431][1]"), SUFFIX_PANTS_LINK);
+  assert.equal(await savedField(wow, "saved.sentMail[1].links[2589] == nil"), true, "only gear keeps its link");
   wow.close();
 });
 

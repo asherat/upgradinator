@@ -16,7 +16,7 @@ async function loggedInProbe(setup: string): Promise<WowClient> {
 
 test("the probe collects at login without errors and records missing calls as missing", async function probeCollectsAtLogin() {
   const wow = await loggedInProbe("");
-  assert.equal(await wow.run("return UpgradinatorProbeDB.probeVersion"), "0.9.1");
+  assert.equal(await wow.run("return UpgradinatorProbeDB.probeVersion"), "0.10.0");
   assert.equal(await wow.run("return " + SAVED + ".race.unitRace[1]"), "Tauren");
   assert.equal(await wow.run("return " + SAVED + ".merchantsFavor"), "missing");
   assert.equal(await wow.run("return " + SAVED + ".gameRules.rules.PvPRuleset.value"), 1);
@@ -62,6 +62,16 @@ test("the probe keeps window readings and recipe samples across a reload", async
   await wow.run("fireEvent(\"PLAYER_LOGIN\")");
   assert.equal(await wow.run("return " + SAVED + ".trainers[1].services.count"), 1);
   assert.equal(await wow.run("return type(UpgradinatorProbeDB.recipeSamples[\"Testa Hero\"].Tailoring)"), "table");
+  wow.close();
+});
+
+test("the probe keeps the worn links at each gear event of the player, and how many quests and factions are listed when a header is folded", async function probeReadsGearEventsAndLists() {
+  const wow = await loggedInProbe("player.links[5] = \"plain\"; player.questLog = { { questID = 0, isHeader = true, isCollapsed = false }, { questID = 624 } }");
+  await wow.run("player.links[5] = \"enchanted\"; fireEvent(\"UNIT_INVENTORY_CHANGED\", \"target\"); fireEvent(\"UNIT_INVENTORY_CHANGED\", \"player\")");
+  assert.equal(await wow.run("return #" + SAVED + ".gearEvents"), 1);
+  assert.equal(await wow.run("return " + SAVED + ".gearEvents[1].links[5]"), "enchanted");
+  await wow.run("player.questLog = { { questID = 0, isHeader = true, isCollapsed = true } }; advanceTime(4)");
+  assert.deepEqual(await wow.run("local reads = " + SAVED + ".listReads; return #reads .. \" \" .. reads[1].quests.entries .. reads[1].quests.folded .. \" \" .. reads[2].quests.entries .. reads[2].quests.folded"), "2 10 01");
   wow.close();
 });
 

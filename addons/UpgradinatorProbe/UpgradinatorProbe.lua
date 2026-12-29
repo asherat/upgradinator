@@ -1,4 +1,4 @@
-local PROBE_VERSION = "0.9.1"
+local PROBE_VERSION = "0.10.0"
 local WORN_SLOT_FIRST = 1
 local WORN_SLOT_LAST = 19
 local TOOLTIP_LINES_LIMIT = 30
@@ -24,6 +24,9 @@ local TRAINER_WINDOWS_LIMIT = 8
 local TRAINER_SERVICES_LIMIT = 200
 local CRAFT_LOG_LIMIT = 60
 local BAG_READ_SECONDS = 2
+local LIST_READ_SECONDS = 2
+local LIST_READS_LIMIT = 30
+local GEAR_EVENTS_LIMIT = 30
 local LAST_BAG = 5
 local BANK_BAGS = 7
 local FALLBACK_BANK_FIRST = 5
@@ -56,10 +59,12 @@ local TALENT_EVENTS = {
   ACTIVE_COMBAT_CONFIG_CHANGED = true
 }
 local RULE_QUESTION_PREFIXES = { "Is", "Get", "Has", "Can" }
-local KEPT_READINGS = { "bankGear", "inbox", "inboxGear", "merchants", "merchantsAfterUpdate", "trainers", "craftLog", "talentEvents", "talentEventsLater" }
+local KEPT_READINGS = { "bankGear", "inbox", "inboxGear", "merchants", "merchantsAfterUpdate", "trainers", "craftLog", "talentEvents", "talentEventsLater", "gearEvents", "listReads" }
 local LISTENED_EVENTS = {
   "PLAYER_LOGIN",
   "PLAYER_ENTERING_WORLD",
+  "PLAYER_EQUIPMENT_CHANGED",
+  "UNIT_INVENTORY_CHANGED",
   "QUEST_DETAIL",
   "QUEST_COMPLETE",
   "QUEST_ACCEPTED",
@@ -92,6 +97,10 @@ local MAIL_EVENTS = {
   MAIL_SEND_SUCCESS = true,
   MAIL_FAILED = true
 }
+local GEAR_EVENTS = {
+  PLAYER_EQUIPMENT_CHANGED = true,
+  UNIT_INVENTORY_CHANGED = true
+}
 local INBOX_SAMPLE = 10
 
 local results = { probeVersion = PROBE_VERSION, rejectedEvents = {}, loadedAt = time() }
@@ -103,6 +112,7 @@ local recipeReads = 0
 local trainerReads = 0
 local readingTrainer = false
 local lastProfessionSkills = false
+local lastListRead = nil
 
 local function plain(value)
   if type(value) == "function" or type(value) == "userdata" then
@@ -1102,7 +1112,74 @@ local function onSpellcast(unit, _, spellId)
   end
 end
 
+local function wornLinks()
+  local links = {}
+  for slot = WORN_SLOT_FIRST, WORN_SLOT_LAST do
+    links[slot] = GetInventoryItemLink("player", slot) or false
+  end
+  return links
+end
+
+local function addReading(listName, limit, reading)
+  local readings = results[listName] or {}
+  if #readings >= limit then
+    table.remove(readings, 1)
+  end
+  readings[#readings + 1] = reading
+  results[listName] = readings
+end
+
+local function rememberGearEvent(event, ...)
+  if event == "UNIT_INVENTORY_CHANGED" and ... ~= "player" then
+    return
+  end
+  addReading("gearEvents", GEAR_EVENTS_LIMIT, { event = event, at = GetTime(), arguments = packed(...), links = safely(wornLinks) })
+end
+
+local function listShape(shown, total, entryAt)
+  local shape = { shown = shown, total = total or false, entries = 0, headers = 0, folded = 0 }
+  for index = 1, shown do
+    local entry = entryAt(index)
+    if entry and entry.isHeader then
+      shape.headers = shape.headers + 1
+      if entry.isCollapsed then
+        shape.folded = shape.folded + 1
+      end
+    elseif entry then
+      shape.entries = shape.entries + 1
+    end
+  end
+  return shape
+end
+
+local function questListShape()
+  local shown, total = C_QuestLog.GetNumQuestLogEntries()
+  return listShape(shown, total, C_QuestLog.GetInfo)
+end
+
+local function factionListShape()
+  return listShape(C_Reputation.GetNumFactions(), nil, C_Reputation.GetFactionDataByIndex)
+end
+
+local function shapeText(shape)
+  if shape.error then
+    return "unreadable"
+  end
+  return shape.entries .. "/" .. shape.folded
+end
+
+local function rememberLists()
+  local quests = safely(questListShape)
+  local factions = safely(factionListShape)
+  local text = shapeText(quests) .. " " .. shapeText(factions)
+  if text ~= lastListRead then
+    lastListRead = text
+    addReading("listReads", LIST_READS_LIMIT, { at = GetTime(), quests = quests, factions = factions })
+  end
+end
+
 local function delayedSnapshot()
+  C_Timer.NewTicker(LIST_READ_SECONDS, rememberLists)
   record("wornItemsDelayed", wornItems)
   C_Timer.After(SECOND_READ_SECONDS, laterReads)
   record("legacyDelayed", legacyTrees)
@@ -1140,6 +1217,8 @@ local function onEvent(_, event, ...)
     print(CHAT_PREFIX .. "version " .. PROBE_VERSION .. ". Open your bags, bank, mailbox, a profession, a trainer and a camp vendor, switch talent group, then /reload.")
   elseif event == "PLAYER_ENTERING_WORLD" then
     scheduleDelayedSnapshot()
+  elseif GEAR_EVENTS[event] then
+    rememberGearEvent(event, ...)
   elseif MAIL_EVENTS[event] then
     rememberMailEvent(event, ...)
   elseif event == "BAG_UPDATE_DELAYED" then
