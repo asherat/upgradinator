@@ -1,9 +1,10 @@
 import "../legacy.ts";
-import { characterWeights, mainHandSwing } from "../scoring.ts";
+import { itemOfPick } from "../plan-copies.ts";
+import { plannedPicks } from "../plan-picks.ts";
+import { mainHandSwing } from "../scoring.ts";
 import type { Candidate, Character, Item, SlotDefinition, Snapshot, UpgradeOptions } from "../types.ts";
-import { characterPlan } from "./gear-plan.ts";
+import { characterPlan, planOwner } from "./gear-plan.ts";
 import { showsBuys } from "./gear-view.ts";
-import { pickAsOwned, slotPicks } from "../plan-pruning.ts";
 import { comparisonTooltip, itemTooltip, slotGainBadge } from "./upgrade-card.ts";
 import { hasOffPathRow } from "./upgrade-rows.ts";
 import type { Tooltip } from "./tooltip.ts";
@@ -34,11 +35,14 @@ function equippedSlotTooltip(slotDefinition: SlotDefinition, snapshot: Snapshot,
 }
 
 function firstPickedItem(character: Character, snapshot: Snapshot, slotKey: string): Item | null {
-  const picks = slotPicks(characterPlan(character), slotKey);
-  if (picks.length === 0) {
+  const picks = plannedPicks(characterPlan(character));
+  const first = picks.find(function isInSlot(planned) {
+    return planned.slotDefinition.key === slotKey;
+  });
+  if (first === undefined) {
     return null;
   }
-  return pickAsOwned(picks[0], slotKey, { weights: characterWeights(character, snapshot), snapshot: snapshot, character: character, folder: state });
+  return itemOfPick(first, picks, planOwner(character, snapshot));
 }
 
 function bestLabel(best: Candidate): string {

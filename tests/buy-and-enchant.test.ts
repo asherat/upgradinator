@@ -675,6 +675,20 @@ test("a wand bought for its damage lasts to level 21 when questing, as casters s
   assert.deepEqual(rowsFor(player, "RANGED"), ["14 to 60: Item 1"], "a hunter's bow counts at every level");
 });
 
+test("a class that gets mail or plate at 40 is planned leather or mail to 40 only, unless it already wears it", function endsLighterArmor() {
+  function playerOf(className: string, specKey: string, lighter: string, heavier: string): Player {
+    const player = playerAt(36, [forSale(1, 36, 90, SILVER, { itemSubclass: lighter }), forSale(2, 40, 80, SILVER, { itemSubclass: heavier })]);
+    Object.assign(player.snapshot, { className: className, talentSpecs: [specKey] });
+    return player;
+  }
+  const hunter = playerOf("Hunter", "hunter-beast-mastery", "Leather", "Mail");
+  assert.deepEqual(rowsFor(hunter), ["36 to 40: Item 1", "40 to 60: Item 2"]);
+  hunter.snapshot.equipment = { FEET: gear(1, 36, 90, { itemSubclass: "Leather" }) };
+  assert.deepEqual(rowsFor(hunter), []);
+  assert.deepEqual(rowsFor(playerOf("Warrior", "warrior-arms", "Mail", "Plate")), ["36 to 40: Item 1", "40 to 60: Item 2"]);
+  assert.deepEqual(rowsFor(playerOf("Druid", CAT, "Leather", "Mail")), ["36 to 60: Item 1"], "leather is a druid's best at every level");
+});
+
 test("an assassination rogue wears other weapons to level 40, and daggers from then on", function endsOtherWeapons() {
   const player = playerAt(36, [weaponForSale(mace(1, 36, 60)), weaponForSale(Object.assign(mace(2, 36, 40), { itemSubclass: "Dagger" }))]);
   Object.assign(player.snapshot, { className: "Rogue", talentSpecs: ["rogue-assassination"] });
