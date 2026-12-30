@@ -1024,15 +1024,29 @@ test("an enchant you cast yourself on gear you wear asks for as much as a kit", 
   assert.deepEqual(rowsWith(2.5, addEnchanterAlt), []);
 });
 
-test("an item you buy and enchant yourself asks for the trouble once, not for both", function asksOnceForOwnCast() {
-  function rowsWith(prepare: (player: Player) => void): string[] {
+test("an item you buy and enchant yourself must add the trouble once, not for both, also once it's in the plan", function asksOnceForOwnCast() {
+  function rowsWith(prepare: (player: Player) => void, picks: PlanPick[] = []): string[] {
     const player = playerAt(20, [forSale(1, 20, 1, SILVER)]);
+    planPicks(player, "FEET", picks);
     offerOneEnchant(player, 2, 1);
     prepare(player);
     return rowsFor(player);
   }
   assert.deepEqual(rowsWith(learnEnchant), ["20 to 60: Item 1 + Attack Power +2"], "3 against 1.53");
+  assert.deepEqual(rowsWith(learnEnchant, [{ itemId: 1, enchantId: BIG_ENCHANT }]), ["20 to 60: Item 1 + Attack Power +2"]);
   assert.deepEqual(rowsWith(addEnchanterAlt), [], "3 against 3.03");
+});
+
+test("on an item to buy a better kit you have still beats a weaker enchant you cast yourself", function keepsBetterKit() {
+  const player = playerAt(20, [forSale(1, 20, 60, SILVER), forSale(2, 25, 200, SILVER)]);
+  offerOneEnchant(player, 4, 1);
+  learnEnchant(player);
+  const enchants = window.FOREVER_ENCHANTS as NonNullable<Window["FOREVER_ENCHANTS"]>;
+  enchants.effects[SMALL_ENCHANT] = attackPower(5);
+  enchants.items = { [KIT]: { enchant: SMALL_ENCHANT, fits: 0, requiredLevel: 1 } };
+  window.FOREVER_CRAFTING_ITEMS = Object.assign({}, window.FOREVER_CRAFTING_ITEMS, { [KIT]: { name: "Sturdy Kit", quality: "COMMON", icon: null } });
+  holdKits(player, 1);
+  assert.equal(rowsFor(player)[0], "20 to 25: Item 1 + Sturdy Kit");
 });
 
 test("a better kit to buy beats the one you have when it adds enough for its price", function sellsWeakerKit() {

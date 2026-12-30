@@ -287,22 +287,26 @@ function isOwnCast(choice: EnchantChoice): boolean {
   return !choice.isKit && choice.maker.kind === "self";
 }
 
-function pointsFor(choice: EnchantChoice, copper: number, weights: Weights, level: number, isWithPurchase: boolean): number {
-  if (isWithPurchase && isOwnCast(choice)) {
-    return pricePoints(copper, weights);
-  }
+function pointsFor(choice: EnchantChoice, copper: number, weights: Weights, level: number): number {
   if (choice.isKit || isOwnCast(choice)) {
     return kitPoints(copper, weights, level);
   }
   return paidPoints(copper, weights, level);
 }
 
-export function enchantPoints(choice: EnchantChoice, weights: Weights, level: number, isWithPurchase: boolean): number {
-  return pointsFor(choice, worthOf(choice), weights, level, isWithPurchase);
+export function enchantPoints(choice: EnchantChoice, weights: Weights, level: number): number {
+  return pointsFor(choice, worthOf(choice), weights, level);
 }
 
-export function troublePoints(choice: EnchantChoice, weights: Weights, level: number, isWithPurchase: boolean): number {
-  return pointsFor(choice, troubleOf(choice), weights, level, isWithPurchase);
+export function enchantPointsWithPurchase(choice: EnchantChoice, weights: Weights, level: number): number {
+  if (isOwnCast(choice)) {
+    return pricePoints(choice.cost, weights);
+  }
+  return enchantPoints(choice, weights, level);
+}
+
+export function troublePoints(choice: EnchantChoice, weights: Weights, level: number): number {
+  return pointsFor(choice, troubleOf(choice), weights, level);
 }
 
 export function bestWays(piece: EnchantablePiece, offers: EnchantOffer[]): EnchantOffer[] {
@@ -324,7 +328,7 @@ export function enchantOptions(piece: EnchantablePiece, offers: EnchantOffer[], 
     const item = withEnchant(piece.item, offer.choice.enchantId);
     const value = exactWornScore(piece.slotDefinition, snapshot, item, weights);
     const gain = value - plainValue;
-    if (isWorthwhileGain(gain, score) && isAtLeast(gain, enchantPoints(offer.choice, weights, piece.wornFromLevel, false))) {
+    if (isWorthwhileGain(gain, score) && isAtLeast(gain, enchantPoints(offer.choice, weights, piece.wornFromLevel))) {
       options.push({ choice: offer.choice, item: item, value: value });
     }
   }
