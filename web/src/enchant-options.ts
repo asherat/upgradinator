@@ -4,7 +4,7 @@ import { canBeCrafted, canBeHad, craftingItem, listedAuctionOffer, recipesByItem
 import type { InventoryCharacter, Recipe, Supply } from "./crafting-plan.ts";
 import { enchantText, fitsEnchant, withEnchant } from "./enchants.ts";
 import { altHolders, heldStacks, ownHolders } from "./owned-gear.ts";
-import { kitPoints, paidPoints } from "./price-worth.ts";
+import { kitPoints, paidPoints, pricePoints } from "./price-worth.ts";
 import { priceFor, unitCost } from "./prices.ts";
 import { isTaughtByTrainer, patternOf, recipeById } from "./profession-recipes.ts";
 import { hasSkill } from "./quest-access.ts";
@@ -283,8 +283,12 @@ function troubleOf(choice: EnchantChoice): number {
   return worthOf(choice);
 }
 
+function isOwnCast(choice: EnchantChoice): boolean {
+  return !choice.isKit && choice.maker.kind === "self";
+}
+
 function pointsFor(choice: EnchantChoice, copper: number, weights: Weights, level: number): number {
-  if (choice.isKit) {
+  if (choice.isKit || isOwnCast(choice)) {
     return kitPoints(copper, weights, level);
   }
   return paidPoints(copper, weights, level);
@@ -292,6 +296,13 @@ function pointsFor(choice: EnchantChoice, copper: number, weights: Weights, leve
 
 export function enchantPoints(choice: EnchantChoice, weights: Weights, level: number): number {
   return pointsFor(choice, worthOf(choice), weights, level);
+}
+
+export function enchantPointsWithPurchase(choice: EnchantChoice, weights: Weights, level: number): number {
+  if (isOwnCast(choice)) {
+    return pricePoints(choice.cost, weights);
+  }
+  return enchantPoints(choice, weights, level);
 }
 
 export function troublePoints(choice: EnchantChoice, weights: Weights, level: number): number {
