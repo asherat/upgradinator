@@ -61,13 +61,14 @@ function plainOutfit(search: SlotSearch, piece: Piece): Outfit {
 }
 
 function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights): Outfit {
+  const isBought = plain.price > 0;
   return Object.assign({}, plain, {
     item: option.item,
     enchant: option.choice,
     value: oneDecimal(option.value),
-    price: plain.price + overLevels(troublePoints(option.choice, weights, plain.piece.wornFrom)),
+    price: plain.price + overLevels(troublePoints(option.choice, weights, plain.piece.wornFrom, isBought)),
     shortestWear: LEVELS_FOR_AN_ENCHANT,
-    leastGain: paidPoints(plain.piece.itemCost, weights, plain.piece.wornFrom) + enchantPoints(option.choice, weights, plain.piece.wornFrom)
+    leastGain: paidPoints(plain.piece.itemCost, weights, plain.piece.wornFrom) + enchantPoints(option.choice, weights, plain.piece.wornFrom, isBought)
   });
 }
 

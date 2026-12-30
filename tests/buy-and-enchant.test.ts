@@ -194,6 +194,10 @@ function addEnchanterAlt(player: Player, fields?: Partial<InventoryCharacter>): 
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", fields), alt]);
 }
 
+function learnEnchant(player: Player): void {
+  player.snapshot.professions = [{ name: "Enchanting", skillPoints: 300, maxSkillPoints: 300, recipeIds: [BIG_RECIPE] }];
+}
+
 test("without other enchanters only what your own characters make counts, and the list is planned again with that", function leavesOutOthers() {
   const player = playerAt(20, [forSale(1, 20, 60, SILVER)]);
   offerEnchants(player, { small: 30, big: 20 }, { small: 1, big: 1 });
@@ -1005,6 +1009,30 @@ test("a kit goes on for a gain that wouldn't pay for an enchant of its price, bo
   assert.deepEqual(rowsWith(function boughtKit(player) { offerKit(player, 2.5, 1); }), ["20 to 25: Item 9 + Sturdy Kit"], "against 0.75 for 10");
   assert.deepEqual(rowsWith(function ownKit(player) { offerKit(player, 2.5, 1); holdKits(player, 1); }), ["20 to 25: Item 9 + Sturdy Kit"]);
   assert.deepEqual(rowsWith(function weakKit(player) { offerKit(player, 1.4, 1); holdKits(player, 1); }), []);
+});
+
+test("an enchant you cast yourself on gear you wear asks for as much as a kit", function asksLessForOwnCast() {
+  function rowsWith(amount: number, prepare: (player: Player) => void): string[] {
+    const player = playerAt(20, [forSale(2, 25, 200, SILVER)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 20);
+    offerOneEnchant(player, amount, 1);
+    prepare(player);
+    return rowsFor(player).slice(0, -1);
+  }
+  assert.deepEqual(rowsWith(2.5, learnEnchant), ["20 to 25: Item 9 + Attack Power +2.5"], "2.5 for 5 levels against 0.77 for 10");
+  assert.deepEqual(rowsWith(1.4, learnEnchant), []);
+  assert.deepEqual(rowsWith(2.5, addEnchanterAlt), []);
+});
+
+test("an item you buy and enchant yourself asks for the trouble once, not for both", function asksOnceForOwnCast() {
+  function rowsWith(prepare: (player: Player) => void): string[] {
+    const player = playerAt(20, [forSale(1, 20, 1, SILVER)]);
+    offerOneEnchant(player, 2, 1);
+    prepare(player);
+    return rowsFor(player);
+  }
+  assert.deepEqual(rowsWith(learnEnchant), ["20 to 60: Item 1 + Attack Power +2"], "3 against 1.53");
+  assert.deepEqual(rowsWith(addEnchanterAlt), [], "3 against 3.03");
 });
 
 test("a better kit to buy beats the one you have when it adds enough for its price", function sellsWeakerKit() {
