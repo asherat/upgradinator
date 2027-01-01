@@ -60,7 +60,7 @@ test("a trade-camp vendor sells for Merchant's Favor, so it isn't a gold vendor"
 });
 
 test("prices an item at its cheapest listing, or at its market value when nothing is listed", function pricesAnItem() {
-  const tsm = tsmPrices({ prices: { 2589: { minBuyout: 120, numAuctions: 4, marketValue: 150 }, 2592: { marketValue: 300 } } });
+  const tsm = tsmPrices({ prices: { 2589: { buyNow: 120, listed: 4, usual: 150 }, 2592: { buyNow: 0, listed: 0, usual: 300 } } });
   assert.deepEqual(priceFor(tsm, 2589), { buyNow: 120, listed: 4, usual: 150 });
   assert.equal(unitCost(tsm, 2589), 120);
   assert.equal(unitCost(tsm, 2592), 300);

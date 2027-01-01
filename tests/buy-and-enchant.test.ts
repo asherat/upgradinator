@@ -8,7 +8,7 @@ import { buysForAnySpec } from "../web/src/buy-hidden.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { upgradesForAnySpec } from "../web/src/upgrades.ts";
 import type { PlannerState } from "../web/src/state.ts";
-import type { TsmPrices } from "../web/src/tsm.ts";
+import type { AuctionPrices, ItemPrice } from "../web/src/price-source.ts";
 import type { BuyDetails, Candidate, Character, EnchantEffect, Item, PlanPick, QuestieItemDetail, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 const SILVER = 100;
@@ -59,7 +59,7 @@ function playerAt(level: number, goods: Good[]): Player {
     return good.item;
   });
   const player = resetPlanner(items, { maxGoldPerUpgrade: null });
-  const prices: Record<string, Record<string, number>> = {};
+  const prices: Record<string, ItemPrice> = {};
   for (const good of goods) {
     if (good.price !== null) {
       prices[good.item.id] = listed(good.price);
@@ -1060,7 +1060,7 @@ test("a better kit to buy beats the one you have when it adds enough for its pri
       effects: { [BIG_ENCHANT]: attackPower(7), [SMALL_ENCHANT]: attackPower(10) },
       items: { [KIT]: { enchant: BIG_ENCHANT, fits: 0, requiredLevel: 1 }, [fineKit]: { enchant: SMALL_ENCHANT, fits: 0, requiredLevel: 1 } }
     });
-    (player.state.tsm as TsmPrices).prices[fineKit] = listed(silver * SILVER);
+    (player.state.tsm as AuctionPrices).prices[fineKit] = listed(silver * SILVER);
     holdKits(player, 1);
     return kitRows(player).slice(0, 1);
   }
@@ -1091,7 +1091,7 @@ test("an item to buy keeps its row when the kit you have went on another, with t
   const player = playerAt(20, [forSale(1, 20, 60, SILVER), forSale(2, 20, 80, SILVER, { slot: "LEGS" })]);
   offerKit(player, 20, 1);
   window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["FEET", "LEGS"] }]] });
-  (player.state.tsm as TsmPrices).prices[KIT] = auction(SILVER);
+  (player.state.tsm as AuctionPrices).prices[KIT] = auction(SILVER);
   holdKits(player, 1);
   assert.deepEqual(kitRows(player), ["LEGS 20 to 60: Item 2 + Sturdy Kit, owned, +100", "FEET 20 to 60: Item 1, no kit, +60"]);
 });

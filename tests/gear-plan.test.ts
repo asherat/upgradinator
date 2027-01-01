@@ -150,7 +150,7 @@ test("the plan is grouped by where: buy and craft first, then path zones in orde
   const { character, snapshot, state } = resetPlanner(items, { route: { startLevel: 40, legs: [{ zone: "Stranglethorn Vale", toLevel: 44 }, { zone: "Tanaris", toLevel: 48 }] } });
   useRecipes([trainerRecipe(1, "Leatherworking")]);
   snapshot.level = 40;
-  state.tsm = tsmPrices({ prices: { 17: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  state.tsm = tsmPrices({ prices: { 17: { buyNow: 30000, listed: 4, usual: 30000 } } });
   const picks: [string, Item][] = [["HEAD", items[0]], ["FEET", items[1]], ["WAIST", items[2]], ["HANDS", items[3]], ["WRIST", items[4]], ["FINGER_1", items[5]], ["BACK", items[6]], ["WRIST", items[7]]];
   for (const [slotKey, item] of picks) {
     togglePick(slotKey, item);
@@ -220,7 +220,7 @@ test("an item you could also buy is filed under its path zone's leg, so a zone i
   const questHelm = sampleItem({ id: 30, name: "Quest Helm", slot: "HEAD", sources: [{ type: "quest", questId: 300, quest: "Desert Quest", zone: "Tanaris" }] });
   const listedBoots = sampleItem({ id: 31, name: "Listed Boots", slot: "FEET", sources: [{ type: "quest", questId: 301, quest: "Sand Quest", zone: "Tanaris" }] });
   const { character, snapshot, state } = resetPlanner([questHelm, listedBoots], { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 48 }] } });
-  state.tsm = tsmPrices({ prices: { 31: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  state.tsm = tsmPrices({ prices: { 31: { buyNow: 30000, listed: 4, usual: 30000 } } });
   togglePick("HEAD", questHelm);
   togglePick("FEET", listedBoots);
   const groups = planGroups(character, snapshot);
@@ -239,7 +239,7 @@ test("with a path, an item you can buy is filed under its quest or drop zone onl
   const farRing = sampleItem({ id: 35, name: "Far Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "quest", questId: 302, quest: "Far Quest", zone: "Desolace" }] });
   const farBelt = sampleItem({ id: 36, name: "Far Belt", slot: "WAIST", sources: [{ type: "quest", questId: 303, quest: "Belt Quest", zone: "Desolace" }] });
   const { character, snapshot, state } = resetPlanner([latePendant, farRing, farBelt], { route: { startLevel: 43, legs: [{ zone: "Stranglethorn Vale", toLevel: 44 }] } });
-  state.tsm = tsmPrices({ prices: { 34: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 }, 35: { marketValue: 20000, minBuyout: 20000, numAuctions: 4 } } });
+  state.tsm = tsmPrices({ prices: { 34: { buyNow: 30000, listed: 4, usual: 30000 }, 35: { buyNow: 20000, listed: 4, usual: 20000 } } });
   togglePick("NECK", latePendant);
   togglePick("FINGER_1", farRing);
   togglePick("WAIST", farBelt);
@@ -260,7 +260,7 @@ test("in Dungeons mode without a path, the plan files gear as on a path: dungeon
   const tradedRing = sampleItem({ id: 62, name: "Traded Ring", slot: "FINGER", itemSubclass: "Miscellaneous", sources: [{ type: "drop", npcId: 8, npc: "Other Rare", zone: "Tanaris" }] });
   const rareBelt = sampleItem({ id: 63, name: "Rare Belt", slot: "WAIST", sources: [{ type: "drop", npcId: 7, npc: "Rare Spawn", zone: "Desolace" }] });
   const { character, snapshot, state } = resetPlanner([trollHelm, tradedRing, rareBelt], { playstyle: "dungeons" });
-  state.tsm = tsmPrices({ prices: { 62: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  state.tsm = tsmPrices({ prices: { 62: { buyNow: 30000, listed: 4, usual: 30000 } } });
   togglePick("HEAD", trollHelm);
   togglePick("FINGER_1", tradedRing);
   togglePick("WAIST", rareBelt);
@@ -276,7 +276,7 @@ test("the plan buys gear from a vendor unless the auction house is more than 15%
   const cheapOnAuction = sampleItem({ id: 32, name: "Cheap Cloak", slot: "CLOAK", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
   const nearlyVendorPrice = sampleItem({ id: 33, name: "Fair Belt", slot: "WAIST", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
   const { character, snapshot, state } = resetPlanner([cheapOnAuction, nearlyVendorPrice]);
-  state.tsm = tsmPrices({ prices: { 32: { marketValue: 20000, minBuyout: 20000, numAuctions: 4 }, 33: { marketValue: 45000, minBuyout: 45000, numAuctions: 4 } } });
+  state.tsm = tsmPrices({ prices: { 32: { buyNow: 20000, listed: 4, usual: 20000 }, 33: { buyNow: 45000, listed: 4, usual: 45000 } } });
   togglePick("BACK", cheapOnAuction);
   togglePick("WAIST", nearlyVendorPrice);
   const groups = planGroups(character, snapshot);
@@ -708,7 +708,7 @@ test("a quest pick whose quest asks for items you buy adds their price to the pl
     tocLine("Quest-901-S", encodeBase64({ 1: "The Hood" })),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [900, 901]);
-  state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
+  state.tsm = tsmPrices({ prices: { 5000: { buyNow: 0, listed: 0, usual: 80000 } } });
   snapshot.money = 200000;
   forgetAllEntries();
   togglePick("HEAD", cap);
@@ -733,7 +733,7 @@ test("a pick from a dungeon on your path goes under its leg even when it doesn't
     tocLine("Quest-902-8", encodeBase64(["Bring 2 Arcane Crystals."])),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [902]);
-  state.tsm = tsmPrices({ prices: { 5000: { marketValue: 80000, minBuyout: 0, numAuctions: 0 } } });
+  state.tsm = tsmPrices({ prices: { 5000: { buyNow: 0, listed: 0, usual: 80000 } } });
   forgetAllEntries();
   togglePick("HEAD", bossHelm);
   togglePick("FEET", questBoots);

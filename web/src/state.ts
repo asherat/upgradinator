@@ -4,7 +4,7 @@ import type { Inventory } from "./crafting-plan.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { renameSplitDungeons } from "./route.ts";
 import type { PendingGap } from "./route.ts";
-import type { DisenchantTable, TsmPrices } from "./tsm.ts";
+import type { AuctionPrices, DisenchantTable } from "./price-source.ts";
 import type { Character, FolderCheck, PairedUpgradeOptions, PriceScope, Settings, Snapshot, UpgradeOptions } from "./types.ts";
 import { BLOCKED_STORAGE, isStorageBlocked } from "./wow-folder.ts";
 
@@ -24,7 +24,7 @@ export interface PlannerState {
   snapshots: Record<string, Snapshot>;
   addonCharacters: AddonCharacter[] | null;
   addonVersion: string | null;
-  tsm: TsmPrices | null;
+  tsm: AuctionPrices | null;
   questie: QuestieDetails | null;
   inventory: Inventory | null;
   disenchant: DisenchantTable | null;

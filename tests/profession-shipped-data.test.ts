@@ -10,7 +10,7 @@ import type { CrafterContext, PlannedStep } from "../web/src/profession-plan.ts"
 import { recipeLevels, skillUpChance, stepName } from "../web/src/profession-recipes.ts";
 import type { CraftCheck } from "../web/src/profession-recipes.ts";
 import { planStages } from "../web/src/profession-stages.ts";
-import type { TsmPrices } from "../web/src/tsm.ts";
+import type { AuctionPrices } from "../web/src/price-source.ts";
 import { currentSupply } from "../web/src/ui/price-scope.ts";
 import { state } from "../web/src/state.ts";
 import { runDataScripts } from "../tools/local-wow-folder.ts";
@@ -26,8 +26,8 @@ function madeItemId(recipe: Recipe): number | null {
   return recipe.itemId;
 }
 
-function pricesOf(madeUp: MadeUpPrices): TsmPrices["prices"] {
-  const prices: TsmPrices["prices"] = {};
+function pricesOf(madeUp: MadeUpPrices): AuctionPrices["prices"] {
+  const prices: AuctionPrices["prices"] = {};
   const made = new Set(window.FOREVER_RECIPES.map(madeItemId));
   for (const key of Object.keys(window.FOREVER_CRAFTING_ITEMS)) {
     const itemId = Number(key);

@@ -8,7 +8,7 @@ import { buildGuide } from "../web/src/profession-guide.ts";
 import type { Guide, GuideStep } from "../web/src/profession-guide.ts";
 import type { RecipeLevels } from "../web/src/profession-recipes.ts";
 import { state } from "../web/src/state.ts";
-import type { TsmPrices } from "../web/src/tsm.ts";
+import type { AuctionPrices } from "../web/src/price-source.ts";
 import type { Character, SavedGuide } from "../web/src/types.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
 import { currentSupply } from "../web/src/ui/price-scope.ts";
@@ -34,7 +34,7 @@ const LINEN = 2589;
 const WOOL = 2592;
 
 interface CraftingSetUp {
-  prices: TsmPrices["prices"];
+  prices: AuctionPrices["prices"];
   overrides?: Record<string, PlanMode>;
 }
 

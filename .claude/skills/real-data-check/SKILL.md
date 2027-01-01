@@ -36,7 +36,7 @@ npm run build
 Run base and branch **back to back**: TSM's `AppData.lua` changes whenever the TSM app syncs, and then the prices differ.
 
 ```bash
-APPDATA_LUA="$WOW/Interface/AddOns/TradeSkillMaster_AppHelper/AppData.lua"
+APPDATA_LUA="$WOW/Interface/AddOns/TradeSkillMaster/AppData.lua"
 BEFORE=$(stat -c %Y "$APPDATA_LUA")
 (cd "$BASE" && node tools/review-profession-plans.ts "$WOW" "$T/upgradinator-plans-base.txt")
 node tools/review-profession-plans.ts "$WOW" "$T/upgradinator-plans-branch.txt"

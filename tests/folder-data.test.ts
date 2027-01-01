@@ -658,6 +658,20 @@ test("a Refresh reads the prices and the disenchant table again only when their 
   forgetFolderData();
 });
 
+test("choosing a character of another auction house while the prices are read gives that character's prices", async function scopeChangesDuringRead() {
+  const { state } = resetPlanner();
+  scopeOf("Normal", "Horde");
+  const appData = fakeFile("no prices here");
+  appData.text = async function chooseAnotherMeanwhile(): Promise<string> {
+    scopeOf("PvP", "Alliance");
+    return "no prices here";
+  };
+  useFolder(gameWithSaves({}, { TradeSkillMaster: fakeFolder("TradeSkillMaster", { "AppData.lua": appData }) }));
+  await readWowFolder(false);
+  assert.deepEqual(state.tsm?.readFor, { ruleset: "PvP", faction: "Alliance" });
+  forgetFolderData();
+});
+
 test("a save that is there but can't be read is still a save that couldn't be read, never the addon's read error", async function refusedSave() {
   const { state } = resetPlanner();
   const locked = fakeFile("");

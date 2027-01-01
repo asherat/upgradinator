@@ -14,6 +14,7 @@ import { ICON_PATHS } from "../web/src/ui/icons.ts";
 import type { MaterialChoice } from "../web/src/ui/material-choice.ts";
 import { classIconUrl } from "../web/src/prices.ts";
 import { addByName, addFromLocationHash, addItem, changeQuantity, chooseMode, crafterRow, craftingGroups, craftingPageView, includeCharacter, inventoryRows, materialModeChoices, modeChoices, nodeExplanation, planRequirements, plannedList, searchSuggestions, shareMaterials, useInventory } from "../web/src/ui/crafting-page.ts";
+import type { ItemPrice } from "../web/src/price-source.ts";
 
 const LEATHER = 2318;
 const THREAD = 2320;
@@ -26,7 +27,7 @@ const LEATHER_ARMOR: Recipe = { id: 1, profession: "Leatherworking", itemId: ARM
 interface SetUpOptions {
   entries: CraftingEntry[];
   recipes?: Recipe[];
-  prices?: Record<string, Record<string, number>>;
+  prices?: Record<string, ItemPrice>;
   inventory?: Inventory | null;
 }
 

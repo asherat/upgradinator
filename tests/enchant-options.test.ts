@@ -165,7 +165,7 @@ test("another player is named only when others can learn the recipe: from a trai
   player.state.questie = questieDetails({ items: { [PATTERN]: questieItem([], { quests: [patternQuest()] }) } });
   assert.deepEqual(offersFor(player).map(makerOf), ["other"], "a pattern that is only a quest reward");
   player.state.questie = null;
-  player.state.tsm = tsmPrices({ prices: { [DUST]: listed(100), [PATTERN]: { marketValue: 9000 } } });
+  player.state.tsm = tsmPrices({ prices: { [DUST]: listed(100), [PATTERN]: { buyNow: 0, listed: 0, usual: 9000 } } });
   assert.deepEqual(offersFor(player).map(makerOf), ["other"], "a pattern with a price");
   window.FOREVER_ITEM_SCAN = { gameVersion: "", gameBuild: "", scannedAt: "", notInGame: [PATTERN] };
   assert.deepEqual(offersFor(player), [], "a pattern that isn't in the game yet");
@@ -207,7 +207,7 @@ test("a kit is bought while listed, named by its item, and not offered when nobo
   ]);
   assert.deepEqual(offersFor(setUpKit(null)), []);
   const unlisted = setUpKit(null);
-  unlisted.state.tsm = tsmPrices({ prices: { [LEATHER]: listed(100), [KIT]: { marketValue: 900 } } });
+  unlisted.state.tsm = tsmPrices({ prices: { [LEATHER]: listed(100), [KIT]: { buyNow: 0, listed: 0, usual: 900 } } });
   assert.deepEqual(offersFor(unlisted), [], "a price without a listing buys nothing");
 });
 
@@ -261,11 +261,11 @@ test("a kit you have is worth what making another costs when that's cheaper, its
   assert.equal(worthWith(setUpKit(900), [leatherworker("Hide Alt")]), 400);
   const unlisted = setUpKit(null);
   assert.equal(worthWith(unlisted, []), 0);
-  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { marketValue: 700 } } });
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { buyNow: 0, listed: 0, usual: 700 } } });
   assert.equal(worthWith(unlisted, []), 700);
-  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { marketValue: 700, minBuyout: 50000, numAuctions: 1 } } });
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { buyNow: 50000, listed: 1, usual: 700 } } });
   assert.equal(worthWith(unlisted, []), 700, "one overpriced listing doesn't make yours worth more");
-  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { minBuyout: 600, numAuctions: 1 } } });
+  unlisted.state.tsm = tsmPrices({ prices: { [KIT]: { buyNow: 600, listed: 1, usual: 0 } } });
   assert.equal(worthWith(unlisted, []), 600, "no usual price known");
 });
 
