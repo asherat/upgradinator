@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import type { QuestieDetails } from "./questie.ts";
-import type { DisenchantTable, TsmPrices } from "./tsm.ts";
+import type { AuctionPrices, DisenchantTable } from "./price-source.ts";
 import type { ItemScan } from "./types.ts";
 import { discountedVendorPrice, hasLimitedVendorStock, isListed, isVendorSoldFor, isVendorSoldInBulk, preferredOffer, unitCost } from "./prices.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
@@ -78,7 +78,7 @@ export interface Inventory {
 }
 
 export interface Supply {
-  tsm: TsmPrices | null;
+  tsm: AuctionPrices | null;
   questie: QuestieDetails | null;
   factionLetter: string;
   barteringRank: number;

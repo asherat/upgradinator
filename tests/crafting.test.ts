@@ -12,6 +12,7 @@ import { professionRecipes } from "../web/src/profession-recipes.ts";
 import { characterPlan, togglePick } from "../web/src/ui/gear-plan.ts";
 import { craftedItemTooltip } from "../web/src/ui/item-tooltip.ts";
 import { itemData } from "../web/src/ui/item-data.ts";
+import type { ItemPrice } from "../web/src/price-source.ts";
 
 const LEATHER = 2318;
 const THREAD = 2320;
@@ -22,7 +23,7 @@ interface SetUpOptions {
   entries: CraftingEntry[];
   bindOnPickup?: boolean;
   recipes?: Recipe[];
-  prices?: Record<string, Record<string, number>>;
+  prices?: Record<string, ItemPrice>;
   inventory?: Inventory | null;
   overrides?: Record<string, PlanMode>;
 }

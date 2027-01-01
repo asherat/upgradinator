@@ -2,6 +2,11 @@
 
 Versions follow `vX.Y.Z` tags on `main`; the live site shows the current version in its header.
 
+## v1.1.1 — 2027-01-01
+
+- Prices work again after the TradeSkillMaster update of 1 January (4.15.16), which moved its price file. Older versions of TradeSkillMaster keep working.
+- Buy and enchant suggests gear to buy and enchant yourself more often: the trouble of buying the item and casting your own enchant on it counts once, not twice.
+
 ## v1.1.0 — 2026-12-29
 
 - Settings → Characters has Hide instead of Remove: a hidden character stays out of your lists however often you log in to it, until you click Show.

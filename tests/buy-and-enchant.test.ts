@@ -8,7 +8,7 @@ import { buysForAnySpec } from "../web/src/buy-hidden.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { upgradesForAnySpec } from "../web/src/upgrades.ts";
 import type { PlannerState } from "../web/src/state.ts";
-import type { TsmPrices } from "../web/src/tsm.ts";
+import type { AuctionPrices, ItemPrice } from "../web/src/price-source.ts";
 import type { BuyDetails, Candidate, Character, EnchantEffect, Item, PlanPick, QuestieItemDetail, RandomSuffix, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 const SILVER = 100;
@@ -59,7 +59,7 @@ function playerAt(level: number, goods: Good[]): Player {
     return good.item;
   });
   const player = resetPlanner(items, { maxGoldPerUpgrade: null });
-  const prices: Record<string, Record<string, number>> = {};
+  const prices: Record<string, ItemPrice> = {};
   for (const good of goods) {
     if (good.price !== null) {
       prices[good.item.id] = listed(good.price);
@@ -192,6 +192,10 @@ function withLimits(limits: Window["FOREVER_ITEM_LIMITS"], check: () => void): v
 function addEnchanterAlt(player: Player, fields?: Partial<InventoryCharacter>): void {
   const alt = inventoryCharacter("Rune Alt", { professions: [{ name: "Enchanting", recipeIds: [BIG_RECIPE] }] });
   player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", fields), alt]);
+}
+
+function learnEnchant(player: Player): void {
+  player.snapshot.professions = [{ name: "Enchanting", skillPoints: 300, maxSkillPoints: 300, recipeIds: [BIG_RECIPE] }];
 }
 
 test("without other enchanters only what your own characters make counts, and the list is planned again with that", function leavesOutOthers() {
@@ -1007,6 +1011,44 @@ test("a kit goes on for a gain that wouldn't pay for an enchant of its price, bo
   assert.deepEqual(rowsWith(function weakKit(player) { offerKit(player, 1.4, 1); holdKits(player, 1); }), []);
 });
 
+test("an enchant you cast yourself on gear you wear asks for as much as a kit", function asksLessForOwnCast() {
+  function rowsWith(amount: number, prepare: (player: Player) => void): string[] {
+    const player = playerAt(20, [forSale(2, 25, 200, SILVER)]);
+    player.snapshot.equipment.FEET = gear(9, 10, 20);
+    offerOneEnchant(player, amount, 1);
+    prepare(player);
+    return rowsFor(player).slice(0, -1);
+  }
+  assert.deepEqual(rowsWith(2.5, learnEnchant), ["20 to 25: Item 9 + Attack Power +2.5"], "2.5 for 5 levels against 0.77 for 10");
+  assert.deepEqual(rowsWith(1.4, learnEnchant), []);
+  assert.deepEqual(rowsWith(2.5, addEnchanterAlt), []);
+});
+
+test("an item you buy and enchant yourself must add the trouble once, not for both, also once it's in the plan", function asksOnceForOwnCast() {
+  function rowsWith(prepare: (player: Player) => void, picks: PlanPick[] = []): string[] {
+    const player = playerAt(20, [forSale(1, 20, 1, SILVER)]);
+    planPicks(player, "FEET", picks);
+    offerOneEnchant(player, 2, 1);
+    prepare(player);
+    return rowsFor(player);
+  }
+  assert.deepEqual(rowsWith(learnEnchant), ["20 to 60: Item 1 + Attack Power +2"], "3 against 1.53");
+  assert.deepEqual(rowsWith(learnEnchant, [{ itemId: 1, enchantId: BIG_ENCHANT }]), ["20 to 60: Item 1 + Attack Power +2"]);
+  assert.deepEqual(rowsWith(addEnchanterAlt), [], "3 against 3.03");
+});
+
+test("on an item to buy a better kit you have still beats a weaker enchant you cast yourself", function keepsBetterKit() {
+  const player = playerAt(20, [forSale(1, 20, 60, SILVER), forSale(2, 25, 200, SILVER)]);
+  offerOneEnchant(player, 4, 1);
+  learnEnchant(player);
+  const enchants = window.FOREVER_ENCHANTS as NonNullable<Window["FOREVER_ENCHANTS"]>;
+  enchants.effects[SMALL_ENCHANT] = attackPower(5);
+  enchants.items = { [KIT]: { enchant: SMALL_ENCHANT, fits: 0, requiredLevel: 1 } };
+  window.FOREVER_CRAFTING_ITEMS = Object.assign({}, window.FOREVER_CRAFTING_ITEMS, { [KIT]: { name: "Sturdy Kit", quality: "COMMON", icon: null } });
+  holdKits(player, 1);
+  assert.equal(rowsFor(player)[0], "20 to 25: Item 1 + Sturdy Kit");
+});
+
 test("a better kit to buy beats the one you have when it adds enough for its price", function sellsWeakerKit() {
   const fineKit = 902;
   function kitAt(silver: number): string[] {
@@ -1018,7 +1060,7 @@ test("a better kit to buy beats the one you have when it adds enough for its pri
       effects: { [BIG_ENCHANT]: attackPower(7), [SMALL_ENCHANT]: attackPower(10) },
       items: { [KIT]: { enchant: BIG_ENCHANT, fits: 0, requiredLevel: 1 }, [fineKit]: { enchant: SMALL_ENCHANT, fits: 0, requiredLevel: 1 } }
     });
-    (player.state.tsm as TsmPrices).prices[fineKit] = listed(silver * SILVER);
+    (player.state.tsm as AuctionPrices).prices[fineKit] = listed(silver * SILVER);
     holdKits(player, 1);
     return kitRows(player).slice(0, 1);
   }
@@ -1049,7 +1091,7 @@ test("an item to buy keeps its row when the kit you have went on another, with t
   const player = playerAt(20, [forSale(1, 20, 60, SILVER), forSale(2, 20, 80, SILVER, { slot: "LEGS" })]);
   offerKit(player, 20, 1);
   window.FOREVER_ENCHANTS = Object.assign({}, window.FOREVER_ENCHANTS, { fits: [[{ slots: ["FEET", "LEGS"] }]] });
-  (player.state.tsm as TsmPrices).prices[KIT] = auction(SILVER);
+  (player.state.tsm as AuctionPrices).prices[KIT] = auction(SILVER);
   holdKits(player, 1);
   assert.deepEqual(kitRows(player), ["LEGS 20 to 60: Item 2 + Sturdy Kit, owned, +100", "FEET 20 to 60: Item 1, no kit, +60"]);
 });

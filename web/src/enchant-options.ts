@@ -283,8 +283,12 @@ function troubleOf(choice: EnchantChoice): number {
   return worthOf(choice);
 }
 
+export function isOwnCast(choice: EnchantChoice): boolean {
+  return !choice.isKit && choice.maker.kind === "self";
+}
+
 function pointsFor(choice: EnchantChoice, copper: number, weights: Weights, level: number): number {
-  if (choice.isKit) {
+  if (choice.isKit || isOwnCast(choice)) {
     return kitPoints(copper, weights, level);
   }
   return paidPoints(copper, weights, level);

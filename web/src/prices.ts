@@ -1,5 +1,5 @@
 import type { QuestieDetails } from "./questie.ts";
-import type { TsmPrices } from "./tsm.ts";
+import type { AuctionPrices, ItemPrice } from "./price-source.ts";
 import type { Item, ItemSource } from "./types.ts";
 
 const BARTERING_DISCOUNT_PER_RANK = 0.05;
@@ -7,12 +7,6 @@ const VENDOR_PREFERENCE_MARGIN = 0.15;
 const ICON_HOST = "https://render.worldofwarcraft.com/forever-eu/icons/56/";
 
 export const WOWHEAD_URL = "https://www.wowhead.com/forever/";
-
-export interface PriceInfo {
-  buyNow: number;
-  listed: number;
-  usual: number;
-}
 
 interface IconSource {
   icon?: number | null;
@@ -66,33 +60,19 @@ export function moneyWhenShort(cost: number, money: number | null | undefined): 
   return null;
 }
 
-export function isListed(tsm: TsmPrices | null, itemId: number): boolean {
+export function isListed(tsm: AuctionPrices | null, itemId: number): boolean {
   const price = priceFor(tsm, itemId);
   return price !== null && price.listed > 0;
 }
 
-export function priceFor(tsm: TsmPrices | null, itemId: number): PriceInfo | null {
+export function priceFor(tsm: AuctionPrices | null, itemId: number): ItemPrice | null {
   if (tsm === null) {
     return null;
   }
-  const price = tsm.prices[itemId];
-  if (!price) {
-    return null;
-  }
-  const usual = price.marketValue || price.marketValueRecent || 0;
-  let buyNow = 0;
-  let listed = 0;
-  if (price.minBuyout && price.numAuctions) {
-    buyNow = price.minBuyout;
-    listed = price.numAuctions;
-  }
-  if (!usual && !buyNow) {
-    return null;
-  }
-  return { buyNow: buyNow, listed: listed, usual: usual };
+  return tsm.prices[itemId] || null;
 }
 
-export function unitCost(tsm: TsmPrices | null, itemId: number): number | null {
+export function unitCost(tsm: AuctionPrices | null, itemId: number): number | null {
   const price = priceFor(tsm, itemId);
   if (price === null) {
     return null;

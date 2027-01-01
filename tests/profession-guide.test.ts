@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { toRaw } from "vue";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, guideOf, guideStep, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, guideOf, guideStep, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
 import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
@@ -37,7 +37,7 @@ import { STORAGE_KEYS, saveSettings, selectedCharacter, state } from "../web/src
 import { takeChangeFromOtherTab } from "../web/src/ui/other-tabs.ts";
 import { otherTabsSaved, planning } from "../web/src/ui/planning.ts";
 import { validatedSettings } from "../web/src/settings.ts";
-import type { TsmPrices } from "../web/src/tsm.ts";
+import type { AuctionPrices } from "../web/src/price-source.ts";
 import type { Character, PlanPath, SavedGuide } from "../web/src/types.ts";
 
 const LINEN = 2589;
@@ -53,7 +53,7 @@ const MOTE = 247786;
 interface ProfessionData {
   recipes: Recipe[];
   levels: Record<string, RecipeLevels>;
-  prices: TsmPrices["prices"];
+  prices: AuctionPrices["prices"];
   trainingCosts?: TrainingCosts;
   inventory?: Inventory;
   patternReputations?: Record<string, [number, number]>;
@@ -68,7 +68,7 @@ interface TreeSummary {
   children: TreeSummary[];
 }
 
-function auctionHouse(prices: TsmPrices["prices"], fields?: Partial<TsmPrices>): TsmPrices {
+function auctionHouse(prices: AuctionPrices["prices"], fields?: Partial<AuctionPrices>): AuctionPrices {
   return tsmPrices(Object.assign({ prices: prices, scope: "Normal-Horde" }, fields));
 }
 
@@ -461,7 +461,7 @@ const TIMBERMAW_HOLD = 576;
 const FRIENDLY = 4;
 const HONORED = 5;
 
-function setUpTimbermawPattern(prices: TsmPrices["prices"]): Character {
+function setUpTimbermawPattern(prices: AuctionPrices["prices"]): Character {
   const character = setUp({
     recipes: [
       { id: 1, profession: "Tailoring", itemId: 100, quantity: 1, reagents: [[BOLT, 1]] },
@@ -486,7 +486,7 @@ test("a plan buys a reputation vendor's pattern only within one standing of what
   assert.deepEqual(lessonsTo11(), []);
   state.snapshots[neutral.slug].reputations = { [TIMBERMAW_HOLD]: FRIENDLY };
   assert.deepEqual(lessonsTo11(), [[50, 50]]);
-  setUpTimbermawPattern({ [PATTERN]: { minBuyout: 200, numAuctions: 1, marketValue: 200 } });
+  setUpTimbermawPattern({ [PATTERN]: listed(200) });
   assert.deepEqual(lessonsTo11(), [[200, 200]]);
 });
 
@@ -502,7 +502,7 @@ test("a pattern's row names the standing its vendor still asks for, but not when
   }
   assert.deepEqual(patternSources(), ["Requires Timbermaw Hold - Honored (you're Neutral)"]);
   window.FOREVER_REPUTATIONS = undefined;
-  setUpTimbermawPattern({ [PATTERN]: { minBuyout: 20, numAuctions: 1, marketValue: 20 } });
+  setUpTimbermawPattern({ [PATTERN]: listed(20) });
   assert.deepEqual(patternSources(), ["Source unknown, check the auction house"]);
 });
 
@@ -2615,7 +2615,7 @@ test("an alt that crafts with a part another alt makes collects that alt's mail 
   ]);
 });
 
-function boltsWithDustOnlyYouMake(dustPrices: TsmPrices["prices"]): ProfessionData {
+function boltsWithDustOnlyYouMake(dustPrices: AuctionPrices["prices"]): ProfessionData {
   return Object.assign({}, SHIRTS_FROM_SMELTED_BOLTS, {
     recipes: SHIRTS_FROM_SMELTED_BOLTS.recipes.map(function onlyYouMakeDust(recipe) {
       if (recipe.itemId === DUST) {
@@ -2629,7 +2629,7 @@ function boltsWithDustOnlyYouMake(dustPrices: TsmPrices["prices"]): ProfessionDa
 
 test("an alt that crafts with a part only your crafter can make buys that part, also when nothing sells it now", function buysPartOnlyYouMake() {
   const steps = [guideStep({ recipeId: 1, itemId: 100, from: 1, to: 5, crafts: 4, makes: 1, cost: 2000, reagents: [[BOLT, 1]] })];
-  function groupsWith(dustPrices: TsmPrices["prices"]): ChecklistGroup[] {
+  function groupsWith(dustPrices: AuctionPrices["prices"]): ChecklistGroup[] {
     const character = setUp(boltsWithDustOnlyYouMake(dustPrices));
     addMiner("Horde", [6]);
     state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 1, recipeIds: [1] }, { name: "Enchanting", skillPoints: 100, recipeIds: [7] }];

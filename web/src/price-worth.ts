@@ -10,7 +10,7 @@ function pointsPerGold(weights: Weights): number {
   return MAIN_STAT_PER_GOLD * weights.MAIN_STAT_POINTS;
 }
 
-function pricePoints(cost: number, weights: Weights): number {
+export function pricePoints(cost: number, weights: Weights): number {
   return pointsPerGold(weights) * cost / COPPER_PER_GOLD;
 }
 

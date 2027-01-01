@@ -1,11 +1,11 @@
 import { piecesFor } from "./buy-pieces.ts";
 import type { Piece, Stock } from "./buy-pieces.ts";
-import { enchantOptions, enchantPoints, offersForSlot, troublePoints } from "./enchant-options.ts";
+import { enchantOptions, enchantPoints, isOwnCast, offersForSlot, troublePoints } from "./enchant-options.ts";
 import type { EnchantOffer, EnchantOption } from "./enchant-options.ts";
 import { pairKeyOf } from "./item-limits.ts";
 import { PLAN_END } from "./level-plan.ts";
 import type { Choice } from "./level-plan.ts";
-import { costOf, overLevels, paidPoints } from "./price-worth.ts";
+import { costOf, overLevels, paidPoints, pricePoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
 import { isAtLeast, isWeaponPairPart, isWorthwhileGain, levelItStopsCounting, oneDecimal, pairedSlotOf, slotBaseline } from "./scoring.ts";
 import { isWithinGoldLimit } from "./sources.ts";
@@ -60,6 +60,14 @@ function plainOutfit(search: SlotSearch, piece: Piece): Outfit {
   return outfit;
 }
 
+function leastGainWith(piece: Piece, enchant: EnchantChoice, weights: Weights): number {
+  const itemPoints = paidPoints(piece.itemCost, weights, piece.wornFrom);
+  if (piece.itemCost && isOwnCast(enchant)) {
+    return itemPoints + pricePoints(enchant.cost, weights);
+  }
+  return itemPoints + enchantPoints(enchant, weights, piece.wornFrom);
+}
+
 function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights): Outfit {
   return Object.assign({}, plain, {
     item: option.item,
@@ -67,7 +75,7 @@ function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights)
     value: oneDecimal(option.value),
     price: plain.price + overLevels(troublePoints(option.choice, weights, plain.piece.wornFrom)),
     shortestWear: LEVELS_FOR_AN_ENCHANT,
-    leastGain: paidPoints(plain.piece.itemCost, weights, plain.piece.wornFrom) + enchantPoints(option.choice, weights, plain.piece.wornFrom)
+    leastGain: leastGainWith(plain.piece, option.choice, weights)
   });
 }
 
