@@ -290,7 +290,7 @@ function statusesOf(sources: DataSource[]): Record<string, SourceStatus> {
   return statuses;
 }
 
-test("QuestieDB and prices are missing, couldn't be read or found, and prices without this auction house are told apart", function fileSourceStatuses() {
+test("QuestieDB and prices are missing, couldn't be read or found, and an empty price file and prices without this auction house are told apart", function fileSourceStatuses() {
   const { state } = resetPlanner();
   const sources: DataSource[] = ["questie", "tsm"];
   state.folderErrors = {};
@@ -301,6 +301,8 @@ test("QuestieDB and prices are missing, couldn't be read or found, and prices wi
   state.questie = questieDetails({});
   state.tsm = tsmPrices({ scope: null });
   assert.deepEqual(statusesOf(sources), { questie: "found", tsm: "no-scope" });
+  state.tsm = tsmPrices({ scope: null, isEmpty: true });
+  assert.equal(sourceStatus("tsm"), "empty");
   state.tsm = tsmPrices({ scope: "Normal-Horde" });
   assert.equal(sourceStatus("tsm"), "found");
 });
@@ -327,7 +329,7 @@ test("the addon and its inventory are missing without saves, found with one, and
   localStorage.clear();
 });
 
-test("an AppData.lua without prices yet says to let the TSM app sync, never to install it", async function tsmWithoutPrices() {
+test("an empty AppData.lua says to restart the TSM app, one without this auction house to add it, neither to install TSM", async function tsmWithoutPrices() {
   const { state } = resetPlanner();
   useFolderScope({
     currentPriceScope: function normalHorde() {
@@ -344,9 +346,9 @@ test("an AppData.lua without prices yet says to let the TSM app sync, never to i
   await readWowFolder(false);
   assert.equal(state.folderErrors.tsm, undefined);
   assert.equal(state.tsm?.scope, null);
-  const tsmStatus = settingsFolderView().sources[2].text;
-  assert.doesNotMatch(tsmStatus, /Install|Pick/);
-  assert.match(tsmStatus, /Normal Horde auction house/);
+  assert.equal(settingsFolderView().sources[2].text, "TSM prices: the price file is empty. Check that your auction house is in the TSM desktop app and restart the app.");
+  state.tsm = tsmPrices({ scope: null });
+  assert.equal(settingsFolderView().sources[2].text, "TSM prices: none for the Normal Horde auction house yet. Add it in the TSM desktop app and let it sync.");
   state.wowFolderConnected = false;
   state.tsm = tsmPrices({ scope: "Normal-Horde" });
   assert.equal(settingsFolderView().status, "Not connected.");
@@ -596,7 +598,7 @@ test("no source notice shows while the folder's first read is running, and no pr
   assert.deepEqual(noticeKeys(), []);
   givePrices("no prices here");
   await reading;
-  assert.deepEqual(noticeKeys(), ["questie", "price-scope"]);
+  assert.deepEqual(noticeKeys(), ["questie", "price-file"]);
   scopeOf("", "");
   assert.deepEqual(noticeKeys(), ["questie"]);
   forgetFolderData();
@@ -658,6 +660,20 @@ test("a Refresh reads the prices and the disenchant table again only when their 
   forgetFolderData();
 });
 
+test("choosing a character of another auction house while the prices are read gives that character's prices", async function scopeChangesDuringRead() {
+  const { state } = resetPlanner();
+  scopeOf("Normal", "Horde");
+  const appData = fakeFile("no prices here");
+  appData.text = async function chooseAnotherMeanwhile(): Promise<string> {
+    scopeOf("PvP", "Alliance");
+    return "no prices here";
+  };
+  useFolder(gameWithSaves({}, { TradeSkillMaster: fakeFolder("TradeSkillMaster", { "AppData.lua": appData }) }));
+  await readWowFolder(false);
+  assert.deepEqual(state.tsm?.readFor, { ruleset: "PvP", faction: "Alliance" });
+  forgetFolderData();
+});
+
 test("a save that is there but can't be read is still a save that couldn't be read, never the addon's read error", async function refusedSave() {
   const { state } = resetPlanner();
   const locked = fakeFile("");
@@ -695,5 +711,5 @@ test("a source that couldn't be read keeps saying so while the next read runs", 
   givePrices("no prices here");
   await reading;
   assert.equal(state.folderErrors.tsm, undefined);
-  assert.equal(sourceStatus("tsm"), "no-scope");
+  assert.equal(sourceStatus("tsm"), "empty");
 });

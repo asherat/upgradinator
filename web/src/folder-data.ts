@@ -2,9 +2,11 @@ import "./legacy.ts";
 import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, readAddonSaves, rememberAddonCharacters, shownAddonCharacters, withEarlierCharacters } from "./addon.ts";
 import { buildQuestieDetails, parseDungeonEntrances, QUESTIE_FILES, withDungeonAreas } from "./questie.ts";
 import { state } from "./state.ts";
+import type { AddonFiles, AuctionPrices, PriceSource } from "./price-source.ts";
 import type { FolderSource } from "./state.ts";
-import { parseDisenchantTable, readTsmPrices, TSM_FILES } from "./tsm.ts";
+import { TSM_PRICE_SOURCE } from "./tsm.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
+import type { PriceScope } from "./types.ts";
 import type { AccountSaveTime } from "./wow-folder.ts";
 
 interface FolderPlaces {
@@ -34,6 +36,12 @@ let pageScope: FolderScope = {
 
 export function useFolderScope(scope: FolderScope): void {
   pageScope = scope;
+}
+
+let priceSource: PriceSource = TSM_PRICE_SOURCE;
+
+export function usePriceSource(source: PriceSource): void {
+  priceSource = source;
 }
 
 export function folderPriceScope(): { ruleset: string; faction: string } {
@@ -94,41 +102,46 @@ async function readQuestieFile(places: FolderPlaces): Promise<void> {
   state.questie = details;
 }
 
-async function readTsmFromFolder(places: FolderPlaces): Promise<void> {
-  const file = await WOW_FOLDER.openAddonFile(await places.addons, TSM_FILES.addonName, TSM_FILES.fileName);
-  if (isAsRead(file, state.tsm) && !hasPricesOfAnotherScope()) {
-    return;
+function addonFilesIn(addons: FileSystemDirectoryHandle | null): AddonFiles {
+  return {
+    modifiedAt: async function modifiedAt(addonName, fileName) {
+      const file = await WOW_FOLDER.openAddonFile(addons, addonName, fileName);
+      return file && file.lastModified;
+    },
+    read: function read(addonName, fileName) {
+      return WOW_FOLDER.readAddonFile(addons, addonName, fileName);
+    }
+  };
+}
+
+function isCurrentScope(scope: PriceScope): boolean {
+  const current = pageScope.currentPriceScope();
+  return scope.ruleset === current.ruleset && scope.faction === current.faction;
+}
+
+function pricesOfCurrentScope(): AuctionPrices | null {
+  if (state.tsm === null || state.tsm.readFor === undefined || !isCurrentScope(state.tsm.readFor)) {
+    return null;
   }
-  const tsmFile = await WOW_FOLDER.contentsOf(file);
-  if (tsmFile === null) {
-    state.tsm = null;
-    return;
-  }
+  return state.tsm;
+}
+
+async function readPricesFromFolder(places: FolderPlaces): Promise<void> {
+  const files = addonFilesIn(await places.addons);
   const scope = pageScope.currentPriceScope();
-  state.tsm = Object.assign(readTsmPrices(tsmFile.text, scope.ruleset, scope.faction), { modifiedAt: tsmFile.modifiedAt });
+  const prices = await priceSource.readPrices(files, scope, pricesOfCurrentScope());
+  if (!isCurrentScope(scope)) {
+    return readPricesFromFolder(places);
+  }
+  state.tsm = prices && Object.assign(prices, { readFor: scope });
 }
 
 export function hasPricesOfAnotherScope(): boolean {
-  if (state.tsm === null || state.tsm.readFor === undefined) {
-    return false;
-  }
-  const scope = pageScope.currentPriceScope();
-  return state.tsm.readFor.ruleset !== scope.ruleset || state.tsm.readFor.faction !== scope.faction;
+  return state.tsm !== null && state.tsm.readFor !== undefined && !isCurrentScope(state.tsm.readFor);
 }
 
 async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
-  const addons = await places.addons;
-  const file = await WOW_FOLDER.openAddonFile(addons, TSM_FILES.mainAddonName, TSM_FILES.disenchantFile);
-  if (isAsRead(file, state.disenchant)) {
-    return;
-  }
-  const disenchantFile = await WOW_FOLDER.contentsOf(file);
-  if (disenchantFile === null) {
-    state.disenchant = null;
-    return;
-  }
-  const excludedText = await addonFileText(addons, TSM_FILES.mainAddonName, TSM_FILES.nonDisenchantableFile);
-  state.disenchant = Object.assign(parseDisenchantTable(disenchantFile.text, excludedText), { modifiedAt: disenchantFile.modifiedAt });
+  state.disenchant = await priceSource.readDisenchants(addonFilesIn(await places.addons), state.disenchant);
 }
 
 async function readAddonFromFolder(places: FolderPlaces): Promise<void> {
@@ -184,7 +197,7 @@ async function readFolderSource(source: FolderSource, reader: FolderReader, plac
 
 export type DataSource = "addon" | "inventory" | "questie" | "tsm";
 
-export type SourceStatus = "found" | "missing" | "unreadable" | "no-scope";
+export type SourceStatus = "found" | "missing" | "unreadable" | "empty" | "no-scope";
 
 function hasData(source: DataSource): boolean {
   if (source === "addon") {
@@ -206,11 +219,21 @@ function failedToRead(source: DataSource): boolean {
   return state.folderErrors[source] !== undefined;
 }
 
+function pricesStatus(prices: AuctionPrices): SourceStatus {
+  if (prices.isEmpty) {
+    return "empty";
+  }
+  if (prices.scope === null) {
+    return "no-scope";
+  }
+  return "found";
+}
+
 export function sourceStatus(source: DataSource): SourceStatus {
+  if (source === "tsm" && state.tsm !== null) {
+    return pricesStatus(state.tsm);
+  }
   if (hasData(source)) {
-    if (source === "tsm" && state.tsm !== null && state.tsm.scope === null) {
-      return "no-scope";
-    }
     return "found";
   }
   if (failedToRead(source)) {
@@ -228,7 +251,7 @@ async function checkFolder(places: FolderPlaces): Promise<void> {
 
 async function readAddonThenPrices(places: FolderPlaces): Promise<void> {
   await readFolderSource("addon", readAddonFromFolder, places);
-  await readFolderSource("tsm", readTsmFromFolder, places);
+  await readFolderSource("tsm", readPricesFromFolder, places);
 }
 
 export function forgetFolderData(): void {

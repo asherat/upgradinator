@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { cheapestBuy, sourceCost } from "../web/src/source-costs.ts";
 import type { PlannerState } from "../web/src/state.ts";
 import type { Character, Item, ItemSource, Snapshot } from "../web/src/types.ts";
+import type { ItemPrice } from "../web/src/price-source.ts";
 
 const CLOAK = 70;
 const CLOTH = 91;
@@ -86,7 +87,7 @@ test("a vendor that won't sell it to you now is no way to buy it: another side's
 
 const CRAFTED: Partial<Item> = { sources: [{ type: "craft", profession: "Tailoring", recipeId: RECIPE, reagents: [{ id: CLOTH, quantity: 2 }, { id: THREAD, quantity: 1 }] }] };
 
-function pricesOf(cloth: number | null): Record<number, Record<string, number>> {
+function pricesOf(cloth: number | null): Record<number, ItemPrice> {
   if (cloth === null) {
     return { [CLOAK]: listed(4500), [THREAD]: listed(100) };
   }
@@ -135,7 +136,7 @@ test("an item with a random suffix is always bought on the auction house, where 
 test("nothing the auction house doesn't sell now is an item to buy, whoever else sells it", function needsListing() {
   function soldOut(state: PlannerState, snapshot: Snapshot, character: Character): void {
     vendorAt([TAILOR])(state, snapshot, character);
-    state.tsm = tsmPrices({ prices: { [CLOAK]: { marketValue: 4500 } } });
+    state.tsm = tsmPrices({ prices: { [CLOAK]: auction(4500) } });
   }
   function withoutPrices(state: PlannerState, snapshot: Snapshot, character: Character): void {
     vendorAt([TAILOR])(state, snapshot, character);

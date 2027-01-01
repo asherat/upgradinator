@@ -8,6 +8,7 @@ import { translatedRules } from "../tools/rules-to-lua.ts";
 import { plannedBuys } from "../web/src/buy-and-enchant.ts";
 import { itemsInGame } from "../web/src/item-catalog.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
+import type { ItemPrice } from "../web/src/price-source.ts";
 import { canUseItem, characterWeights, itemScore, slotsForItem } from "../web/src/scoring.ts";
 import type { Character, FolderData, Item, SlotDefinition, Snapshot, UpgradeOptions, Weights } from "../web/src/types.ts";
 
@@ -112,15 +113,15 @@ function luaText(value: unknown): string {
 }
 
 function madeUpPrices(): FolderData {
-  const prices: Record<string, Record<string, number>> = {};
+  const prices: Record<string, ItemPrice> = {};
   const itemIds = Object.keys(window.FOREVER_CRAFTING_ITEMS).map(Number).concat(window.FOREVER_ITEMS.map(function idOf(item) { return item.id; }));
   for (const itemId of itemIds) {
     if (random() < 0.7) {
       const price = Math.round(100 * Math.pow(10, 3 * random()));
-      prices[itemId] = { minBuyout: price, marketValueRecent: Math.round(price * (0.7 + random())), numAuctions: 1 + Math.floor(random() * 20) };
+      prices[itemId] = { buyNow: price, usual: Math.round(price * (0.7 + random())), listed: 1 + Math.floor(random() * 20) };
     }
   }
-  return { questie: null, tsm: { prices: prices, scope: "Normal-Horde", downloadedAt: 1 }, inventory: null };
+  return { questie: null, tsm: { prices: prices, isEmpty: false, scope: "Normal-Horde", downloadedAt: 1 }, inventory: null };
 }
 
 function itemLevelOf(item: Item): number {

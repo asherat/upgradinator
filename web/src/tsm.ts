@@ -1,11 +1,20 @@
-export const TSM_FILES = {
-  addonName: "TradeSkillMaster_AppHelper",
-  fileName: "AppData.lua",
-  mainAddonName: "TradeSkillMaster",
-  disenchantFile: "LibTSMData/Destroy/Disenchant.lua",
-  nonDisenchantableFile: "LibTSMData/Item/NonDisenchantable.lua"
-};
+import type { AddonFiles, AuctionPrices, DisenchantMaterial, DisenchantSource, DisenchantTable, ItemPrice, PriceSource } from "./price-source.ts";
+import type { PriceScope } from "./types.ts";
+import type { FileContents } from "./wow-folder.ts";
 
+interface FilePlace {
+  addonName: string;
+  fileName: string;
+}
+
+const PRICE_PLACES: FilePlace[] = [
+  { addonName: "TradeSkillMaster", fileName: "AppData.lua" },
+  { addonName: "TradeSkillMaster_AppHelper", fileName: "AppData.lua" }
+];
+const DISENCHANT_PLACE: FilePlace = { addonName: "TradeSkillMaster", fileName: "LibTSMData/Destroy/Disenchant.lua" };
+const NON_DISENCHANTABLE_PLACE: FilePlace = { addonName: "TradeSkillMaster", fileName: "LibTSMData/Item/NonDisenchantable.lua" };
+
+export const TSM_FILE_PLACES: FilePlace[] = PRICE_PLACES.concat(DISENCHANT_PLACE, NON_DISENCHANTABLE_PLACE);
 
 type TsmPriceRow = Record<string, number>;
 
@@ -16,37 +25,7 @@ interface TsmPriceSet {
   rows: Record<string, TsmPriceRow>;
 }
 
-export interface TsmPrices {
-  prices: Record<string, TsmPriceRow>;
-  scope: string | null;
-  readFor?: { ruleset: string; faction: string };
-  downloadedAt: number;
-  saleRates?: Record<string, number>;
-  soldPerDay?: Record<string, number>;
-  salePrices?: Record<string, number>;
-  modifiedAt?: number;
-}
-
-interface DisenchantSource {
-  kind: string;
-  quality: number;
-  minItemLevel: number;
-  maxItemLevel: number;
-  amount: number;
-}
-
-interface DisenchantMaterial {
-  itemId: number;
-  sources: DisenchantSource[];
-}
-
-export interface DisenchantTable {
-  materials: DisenchantMaterial[];
-  excluded: number[];
-  modifiedAt?: number;
-}
-
-const LINE_PATTERN = /LoadData\("([A-Z_]+)","([^"]+)",\[\[return (.*)\]\]\)/;
+const LINE_PATTERN = /\.\w+\("([A-Z_]+)","([^"]+)",\[\[return (.*)\]\]\)/;
 const FIELDS_PATTERN = /fields=\{([^}]*)\}/;
 const DOWNLOAD_TIME_PATTERN = /downloadTime=(\d+)/;
 const ROW_PATTERN = /\{([^{}]*)\}/g;
@@ -186,8 +165,31 @@ function regionSaleField(sets: TsmPriceSet[], field: string, limit: number, scal
   return values;
 }
 
-function mergePrices(sets: TsmPriceSet[], localScope: string | null): TsmPrices {
-  const prices: Record<string, TsmPriceRow> = {};
+function itemPrice(row: TsmPriceRow): ItemPrice | null {
+  const price: ItemPrice = { buyNow: 0, listed: 0, usual: row.marketValue || row.marketValueRecent || 0 };
+  if (row.minBuyout && row.numAuctions) {
+    price.buyNow = row.minBuyout;
+    price.listed = row.numAuctions;
+  }
+  if (!price.usual && !price.buyNow) {
+    return null;
+  }
+  return price;
+}
+
+function itemPrices(rows: Record<string, TsmPriceRow>): Record<string, ItemPrice> {
+  const prices: Record<string, ItemPrice> = {};
+  for (const itemId of Object.keys(rows)) {
+    const price = itemPrice(rows[itemId]);
+    if (price !== null) {
+      prices[itemId] = price;
+    }
+  }
+  return prices;
+}
+
+function mergePrices(sets: TsmPriceSet[], localScope: string | null): AuctionPrices {
+  const rows: Record<string, TsmPriceRow> = {};
   let newestDownload = 0;
   for (const set of sets) {
     if (LOCAL_SETS.indexOf(set.setName) === -1 || set.scope !== localScope) {
@@ -195,10 +197,10 @@ function mergePrices(sets: TsmPriceSet[], localScope: string | null): TsmPrices 
     }
     newestDownload = Math.max(newestDownload, set.downloadTime);
     for (const itemId of Object.keys(set.rows)) {
-      prices[itemId] = Object.assign(prices[itemId] || {}, set.rows[itemId]);
+      rows[itemId] = Object.assign(rows[itemId] || {}, set.rows[itemId]);
     }
   }
-  return { prices: prices, scope: localScope, downloadedAt: newestDownload, saleRates: regionSaleField(sets, SALE_RATE_FIELD, 1, SALE_RATE_SCALE), soldPerDay: regionSaleField(sets, SOLD_PER_DAY_FIELD, Infinity, SALE_RATE_SCALE), salePrices: regionSaleField(sets, SALE_PRICE_FIELD, Infinity, 1) };
+  return { prices: itemPrices(rows), isEmpty: sets.length === 0, scope: localScope, downloadedAt: newestDownload, saleRates: regionSaleField(sets, SALE_RATE_FIELD, 1, SALE_RATE_SCALE), soldPerDay: regionSaleField(sets, SOLD_PER_DAY_FIELD, Infinity, SALE_RATE_SCALE), salePrices: regionSaleField(sets, SALE_PRICE_FIELD, Infinity, 1) };
 }
 
 function foreverDisenchantText(text: string): string {
@@ -250,9 +252,81 @@ export function parseDisenchantTable(disenchantText: string, nonDisenchantableTe
   return { materials: materials, excluded: excluded };
 }
 
-export function readTsmPrices(text: string, rulesetName: string, factionName: string): TsmPrices {
-  const sets = parseTsmAppData(text);
-  const prices = mergePrices(sets, scopeForCharacter(sets, rulesetName, factionName));
-  prices.readFor = { ruleset: rulesetName, faction: factionName };
-  return prices;
+function pricesFor(sets: TsmPriceSet[], scope: PriceScope): AuctionPrices {
+  return mergePrices(sets, scopeForCharacter(sets, scope.ruleset, scope.faction));
 }
+
+export function readTsmPrices(text: string, rulesetName: string, factionName: string): AuctionPrices {
+  return pricesFor(parseTsmAppData(text), { ruleset: rulesetName, faction: factionName });
+}
+
+interface FoundPlace {
+  place: FilePlace;
+  modifiedAt: number;
+}
+
+function newestFirst(first: FoundPlace, second: FoundPlace): number {
+  return second.modifiedAt - first.modifiedAt;
+}
+
+async function foundPricePlaces(files: AddonFiles): Promise<FoundPlace[]> {
+  const found: FoundPlace[] = [];
+  for (const place of PRICE_PLACES) {
+    const modifiedAt = await files.modifiedAt(place.addonName, place.fileName);
+    if (modifiedAt !== null) {
+      found.push({ place: place, modifiedAt: modifiedAt });
+    }
+  }
+  return found.sort(newestFirst);
+}
+
+function readPlace(files: AddonFiles, place: FilePlace): Promise<FileContents | null> {
+  return files.read(place.addonName, place.fileName);
+}
+
+async function newestPriceSets(files: AddonFiles, found: FoundPlace[]): Promise<TsmPriceSet[] | null> {
+  let newest: TsmPriceSet[] | null = null;
+  for (const candidate of found) {
+    const file = await readPlace(files, candidate.place);
+    if (file === null) {
+      continue;
+    }
+    const sets = parseTsmAppData(file.text);
+    if (localScopes(sets).length > 0) {
+      return sets;
+    }
+    newest = newest || sets;
+  }
+  return newest;
+}
+
+async function readPrices(files: AddonFiles, scope: PriceScope, known: AuctionPrices | null): Promise<AuctionPrices | null> {
+  const found = await foundPricePlaces(files);
+  if (found.length === 0) {
+    return null;
+  }
+  const modifiedAt = found[0].modifiedAt;
+  if (known !== null && known.modifiedAt === modifiedAt) {
+    return known;
+  }
+  const sets = await newestPriceSets(files, found);
+  if (sets === null) {
+    return null;
+  }
+  return Object.assign(pricesFor(sets, scope), { modifiedAt: modifiedAt });
+}
+
+async function readDisenchants(files: AddonFiles, known: DisenchantTable | null): Promise<DisenchantTable | null> {
+  const modifiedAt = await files.modifiedAt(DISENCHANT_PLACE.addonName, DISENCHANT_PLACE.fileName);
+  if (known !== null && known.modifiedAt === modifiedAt) {
+    return known;
+  }
+  const table = await readPlace(files, DISENCHANT_PLACE);
+  if (table === null) {
+    return null;
+  }
+  const excluded = await readPlace(files, NON_DISENCHANTABLE_PLACE);
+  return Object.assign(parseDisenchantTable(table.text, excluded?.text || ""), { modifiedAt: table.modifiedAt });
+}
+
+export const TSM_PRICE_SOURCE: PriceSource = { readPrices: readPrices, readDisenchants: readDisenchants };

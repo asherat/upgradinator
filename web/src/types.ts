@@ -3,7 +3,7 @@ import type { Inventory, MaterialSource } from "./crafting-plan.ts";
 import type { Guide } from "./profession-guide.ts";
 import type { StepRoutes } from "./profession-step-materials.ts";
 import type { QuestieDetails } from "./questie.ts";
-import type { TsmPrices } from "./tsm.ts";
+import type { AuctionPrices } from "./price-source.ts";
 
 export type AttackSpeed = "melee" | "ranged" | "spells";
 
@@ -19,7 +19,7 @@ export interface FolderCheck {
 
 export interface FolderData {
   questie: QuestieDetails | null;
-  tsm: TsmPrices | null;
+  tsm: AuctionPrices | null;
   inventory: Inventory | null;
 }
 

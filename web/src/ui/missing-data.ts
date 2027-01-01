@@ -7,6 +7,7 @@ import type { IconName } from "./icons.ts";
 export const QUESTIE_DB_URL = "https://www.curseforge.com/wow/addons/questiedb";
 const STALE_PRICES_AFTER_MILLISECONDS = 3 * 24 * 60 * 60 * 1000;
 const TRADE_SKILL_MASTER_URL = "https://tradeskillmaster.com/";
+export const EMPTY_PRICE_FILE_ADVICE = "Check that your auction house is in the TSM desktop app and restart the app";
 const QUESTIE_MISSING_PARTS = ", so drops, vendors and some quest rewards are missing. ";
 
 export interface MissingDataNotice {
@@ -91,9 +92,12 @@ function hasPriceScope(): boolean {
   return scope.ruleset !== "" && scope.faction !== "";
 }
 
-function priceScopeNotice(): MissingDataNotice | null {
+function noPricesHereNotice(status: SourceStatus): MissingDataNotice | null {
   if (!hasPriceScope()) {
     return null;
+  }
+  if (status === "empty") {
+    return priceNotice("price-file", "TSM's price file is empty.", " " + EMPTY_PRICE_FILE_ADVICE + ", then press Refresh.");
   }
   return priceNotice("price-scope", "No prices for " + auctionHouseName() + " yet.", " Add it in the TSM desktop app and let it sync, then press Refresh.");
 }
@@ -105,8 +109,8 @@ function pricesNotice(status: SourceStatus): MissingDataNotice | null {
   if (status === "missing") {
     return noPricesNotice();
   }
-  if (status === "no-scope") {
-    return priceScopeNotice();
+  if (status === "empty" || status === "no-scope") {
+    return noPricesHereNotice(status);
   }
   return null;
 }

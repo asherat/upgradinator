@@ -1,11 +1,11 @@
 import { piecesFor } from "./buy-pieces.ts";
 import type { Piece, Stock } from "./buy-pieces.ts";
-import { enchantOptions, enchantPoints, enchantPointsWithPurchase, offersForSlot, troublePoints } from "./enchant-options.ts";
+import { enchantOptions, enchantPoints, isOwnCast, offersForSlot, troublePoints } from "./enchant-options.ts";
 import type { EnchantOffer, EnchantOption } from "./enchant-options.ts";
 import { pairKeyOf } from "./item-limits.ts";
 import { PLAN_END } from "./level-plan.ts";
 import type { Choice } from "./level-plan.ts";
-import { costOf, overLevels, paidPoints } from "./price-worth.ts";
+import { costOf, overLevels, paidPoints, pricePoints } from "./price-worth.ts";
 import { MAX_CHARACTER_LEVEL } from "./route.ts";
 import { isAtLeast, isWeaponPairPart, isWorthwhileGain, levelItStopsCounting, oneDecimal, pairedSlotOf, slotBaseline } from "./scoring.ts";
 import { isWithinGoldLimit } from "./sources.ts";
@@ -61,10 +61,11 @@ function plainOutfit(search: SlotSearch, piece: Piece): Outfit {
 }
 
 function leastGainWith(piece: Piece, enchant: EnchantChoice, weights: Weights): number {
-  if (!piece.itemCost) {
-    return enchantPoints(enchant, weights, piece.wornFrom);
+  const itemPoints = paidPoints(piece.itemCost, weights, piece.wornFrom);
+  if (piece.itemCost && isOwnCast(enchant)) {
+    return itemPoints + pricePoints(enchant.cost, weights);
   }
-  return paidPoints(piece.itemCost, weights, piece.wornFrom) + enchantPointsWithPurchase(enchant, weights, piece.wornFrom);
+  return itemPoints + enchantPoints(enchant, weights, piece.wornFrom);
 }
 
 function enchantedOutfit(plain: Outfit, option: EnchantOption, weights: Weights): Outfit {

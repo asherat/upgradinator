@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
-import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { auction, candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, oneDecimal, specPreset, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { gearQuestieItemIds, itemById, itemsInGame } from "../web/src/item-catalog.ts";
 import { isLevelEstimated, itemUsableLevel } from "../web/src/item-levels.ts";
@@ -23,12 +23,13 @@ import { statLabel } from "../web/src/ui/tooltip.ts";
 import type { Candidate, CraftSource, Item, ItemScan, ItemSource, QuestieQuest, RandomSuffix, SlotDefinition, Swing, TalentGroup, Weights } from "../web/src/types.ts";
 import type { QuestieDetails } from "../web/src/questie.ts";
 import type { GearCopy } from "../web/src/crafting-plan.ts";
+import type { ItemPrice } from "../web/src/price-source.ts";
 
 const LOOKAHEAD_LEVELS = 3;
 const PLAIN_COPY = { bonusIds: [], enchantId: 0 };
 
-function tsmPrice(marketValue: number, minBuyout: number, numAuctions: number): Record<string, number> {
-  return { marketValue: marketValue, minBuyout: minBuyout, numAuctions: numAuctions };
+function tsmPrice(usual: number, buyNow: number, listed: number): ItemPrice {
+  return { buyNow: buyNow, listed: listed, usual: usual };
 }
 
 function questSource(questId: number, quest: string, zone: string): ItemSource {
@@ -526,7 +527,7 @@ test("on a route, an item you can buy now still names the path leg of its quest,
   const vendorOnly = sampleItem({ id: 47, usableLevel: 40, sources: [{ type: "vendor", npcId: 8, npc: "Trader", zone: "Tanaris", price: 5000 }] });
   const { character, snapshot, state } = resetPlanner([listed, vendorOnly]);
   character.route = { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 50 }] };
-  state.tsm = tsmPrices({ prices: { 46: { marketValue: 30000, minBuyout: 30000, numAuctions: 4 } } });
+  state.tsm = tsmPrices({ prices: { 46: { buyNow: 30000, listed: 4, usual: 30000 } } });
   const availability = routeAvailability(listed, snapshot, character, state);
   assert.equal(availability?.level, 40);
   assert.equal(availability?.leg?.zone, "Tanaris");
@@ -1234,7 +1235,7 @@ test("an upgrade row shows its gain as a share of the item it replaces, and its 
   state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = rowPrices(legs, null, snapshot, 10, "attack power", null);
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
-  state.tsm = tsmPrices({ prices: { 114: { marketValue: 50000 } } });
+  state.tsm = tsmPrices({ prices: { 114: auction(50000) } });
   assert.deepEqual(rowPrices(legs, null, snapshot, 10, "attack power", null), [], "no price for an item nobody lists");
 });
 

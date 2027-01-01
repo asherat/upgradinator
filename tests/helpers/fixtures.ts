@@ -2,19 +2,19 @@ import type { Inventory, InventoryCharacter, Recipe } from "../../web/src/crafti
 import type { Guide, GuideStep } from "../../web/src/profession-guide.ts";
 import type { QuestieDetails } from "../../web/src/questie.ts";
 import { slotDefinitionByKey } from "../../web/src/scoring.ts";
-import type { TsmPrices } from "../../web/src/tsm.ts";
+import type { AuctionPrices, ItemPrice } from "../../web/src/price-source.ts";
 import type { Candidate, GuideDungeon, Item, ItemSource, QuestieItemDetail, SlotDefinition } from "../../web/src/types.ts";
 
-export function tsmPrices(fields: Partial<TsmPrices>): TsmPrices {
-  return Object.assign({ prices: {}, scope: null, downloadedAt: 0 }, fields);
+export function tsmPrices(fields: Partial<AuctionPrices>): AuctionPrices {
+  return Object.assign({ prices: {}, isEmpty: false, scope: null, downloadedAt: 0 }, fields);
 }
 
-export function auction(copper: number): Record<string, number> {
-  return { marketValue: copper };
+export function auction(copper: number): ItemPrice {
+  return { buyNow: 0, listed: 0, usual: copper };
 }
 
-export function listed(copper: number): Record<string, number> {
-  return { marketValue: copper, minBuyout: copper, numAuctions: 1 };
+export function listed(copper: number): ItemPrice {
+  return { buyNow: copper, listed: 1, usual: copper };
 }
 
 export function questieItem(sources: ItemSource[], fields?: Partial<QuestieItemDetail>): QuestieItemDetail {
