@@ -433,8 +433,10 @@ export function countedEffects(item: Item): Record<string, CountedEffect> {
 const SECONDS_PER_MINUTE = 60;
 const MANA_REGENERATION_SECONDS = 5;
 
+const ADDING_ERROR = 0.000001;
+
 export function oneDecimal(value: number): number {
-  return Math.round(value * 10) / 10;
+  return Math.round(value * 10 + ADDING_ERROR) / 10;
 }
 
 function weaponSwing(item: Item | null | undefined): Swing {

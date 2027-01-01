@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { addonSnapshot } from "../web/src/addon.ts";
-import type { AddonCharacter } from "../web/src/addon.ts";
+import { addonSnapshot } from "../web/src/addon-save.ts";
+import type { AddonCharacter } from "../web/src/addon-save.ts";
 import { classIconUrl } from "../web/src/prices.ts";
 import { portraitFailed, portraitView } from "../web/src/ui/portrait.ts";
 

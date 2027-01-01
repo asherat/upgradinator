@@ -112,7 +112,7 @@ jobs:
         with:
           version: ${{ steps.version.outputs.next }}
           message: updates the addon for forever ${{ steps.addon.outputs.game }}
-          paths: addons/Upgradinator addons/UpgradinatorProbe/UpgradinatorProbe.toc addons/UpgradinatorScanner/UpgradinatorScanner.toc web/src/addon.ts CHANGELOG.md
+          paths: addons/Upgradinator addons/UpgradinatorAuction/UpgradinatorAuction.toc addons/UpgradinatorProbe/UpgradinatorProbe.toc addons/UpgradinatorScanner/UpgradinatorScanner.toc web/src/addon.ts CHANGELOG.md
           extra-tags: addon-v${{ steps.addon.outputs.version }}
 
   rebuild:

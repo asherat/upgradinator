@@ -1,4 +1,4 @@
-local PROBE_VERSION = "0.10.0"
+local PROBE_VERSION = "0.11.0"
 local WORN_SLOT_FIRST = 1
 local WORN_SLOT_LAST = 19
 local TOOLTIP_LINES_LIMIT = 30
@@ -114,7 +114,14 @@ local readingTrainer = false
 local lastProfessionSkills = false
 local lastListRead = nil
 
+local function isSecret(value)
+  return type(issecretvalue) == "function" and issecretvalue(value) == true
+end
+
 local function plain(value)
+  if isSecret(value) then
+    return "secret"
+  end
   if type(value) == "function" or type(value) == "userdata" then
     return type(value)
   end
@@ -122,12 +129,12 @@ local function plain(value)
 end
 
 local function flat(source)
-  if type(source) ~= "table" then
+  if isSecret(source) or type(source) ~= "table" then
     return plain(source)
   end
   local copy = {}
   for name, value in pairs(source) do
-    if type(value) == "table" then
+    if not isSecret(value) and type(value) == "table" then
       copy[name] = "table"
     else
       copy[name] = plain(value)
@@ -1271,3 +1278,16 @@ end
 if type(C_Mail) == "table" and type(C_Mail.SendMail) == "function" then
   results.sendMailHooks.cMail = pcall(hooksecurefunc, C_Mail, "SendMail", onSendMail)
 end
+
+UpgradinatorProbeTools = {
+  CHAT_PREFIX = CHAT_PREFIX,
+  called = called,
+  flat = flat,
+  isSecret = isSecret,
+  modernItemStats = modernItemStats,
+  plain = plain,
+  resolved = resolved,
+  safely = safely,
+  talentColumns = talentColumns,
+  traitTree = traitTree
+}
