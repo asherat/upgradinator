@@ -3,7 +3,7 @@ import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCha
 import { buildQuestieDetails, parseDungeonEntrances, QUESTIE_FILES, withDungeonAreas } from "./questie.ts";
 import { state } from "./state.ts";
 import { arePricesFor } from "./price-source.ts";
-import type { AddonFiles, PriceSource } from "./price-source.ts";
+import type { AddonFiles, AuctionPrices, PriceSource } from "./price-source.ts";
 import type { FolderSource } from "./state.ts";
 import { TSM_PRICE_SOURCE } from "./tsm.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
@@ -114,15 +114,21 @@ function addonFilesIn(addons: FileSystemDirectoryHandle | null): AddonFiles {
   };
 }
 
+function isForAnotherScope(prices: AuctionPrices): boolean {
+  return prices.readFor !== undefined && !arePricesFor(prices, pageScope.currentPriceScope());
+}
+
 async function readPricesFromFolder(places: FolderPlaces): Promise<void> {
-  state.tsm = await priceSource.readPrices(addonFilesIn(await places.addons), pageScope.currentPriceScope(), state.tsm);
+  const files = addonFilesIn(await places.addons);
+  let prices = await priceSource.readPrices(files, pageScope.currentPriceScope(), state.tsm);
+  while (prices !== null && isForAnotherScope(prices)) {
+    prices = await priceSource.readPrices(files, pageScope.currentPriceScope(), null);
+  }
+  state.tsm = prices;
 }
 
 export function hasPricesOfAnotherScope(): boolean {
-  if (state.tsm === null || state.tsm.readFor === undefined) {
-    return false;
-  }
-  return !arePricesFor(state.tsm, pageScope.currentPriceScope());
+  return state.tsm !== null && isForAnotherScope(state.tsm);
 }
 
 async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {
