@@ -20,6 +20,7 @@ const ADDON_FILES: AddonTexts = {
 };
 
 export const DEV_ADDON_TOCS = [
+  path.join(ROOT, "addons", "UpgradinatorAuction", "UpgradinatorAuction.toc"),
   path.join(ROOT, "addons", "UpgradinatorProbe", "UpgradinatorProbe.toc"),
   path.join(ROOT, "addons", "UpgradinatorScanner", "UpgradinatorScanner.toc")
 ];

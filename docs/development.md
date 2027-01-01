@@ -45,6 +45,7 @@ Game data in `web/public/data/` is generated. Don't edit it by hand.
 - By hand, when Forever changes them: the hover maps (`node tools/build-maps.ts`), what Wowhead says about recipes and trainers (`node tools/read-wowhead-recipes.ts`) and vendor stock limits (`node tools/build-vendor-stock.ts`).
 - Items Forever hides are checked in game with the developer addon in `addons/UpgradinatorScanner/`: `/upscan`, `/reload`, then `node tools/check-item-scan.ts "<WoW folder>"`. `node tools/check-item-scan-due.ts` says whether a scan is due: a newer Forever build, or listed items the last scan didn't cover.
 - What the trade camps sell for Merchant's Favor is read in game with the developer addon in `addons/UpgradinatorProbe/`: delete its old save (`UpgradinatorProbe.lua` in your account's `SavedVariables`), copy it into your AddOns folder, open each trade-camp vendor, `/reload`, then `node tools/read-favor-vendors.ts "<WoW folder>"` writes `web/public/data/favor-items.js`. Take the probe out again afterwards. Do this when a patch changes the camps' patterns or prices.
+- To see Buy and enchant in game, run `node tools/build-auction-addon.ts "<AddOns folder>"`, restart WoW and type `/upbuy`. It needs the Upgradinator addon and TradeSkillMaster, and counts vendors when Questie is installed. Build it again after the gear rules or the game data change.
 - `node tools/game-build-changes.ts [old build] [new build]` lists what a Forever build changed in the recipes and items the planner has. Read it with a patch's notes.
 
 ## The addon

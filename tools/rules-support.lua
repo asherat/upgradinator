@@ -1,5 +1,13 @@
 local window = {}
 local Nothing = {}
+local NOT_A_NUMBER = 0 / 0
+local DAMAGE_SCHOOLS = { ARCANE = true, FIRE = true, FROST = true, HOLY = true, NATURE = true, PHYSICAL = true, SHADOW = true }
+
+local function breathe()
+  if addon.breathe then
+    addon.breathe()
+  end
+end
 
 local function isNothing(value)
   return value == nil or value == false or value == 0 or value == "" or value ~= value
@@ -76,29 +84,29 @@ local function entriesOf(source)
   return entries
 end
 
-local function numberOf(value)
+local function asNumber(value)
   if value == true then
     return 1
   end
-  if value == false then
+  if value == false or value == "" then
     return 0
   end
-  return tonumber(value)
+  return tonumber(value) or NOT_A_NUMBER
 end
 
-local function textOf(value)
+local function asText(value)
   if value == nil then
     return "undefined"
   end
   return plainText(value)
 end
 
-local function numberOfEach(_, value)
-  return numberOf(value)
+local function asNumberOfEach(_, value)
+  return asNumber(value)
 end
 
-local function textOfEach(_, value)
-  return textOf(value)
+local function asTextOfEach(_, value)
+  return asText(value)
 end
 
 local function truthOfEach(_, value)
@@ -176,6 +184,27 @@ local function neededProfession(text)
     return nil
   end
   return { text, profession, level }
+end
+
+local function itemLinkParts(text)
+  local fields, name = string.match(text, "|Hitem:([^|]*)|h%[([^%]]*)%]")
+  if fields == nil then
+    return nil
+  end
+  return { text, fields, name }
+end
+
+local function linkQualityParts(text)
+  local quality = string.match(text, "|cnIQ(%d)")
+  if quality == nil then
+    return nil
+  end
+  return { text, quality }
+end
+
+local function isSchoolDamage(text)
+  local school = string.match(text, "^(%u+)_DAMAGE_DONE$")
+  return school ~= nil and DAMAGE_SCHOOLS[school] == true
 end
 
 local function needsQuestie(name)

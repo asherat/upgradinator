@@ -18,6 +18,11 @@ interface Rules {
   needed: Set<ts.Statement>;
 }
 
+export interface GearRules {
+  lua: string;
+  reads: Map<string, Set<string>>;
+}
+
 interface Rewriting {
   checker: ts.TypeChecker;
   problems: string[];
@@ -34,13 +39,30 @@ const SUPPORT_TYPES_FILE = "rules-support.d.ts";
 const LEFT_OUT_FILE = "questie.ts";
 
 const RULE_ENTRIES: Record<string, string[]> = {
+  "addon-save.ts": ["addonSnapshot", "inventoryOf", "savedCharacters"],
   "buy-and-enchant.ts": ["plannedBuys"],
   "item-catalog.ts": ["itemById"],
   "keyed-cache.ts": ["forgetAllEntries"],
-  "scoring.ts": ["activeSpec", "canUseItem", "characterWeights", "itemScore", "slotsForItem"]
+  "prices.ts": ["formatMoney", "roundedMoney"],
+  "scoring.ts": ["activeSpec", "canUseItem", "characterPlaystyle", "characterWeights", "chosenTalentSpec", "hasFeralSpec", "isPvpRuleset", "isTwoHanded", "itemScore", "shareBaseline", "slotShare", "slotsForItem", "specLabel", "specPreset", "talentSpecsOf"]
 };
 
 const HAND_TRANSLATIONS: HandTranslation[] = [
+  {
+    file: "addon-save.ts", name: "ITEM_LINK",
+    original: "const ITEM_LINK = /\\|Hitem:([^|]*)\\|h\\[([^\\]]*)\\]/;",
+    lua: "const ITEM_LINK = { exec(text: string): string[] | null { return itemLinkParts(text); } };"
+  },
+  {
+    file: "addon-save.ts", name: "LINK_QUALITY",
+    original: "const LINK_QUALITY = /\\|cnIQ(\\d)/;",
+    lua: "const LINK_QUALITY = { exec(text: string): string[] | null { return linkQualityParts(text); } };"
+  },
+  {
+    file: "addon-save.ts", name: "SCHOOL_DAMAGE_STAT",
+    original: "const SCHOOL_DAMAGE_STAT = /^(ARCANE|FIRE|FROST|HOLY|NATURE|PHYSICAL|SHADOW)_DAMAGE_DONE$/;",
+    lua: "const SCHOOL_DAMAGE_STAT = { test(text: string): boolean { return isSchoolDamage(text); } };"
+  },
   {
     file: "prices.ts", name: "BLACK_MARKET",
     original: "const BLACK_MARKET = /Black Market/i;",
@@ -65,23 +87,32 @@ const SUPPORT_TYPES = [
   "declare function keysOf(this: void, source: unknown): string[];",
   "declare function valuesOf<T>(this: void, source: Record<string, T>): T[];",
   "declare function entriesOf<T>(this: void, source: Record<string, T>): [string, T][];",
-  "declare function numberOf(this: void, value: unknown): number;",
-  "declare function textOf(this: void, value: unknown): string;",
-  "declare function numberOfEach(value: unknown): number;",
-  "declare function textOfEach(value: unknown): string;",
+  "declare function asNumber(this: void, value: unknown): number;",
+  "declare function asText(this: void, value: unknown): string;",
+  "declare function asNumberOfEach(value: unknown): number;",
+  "declare function asTextOfEach(value: unknown): string;",
   "declare function truthOfEach(value: unknown): boolean;",
   "declare function identityText(this: void, value: unknown): string;",
   "declare function bitAnd(this: void, first: number, second: number): number;",
-  "declare function assignOver(this: void, target: any, source: any, cleared: string[]): any;",
+  "declare function assignOver<T, S>(this: void, target: T, source: S, cleared: string[]): T & S;",
   "declare function pushAll(this: void, list: any, added: any): void;",
   "declare function withoutGaps<T>(this: void, ...values: (T | null | undefined)[]): T[];",
   "declare function cacheKeys(this: void, ...values: unknown[]): unknown[];",
   "declare function neededProfession(this: void, text: string): string[] | null;",
+  "declare function itemLinkParts(this: void, text: string): string[] | null;",
+  "declare function linkQualityParts(this: void, text: string): string[] | null;",
+  "declare function isSchoolDamage(this: void, text: string): boolean;",
   "declare function needsQuestie(this: void, name: string): any;"
 ].join("\n");
 
-const CONVERSIONS: Record<string, string> = { Number: "numberOf", String: "textOf", Boolean: "truth" };
-const CONVERSIONS_OF_EACH: Record<string, string> = { Number: "numberOfEach", String: "textOfEach", Boolean: "truthOfEach" };
+const SUPPORT_NAMES = Array.from(SUPPORT_TYPES.matchAll(/declare function (\w+)/g), function nameIn(match) { return match[1]; });
+const LISTS_READ_BY_PLACE = ["detectTalentHit"];
+const PAUSING_FUNCTIONS = ["__TS__ArrayFilter", "__TS__ArrayFlatMap", "__TS__ArrayMap", "__TS__ArraySome"];
+const UNTRANSLATED_METHOD = /:(at|charAt|concat|endsWith|every|filter|find|findIndex|flat|flatMap|includes|indexOf|join|map|pop|push|reduce|repeat|replace|reverse|shift|slice|some|sort|splice|split|startsWith|toLowerCase|toUpperCase|trim|unshift)\(/;
+const WHOLE_NUMBER = /^(0|[1-9]\d*)$/;
+
+const CONVERSIONS: Record<string, string> = { Number: "asNumber", String: "asText", Boolean: "truth" };
+const CONVERSIONS_OF_EACH: Record<string, string> = { Number: "asNumberOfEach", String: "asTextOfEach", Boolean: "truthOfEach" };
 const SUPPORTED_CALLS: Record<string, string> = Object.assign({
   "Object.keys": "keysOf", "Object.values": "valuesOf", "Object.entries": "entriesOf", "JSON.stringify": "identityText"
 }, CONVERSIONS);
@@ -405,7 +436,14 @@ function rewriteListWithGaps(node: ts.Node, rewriting: Rewriting): ts.Node | nul
   return call("withoutGaps", values);
 }
 
-const REWRITES: Rewrite[] = [rewriteCondition, rewriteEitherOr, rewriteBits, rewriteAssign, rewritePushOfList, rewriteCall, rewriteLookup, rewriteListWithGaps];
+function rewriteNumberKey(node: ts.Node, rewriting: Rewriting): ts.Node | null {
+  if (!ts.isPropertyAssignment(node) || !ts.isStringLiteral(node.name) || !WHOLE_NUMBER.test(node.name.text)) {
+    return null;
+  }
+  return ts.factory.createPropertyAssignment(ts.factory.createComputedPropertyName(ts.factory.createNumericLiteral(node.name.text)), visited(node.initializer, rewriting));
+}
+
+const REWRITES: Rewrite[] = [rewriteCondition, rewriteEitherOr, rewriteBits, rewriteAssign, rewritePushOfList, rewriteCall, rewriteLookup, rewriteListWithGaps, rewriteNumberKey];
 
 function isUnsupportedCall(node: ts.Node): boolean {
   return ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && UNSUPPORTED_METHODS.indexOf(node.expression.name.text) !== -1;
@@ -416,10 +454,20 @@ function makesListWithGaps(node: ts.Node, checker: ts.TypeChecker): boolean {
     return false;
   }
   const entry = entryTypeOf(checker.getTypeAtLocation(node), checker);
-  return entry !== undefined && canBeNothing(entry);
+  return entry !== undefined && canBeNothing(entry) && LISTS_READ_BY_PLACE.indexOf(nameOf(topStatementOf(node) as Declaration)) === -1;
+}
+
+function hidesSupport(node: ts.Node): boolean {
+  if (!ts.isFunctionDeclaration(node) && !ts.isFunctionExpression(node) && !ts.isVariableDeclaration(node) && !ts.isParameter(node)) {
+    return false;
+  }
+  return node.name !== undefined && ts.isIdentifier(node.name) && SUPPORT_NAMES.indexOf(node.name.text) !== -1;
 }
 
 function noteProblem(node: ts.Node, rewriting: Rewriting): void {
+  if (hidesSupport(node)) {
+    rewriting.problems.push(placeOf(node) + " uses the name of a function in rules-support.lua");
+  }
   if (ts.isRegularExpressionLiteral(node)) {
     rewriting.problems.push(placeOf(node) + " uses a regular expression; add a hand translation");
   }
@@ -600,17 +648,87 @@ function withStableSort(lua: string): string {
   return lua.replace(TRANSLATED_SORT, "        stableSort(self, compareFn)");
 }
 
-export function translatedRules(): string {
+function checkMethods(lua: string): string {
+  const left = lua.split("\n").filter(function callsMethod(line) { return UNTRANSLATED_METHOD.test(line); });
+  if (left.length > 0) {
+    throw new Error("The translator lost a type and left these calls as they were:\n" + left.join("\n"));
+  }
+  return lua;
+}
+
+function withPauses(lua: string): string {
+  let pausing = lua;
+  for (const name of PAUSING_FUNCTIONS) {
+    const parts = pausing.split(new RegExp("(local function " + name + "\\([^)]*\\)\\n)"));
+    if (parts.length !== 3) {
+      throw new Error("The translator has no " + name + " to pause in any more");
+    }
+    pausing = parts[0] + parts[1] + "    breathe()\n" + parts[2];
+  }
+  return pausing;
+}
+
+function interfaceOf(property: ts.Symbol | undefined): string | null {
+  for (const declaration of property?.declarations || []) {
+    if (ts.isInterfaceDeclaration(declaration.parent)) {
+      return declaration.parent.name.text;
+    }
+  }
+  return null;
+}
+
+function nameRead(node: ts.Node): string {
+  if (ts.isBindingElement(node)) {
+    return (node.propertyName || node.name).getText();
+  }
+  return (node as ts.PropertyAccessExpression).name.text;
+}
+
+function propertyRead(node: ts.Node, checker: ts.TypeChecker): ts.Symbol | undefined {
+  if (ts.isPropertyAccessExpression(node)) {
+    return checker.getSymbolAtLocation(node.name);
+  }
+  if (ts.isBindingElement(node)) {
+    return checker.getTypeAtLocation(node.parent).getProperty(nameRead(node));
+  }
+  return undefined;
+}
+
+function noteReads(node: ts.Node, reads: Map<string, Set<string>>, checker: ts.TypeChecker): void {
+  const property = propertyRead(node, checker);
+  const owner = interfaceOf(property);
+  if (owner !== null) {
+    reads.set(owner, (reads.get(owner) || new Set<string>()).add(nameRead(node)));
+  }
+  ts.forEachChild(node, function noteChild(child) { noteReads(child, reads, checker); });
+}
+
+function readsOf(rules: Rules): Map<string, Set<string>> {
+  const reads = new Map<string, Set<string>>();
+  for (const statement of rules.needed) {
+    if (!isLeftOut(statement)) {
+      noteReads(statement, reads, rules.checker);
+    }
+  }
+  return reads;
+}
+
+function luaOf(rules: Rules): string {
   return [
     "local _, addon = ...",
     fs.readFileSync(SUPPORT_FILE, "utf8").replaceAll("\r\n", "\n").trimEnd(),
     "local function loadRules(...)",
-    withStableSort(bundled(neededRules())).trimEnd(),
+    withPauses(withStableSort(checkMethods(bundled(rules)))).trimEnd(),
     "end",
     "addon.rules = loadRules()",
     "addon.ruleData = window",
     ""
   ].join("\n");
+}
+
+export function gearRules(): GearRules {
+  const rules = neededRules();
+  return { lua: luaOf(rules), reads: readsOf(rules) };
 }
 
 function main(): void {
@@ -620,7 +738,7 @@ function main(): void {
     process.exitCode = 1;
     return;
   }
-  fs.writeFileSync(target, translatedRules());
+  fs.writeFileSync(target, gearRules().lua);
   console.log("Wrote " + target);
 }
 

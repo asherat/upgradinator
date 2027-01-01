@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { LuaFactory } from "wasmoon";
 import type { LuaEngine } from "wasmoon";
-import { translatedRules } from "../tools/rules-to-lua.ts";
+import { luaText } from "../tools/lua-text.ts";
+import { gearRules } from "../tools/rules-to-lua.ts";
 import { plannedBuys } from "../web/src/buy-and-enchant.ts";
 import { itemsInGame } from "../web/src/item-catalog.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
@@ -84,32 +85,6 @@ function random(): number {
 
 function oneOf<T>(choices: T[]): T {
   return choices[Math.floor(random() * choices.length)];
-}
-
-function luaKey(key: string): string {
-  if (/^(0|[1-9]\d*)$/.test(key)) {
-    return "[" + key + "]";
-  }
-  return "[" + JSON.stringify(key) + "]";
-}
-
-function luaFields(source: object): string[] {
-  return Object.entries(source).filter(function hasValue(entry) {
-    return entry[1] !== undefined && entry[1] !== null;
-  }).map(function fieldText(entry) {
-    return luaKey(entry[0]) + "=" + luaText(entry[1]);
-  });
-}
-
-function luaText(value: unknown): string {
-  if (Array.isArray(value)) {
-    assert.ok(!value.includes(null), "a list with gaps can't go to Lua");
-    return "{" + value.map(luaText).join(",") + "}";
-  }
-  if (typeof value === "object" && value !== null) {
-    return "{" + luaFields(value).join(",") + "}";
-  }
-  return JSON.stringify(value);
 }
 
 function madeUpPrices(): FolderData {
@@ -237,7 +212,7 @@ before(async function translateAndLoad() {
   keepSomeItems();
   folder = madeUpPrices();
   lua = await new LuaFactory().createEngine();
-  await lua.doString("addon = {}\nlocal function load(...)\n" + translatedRules() + "\nend\nload('Upgradinator', addon)");
+  await lua.doString("addon = {}\nlocal function load(...)\n" + gearRules().lua + "\nend\nload('Upgradinator', addon)");
   for (const name of WINDOW_NAMES) {
     const value = (window as unknown as Record<string, unknown>)[name];
     assert.notEqual(value, undefined, name + " isn't loaded");
