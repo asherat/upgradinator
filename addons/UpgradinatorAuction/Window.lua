@@ -31,6 +31,7 @@ local window = nil
 local loaded = nil
 local selected = nil
 local usesOtherEnchanters = false
+local isChecking = false
 
 local function say(text)
   print(CHAT_PREFIX .. text)
@@ -396,6 +397,10 @@ local function createWindow()
 end
 
 local function toggleWindow()
+  if isChecking then
+    say("Still working out every list. Wait for the next message.")
+    return
+  end
   if window == nil then
     createWindow()
   end
@@ -413,14 +418,20 @@ local function runCheck()
     say(problem)
     return
   end
+  if window then
+    window:Hide()
+  end
   local function saved(result)
+    isChecking = false
     UpgradinatorAuctionDB = result
     say("Saved " .. #result.lists .. " lists. Now type /reload.")
   end
   local function failed(reason)
+    isChecking = false
     UpgradinatorAuctionDB = { problem = tostring(reason) }
     say("The check failed: " .. tostring(reason) .. ". Type /reload, so it can be looked into.")
   end
+  isChecking = true
   UpgradinatorAuctionDB = { problem = "unfinished" }
   say("Working out every list. The game stutters for about half a minute. Wait for the next message before you reload.")
   addon.slices.start(addon.check.run, saved, failed, CHECK_MILLISECONDS)

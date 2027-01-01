@@ -66,13 +66,21 @@ end
 
 function catalog.itemIds()
   local itemIds = {}
-  for itemId in pairs(itemRows()) do
-    itemIds[#itemIds + 1] = itemId
-  end
-  for itemId in pairs(addon.ruleData.FOREVER_CRAFTING_ITEMS) do
-    if itemRows()[itemId] == nil then
+  local added = {}
+  local function add(itemId)
+    if itemId and not added[itemId] then
+      added[itemId] = true
       itemIds[#itemIds + 1] = itemId
     end
+  end
+  for itemId in pairs(itemRows()) do
+    add(itemId)
+  end
+  for itemId in pairs(addon.ruleData.FOREVER_CRAFTING_ITEMS) do
+    add(itemId)
+  end
+  for _, recipe in ipairs(addon.ruleData.FOREVER_RECIPES) do
+    add(recipe.teachingItemId)
   end
   return itemIds
 end

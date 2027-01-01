@@ -114,8 +114,12 @@ let prices: Record<string, ItemPrice>;
 const soldBy: Record<string, number[]> = {};
 const droppedBy: Record<string, number[]> = {};
 
+function patternIds(): number[] {
+  return window.FOREVER_RECIPES.flatMap(function patternOf(recipe) { return recipe.teachingItemId || []; });
+}
+
 function tradedItemIds(): number[] {
-  return Object.keys(window.FOREVER_CRAFTING_ITEMS).map(Number).concat(window.FOREVER_ITEMS.map(function idOf(item) { return item.id; }));
+  return Object.keys(window.FOREVER_CRAFTING_ITEMS).map(Number).concat(window.FOREVER_ITEMS.map(function idOf(item) { return item.id; }), patternIds());
 }
 
 function madeUpPrices(): Record<string, ItemPrice> {
@@ -277,6 +281,8 @@ test("a check that fails or is cut off says so in the save", async function chec
   assert.match(client.printed().join("\n"), /The check failed: .*no such list/);
   await client.run("SlashCmdList.UPGRADINATORAUCTION('check') problem = UpgradinatorAuctionDB.problem");
   assert.equal(client.get<string>("problem"), "unfinished");
+  await client.run("SlashCmdList.UPGRADINATORAUCTION('') advanceTime(1)");
+  assert.match(client.printed().at(-2) + client.printed().at(-1)!, /Still working out every list.*Saved \d+ lists/);
 });
 
 test("the window lists what to buy for the character you play, and for others of the same faction and ruleset", async function windowShowsLists() {
