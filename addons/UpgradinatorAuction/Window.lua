@@ -7,6 +7,7 @@ local SIDE_WIDTH = 170
 local ROW_HEIGHT = 36
 local HEADER_HEIGHT = 24
 local BUTTON_HEIGHT = 22
+local CHECK_MILLISECONDS = 80
 local CHAT_PREFIX = "|cff33ff99Upgradinator:|r "
 local QUALITY_NUMBERS = { POOR = 0, COMMON = 1, UNCOMMON = 2, RARE = 3, EPIC = 4, LEGENDARY = 5 }
 local BACKDROP = {
@@ -417,10 +418,12 @@ local function runCheck()
     say("Saved " .. #result.lists .. " lists. Now type /reload.")
   end
   local function failed(reason)
-    say("The check failed: " .. tostring(reason))
+    UpgradinatorAuctionDB = { problem = tostring(reason) }
+    say("The check failed: " .. tostring(reason) .. ". Type /reload, so it can be looked into.")
   end
-  say("Working out every list. This takes about half a minute.")
-  addon.slices.start(addon.check.run, saved, failed)
+  UpgradinatorAuctionDB = { problem = "unfinished" }
+  say("Working out every list. The game stutters for about half a minute. Wait for the next message before you reload.")
+  addon.slices.start(addon.check.run, saved, failed, CHECK_MILLISECONDS)
 end
 
 local function onSlashCommand(message)

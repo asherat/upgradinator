@@ -21,14 +21,14 @@ function addon.breathe()
   end
 end
 
-function slices.start(work, finished, failed)
+function slices.start(work, finished, failed, frameMilliseconds)
   local job = { thread = coroutine.create(work) }
   running = job
   local function step()
     if running ~= job then
       return
     end
-    deadline = debugprofilestop() + FRAME_MILLISECONDS
+    deadline = debugprofilestop() + (frameMilliseconds or FRAME_MILLISECONDS)
     local succeeded, result = coroutine.resume(job.thread)
     deadline = nil
     if not succeeded then
