@@ -2,11 +2,11 @@ import "./legacy.ts";
 import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, readAddonSaves, rememberAddonCharacters, shownAddonCharacters, withEarlierCharacters } from "./addon.ts";
 import { buildQuestieDetails, parseDungeonEntrances, QUESTIE_FILES, withDungeonAreas } from "./questie.ts";
 import { state } from "./state.ts";
-import { arePricesFor } from "./price-source.ts";
 import type { AddonFiles, AuctionPrices, PriceSource } from "./price-source.ts";
 import type { FolderSource } from "./state.ts";
 import { TSM_PRICE_SOURCE } from "./tsm.ts";
 import { WOW_FOLDER } from "./wow-folder.ts";
+import type { PriceScope } from "./types.ts";
 import type { AccountSaveTime } from "./wow-folder.ts";
 
 interface FolderPlaces {
@@ -114,21 +114,30 @@ function addonFilesIn(addons: FileSystemDirectoryHandle | null): AddonFiles {
   };
 }
 
-function isForAnotherScope(prices: AuctionPrices): boolean {
-  return prices.readFor !== undefined && !arePricesFor(prices, pageScope.currentPriceScope());
+function isCurrentScope(scope: PriceScope): boolean {
+  const current = pageScope.currentPriceScope();
+  return scope.ruleset === current.ruleset && scope.faction === current.faction;
+}
+
+function pricesOfCurrentScope(): AuctionPrices | null {
+  if (state.tsm === null || state.tsm.readFor === undefined || !isCurrentScope(state.tsm.readFor)) {
+    return null;
+  }
+  return state.tsm;
 }
 
 async function readPricesFromFolder(places: FolderPlaces): Promise<void> {
   const files = addonFilesIn(await places.addons);
-  let prices = await priceSource.readPrices(files, pageScope.currentPriceScope(), state.tsm);
-  while (prices !== null && isForAnotherScope(prices)) {
-    prices = await priceSource.readPrices(files, pageScope.currentPriceScope(), null);
+  const scope = pageScope.currentPriceScope();
+  const prices = await priceSource.readPrices(files, scope, pricesOfCurrentScope());
+  if (!isCurrentScope(scope)) {
+    return readPricesFromFolder(places);
   }
-  state.tsm = prices;
+  state.tsm = prices && Object.assign(prices, { readFor: scope });
 }
 
 export function hasPricesOfAnotherScope(): boolean {
-  return state.tsm !== null && isForAnotherScope(state.tsm);
+  return state.tsm !== null && state.tsm.readFor !== undefined && !isCurrentScope(state.tsm.readFor);
 }
 
 async function readDisenchantFromFolder(places: FolderPlaces): Promise<void> {

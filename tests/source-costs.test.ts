@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { auction, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { cheapestBuy, sourceCost } from "../web/src/source-costs.ts";
 import type { PlannerState } from "../web/src/state.ts";
@@ -136,7 +136,7 @@ test("an item with a random suffix is always bought on the auction house, where 
 test("nothing the auction house doesn't sell now is an item to buy, whoever else sells it", function needsListing() {
   function soldOut(state: PlannerState, snapshot: Snapshot, character: Character): void {
     vendorAt([TAILOR])(state, snapshot, character);
-    state.tsm = tsmPrices({ prices: { [CLOAK]: { buyNow: 0, listed: 0, usual: 4500 } } });
+    state.tsm = tsmPrices({ prices: { [CLOAK]: auction(4500) } });
   }
   function withoutPrices(state: PlannerState, snapshot: Snapshot, character: Character): void {
     vendorAt([TAILOR])(state, snapshot, character);

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { toRaw } from "vue";
 import { resetPlanner } from "./helpers/realm.ts";
-import { auction, guideOf, guideStep, inventoryCharacter, inventoryOf, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, guideOf, guideStep, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { buyOffer, buyOneOffer, collectNodes, defaultCraftingList, vendorOffer } from "../web/src/crafting-plan.ts";
 import type { Inventory, Recipe } from "../web/src/crafting-plan.ts";
 import { crafting } from "../web/src/ui/crafting-settings.ts";
@@ -486,7 +486,7 @@ test("a plan buys a reputation vendor's pattern only within one standing of what
   assert.deepEqual(lessonsTo11(), []);
   state.snapshots[neutral.slug].reputations = { [TIMBERMAW_HOLD]: FRIENDLY };
   assert.deepEqual(lessonsTo11(), [[50, 50]]);
-  setUpTimbermawPattern({ [PATTERN]: { buyNow: 200, listed: 1, usual: 200 } });
+  setUpTimbermawPattern({ [PATTERN]: listed(200) });
   assert.deepEqual(lessonsTo11(), [[200, 200]]);
 });
 
@@ -502,7 +502,7 @@ test("a pattern's row names the standing its vendor still asks for, but not when
   }
   assert.deepEqual(patternSources(), ["Requires Timbermaw Hold - Honored (you're Neutral)"]);
   window.FOREVER_REPUTATIONS = undefined;
-  setUpTimbermawPattern({ [PATTERN]: { buyNow: 20, listed: 1, usual: 20 } });
+  setUpTimbermawPattern({ [PATTERN]: listed(20) });
   assert.deepEqual(patternSources(), ["Source unknown, check the auction house"]);
 });
 

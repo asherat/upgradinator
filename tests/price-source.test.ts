@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { asHandle, fakeFile, fakeFolder } from "./helpers/fake-folder.ts";
 import { toBase32 } from "./release/fixtures.ts";
-import { readWowFolder, sourceStatus, useFolderScope, usePriceSource } from "../web/src/folder-data.ts";
-import type { AddonFile, AddonFiles, AuctionPrices, PriceSource } from "../web/src/price-source.ts";
+import { hasPricesOfAnotherScope, readWowFolder, sourceStatus, useFolderScope, usePriceSource } from "../web/src/folder-data.ts";
+import type { AddonFiles, AuctionPrices, PriceSource } from "../web/src/price-source.ts";
 import { isListed, unitCost } from "../web/src/prices.ts";
 import { TSM_PRICE_SOURCE } from "../web/src/tsm.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
+import type { FileContents } from "../web/src/wow-folder.ts";
 
 const LINEN = 2589;
 const WOOL = 2592;
@@ -23,7 +24,7 @@ interface CountedFiles extends AddonFiles {
   reads: string[];
 }
 
-function addonFiles(contents: Record<string, AddonFile>): CountedFiles {
+function addonFiles(contents: Record<string, FileContents>): CountedFiles {
   const reads: string[] = [];
   return {
     reads: reads,
@@ -41,15 +42,15 @@ function priceLine(functionName: string, linenPrice: number): string {
   return "select(2, ...)." + functionName + "(\"AUCTIONDB_NON_COMMODITY_DATA\",\"PvP-Horde\",[[return {downloadTime=1795695716,fields={\"itemString\",\"minBuyout\",\"numAuctions\",\"marketValueRecent\"},data={{" + LINEN + "," + toBase32(linenPrice) + "," + toBase32(4) + "," + toBase32(150) + "},{" + WOOL + ",0,0," + toBase32(300) + "}}}]])";
 }
 
-function newLayout(linenPrice: number, modifiedAt: number): AddonFile {
+function newLayout(linenPrice: number, modifiedAt: number): FileContents {
   return { text: EMPTY_FILE + priceLine("LoadAppData", linenPrice) + "\r\n", modifiedAt: modifiedAt };
 }
 
-function oldLayout(linenPrice: number, modifiedAt: number): AddonFile {
+function oldLayout(linenPrice: number, modifiedAt: number): FileContents {
   return { text: priceLine("LoadData", linenPrice) + " --<x>\r\n", modifiedAt: modifiedAt };
 }
 
-async function linenPriceIn(contents: Record<string, AddonFile>): Promise<number | null> {
+async function linenPriceIn(contents: Record<string, FileContents>): Promise<number | null> {
   return unitCost(await TSM_PRICE_SOURCE.readPrices(addonFiles(contents), HORDE, null), LINEN);
 }
 
@@ -57,7 +58,6 @@ test("TSM gives prices in the planner's own words: buy now, listed and usual", a
   const prices = await TSM_PRICE_SOURCE.readPrices(addonFiles({ [NEW_PLACE]: newLayout(120, 1) }), HORDE, null);
   assert.deepEqual(prices?.prices, { [LINEN]: { buyNow: 120, listed: 4, usual: 150 }, [WOOL]: { buyNow: 0, listed: 0, usual: 300 } });
   assert.equal(prices?.scope, "PvP-Horde");
-  assert.deepEqual(prices?.readFor, HORDE);
   assert.equal(prices?.downloadedAt, 1795695716000);
   assert.equal(prices?.modifiedAt, 1);
 });
@@ -80,13 +80,12 @@ test("a price source tells no prices yet from not installed", async function mis
   assert.deepEqual(empty?.prices, {});
 });
 
-test("a price source reads a file again only when it changed or another auction house counts", async function readsOnce() {
+test("a price source reads a file again only when it changed", async function readsOnce() {
   const contents = { [NEW_PLACE]: newLayout(120, 1) };
   const files = addonFiles(contents);
   const known = await TSM_PRICE_SOURCE.readPrices(files, HORDE, null);
   assert.equal(await TSM_PRICE_SOURCE.readPrices(files, HORDE, known), known);
   assert.deepEqual(files.reads, [NEW_PLACE]);
-  assert.equal((await TSM_PRICE_SOURCE.readPrices(files, ALLIANCE, known))?.scope, null);
   contents[NEW_PLACE] = newLayout(130, 2);
   assert.equal(unitCost(await TSM_PRICE_SOURCE.readPrices(files, HORDE, known), LINEN), 130);
 });
@@ -101,7 +100,7 @@ test("a price source reads the disenchant table once, and has none when it isn't
 
 test("another price source can take TSM's place without any other change", async function swapsSource(context) {
   const { state } = resetPlanner();
-  const otherPrices: AuctionPrices = { prices: { [LINEN]: { buyNow: 77, listed: 1, usual: 80 } }, scope: "PvP-Horde", readFor: HORDE, downloadedAt: 5 };
+  const otherPrices: AuctionPrices = { prices: { [LINEN]: { buyNow: 77, listed: 1, usual: 80 } }, scope: "PvP-Horde", downloadedAt: 5 };
   const other: PriceSource = {
     readPrices: async function readPrices() { return otherPrices; },
     readDisenchants: async function readDisenchants() { return null; }
@@ -114,7 +113,8 @@ test("another price source can take TSM's place without any other change", async
   WOW_FOLDER.loadHandle = async function gameFolder() {
     return asHandle(fakeFolder("_forever_", { Interface: fakeFolder("Interface", { AddOns: fakeFolder("AddOns", { TradeSkillMaster: fakeFolder("TradeSkillMaster", { "AppData.lua": fakeFile(newLayout(120, 1).text) }) }) }) }));
   };
-  useFolderScope({ currentPriceScope: function horde() { return HORDE; }, questieItemIds: function none() { return []; }, questieQuestIds: function none() { return []; } });
+  let chosen = HORDE;
+  useFolderScope({ currentPriceScope: function ofChosen() { return chosen; }, questieItemIds: function none() { return []; }, questieQuestIds: function none() { return []; } });
   await readWowFolder(false);
   assert.equal(unitCost(state.tsm, LINEN), 120);
   usePriceSource(other);
@@ -123,4 +123,7 @@ test("another price source can take TSM's place without any other change", async
   assert.equal(isListed(state.tsm, LINEN), true);
   assert.equal(sourceStatus("tsm"), "found");
   assert.equal(state.disenchant, null);
+  assert.equal(hasPricesOfAnotherScope(), false);
+  chosen = ALLIANCE;
+  assert.equal(hasPricesOfAnotherScope(), true);
 });

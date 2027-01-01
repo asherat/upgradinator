@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { sampleItem, tsmPrices } from "./helpers/fixtures.ts";
+import { auction, sampleItem, tsmPrices } from "./helpers/fixtures.ts";
 import { placeUpgradeCounts } from "../web/src/upgrades.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { buildQuestieDetails } from "../web/src/questie.ts";
@@ -119,7 +119,7 @@ test("a suggestion's count follows the upgrade list as if that zone were your ne
     tocLine("Quest-101-8", encodeBase64(["Bring 2 Arcane Crystals."])),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [101, 102, 103]);
-  state.tsm = tsmPrices({ prices: { 5000: { buyNow: 0, listed: 0, usual: 80000 } } });
+  state.tsm = tsmPrices({ prices: { 5000: auction(80000) } });
   forgetAllEntries();
   assert.equal(placeUpgradeCounts([WESTFALL], 15, snapshot, character, 10, state).Westfall, 2, "the helm's quest asks for 16g of crystals, over the 1g limit");
 });
