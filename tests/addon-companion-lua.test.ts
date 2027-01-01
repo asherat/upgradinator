@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { wowClient } from "./helpers/wow.ts";
 import type { WowClient } from "./helpers/wow.ts";
-import { parseAddonSave } from "../web/src/addon.ts";
+import { parseAddonSave } from "../web/src/addon-save.ts";
 import { isLuaTable } from "../web/src/lua.ts";
 
 const COMPANION = "addons/Upgradinator/Upgradinator.lua";

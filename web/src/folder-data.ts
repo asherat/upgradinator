@@ -1,5 +1,6 @@
 import "./legacy.ts";
-import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, readAddonSaves, rememberAddonCharacters, shownAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, rememberAddonCharacters, shownAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import { readAddonSaves } from "./addon-save.ts";
 import { buildQuestieDetails, parseDungeonEntrances, QUESTIE_FILES, withDungeonAreas } from "./questie.ts";
 import { state } from "./state.ts";
 import type { AddonFiles, AuctionPrices, PriceSource } from "./price-source.ts";
