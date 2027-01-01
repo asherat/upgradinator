@@ -29,6 +29,7 @@ const CRAFTED_ITEMS = ["Linen Bandage", "Heavy Armor Kit", "Light Leather"];
 export const FOLDER_FILES = [
   "Interface/AddOns/QuestieDB/QuestieDB_Forever.toc",
   "Interface/AddOns/QuestieDB/support/Forever/Zones/dungeons.lua",
+  "Interface/AddOns/TradeSkillMaster/AppData.lua",
   "Interface/AddOns/TradeSkillMaster_AppHelper/AppData.lua",
   "Interface/AddOns/TradeSkillMaster/LibTSMData/Destroy/Disenchant.lua",
   "Interface/AddOns/TradeSkillMaster/LibTSMData/Item/NonDisenchantable.lua"

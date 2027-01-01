@@ -4,7 +4,7 @@ import "./helpers/realm.ts";
 import { tsmPrices } from "./helpers/fixtures.ts";
 import { disenchantValue, moneyBackForCount, moneyBackOf } from "../web/src/money-back.ts";
 import type { Supply } from "../web/src/crafting-plan.ts";
-import type { DisenchantTable } from "../web/src/tsm.ts";
+import type { DisenchantTable, ItemPrice } from "../web/src/price-source.ts";
 
 const VEST = 15100;
 const BRACERS = 15101;
@@ -20,7 +20,7 @@ const TABLE: DisenchantTable = {
 };
 
 interface SupplyOptions {
-  prices?: Record<string, Record<string, number>>;
+  prices?: Record<string, ItemPrice>;
   saleRates?: Record<string, number>;
   soldPerDay?: Record<string, number>;
   salePrices?: Record<string, number>;
@@ -46,8 +46,8 @@ function setProducts(): void {
   window.FOREVER_CRAFTING_ITEMS = { [VEST]: { name: "Vest", quality: "COMMON", icon: 1 }, [BRACERS]: { name: "Bracers", quality: "UNCOMMON", icon: 2 } };
 }
 
-function price(copper: number): Record<string, number> {
-  return { minBuyout: copper, numAuctions: 3, marketValue: copper };
+function price(copper: number): ItemPrice {
+  return { buyNow: copper, listed: 3, usual: copper };
 }
 
 test("a craft nobody buys is worth what a vendor pays", function craftNobodyBuys() {

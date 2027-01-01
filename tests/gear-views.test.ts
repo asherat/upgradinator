@@ -493,7 +493,7 @@ test("an upgrade that costs more than your gold says how much you have", functio
   const ring = sampleItem({ id: 7552, name: "Falcon's Hook", slot: "FINGER" });
   const { character, snapshot } = resetPlanner([ring]);
   const finger = slotOf("FINGER_1");
-  state.tsm = tsmPrices({ prices: { 7552: { marketValue: 5581, minBuyout: 9000, numAuctions: 18 } } });
+  state.tsm = tsmPrices({ prices: { 7552: { buyNow: 9000, listed: 18, usual: 5581 } } });
   forgetAllEntries();
   assert.equal(upgradeOptionView("best", candidateOf(ring), character, snapshot, finger).goldShortText, "");
   snapshot.money = 8000;

@@ -13,9 +13,9 @@ const appData = [
 test("reads base-32 prices for the character's ruleset and faction", function readsBase32PricesFor() {
   const result = readTsmPrices(appData, "PvP", "Horde");
   assert.equal(result.scope, "PvP-Horde");
-  assert.equal(result.prices[4304].minBuyout, 4000);
-  assert.equal(result.prices[4304].numAuctions, 40);
-  assert.equal(result.prices[4304].marketValueRecent, 4200);
+  assert.equal(result.prices[4304].buyNow, 4000);
+  assert.equal(result.prices[4304].listed, 40);
+  assert.equal(result.prices[4304].usual, 4200);
 });
 
 function priceSet(scope: string, minBuyout: number): string {
@@ -24,12 +24,12 @@ function priceSet(scope: string, minBuyout: number): string {
 
 test("a roleplay character takes its own ruleset's prices, whatever TSM calls it, and never another house's", function roleplayTakesItsOwnPrices() {
   const houses = [priceSet("Normal-Horde", 100), priceSet("PvP-Horde", 200), priceSet("Roleplay-Horde", 300), priceSet("Roleplay PvP-Horde", 400)].join("\r\n");
-  assert.equal(readTsmPrices(houses, "RP", "Horde").prices[4304].minBuyout, 300);
-  assert.equal(readTsmPrices(houses, "RP-PvP", "Horde").prices[4304].minBuyout, 400);
-  assert.equal(readTsmPrices(houses, "PvP", "Horde").prices[4304].minBuyout, 200);
-  assert.equal(readTsmPrices(houses, "Normal", "Horde").prices[4304].minBuyout, 100);
+  assert.equal(readTsmPrices(houses, "RP", "Horde").prices[4304].buyNow, 300);
+  assert.equal(readTsmPrices(houses, "RP-PvP", "Horde").prices[4304].buyNow, 400);
+  assert.equal(readTsmPrices(houses, "PvP", "Horde").prices[4304].buyNow, 200);
+  assert.equal(readTsmPrices(houses, "Normal", "Horde").prices[4304].buyNow, 100);
   const exact = [priceSet("RP-Horde", 500), priceSet("Roleplay-Horde", 300)].join("\r\n");
-  assert.equal(readTsmPrices(exact, "RP", "Horde").prices[4304].minBuyout, 500);
+  assert.equal(readTsmPrices(exact, "RP", "Horde").prices[4304].buyNow, 500);
   const withoutRoleplay = [priceSet("Normal-Horde", 100), priceSet("PvP-Horde", 200), priceSet("Roleplay-Alliance", 300)].join("\r\n");
   assert.equal(readTsmPrices(withoutRoleplay, "RP", "Horde").scope, null);
   assert.equal(readTsmPrices(withoutRoleplay, "RP-PvP", "Horde").scope, null);
@@ -37,7 +37,7 @@ test("a roleplay character takes its own ruleset's prices, whatever TSM calls it
 
 test("leaves out region averages, which mix every ruleset and faction", function leavesOutRegionAveragesWhich() {
   const result = readTsmPrices(appData, "PvP", "Horde");
-  assert.equal(result.prices[4304].regionMarketValue, undefined);
+  assert.deepEqual(result.prices[4304], { buyNow: 4000, listed: 40, usual: 4200 });
   assert.equal(result.prices[4291], undefined);
 });
 
@@ -46,8 +46,7 @@ test("reads only the sale rate and daily sales from the region's sale data, neve
   const result = readTsmPrices(withSales, "PvP", "Horde");
   assert.equal(result.saleRates?.[4304], 0.381);
   assert.equal(result.soldPerDay?.[4304], 24.765);
-  assert.equal(result.prices[4304].regionSale, undefined);
-  assert.equal(result.prices[4304].minBuyout, 4000);
+  assert.deepEqual(result.prices[4304], { buyNow: 4000, listed: 40, usual: 4200 });
 });
 
 const DISENCHANT_FILE = [
@@ -88,7 +87,7 @@ test("reads TSM's WoW Forever disenchant table and the items that can't be disen
 
 test("ignores another faction's auction house", function ignoresAnotherFactionSAuction() {
   const result = readTsmPrices(appData, "PvP", "Horde");
-  assert.notEqual(result.prices[4304].minBuyout, 99999);
+  assert.notEqual(result.prices[4304].buyNow, 99999);
 });
 
 test("has no prices when the ruleset and faction have no auction house data", function hasNoPricesWhenThe() {
@@ -113,7 +112,7 @@ test("skips item-level variants and short rows instead of inventing prices", fun
   assert.equal(tsmItemId("i:4304"), 4304);
   const shortRow = 'select(2, ...).LoadData("AUCTIONDB_NON_COMMODITY_DATA","PvP-Horde",[[return {downloadTime=1,fields={"itemString","minBuyout","numAuctions"},data={{4304,' + (4500).toString(32) + '}}}]]) --<x>';
   const result = readTsmPrices(shortRow, "PvP", "Horde");
-  assert.deepEqual(Object.keys(result.prices[4304]), ["minBuyout"]);
+  assert.deepEqual(result.prices, {});
 });
 
 test("leaves an empty field out instead of reading it as a price", function leavesEmptyFieldOut() {

@@ -9,8 +9,9 @@ function priceRow(itemId: number, copper: number, listed: number): string {
 export const CHARACTER_NAME = "Testa Hero";
 
 const appData = [
-  'select(2, ...).LoadData("AUCTIONDB_NON_COMMODITY_DATA","PvP-Horde",[[return {downloadTime=1795695716,fields={"itemString","minBuyout","numAuctions","marketValueRecent"},data={' + [priceRow(2589, 120, 40), priceRow(2592, 300, 25), priceRow(4306, 900, 12), priceRow(4338, 1500, 8), priceRow(14047, 2500, 5), priceRow(8118, 9000, 3), priceRow(10938, 400, 20), priceRow(10940, 150, 60)].join(",") + "}}]]) --<x>",
-  'select(2, ...).LoadData("APP_INFO","Global",[[return {version="1.0.15"}]]) --<x>'
+  'if (...) ~= "TradeSkillMaster" then return end',
+  'select(2, ...).LoadAppData("AUCTIONDB_NON_COMMODITY_DATA","PvP-Horde",[[return {downloadTime=1795695716,fields={"itemString","minBuyout","numAuctions","marketValueRecent"},data={' + [priceRow(2589, 120, 40), priceRow(2592, 300, 25), priceRow(4306, 900, 12), priceRow(4338, 1500, 8), priceRow(14047, 2500, 5), priceRow(8118, 9000, 3), priceRow(10938, 400, 20), priceRow(10940, 150, 60)].join(",") + "}}]]) --<x>",
+  'select(2, ...).LoadAppData("APP_INFO","Global",[[return {version="1.0.15"}]]) --<x>'
 ].join("\r\n");
 
 const plannerSave = [
@@ -56,6 +57,6 @@ const plannerSave = [
 ].join("\r\n");
 
 export const WOW_FILES: Record<string, string> = {
-  "Interface/AddOns/TradeSkillMaster_AppHelper/AppData.lua": appData,
+  "Interface/AddOns/TradeSkillMaster/AppData.lua": appData,
   "WTF/Account/Account1/SavedVariables/Upgradinator.lua": plannerSave
 };
