@@ -6,7 +6,7 @@ import type { AuctionPrices, ItemPrice } from "../../web/src/price-source.ts";
 import type { Candidate, GuideDungeon, Item, ItemSource, QuestieItemDetail, SlotDefinition } from "../../web/src/types.ts";
 
 export function tsmPrices(fields: Partial<AuctionPrices>): AuctionPrices {
-  return Object.assign({ prices: {}, scope: null, downloadedAt: 0 }, fields);
+  return Object.assign({ prices: {}, isEmpty: false, scope: null, downloadedAt: 0 }, fields);
 }
 
 export function auction(copper: number): ItemPrice {
