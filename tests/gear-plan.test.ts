@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { buildQuestieDetails } from "../web/src/questie.ts";
-import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { auction, candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import type { GearCopy, InventoryCharacter } from "../web/src/crafting-plan.ts";
 import { withEnchant } from "../web/src/enchants.ts";
 import { render } from "../web/src/gear.ts";
@@ -708,7 +708,7 @@ test("a quest pick whose quest asks for items you buy adds their price to the pl
     tocLine("Quest-901-S", encodeBase64({ 1: "The Hood" })),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [900, 901]);
-  state.tsm = tsmPrices({ prices: { 5000: { buyNow: 0, listed: 0, usual: 80000 } } });
+  state.tsm = tsmPrices({ prices: { 5000: auction(80000) } });
   snapshot.money = 200000;
   forgetAllEntries();
   togglePick("HEAD", cap);
@@ -733,7 +733,7 @@ test("a pick from a dungeon on your path goes under its leg even when it doesn't
     tocLine("Quest-902-8", encodeBase64(["Bring 2 Arcane Crystals."])),
     tocLine("Item-5000-S", encodeBase64({ 1: "Arcane Crystal" }))
   ]), [], {}, [902]);
-  state.tsm = tsmPrices({ prices: { 5000: { buyNow: 0, listed: 0, usual: 80000 } } });
+  state.tsm = tsmPrices({ prices: { 5000: auction(80000) } });
   forgetAllEntries();
   togglePick("HEAD", bossHelm);
   togglePick("FEET", questBoots);

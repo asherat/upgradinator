@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import { describeError, folderSeed, isInside, launchOptions, originOf, seedWowFolder, startServer } from "../tests/release/site.ts";
 import type { FolderSeed } from "../tests/release/site.ts";
+import { TSM_FILE_PLACES } from "../web/src/tsm.ts";
 
 interface Site {
   label: string;
@@ -26,14 +27,15 @@ const SETTLE_MILLISECONDS = 1200;
 const LOAD_TIMEOUT = 30000;
 const PLAN_TIMEOUT = 60000;
 const CRAFTED_ITEMS = ["Linen Bandage", "Heavy Armor Kit", "Light Leather"];
+
+function addonFilePath(place: { addonName: string; fileName: string }): string {
+  return "Interface/AddOns/" + place.addonName + "/" + place.fileName;
+}
+
 export const FOLDER_FILES = [
   "Interface/AddOns/QuestieDB/QuestieDB_Forever.toc",
-  "Interface/AddOns/QuestieDB/support/Forever/Zones/dungeons.lua",
-  "Interface/AddOns/TradeSkillMaster/AppData.lua",
-  "Interface/AddOns/TradeSkillMaster_AppHelper/AppData.lua",
-  "Interface/AddOns/TradeSkillMaster/LibTSMData/Destroy/Disenchant.lua",
-  "Interface/AddOns/TradeSkillMaster/LibTSMData/Item/NonDisenchantable.lua"
-];
+  "Interface/AddOns/QuestieDB/support/Forever/Zones/dungeons.lua"
+].concat(TSM_FILE_PLACES.map(addonFilePath));
 export const MADE_UP_SAVE: Record<string, string> = { "WTF/Account/Account1/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save.lua"), "utf8") };
 export const ENCHANTER_SAVE: Record<string, string> = { "WTF/Account/Account2/SavedVariables/Upgradinator.lua": readFileSync(path.join(import.meta.dirname, "capture-save-enchanter.lua"), "utf8") };
 

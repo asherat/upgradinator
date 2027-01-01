@@ -1,6 +1,6 @@
-import { arePricesFor } from "./price-source.ts";
-import type { AddonFile, AddonFiles, AuctionPrices, DisenchantMaterial, DisenchantSource, DisenchantTable, ItemPrice, PriceSource } from "./price-source.ts";
+import type { AddonFiles, AuctionPrices, DisenchantMaterial, DisenchantSource, DisenchantTable, ItemPrice, PriceSource } from "./price-source.ts";
 import type { PriceScope } from "./types.ts";
+import type { FileContents } from "./wow-folder.ts";
 
 interface FilePlace {
   addonName: string;
@@ -13,6 +13,8 @@ const PRICE_PLACES: FilePlace[] = [
 ];
 const DISENCHANT_PLACE: FilePlace = { addonName: "TradeSkillMaster", fileName: "LibTSMData/Destroy/Disenchant.lua" };
 const NON_DISENCHANTABLE_PLACE: FilePlace = { addonName: "TradeSkillMaster", fileName: "LibTSMData/Item/NonDisenchantable.lua" };
+
+export const TSM_FILE_PLACES: FilePlace[] = PRICE_PLACES.concat(DISENCHANT_PLACE, NON_DISENCHANTABLE_PLACE);
 
 type TsmPriceRow = Record<string, number>;
 
@@ -251,9 +253,7 @@ export function parseDisenchantTable(disenchantText: string, nonDisenchantableTe
 }
 
 function pricesFor(sets: TsmPriceSet[], scope: PriceScope): AuctionPrices {
-  const prices = mergePrices(sets, scopeForCharacter(sets, scope.ruleset, scope.faction));
-  prices.readFor = scope;
-  return prices;
+  return mergePrices(sets, scopeForCharacter(sets, scope.ruleset, scope.faction));
 }
 
 export function readTsmPrices(text: string, rulesetName: string, factionName: string): AuctionPrices {
@@ -280,7 +280,7 @@ async function foundPricePlaces(files: AddonFiles): Promise<FoundPlace[]> {
   return found.sort(newestFirst);
 }
 
-function readPlace(files: AddonFiles, place: FilePlace): Promise<AddonFile | null> {
+function readPlace(files: AddonFiles, place: FilePlace): Promise<FileContents | null> {
   return files.read(place.addonName, place.fileName);
 }
 
@@ -306,7 +306,7 @@ async function readPrices(files: AddonFiles, scope: PriceScope, known: AuctionPr
     return null;
   }
   const modifiedAt = found[0].modifiedAt;
-  if (known !== null && known.modifiedAt === modifiedAt && arePricesFor(known, scope)) {
+  if (known !== null && known.modifiedAt === modifiedAt) {
     return known;
   }
   const sets = await newestPriceSets(files, found);
@@ -318,7 +318,7 @@ async function readPrices(files: AddonFiles, scope: PriceScope, known: AuctionPr
 
 async function readDisenchants(files: AddonFiles, known: DisenchantTable | null): Promise<DisenchantTable | null> {
   const modifiedAt = await files.modifiedAt(DISENCHANT_PLACE.addonName, DISENCHANT_PLACE.fileName);
-  if (known !== null && modifiedAt !== null && known.modifiedAt === modifiedAt) {
+  if (known !== null && known.modifiedAt === modifiedAt) {
     return known;
   }
   const table = await readPlace(files, DISENCHANT_PLACE);

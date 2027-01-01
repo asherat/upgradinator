@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
-import { candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
+import { auction, candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
 import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, specPreset, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { gearQuestieItemIds, itemById, itemsInGame } from "../web/src/item-catalog.ts";
 import { isLevelEstimated, itemUsableLevel } from "../web/src/item-levels.ts";
@@ -1229,7 +1229,7 @@ test("an upgrade row shows its gain as a share of the item it replaces, and its 
   state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = rowPrices(legs, null, snapshot, 10, "attack power", null);
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
-  state.tsm = tsmPrices({ prices: { 114: { buyNow: 0, listed: 0, usual: 50000 } } });
+  state.tsm = tsmPrices({ prices: { 114: auction(50000) } });
   assert.deepEqual(rowPrices(legs, null, snapshot, 10, "attack power", null), [], "no price for an item nobody lists");
 });
 

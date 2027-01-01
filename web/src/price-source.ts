@@ -1,4 +1,5 @@
 import type { PriceScope } from "./types.ts";
+import type { FileContents } from "./wow-folder.ts";
 
 export interface ItemPrice {
   buyNow: number;
@@ -36,21 +37,12 @@ export interface DisenchantTable {
   modifiedAt?: number;
 }
 
-export interface AddonFile {
-  text: string;
-  modifiedAt: number;
-}
-
 export interface AddonFiles {
   modifiedAt(addonName: string, fileName: string): Promise<number | null>;
-  read(addonName: string, fileName: string): Promise<AddonFile | null>;
+  read(addonName: string, fileName: string): Promise<FileContents | null>;
 }
 
 export interface PriceSource {
   readPrices(files: AddonFiles, scope: PriceScope, known: AuctionPrices | null): Promise<AuctionPrices | null>;
   readDisenchants(files: AddonFiles, known: DisenchantTable | null): Promise<DisenchantTable | null>;
-}
-
-export function arePricesFor(prices: AuctionPrices, scope: PriceScope): boolean {
-  return prices.readFor !== undefined && prices.readFor.ruleset === scope.ruleset && prices.readFor.faction === scope.faction;
 }
