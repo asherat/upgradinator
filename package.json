@@ -25,6 +25,7 @@
     "playwright-core": "1.66.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.79.0",
+    "typescript-to-lua": "1.37.6",
     "vite": "8.4.6",
     "vitest": "5.1.2",
     "vue-tsc": "3.4.5",
@@ -32,6 +33,11 @@
   },
   "dependencies": {
     "vue": "3.5.48"
+  },
+  "overrides": {
+    "typescript-to-lua": {
+      "typescript": "$typescript"
+    }
   },
   "engines": {
     "node": ">=26"
