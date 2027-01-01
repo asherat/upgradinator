@@ -247,6 +247,8 @@ test("the tool pages' data status asks for the folder, shows the price date as a
   state.tsm = tsmPrices({ scope: null });
   assert.deepEqual(dataStatusView(0), { text: "", isChip: false, isStale: false });
   assert.deepEqual(missingDataNotices().map(function lineOf(notice) { return notice.title + notice.text; }), ["No prices for the PvP Horde auction house yet. Add it in the TSM desktop app and let it sync, then press Refresh."]);
+  state.tsm = tsmPrices({ scope: null, isEmpty: true });
+  assert.deepEqual(missingDataNotices().map(function lineOf(notice) { return notice.title + notice.text; }), ["TSM's price file is empty. Check that your auction house is in the TSM desktop app and restart the app, then press Refresh."]);
   const downloadedAt = Date.UTC(2026, 11, 18, 14, 2);
   state.tsm = tsmPrices({ scope: "PvP-Horde", downloadedAt: downloadedAt });
   const chip = dataStatusView(downloadedAt + 60 * 60 * 1000);

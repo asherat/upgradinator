@@ -200,7 +200,7 @@ function mergePrices(sets: TsmPriceSet[], localScope: string | null): AuctionPri
       rows[itemId] = Object.assign(rows[itemId] || {}, set.rows[itemId]);
     }
   }
-  return { prices: itemPrices(rows), scope: localScope, downloadedAt: newestDownload, saleRates: regionSaleField(sets, SALE_RATE_FIELD, 1, SALE_RATE_SCALE), soldPerDay: regionSaleField(sets, SOLD_PER_DAY_FIELD, Infinity, SALE_RATE_SCALE), salePrices: regionSaleField(sets, SALE_PRICE_FIELD, Infinity, 1) };
+  return { prices: itemPrices(rows), isEmpty: sets.length === 0, scope: localScope, downloadedAt: newestDownload, saleRates: regionSaleField(sets, SALE_RATE_FIELD, 1, SALE_RATE_SCALE), soldPerDay: regionSaleField(sets, SOLD_PER_DAY_FIELD, Infinity, SALE_RATE_SCALE), salePrices: regionSaleField(sets, SALE_PRICE_FIELD, Infinity, 1) };
 }
 
 function foreverDisenchantText(text: string): string {

@@ -9,6 +9,7 @@ export interface ItemPrice {
 
 export interface AuctionPrices {
   prices: Record<string, ItemPrice>;
+  isEmpty: boolean;
   scope: string | null;
   readFor?: PriceScope;
   downloadedAt: number;

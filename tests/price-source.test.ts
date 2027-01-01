@@ -73,11 +73,18 @@ test("with both price files, the newest one that holds prices counts", async fun
   assert.equal(await linenPriceIn({ [NEW_PLACE]: { text: EMPTY_FILE, modifiedAt: 2 }, [OLD_PLACE]: oldLayout(90, 1) }), 90);
 });
 
-test("a price source tells no prices yet from not installed", async function missingOrEmpty() {
+test("a price source tells an empty price file from prices of other auction houses and from not installed", async function missingOrEmpty() {
   assert.equal(await TSM_PRICE_SOURCE.readPrices(addonFiles({}), HORDE, null), null);
-  const empty = await TSM_PRICE_SOURCE.readPrices(addonFiles({ [NEW_PLACE]: { text: EMPTY_FILE, modifiedAt: 1 } }), HORDE, null);
-  assert.equal(empty?.scope, null);
-  assert.deepEqual(empty?.prices, {});
+  const onlyAppInfo = EMPTY_FILE + "select(2, ...).LoadAppData(\"APP_INFO\",\"Global\",[[return {version=\"1.0.19\",lastSync=1798839781,news={}}]])\r\n";
+  for (const text of [EMPTY_FILE, onlyAppInfo]) {
+    const empty = await TSM_PRICE_SOURCE.readPrices(addonFiles({ [NEW_PLACE]: { text: text, modifiedAt: 1 } }), HORDE, null);
+    assert.equal(empty?.isEmpty, true);
+    assert.equal(empty?.scope, null);
+    assert.deepEqual(empty?.prices, {});
+  }
+  const ofAnotherHouse = await TSM_PRICE_SOURCE.readPrices(addonFiles({ [NEW_PLACE]: newLayout(120, 1) }), ALLIANCE, null);
+  assert.equal(ofAnotherHouse?.isEmpty, false);
+  assert.equal(ofAnotherHouse?.scope, null);
 });
 
 test("a price source reads a file again only when it changed", async function readsOnce() {
@@ -100,7 +107,7 @@ test("a price source reads the disenchant table once, and has none when it isn't
 
 test("another price source can take TSM's place without any other change", async function swapsSource(context) {
   const { state } = resetPlanner();
-  const otherPrices: AuctionPrices = { prices: { [LINEN]: { buyNow: 77, listed: 1, usual: 80 } }, scope: "PvP-Horde", downloadedAt: 5 };
+  const otherPrices: AuctionPrices = { prices: { [LINEN]: { buyNow: 77, listed: 1, usual: 80 } }, isEmpty: false, scope: "PvP-Horde", downloadedAt: 5 };
   const other: PriceSource = {
     readPrices: async function readPrices() { return otherPrices; },
     readDisenchants: async function readDisenchants() { return null; }
