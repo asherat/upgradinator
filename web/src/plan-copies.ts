@@ -5,12 +5,12 @@ import type { OwnedVariant } from "./enchants.ts";
 import { itemById } from "./item-catalog.ts";
 import { plannedEnchant } from "./plan-enchants.ts";
 import type { PlannedEnchant } from "./plan-enchants.ts";
-import { isSamePick } from "./plan-picks.ts";
+import { isSamePick, isVersionOfPick } from "./plan-picks.ts";
 import type { PlannedPick } from "./plan-picks.ts";
 import { itemScore, pairKeys } from "./scoring.ts";
 import type { Character, EnchantChoice, FolderData, Item, Snapshot, Weights } from "./types.ts";
 
-export const HANDS = ["MAIN_HAND", "OFF_HAND"];
+const HANDS = ["MAIN_HAND", "OFF_HAND"];
 
 type Division = (OwnedVariant | null)[];
 
@@ -48,7 +48,7 @@ function copiesOfPick(planned: PlannedPick, owner: PlanOwner): OwnedVariant[] {
     return itemScore(copy.item, owner.weights, planned.slotDefinition.key);
   }
   return ownedVariants(itemById(pick.itemId) as Item, owner.snapshot, owner.character, owner.folder).filter(function isPicked(copy) {
-    return !pick.suffixName || isSamePick(pick, copy.item);
+    return isVersionOfPick(pick, copy.item);
   }).sort(function bestFirst(first, second) {
     return scoreOf(second) - scoreOf(first);
   });

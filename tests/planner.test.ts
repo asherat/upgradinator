@@ -11,7 +11,7 @@ import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { canTakeQuest, questLogQuests, completedQuests } from "../web/src/quest-access.ts";
 import { isReputationWithinReach, meetsReputation, reputationRequirementText } from "../web/src/reputations.ts";
 import { averageMaterialCost, cheapestCost, questMaterialsPrice } from "../web/src/source-costs.ts";
-import { earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isWithinGoldLimit, itemDungeons, itemFaction, obtainableSources, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { dungeonsNeeded, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isWithinGoldLimit, itemFaction, obtainableSources, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { candidateVerdict, compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
@@ -562,7 +562,7 @@ test("a skipped dungeon's drops stop counting", function skippedDungeonStopsCoun
   assert.equal(hasKnownSource(item, snapshot, character, state), true);
   character.skippedDungeons = ["Zul'Farrak"];
   assert.equal(hasKnownSource(item, snapshot, character, state), false);
-  assert.ok(itemDungeons(item, snapshot, character, state).has("Zul'Farrak"));
+  assert.ok(dungeonsNeeded(item, snapshot, character, state).has("Zul'Farrak"));
 });
 
 test("a dungeon only the other side can enter gives nothing", function otherSidesDungeonGivesNothing() {

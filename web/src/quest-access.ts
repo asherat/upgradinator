@@ -1,12 +1,12 @@
 import "./legacy.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { factionLetterOf } from "./prices.ts";
-import { allowsRace, availableStepsAfter, isPartnerDone, questById, questChain, questPrerequisitesOf, zonesHandedInInside, zonesLedInto } from "./questie.ts";
+import { allowsRace, availableStepsAfter, isPartnerDone, questById, questChain, questPrerequisitesOf, questSpawnSets, zonesHandedInInside, zonesLedInto } from "./questie.ts";
 import type { ChainStep, QuestieDetails } from "./questie.ts";
 import { isTierWithinReach } from "./reputations.ts";
-import { dungeonForArea } from "./route.ts";
+import { dungeonForArea, dungeonPartsForArea, questParts } from "./route.ts";
 import { professionOf } from "./state.ts";
-import type { FolderData, Item, ItemSource, QuestieItemDetail, QuestieQuest, QuestLogEntry, Snapshot, UnmetNeed } from "./types.ts";
+import type { FolderData, GuideDungeon, Item, ItemSource, QuestieItemDetail, QuestieQuest, QuestLogEntry, Snapshot, UnmetNeed } from "./types.ts";
 
 const CLASS_BITS: Record<string, number> = { Warrior: 1, Paladin: 2, Hunter: 4, Rogue: 8, Priest: 16, Shaman: 64, Mage: 128, Warlock: 256, Druid: 1024 };
 const completedQuestIndex = keyedCache<Set<number>, Snapshot>();
@@ -244,20 +244,23 @@ function stepsLeft(questie: QuestieDetails | null, questId: number, snapshot: Sn
   });
 }
 
-export interface DungeonStep {
-  questId: number;
-  areas: string[][];
+export function questPartName(parts: GuideDungeon[], questId: number, questie: QuestieDetails): string {
+  if (parts.length < 2) {
+    return parts[0].name;
+  }
+  return questParts(parts, questSpawnSets(questie, questId)).doneIn.name;
 }
 
-export function dungeonStepsLeft(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): DungeonStep[] {
-  const inside: DungeonStep[] = [];
+export function dungeonsLeft(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): string[][] {
+  const needed: string[][] = [];
   for (const step of stepsLeft(questie, questId, snapshot)) {
-    const areas = dungeonAreasOf(questie as QuestieDetails, step, snapshot);
-    if (areas.length > 0) {
-      inside.push({ questId: step.id, areas: areas });
+    for (const areas of dungeonAreasOf(questie as QuestieDetails, step, snapshot)) {
+      needed.push(areas.map(function dungeonName(area) {
+        return questPartName(dungeonPartsForArea(area), step.id, questie as QuestieDetails);
+      }));
     }
   }
-  return inside;
+  return needed;
 }
 
 export function needsGroup(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): boolean {

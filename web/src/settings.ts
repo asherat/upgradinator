@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import type { Guide, GuideLesson, GuideSkipCost, GuideStep } from "./profession-guide.ts";
-import { isSavedRoute } from "./route.ts";
+import { dropBrokenRoute } from "./route.ts";
 import type { Character, PrepTick, SavedGuide, Settings } from "./types.ts";
 import { DEFAULT_LOOKAHEAD_LEVELS, MAX_LOOKAHEAD_LEVELS, defaultSettings, hideRemovedCharacters } from "./state.ts";
 
@@ -224,9 +224,6 @@ function keepValidParts(candidate: Record<string, unknown>): void {
   if (candidate.isHidden !== true) {
     delete candidate.isHidden;
   }
-  if (candidate.route !== undefined && !isSavedRoute(candidate.route)) {
-    delete candidate.route;
-  }
   if (candidate.plans !== undefined) {
     candidate.plans = validatedPlans(candidate.plans);
   }
@@ -244,6 +241,7 @@ function validatedCharacter(candidate: unknown): Character | null {
   }
   keepValidParts(candidate);
   const character = candidate as unknown as Character;
+  dropBrokenRoute(character);
   if (!Array.isArray(character.hiddenItemIds)) {
     character.hiddenItemIds = [];
   }

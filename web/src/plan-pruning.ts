@@ -1,10 +1,10 @@
 import "./legacy.ts";
 import { isLimitWorn } from "./item-limits.ts";
-import { HANDS, settledPicks } from "./plan-copies.ts";
+import { settledPicks } from "./plan-copies.ts";
 import type { PlanOwner, SettledPick } from "./plan-copies.ts";
-import { addPick, holdsPick, isWornAs, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
+import { addPick, holdsPick, isVersionOfPick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
 import type { PlannedPick, SpecPlans } from "./plan-picks.ts";
-import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
+import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, isWeaponSlot, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, wearsTwoHander, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
 import type { Character, FolderData, Item, PlanPick, Snapshot } from "./types.ts";
 import { weaponPartners } from "./upgrades.ts";
@@ -37,16 +37,16 @@ function higherGain(planned: number | null, suggested: number | null): number | 
 }
 
 function isForOneHand(settled: SettledPick): boolean {
-  return HANDS.indexOf(settled.planned.slotDefinition.key) !== -1 && !isTwoHanded(settled.item);
+  return isWeaponSlot(settled.planned.slotDefinition) && !isTwoHanded(settled.item);
 }
 
 function partnersToWear(settled: SettledPick[], specKey: string, lookaheadLevels: number, owner: PlanOwner): WeaponPartners {
-  if (!isTwoHanded(owner.snapshot.equipment.MAIN_HAND) || !settled.some(isForOneHand)) {
+  if (!wearsTwoHander(owner.snapshot) || !settled.some(isForOneHand)) {
     return NO_WEAPON_PARTNERS;
   }
   const suggested = weaponPartners(owner.character, owner.snapshot, specKey, lookaheadLevels, owner.folder);
   return {
-    mainHand: Math.max(0, higherGain(bestOneHandedPickGain(settled, "OFF_HAND", owner), suggested.mainHand) || 0),
+    mainHand: Math.max(0, bestOneHandedPickGain(settled, "OFF_HAND", owner) || 0, suggested.mainHand),
     offHand: higherGain(bestOneHandedPickGain(settled, "MAIN_HAND", owner), suggested.offHand)
   };
 }
@@ -60,7 +60,7 @@ function wornPicksOf(picks: PlannedPick[], snapshot: Snapshot): Set<PlanPick> {
   const worn = new Set<PlanPick>();
   for (const [slotKey, item] of Object.entries(snapshot.equipment)) {
     const ofItem = picks.filter(function isThisItem({ pick, slotDefinition }) {
-      return item !== undefined && !worn.has(pick) && isWornAs(pick, item) && (!pick.secondCopy || slotDefinition.key === slotKey);
+      return item !== undefined && !worn.has(pick) && isVersionOfPick(pick, item) && (!pick.secondCopy || slotDefinition.key === slotKey);
     });
     const planned = ofItem.find(function isInThisSlot(other) {
       return other.slotDefinition.key === slotKey;

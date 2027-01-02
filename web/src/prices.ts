@@ -60,6 +60,10 @@ export function moneyWhenShort(cost: number, money: number | null | undefined): 
   return null;
 }
 
+export function hasPrices(tsm: AuctionPrices | null): boolean {
+  return tsm !== null && tsm.scope !== null;
+}
+
 export function isListed(tsm: AuctionPrices | null, itemId: number): boolean {
   const price = priceFor(tsm, itemId);
   return price !== null && price.listed > 0;

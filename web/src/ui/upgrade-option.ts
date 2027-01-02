@@ -13,7 +13,7 @@ import { skipDungeon } from "./not-interested.ts";
 import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, patternReputationText, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
 import type { GainView, OptionKind, RowPrice } from "./upgrade-card.ts";
 import type { Tooltip } from "./tooltip.ts";
-import { freeSourceOnPath, isCountedDungeon, sourceOnPath } from "../upgrades.ts";
+import { freeSourceOnPath, isCountedDungeon, sourceOnPath, suffixNameOf } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
 
 const MAX_SOURCES_SHOWN = 2;
@@ -88,13 +88,6 @@ function optionReachProblem(kind: OptionKind, item: Item, snapshot: Snapshot, ch
     return null;
   }
   return offPathProblem(item, snapshot, character);
-}
-
-function suffixNameOf(item: Item): string {
-  if (!item.suffix) {
-    return "";
-  }
-  return item.suffix.name;
 }
 
 function sourceRow(source: ItemSource, index: number): SourceRow {

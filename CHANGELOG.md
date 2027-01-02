@@ -2,6 +2,21 @@
 
 Versions follow `vX.Y.Z` tags on `main`; the live site shows the current version in its header.
 
+## v1.2.0 — 2027-01-02
+
+- Weapons for the off hand show from the level your class can dual-wield: 10 for rogues, 20 for warriors and hunters.
+- Rogues get one-handed axes.
+- A second copy of the one-hander you wear can be an upgrade for your off hand, and so can a copy in your bags, bank or mail with a better random suffix than the one you wear.
+- Skipping a dungeon also leaves out quests that send you into it later in their chain.
+- Upgrades show what a vendor asks, and the gear page shows how old your prices are.
+- Your gear plan keeps the second of two of the same weapon when you wear one, and one-handers and off hands you picked while you wear a two-hander they beat together.
+- Your gear plan files an item under a vendor on your path when one there sells it for the same price, and says when a craft in it has no price yet.
+- On the leveling path, filling empty levels with the zone before makes that zone longer, and the page says which zone goes when you make another one longer.
+- A new profession plan aims for the end of the rank you have trained: 150 at skill 60 with Journeyman trained.
+- Profession plans name the quest for Artisan Cooking and First Aid and who gives it, and patterns to buy on the auction house say so.
+- A profession plan keeps its shopping list when there are no prices.
+- Refresh and removing a craft keep your place when you use the keyboard.
+
 ## v1.1.2 — 2027-01-02
 
 - When TradeSkillMaster's price file is empty, as it can be right after you update its addon, the pages and Settings say so and tell you to restart the TSM desktop app.
