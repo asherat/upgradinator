@@ -1,9 +1,10 @@
 import "./legacy.ts";
 import { questieDetail } from "./item-catalog.ts";
 import { questieQuestsForCharacter, questPickUpLevel } from "./quest-access.ts";
-import type { FolderData, Item, Snapshot } from "./types.ts";
+import type { FolderData, Item, SlotDefinition, Snapshot } from "./types.ts";
 
 const ACCESSORY_SLOTS = ["CLOAK", "NECK", "FINGER", "TRINKET"];
+export const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
 export function armorTrainingLevel(className: string, armorType: string): number {
   const proficiencies = window.GAME_RULES.classProficiencies[className];
@@ -29,6 +30,22 @@ export function itemUsableLevel(item: Item, snapshot: Snapshot, folder: FolderDa
   const armorType = armorTypeOf(item);
   if (armorType !== null) {
     level = Math.max(level, armorTrainingLevel(snapshot.className, armorType));
+  }
+  return level;
+}
+
+function dualWieldLevel(className: string): number {
+  const proficiencies = window.GAME_RULES.classProficiencies[className];
+  if (!proficiencies) {
+    return 0;
+  }
+  return proficiencies.dualWieldFromLevel || 0;
+}
+
+export function usableLevelIn(slotDefinition: SlotDefinition, item: Item, snapshot: Snapshot, folder: FolderData): number {
+  const level = itemUsableLevel(item, snapshot, folder);
+  if (slotDefinition.key === "OFF_HAND" && OFF_HAND_WEAPONS.indexOf(item.slot) !== -1) {
+    return Math.max(level, dualWieldLevel(snapshot.className));
   }
   return level;
 }

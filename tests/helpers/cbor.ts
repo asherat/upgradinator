@@ -1,4 +1,4 @@
-type CborValue = number | string | CborValue[] | { [key: string]: CborValue };
+export type CborValue = number | string | CborValue[] | { [key: string]: CborValue };
 
 function encodeHead(majorType: number, value: number, bytes: number[]): void {
   if (value < 24) {

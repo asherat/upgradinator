@@ -5,12 +5,12 @@ import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
 import { itemById } from "./item-catalog.ts";
-import { itemUsableLevel } from "./item-levels.ts";
+import { itemUsableLevel, usableLevelIn } from "./item-levels.ts";
 import { ownedItems } from "./enchants.ts";
 import { questLogQuests } from "./quest-access.ts";
 import { isReputationWithinReach, meetsReputation } from "./reputations.ts";
 import { cheapestCost, isFreeSource, sourceCost } from "./source-costs.ts";
-import { dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isQuestOrDrop, isWithinGoldLimit, itemDungeons, obtainableSources, onlySkippedDungeons, sourcesForCharacter, unmetNeed, withAnySuffix } from "./sources.ts";
+import { dungeonEntryLevel, dungeonsNeeded, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isQuestOrDrop, isWithinGoldLimit, obtainableSources, onlySkippedDungeons, sourcesForCharacter, unmetNeed, withAnySuffix } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, SourceType, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
@@ -242,9 +242,9 @@ export function isOffPath(item: Item, snapshot: Snapshot, character: Character, 
   return countsOnlyPathSources(character) && routeAvailability(item, snapshot, character, folder) === null;
 }
 
-function noSourceProblem(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ReachProblem {
+function noSourceProblem(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ReachProblem | null {
   const need = unmetNeed(item, snapshot, character, folder);
-  if (need !== null) {
+  if (need !== null || folder.questie === null) {
     return need;
   }
   return { kind: "no-source" };
@@ -280,7 +280,7 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
   const candidates: Candidate[] = [];
   for (const item of plannedItems) {
     if (isOutOfReach(item, snapshot, character, folder)) {
-      candidates.push({ item: item, availableLevel: itemUsableLevel(item, snapshot, folder), routeLeg: null, gain: exactSlotGain(slotDefinition, snapshot, item, weights) });
+      candidates.push({ item: item, availableLevel: usableLevelIn(slotDefinition, item, snapshot, folder), routeLeg: null, gain: exactSlotGain(slotDefinition, snapshot, item, weights) });
     }
   }
   return candidates.sort(compareCandidates);
@@ -350,11 +350,42 @@ export function slotSearch(slotDefinition: SlotDefinition, snapshot: Snapshot, c
   return slotSearchIn(pathContext(snapshot, character, folder), slotDefinition, lookaheadLevels, NO_WEAPON_PARTNERS, specScale(character, snapshot, specKey));
 }
 
+function suffixNameOf(item: Item): string {
+  return item.suffix?.name || "";
+}
+
+function wornCopies(search: SlotSearch, item: Item): Item[] {
+  return Object.values(search.snapshot.equipment).filter(function isThisItem(worn): worn is Item {
+    return worn !== undefined && worn.id === item.id;
+  });
+}
+
+function hasSpareWithOtherSuffix(search: SlotSearch, item: Item): boolean {
+  if (ownedItems(item, search.snapshot, search.character, search.folder).length === 0) {
+    return false;
+  }
+  return !wornCopies(search, item).map(suffixNameOf).includes(suffixNameOf(searchVariant(search, item)));
+}
+
+function isSecondForOffHand(search: SlotSearch, item: Item): boolean {
+  return search.slotDefinition.key === "OFF_HAND" && search.snapshot.equipment.OFF_HAND?.id !== item.id;
+}
+
+function isAlreadyWorn(search: SlotSearch, item: Item): boolean {
+  if (!search.equippedIds.has(item.id)) {
+    return false;
+  }
+  if (isSecondForOffHand(search, item)) {
+    return isWornOnce(item);
+  }
+  return !hasSpareWithOtherSuffix(search, item);
+}
+
 export function wearRejection(search: SlotSearch, item: Item): Rejection | null {
   if (search.itemTypes.indexOf(item.slot) === -1) {
     return "other-slot";
   }
-  if (search.equippedIds.has(item.id)) {
+  if (isAlreadyWorn(search, item)) {
     return "worn";
   }
   if (isLimitWorn(item, search.slotDefinition, search.snapshot)) {
@@ -372,7 +403,7 @@ export function wearRejection(search: SlotSearch, item: Item): Rejection | null 
   if (!isReputationWithinReach(item, search.snapshot, search.folder)) {
     return "reputation";
   }
-  if (itemUsableLevel(item, search.snapshot, search.folder) > search.maximumLevel) {
+  if (usableLevelIn(search.slotDefinition, item, search.snapshot, search.folder) > search.maximumLevel) {
     return "beyond-look-ahead";
   }
   return null;
@@ -410,10 +441,15 @@ function valueRejection(search: SlotSearch, variant: Item, gain: number, baselin
 }
 
 export function whenAvailable(search: SlotSearch, item: Item, variant: Item): Availability | null {
+  const usableLevel = usableLevelIn(search.slotDefinition, item, search.snapshot, search.folder);
   if (search.routeActive || levelsInDungeons(search.character)) {
-    return availabilityOnPath(variant, search);
+    const onPath = availabilityOnPath(variant, search);
+    if (onPath !== null) {
+      onPath.level = Math.max(onPath.level, usableLevel);
+    }
+    return onPath;
   }
-  return { level: Math.max(itemUsableLevel(item, search.snapshot, search.folder), earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
+  return { level: Math.max(usableLevel, earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
 }
 
 function isSameVariant(first: Item, second: Item): boolean {
@@ -1036,13 +1072,19 @@ function isOneHanded(candidate: Candidate): boolean {
   return !isTwoHanded(candidate.item);
 }
 
+function withoutWornMainHand(offHands: Candidate[], snapshot: Snapshot): Candidate[] {
+  return offHands.filter(function isOtherWeapon(offHand) {
+    return offHand.item.id !== snapshot.equipment.MAIN_HAND?.id;
+  });
+}
+
 function weaponOptions(ranking: RankingRun, slots: WeaponSlots, mainCandidates: Candidate[]): WeaponOptions {
   const blocked = emptyBlockList();
   const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder);
   let offCandidates = slots.offCandidates;
   if (main !== null) {
     blockMainHandPicks(main, ranking.snapshot, ranking.character, blocked, ranking.folder);
-    offCandidates = offHandsBeside(picksOf(main), offCandidates, slots.offSearch);
+    offCandidates = offHandsBeside(picksOf(main), withoutWornMainHand(offCandidates, ranking.snapshot), slots.offSearch);
   }
   return { main: main, off: optionsAmong(slots.offHand, offCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder) };
 }
@@ -1172,7 +1214,7 @@ export function isUpgradeForAnySpec(item: Item, character: Character, snapshot: 
 
 function pendingDungeonsOf(item: Item, pending: Set<string>, context: PathContext): string[] {
   const reached: string[] = [];
-  for (const dungeonName of itemDungeons(item, context.snapshot, context.character, context.folder)) {
+  for (const dungeonName of dungeonsNeeded(item, context.snapshot, context.character, context.folder)) {
     if (pending.has(dungeonName)) {
       reached.push(dungeonName);
     }

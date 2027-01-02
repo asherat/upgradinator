@@ -10,7 +10,7 @@ import type { PlannedPick } from "./plan-picks.ts";
 import { itemScore, pairKeys } from "./scoring.ts";
 import type { Character, EnchantChoice, FolderData, Item, Snapshot, Weights } from "./types.ts";
 
-const HANDS = ["MAIN_HAND", "OFF_HAND"];
+export const HANDS = ["MAIN_HAND", "OFF_HAND"];
 
 type Division = (OwnedVariant | null)[];
 

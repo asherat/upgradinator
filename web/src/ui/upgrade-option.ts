@@ -132,8 +132,20 @@ function countedFirst(sources: ItemSource[], item: Item, snapshot: Snapshot, cha
   });
 }
 
+function vendorPrices(sources: ItemSource[]): RowPrice[] {
+  const prices = sources.filter(function isSoldForGold(source) {
+    return source.type === "vendor" && Number(source.price) > 0;
+  }).map(function priceOf(source) {
+    return source.price as number;
+  });
+  if (prices.length === 0) {
+    return [];
+  }
+  return [{ key: "vendor", label: "Vendor", copper: Math.min(...prices), note: "", title: "What the vendor asks" }];
+}
+
 function optionPrices(candidate: Candidate, sources: ItemSource[], snapshot: Snapshot, character: Character): RowPrice[] {
-  return rowPrices(candidate.item, firstCraftSource(sources), snapshot, candidate.gain, specPreset(activeSpec(character, snapshot)).unit, questMaterialsPrice(candidate.item, snapshot, character, state));
+  return vendorPrices(sources).concat(rowPrices(candidate.item, firstCraftSource(sources), snapshot, candidate.gain, specPreset(activeSpec(character, snapshot)).unit, questMaterialsPrice(candidate.item, snapshot, character, state)));
 }
 
 export function goldShortText(money: number | null): string {

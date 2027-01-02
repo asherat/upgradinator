@@ -60,7 +60,7 @@ class CompactItemTest(unittest.TestCase):
 
 class FilterTest(unittest.TestCase):
     def test_skips_test_and_placeholder_items(self):
-        for name in ["QATest +1000 Spell Dmg Ring", "Ring of Uber Resists (TEST)", "Naxxramas Sword 1H 1 [PH]", "[TMP] Funerary Headdress"]:
+        for name in ["QATest +1000 Spell Dmg Ring", "Ring of Uber Resists (TEST)", "Naxxramas Sword 1H 1 [PH]", "[TMP] Funerary Headdress", "Template Item"]:
             self.assertIsNotNone(build.EXCLUDED_NAME_PATTERN.search(name), name)
 
     def test_keeps_real_items(self):

@@ -1,5 +1,6 @@
 import "./legacy.ts";
 import type { Guide, GuideLesson, GuideSkipCost, GuideStep } from "./profession-guide.ts";
+import { isSavedRoute } from "./route.ts";
 import type { Character, PrepTick, SavedGuide, Settings } from "./types.ts";
 import { DEFAULT_LOOKAHEAD_LEVELS, MAX_LOOKAHEAD_LEVELS, defaultSettings, hideRemovedCharacters } from "./state.ts";
 
@@ -19,14 +20,6 @@ function isNumber(value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isSavedLeg(leg: unknown): boolean {
-  return isObject(leg) && (leg.zone === null || typeof leg.zone === "string") && isNumber(leg.toLevel) && (leg.removedZones === undefined || Array.isArray(leg.removedZones));
-}
-
-function isSavedRoute(route: unknown): boolean {
-  return isObject(route) && Array.isArray(route.legs) && route.legs.every(isSavedLeg) && (route.startLevel === null || route.startLevel === undefined || isNumber(route.startLevel));
-}
-
 function isPlanPick(pick: unknown): pick is Record<string, unknown> {
   return isObject(pick) && isNumber(pick.itemId);
 }
@@ -41,6 +34,9 @@ function withoutBadValues(pick: Record<string, unknown>): Record<string, unknown
   }
   if (pick.toBuy !== undefined && pick.toBuy !== true) {
     delete pick.toBuy;
+  }
+  if (pick.secondCopy !== undefined && pick.secondCopy !== true) {
+    delete pick.secondCopy;
   }
   return pick;
 }
@@ -200,6 +196,7 @@ const isSavedGuide = shapeOf<SavedGuide>({
   boughtAt: optional(isTimes),
   materialChoices: optional(recordOf(isText)),
   stepRoutes: optional(recordOf(recordOf(isText))),
+  boughtReadyMade: optional(isNumberList),
   ignoredCharacters: optional(isTextList)
 });
 

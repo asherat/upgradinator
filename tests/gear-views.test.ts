@@ -88,7 +88,7 @@ test("the gear plan puts Craft all only under the craft group, adds up the cost 
   assert.equal(view.snapshot, state.snapshots[character.slug]);
   assert.equal(view.hasPicks, true);
   assert.deepEqual(view.groups.map(function brief(group) { return [group.title, group.showsCraftAll, group.craftAll, group.entries.length]; }), [["Craft", true, "crafting.html#items=14:1", 1], ["Tanaris", false, "crafting.html#items=14:1", 1]]);
-  assert.deepEqual(view.cost, { total: 5000, moneyWhenShort: 3000 });
+  assert.deepEqual(view.cost, { total: 5000, moneyWhenShort: 3000, hasUnpriced: false });
 });
 
 test("the play controls show nothing until the selected character has a save", function playControlsNeedSave() {
@@ -395,6 +395,7 @@ test("in either list a doll slot with a pick links only to a row that list has",
   const small = sampleItem({ id: 47, name: "Small Helm" });
   const gone = sampleItem({ id: 48, name: "Lost Boots", slot: "FEET", binding: "ON_ACQUIRE" });
   const { character, snapshot } = resetPlanner([small, gone]);
+  state.questie = questieDetails({});
   togglePick("HEAD", small);
   togglePick("FEET", gone);
   function linkOf(slotKey: string, options: UpgradeOptions | null): string | undefined {
@@ -487,6 +488,16 @@ test("an upgrade's prices are per unit of the active spec", function optionPrice
   state.tsm = tsmPrices({ prices: { 114: listed(50000) } });
   const prices = upgradeOptionView("best", candidateOf(legs, { gain: 10 }), character, snapshot, slotOf("LEGS")).prices;
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
+});
+
+test("an upgrade a vendor sells shows the vendor's lowest price, also without auction prices", function vendorPriceOnRow() {
+  const cloak = sampleItem({ id: 115, name: "Shop Legs", slot: "LEGS", sources: [
+    { type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 60000 },
+    { type: "vendor", npcId: 9, npc: "Other Tailor", zone: "Tanaris", price: 50000 }
+  ] });
+  const { character, snapshot } = resetPlanner([cloak]);
+  const prices = upgradeOptionView("best", candidateOf(cloak, { gain: 10 }), character, snapshot, slotOf("LEGS")).prices;
+  assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper]; }), [["Vendor", 50000]]);
 });
 
 test("an upgrade that costs more than your gold says how much you have", function goldShortWarnings() {
@@ -856,7 +867,7 @@ test("Refresh keeps an item hidden while its enchant makes it worth buying, whic
   useEnchants();
   snapshot.equipment = { BACK: sampleItem({ id: 64, name: "Worn Cloak", slot: "CLOAK", stats: { AGILITY: 11 } }) };
   useRecipes([Object.assign(trainerRecipe(101, "Enchanting"), { reagents: [[DUST, 1]] })]);
-  state.tsm = tsmPrices({ prices: { 60: listed(100), [DUST]: listed(100) } });
+  state.tsm = tsmPrices({ scope: "Horde", prices: { 60: listed(100), [DUST]: listed(100) } });
   assert.deepEqual(pruneNotInterested(character, snapshot), { items: [], dungeons: [] });
   chooseGearList("buys");
   try {

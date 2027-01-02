@@ -1,6 +1,6 @@
 import "./legacy.ts";
 import { itemById } from "./item-catalog.ts";
-import { armorTrainingLevel, armorTypeOf, isAccessory, levelWorn } from "./item-levels.ts";
+import { armorTrainingLevel, armorTypeOf, isAccessory, levelWorn, OFF_HAND_WEAPONS } from "./item-levels.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { hasSkill } from "./quest-access.ts";
 import { itemFaction } from "./sources.ts";
@@ -199,7 +199,6 @@ const LEVEL_POWERS: Record<string, number> = {
   HIT_RATING: 2, CRIT_RATING: 2, HASTE_RATING: 2, EXPERTISE_RATING: 2, DEFENSE_SKILL_RATING: 2, DODGE_RATING: 2, PARRY_RATING: 2, SPELL_PENETRATION: 1
 };
 const DUAL_WIELD_HIT_PAST_CAP = 0.5;
-const OFF_HAND_WEAPONS = ["WEAPON", "WEAPONOFFHAND"];
 
 const SPEED_STATS: Record<AttackSpeed, string[]> = {
   melee: ["ATTACK_SPEED_PERCENT", "MELEE_SPEED_PERCENT"],
@@ -592,7 +591,7 @@ export function bestOwnedVariant(item: Item, ownedItems: Item[], weights: Weight
 }
 
 function weaponProficiency(proficiencies: Proficiencies, item: Item): string[] {
-  if (item.slot === "WEAPONOFFHAND" && !proficiencies.dualWield) {
+  if (item.slot === "WEAPONOFFHAND" && proficiencies.dualWieldFromLevel === undefined) {
     return [];
   }
   return proficiencies[weaponHands(item)];
@@ -733,7 +732,7 @@ export function isTwoHanded(item: Item | null | undefined): boolean {
 export function slotItemTypes(slotDefinition: SlotDefinition, snapshot: Snapshot): string[] {
   const types = slotDefinition.itemSlots.slice();
   const proficiencies = rules().classProficiencies[snapshot.className];
-  if (slotDefinition.key === "OFF_HAND" && proficiencies && proficiencies.dualWield) {
+  if (slotDefinition.key === "OFF_HAND" && proficiencies && proficiencies.dualWieldFromLevel !== undefined) {
     types.push(...OFF_HAND_WEAPONS);
   }
   return types;

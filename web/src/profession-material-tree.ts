@@ -246,6 +246,10 @@ function recommendedOf(node: PlanNode, context: CrafterContext, profession: stri
   return best.source;
 }
 
+function isCraftedNode(node: PlanNode): boolean {
+  return node.craftCount > 0;
+}
+
 type NodeRoute = (node: PlanNode, planned: PlannedStep) => MaterialSource | null;
 
 function agreedRoute(planned: PlannedStep, routeOfNode: NodeRoute): Record<string, MaterialSource> {
@@ -303,6 +307,14 @@ export function stepRoutesOf(steps: PlannedStep[], context: CrafterContext, prof
   return routesOfOpenSteps(steps, function chosenRoute(node) {
     return routeOf(node, context, profession, supply);
   });
+}
+
+export function boughtReadyMadeOf(steps: PlannedStep[], supply: Supply): number[] {
+  const nodes = steps.flatMap(stepNodes);
+  const crafted = new Set(nodes.filter(isCraftedNode).map(itemIdOf));
+  return Array.from(new Set(nodes.filter(function isBoughtReadyMade(node) {
+    return node.buyQuantity > 0 && !crafted.has(node.itemId) && craftRecipeOf(node, supply) !== null;
+  }).map(itemIdOf)));
 }
 
 export interface CheaperRoutes {

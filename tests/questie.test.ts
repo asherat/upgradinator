@@ -147,7 +147,11 @@ test("puts bosses first among drops and summarises long drop lists as a world dr
     worldIds.push(index);
   }
   dropLines.push(tocLine("Item-300-2", encodeBase64(worldIds)));
-  const details = buildQuestieDetails(buildToc(dropLines), [200, 300], zones, []);
+  dropLines.push(tocLine("Item-301-2", encodeBase64(worldIds.slice(0, 12))));
+  dropLines.push(tocLine("Item-302-2", encodeBase64(worldIds.slice(0, 13))));
+  const details = buildQuestieDetails(buildToc(dropLines), [200, 300, 301, 302], zones, []);
+  assert.notEqual(details.items[301].sources[0]?.type, "world-drop", "up to 12 creatures are named");
+  assert.equal(details.items[302].sources[0].type, "world-drop");
   assert.equal(details.items[200].sources[0].npc, "Chief Ukorz");
   assert.equal(details.items[200].sources[0].npcId, 2);
   assert.equal(details.items[200].sources[0].zone, "Zul'Farrak");

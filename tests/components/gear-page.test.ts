@@ -40,7 +40,7 @@ vi.mock("../../web/src/ui/portrait.ts", function portraitMock() {
 
 const GearPage = (await import("../../web/src/components/GearPage.vue")).default;
 
-const STUBS = { BuyList: true, GearPlan: true, MissingDataNotices: true, FolderPermissionNotice: true, NotInterested: true, PlayControls: true, PriorityList: true, RoutePanel: true, SetupSteps: true, SlotColumn: true, UndoNotice: true };
+const STUBS = { BuyList: true, DataStatusChip: true, GearPlan: true, MissingDataNotices: true, FolderPermissionNotice: true, NotInterested: true, PlayControls: true, PriorityList: true, RoutePanel: true, SetupSteps: true, SlotColumn: true, UndoNotice: true };
 
 const RENDER_URL = "https://render.example.test/mira-main-raw.png";
 
@@ -216,7 +216,7 @@ test("the upgrades section holds the notices, the list, the undo line that stick
   const view = page();
   expect(view.find("#priorities h2").text()).toBe("What to get next");
   const children = Array.from(view.find("#priorities").element.children).slice(3);
-  expect(children.map(function nameOf(child) { return child.id || child.tagName.toLowerCase(); })).toEqual(["folder-permission-notice-stub", "missing-data-notices-stub", "priority-list", "undo-notice", "not-interested"]);
+  expect(children.map(function nameOf(child) { return child.id || child.tagName.toLowerCase(); })).toEqual(["data-status-chip-stub", "folder-permission-notice-stub", "missing-data-notices-stub", "priority-list", "undo-notice", "not-interested"]);
   expect(view.find("#undo-notice undo-notice-stub").exists()).toBe(true);
   expect(view.find("ol#priority-list priority-list-stub").exists()).toBe(true);
   expect(view.find("#not-interested not-interested-stub").exists()).toBe(true);

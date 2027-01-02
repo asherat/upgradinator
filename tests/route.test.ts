@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { runPublicScript } from "./helpers/globals.ts";
 import { resetPlanner } from "./helpers/realm.ts";
 import { abbeyParts } from "./helpers/fixtures.ts";
-import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, pathSuggestions, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier } from "../web/src/route.ts";
+import { chooseZone, dropFinishedZones, dungeonForArea, dungeonOfSource, dungeonPartsForArea, fillEmptyLevels, instanceNameOf, isGapAtPathEnd, isRouteActive, legForSource, nextZoneSuggestions, partOfCreature, pathPlace, pathSuggestions, questParts, removeLeg, renameSplitDungeons, resolveGap, routeLegs, shownZoneSuggestions, startNextZoneEarlier, updateLegEnd } from "../web/src/route.ts";
 import type { Character, DungeonGuideEntry, GuideDungeon, GuideZone, QuestSpawns, Snapshot } from "../web/src/types.ts";
 
 const REAL_GUIDE = window.ZONE_GUIDE;
@@ -474,4 +474,18 @@ test("every dungeon guide entry names a dungeon and has a known tier", function 
     }
     assert.ok(entry.tier !== undefined, name);
   }
+});
+
+test("a zone's end level is a whole number, and raising it past later zones names the ones that go", function raisesLegEnd() {
+  const { character, snapshot } = resetPlanner(null, { route: { startLevel: 43, legs: [{ zone: "Tanaris", toLevel: 47 }, { zone: "Felwood", toLevel: 50 }, { zone: null, toLevel: 52 }, { zone: "Winterspring", toLevel: 58 }] } });
+  assert.deepEqual(updateLegEnd(character, snapshot, 0, "48.5"), []);
+  assert.equal(character.route?.legs[0].toLevel, 48);
+  assert.deepEqual(updateLegEnd(character, snapshot, 0, "53"), ["Felwood"]);
+  assert.deepEqual(character.route?.legs, [{ zone: "Tanaris", toLevel: 53 }, { zone: "Winterspring", toLevel: 58 }]);
+});
+
+test("filling empty levels with the zone before them makes that zone last longer", function stretchesZoneBefore() {
+  const { character } = resetPlanner(null, { route: { startLevel: 12, legs: [{ zone: "Loch Modan", toLevel: 15 }, { zone: null, toLevel: 25 }, { zone: "Duskwood", toLevel: 30 }] } });
+  fillEmptyLevels(character, 1, "Loch Modan");
+  assert.deepEqual(character.route?.legs, [{ zone: "Loch Modan", toLevel: 25 }, { zone: "Duskwood", toLevel: 30 }]);
 });

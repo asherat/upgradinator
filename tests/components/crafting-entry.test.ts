@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { mount } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { planNodeOf, planOf } from "../helpers/plan-nodes.ts";
 
 interface Verdict {
@@ -21,7 +22,7 @@ const shared = vi.hoisted(function sharedState() {
     verdict: { isForSale: true, readyMade: 1000, hasSaving: true, saving: 780, hasLoss: false, loss: 0 },
     requirements: { recipes: [] as unknown[], bindOnPickup: [] as unknown[], craftedIsBindOnPickup: false }
   };
-  return { calls: calls, entry: entry };
+  return { calls: calls, entry: entry, remove: function nothingLeaves() { return undefined; } };
 });
 
 vi.mock("../../web/src/ui/crafting-page.ts", function craftingPageMock() {
@@ -31,7 +32,7 @@ vi.mock("../../web/src/ui/crafting-page.ts", function craftingPageMock() {
       shared.calls.push(["quantity", index, value]);
       shared.entry.quantity = String(Math.max(1, Number(value)));
     },
-    removeEntry: function remove(index: number) { shared.calls.push(["remove", index]); },
+    removeEntry: function remove(index: number) { shared.calls.push(["remove", index]); shared.remove(); },
     swapEntries: function swap(first: number, second: number) { shared.calls.push(["swap", first, second]); }
   };
 });
@@ -125,4 +126,26 @@ test("the move buttons swap with the craft above or below, and Remove and the am
 test("a craft that can't move has no move buttons", function noMoves() {
   shared.entry.moves = { upDisabled: true, downDisabled: true, showsMoves: false };
   expect(entry({ isForSale: false, readyMade: 0, hasSaving: false, saving: 0, hasLoss: false, loss: 0 }).find(".crafting-move").exists()).toBe(false);
+});
+
+test("after Remove the keyboard goes on at the next craft, and at the search once none is left", async function keepsKeyboardPlace() {
+  const verdict = { isForSale: false, readyMade: 0, hasSaving: false, saving: 0, hasLoss: false, loss: 0 };
+  const search = document.createElement("input");
+  search.id = "crafting-search";
+  const places = [document.createElement("div"), document.createElement("div")];
+  document.body.append(search, ...places);
+  const views = places.map(function mountAt(place) {
+    return mount(CraftingEntry, { attachTo: place, props: { plan: planOf(planNodeOf({ itemId: 5000, quantity: 3, cost: 220, missingPrice: false }), verdict.readyMade), index: 0, moveUp: null, moveDown: null }, global: { stubs: STUBS } });
+  });
+  const second = views[1].find<HTMLElement>(".crafting-entry-remove").element;
+  for (const view of views) {
+    shared.remove = function leaves() { view.unmount(); return undefined; };
+    await view.find(".crafting-entry-remove").trigger("click");
+    await nextTick();
+    if (view === views[0]) {
+      expect(document.activeElement).toBe(second);
+    }
+  }
+  expect(document.activeElement).toBe(search);
+  search.remove();
 });

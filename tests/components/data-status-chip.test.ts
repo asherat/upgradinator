@@ -44,3 +44,12 @@ test("without a folder it asks for one in a muted line, and with prices missing 
   await view.vm.$nextTick();
   expect(view.find("p").exists()).toBe(false);
 });
+
+test("the gear page shows only the price date, since its setup and notices say what's missing", function chipOnly() {
+  shown.text = "Connect your WoW folder for prices, vendor info and your characters' materials.";
+  shown.isChip = false;
+  expect(mount(DataStatusChip, { props: { chipOnly: true } }).text()).toBe("");
+  shown.text = "Prices from 18 Dec, 14:02";
+  shown.isChip = true;
+  expect(mount(DataStatusChip, { props: { chipOnly: true } }).text()).toBe("Prices from 18 Dec, 14:02");
+});

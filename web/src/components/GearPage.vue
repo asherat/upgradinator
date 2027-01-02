@@ -4,6 +4,7 @@ import "../legacy.ts";
 import BuyList from "./BuyList.vue";
 import ChoiceGroup from "./ChoiceGroup.vue";
 import GearPlan from "./GearPlan.vue";
+import DataStatusChip from "./DataStatusChip.vue";
 import MissingDataNotices from "./MissingDataNotices.vue";
 import FolderPermissionNotice from "./FolderPermissionNotice.vue";
 import NotInterested from "./NotInterested.vue";
@@ -79,6 +80,7 @@ function otherEnchantersToggled(event: Event): void {
         <div id="gear-list-choices" class="choices" role="group" aria-label="Upgrades to show"><ChoiceGroup name="gear-list" :group="list.choices" @choose="chooseGearList" /></div>
         <p v-if="list.showsBuys" class="buy-hint"><span class="muted">{{ list.hint }}</span><label class="checkbox-line"><input id="other-enchanters" type="checkbox" :checked="list.usesOtherEnchanters" @change="otherEnchantersToggled"> Use other players' enchanters</label></p>
         <p v-else class="muted">Biggest gain first, within <input id="lookahead-input" class="inline-number" type="number" min="0" :max="MAX_LOOKAHEAD_LEVELS" step="1" inputmode="numeric" aria-label="Levels above you" :value="view.lookahead" @change="lookaheadChanged"> levels of you. {{ list.hint }}</p>
+        <DataStatusChip chip-only />
         <FolderPermissionNotice />
         <MissingDataNotices />
         <BuyList v-if="list.showsBuys" />

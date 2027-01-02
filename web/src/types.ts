@@ -174,11 +174,18 @@ export interface Character {
 
 export type PlanPath = "easy" | "profit";
 
+export interface RankQuest {
+  name: string;
+  skill: number;
+  giverIds: number[];
+}
+
 export interface PlanPick {
   itemId: number;
   suffixName?: string;
   enchantId?: number;
   toBuy?: true;
+  secondCopy?: true;
 }
 
 export interface PrepTick {
@@ -201,6 +208,7 @@ export interface SavedGuide {
   boughtAt?: Record<string, number>;
   materialChoices?: Record<string, MaterialSource>;
   stepRoutes?: StepRoutes;
+  boughtReadyMade?: number[];
   ignoredCharacters?: string[];
 }
 
@@ -239,7 +247,7 @@ export interface Proficiencies {
   oneHand: string[];
   twoHand: string[];
   ranged: string[];
-  dualWield: boolean;
+  dualWieldFromLevel?: number;
 }
 
 interface SpecDefinition {
@@ -296,6 +304,7 @@ export interface GameRules {
   unknownIconId: number;
   favorVendorIds: number[];
   favorFactionIds: Record<string, number>;
+  rankQuests: Record<string, Record<string, RankQuest>>;
   replacedQuestIds: number[];
   capitals: Record<string, string[]>;
   weaponSkills: WeaponSkill[];

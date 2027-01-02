@@ -10,7 +10,8 @@ import { entriesFor, keyedCache } from "../keyed-cache.ts";
 import { createStockPool, stockAvailable, supplyInputs } from "../crafting-plan.ts";
 import type { CrafterLookup, InventoryCharacter, MaterialSource, Recipe, StockPool, Supply } from "../crafting-plan.ts";
 import { boughtKeyOf, planSteps, skippedRecipesOf, toggledPrepTickList } from "../profession-plan.ts";
-import { materialRoutes, remainingNetCost, savesEnough } from "../profession-stages.ts";
+import { materialWays, remainingNetCost, savesEnough } from "../profession-stages.ts";
+import type { MaterialWays } from "../profession-stages.ts";
 import { mergedRoutes } from "../profession-material-tree.ts";
 import type { StepRoutes } from "../profession-step-materials.ts";
 import type { CrafterContext } from "../profession-plan.ts";
@@ -328,7 +329,7 @@ async function saveNewGuide(character: Character, request: GuideRequest): Promis
   const supply = planSupply(request);
   const guide = guideWithoutSmallMails(character, request, previous, supply, buildGuideCheckingPatterns);
   const saved: SavedGuide = { createdAt: Date.now(), guide: guide, doneSteps: [], boughtMaterials: [], materialChoices: materialChoicesOf(previous), ignoredCharacters: ignoredCharactersOf(previous) };
-  saved.stepRoutes = routesOf(character, saved, supply);
+  Object.assign(saved, waysOf(character, saved, supply));
   await otherTabsSaved();
   const owner = findCharacter(character.slug);
   if (owner === null) {
@@ -344,9 +345,9 @@ async function saveNewGuide(character: Character, request: GuideRequest): Promis
   return before;
 }
 
-function routesOf(character: Character, saved: SavedGuide, supply: Supply): StepRoutes {
+function waysOf(character: Character, saved: SavedGuide, supply: Supply): MaterialWays {
   const profession = saved.guide.profession;
-  return materialRoutes(saved, crafterContext(character, profession, characterSkill(character, profession), ignoredCharactersOf(saved)), supply);
+  return materialWays(saved, crafterContext(character, profession, characterSkill(character, profession), ignoredCharactersOf(saved)), supply);
 }
 
 export function keepMaterialRoutes(): void {
@@ -360,8 +361,10 @@ export function keepMaterialRoutes(): void {
   let kept = false;
   for (const path of PLAN_PATHS) {
     for (const saved of Object.values(savedGuidesOf(character, path) || {})) {
-      if (saved.stepRoutes === undefined) {
-        saved.stepRoutes = routesOf(character, saved, planSupply(saved.guide));
+      if (saved.stepRoutes === undefined || saved.boughtReadyMade === undefined) {
+        const ways = waysOf(character, saved, planSupply(saved.guide));
+        saved.stepRoutes = saved.stepRoutes || ways.stepRoutes;
+        saved.boughtReadyMade = ways.boughtReadyMade;
         kept = true;
       }
     }
