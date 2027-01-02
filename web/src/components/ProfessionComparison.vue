@@ -21,7 +21,7 @@ function hidden(): void {
       <h2>What each primary profession costs to level</h2>
       <button type="button" class="link" @click="hidden">Hide</button>
     </div>
-    <p class="muted">For a new character: from scratch, crafting only in that profession, no Legacy perks. Today's prices on the {{ place }} auction house, {{ note }}, cheapest to 300 first. Cooking and First Aid aren't listed: they give no legacy points.</p>
+    <p class="muted">For a new character: from scratch, crafting only in that profession, no disenchanting or Legacy perks. Today's prices on the {{ place }} auction house, {{ note }}, cheapest to 300 first. Cooking and First Aid aren't listed: they give no legacy points.</p>
     <div class="guide-comparison-scroll">
       <table>
         <thead>

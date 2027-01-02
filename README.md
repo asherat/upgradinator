@@ -10,7 +10,7 @@ It runs in your browser, with no server and no account: a small addon saves your
 
 ## What it does
 
-- **[Gear](docs/gear.md):** the best upgrade for every slot that you can actually get on your leveling path and within your budget, and a plan of where to get each pick. **Buy and enchant** lists what to buy on the auction house and which enchant to put on it, so you don't change gear every level.
+- **[Gear](docs/gear.md):** the best upgrade for every slot that you can actually get, and a plan of where to get each pick. Pick the zones you level in and a gold limit, and it keeps to both. **Buy and enchant** lists what to buy on the auction house and which enchant to put on it, so you don't change gear every level.
 - **[Professions](docs/professions.md):** the cheapest way to level a profession, as a checklist per trainer rank, using your characters' materials and your auction house's prices.
 - **[Crafting](docs/crafting.md):** everything a craft needs, and what to buy, craft or take from your characters.
 

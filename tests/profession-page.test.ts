@@ -91,6 +91,16 @@ test("the profession form aims for the end of the next trainer rank without a pl
   assert.equal(guideForm.to, 225);
 });
 
+test("the profession form aims for the end of a rank the character already trained, as the docs say", function aimsForTrainedRank() {
+  const snapshot = engineerWithPlan(60, null);
+  snapshot.professions[0].maxSkillPoints = 150;
+  chooseProfession("Engineering");
+  assert.equal(guideForm.to, 150);
+  snapshot.professions[0].maxSkillPoints = 165;
+  chooseProfession("Engineering");
+  assert.equal(guideForm.to, 150, "a race's bonus doesn't move the end of a rank");
+});
+
 test("Refresh moves the from skill up to the character's new skill and keeps the target", function refreshMovesFrom() {
   const snapshot = engineerWithPlan(50, 150);
   chooseProfession("Engineering");

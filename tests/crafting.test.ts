@@ -492,7 +492,7 @@ test("the crafting page asks for the WoW folder, or for a login with the addon w
   assert.equal(inventoryHint(), "", "Chrome's Allow notice says what to do");
   state.folderNeedsPermission = false;
   state.wowFolderConnected = true;
-  assert.equal(inventoryHint(), "No character has saved their bags yet. Log in with the Upgradinator addon, then /reload in game and press Refresh.");
+  assert.equal(inventoryHint(), "No character has saved their bags yet. Log in with the Upgradinator addon, then /reload in game.");
   state.inventory = inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 1 } })]);
   assert.equal(inventoryHint(), "");
   state.wowFolderConnected = false;
