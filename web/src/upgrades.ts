@@ -350,7 +350,7 @@ export function slotSearch(slotDefinition: SlotDefinition, snapshot: Snapshot, c
   return slotSearchIn(pathContext(snapshot, character, folder), slotDefinition, lookaheadLevels, NO_WEAPON_PARTNERS, specScale(character, snapshot, specKey));
 }
 
-function suffixNameOf(item: Item): string {
+export function suffixNameOf(item: Item): string {
   return item.suffix?.name || "";
 }
 

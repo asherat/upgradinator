@@ -23,8 +23,8 @@ export function isSamePick(pick: PlanPick, item: Item): boolean {
   return pick.itemId === item.id && (pick.suffixName || "") === ((item.suffix && item.suffix.name) || "");
 }
 
-export function isWornAs(pick: PlanPick, worn: Item): boolean {
-  return pick.itemId === worn.id && (!pick.suffixName || isSamePick(pick, worn));
+export function isVersionOfPick(pick: PlanPick, item: Item): boolean {
+  return pick.itemId === item.id && (!pick.suffixName || isSamePick(pick, item));
 }
 
 export function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
