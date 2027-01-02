@@ -5,6 +5,9 @@ import { questieDetails, questieItem, sampleItem, tsmPrices } from "./helpers/fi
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
 import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
+import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
+import { buildQuestieDetails } from "../web/src/questie.ts";
+import { obtainableSources } from "../web/src/sources.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { render } from "../web/src/gear.ts";
 import type { Character, Item, ItemSource, Settings, UpgradeOptions } from "../web/src/types.ts";
@@ -173,4 +176,27 @@ test("without Questie, Refresh keeps every skipped dungeon, since it can't tell 
   const { character, snapshot } = resetPlanner([], { skippedDungeons: ["The Deadmines"] });
   assert.deepEqual(pruneNotInterested(character, snapshot), { items: [], dungeons: [] });
   assert.deepEqual(character.skippedDungeons, ["The Deadmines"]);
+});
+
+test("skipping a dungeon leaves out a quest outside whose chain still goes into it, and its rewards keep the skip", function skipsChainsThroughDungeon() {
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [] }];
+  const helm = sampleItem({ id: 110, name: "Chain Helm", stats: { AGILITY: 30 }, sources: [{ type: "quest", questId: 51, quest: "Last Step", zone: "Tanaris" }] });
+  const { character, snapshot, state: planner } = resetPlanner([helm], { skippedDungeons: ["Zul'Farrak"] });
+  planner.questie = buildQuestieDetails(buildToc([
+    tocLine("Npc-10-S", encodeBase64({ 1: "Outside Giver", 9: 440 })),
+    tocLine("Npc-11-S", encodeBase64({ 1: "Inside Boss", 9: 1176 })),
+    tocLine("Quest-50-S", encodeBase64({ 1: "Kill the Boss", 4: 40, 5: 44, 17: 440 })),
+    tocLine("Quest-50-2", encodeBase64([[10]])),
+    tocLine("Quest-50-3", encodeBase64([[10]])),
+    tocLine("Quest-50-10", encodeBase64([[[11, ""]]])),
+    tocLine("Quest-51-S", encodeBase64({ 1: "Last Step", 4: 40, 5: 44, 17: 440 })),
+    tocLine("Quest-51-2", encodeBase64([[10]])),
+    tocLine("Quest-51-13", encodeBase64([50]))
+  ]), [], { 440: "Tanaris", 1176: "Zul'Farrak" }, [51]);
+  assert.deepEqual(obtainableSources(helm, snapshot, character, planner), []);
+  assert.deepEqual(pruneNotInterested(character, snapshot).dungeons, [], "the skip still leaves something out");
+  const pastDungeon = Object.assign({}, snapshot, { completedQuestIds: [50] });
+  assert.equal(obtainableSources(helm, pastDungeon, character, planner).length, 1, "the part inside is done");
+  character.skippedDungeons = [];
+  assert.equal(obtainableSources(helm, snapshot, character, planner).length, 1);
 });

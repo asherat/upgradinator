@@ -1,7 +1,7 @@
 import "./legacy.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { factionLetterOf } from "./prices.ts";
-import { allowsRace, availableStepsAfter, isHandedInInside, isPartnerDone, questById, questChain, questLeadsInto, questPrerequisitesOf } from "./questie.ts";
+import { allowsRace, availableStepsAfter, isPartnerDone, questById, questChain, questPrerequisitesOf, zonesHandedInInside, zonesLedInto } from "./questie.ts";
 import type { ChainStep, QuestieDetails } from "./questie.ts";
 import { isTierWithinReach } from "./reputations.ts";
 import { dungeonForArea } from "./route.ts";
@@ -225,19 +225,41 @@ export function isReadyToHandIn(questId: number, snapshot: Snapshot): boolean {
   });
 }
 
-function isGroupStep(questie: QuestieDetails, step: ChainStep, snapshot: Snapshot): boolean {
+function dungeonAreasOf(questie: QuestieDetails, step: ChainStep, snapshot: Snapshot): string[] {
   if (isReadyToHandIn(step.id, snapshot)) {
-    return isHandedInInside(questie, step, isInDungeon);
+    return zonesHandedInInside(questie, step, isInDungeon);
   }
-  return isEliteQuest(step.id) || questLeadsInto(questie, step, isInDungeon);
+  return zonesLedInto(questie, step, isInDungeon);
+}
+
+function isGroupStep(questie: QuestieDetails, step: ChainStep, snapshot: Snapshot): boolean {
+  return (isEliteQuest(step.id) && !isReadyToHandIn(step.id, snapshot)) || dungeonAreasOf(questie, step, snapshot).length > 0;
+}
+
+function stepsLeft(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): ChainStep[] {
+  const completed = completedQuests(snapshot);
+  return characterChainSteps(questie, questId, snapshot).filter(function isLeft(step) {
+    return !completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed);
+  });
+}
+
+export interface DungeonStep {
+  questId: number;
+  areas: string[];
+}
+
+export function dungeonStepsLeft(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): DungeonStep[] {
+  return stepsLeft(questie, questId, snapshot).map(function areasOfStep(step) {
+    return { questId: step.id, areas: dungeonAreasOf(questie as QuestieDetails, step, snapshot) };
+  }).filter(function leadsInside(step) {
+    return step.areas.length > 0;
+  });
 }
 
 export function needsGroup(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): boolean {
-  const completed = completedQuests(snapshot);
   const isEliteLeft = isEliteQuest(questId) && !isReadyToHandIn(questId, snapshot);
-  return isEliteLeft || characterChainSteps(questie, questId, snapshot).some(function isGroupStepLeft(step) {
-    const isLeft = !completed.has(step.id) && !isPartnerDone(step.exclusiveTo, completed);
-    return isLeft && isGroupStep(questie as QuestieDetails, step, snapshot);
+  return isEliteLeft || stepsLeft(questie, questId, snapshot).some(function isGroupStepLeft(step) {
+    return isGroupStep(questie as QuestieDetails, step, snapshot);
   });
 }
 

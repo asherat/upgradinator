@@ -786,25 +786,32 @@ export function questSpawnSets(details: QuestieDetails, questId: number): QuestS
   };
 }
 
-function isOnlyInside(details: QuestieDetails, quest: QuestieQuest, spawns: QuestSpawns, isInside: (zone: string) => boolean): boolean {
-  function isCreatureInside(creatureId: number): boolean {
-    return isInside(npcLocation(details.reader, details.zones, creatureId).zone || quest.zone);
-  }
-  function isObjectInside(objectId: number): boolean {
-    return isInside(objectLocation(details.reader, details.zones, objectId).zone || quest.zone);
-  }
-  return spawns.creatureIds.length + spawns.objectIds.length > 0 && spawns.creatureIds.every(isCreatureInside) && spawns.objectIds.every(isObjectInside);
+function zonesOfSpawns(details: QuestieDetails, quest: QuestieQuest, spawns: QuestSpawns): string[] {
+  const creatureZones = spawns.creatureIds.map(function zoneOfCreature(creatureId) {
+    return npcLocation(details.reader, details.zones, creatureId).zone || quest.zone;
+  });
+  return creatureZones.concat(spawns.objectIds.map(function zoneOfObject(objectId) {
+    return objectLocation(details.reader, details.zones, objectId).zone || quest.zone;
+  }));
 }
 
-export function questLeadsInto(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): boolean {
+function zonesOnlyInside(details: QuestieDetails, quest: QuestieQuest, spawns: QuestSpawns, isInside: (zone: string) => boolean): string[] {
+  const zones = zonesOfSpawns(details, quest, spawns);
+  if (zones.every(isInside)) {
+    return zones;
+  }
+  return [];
+}
+
+export function zonesLedInto(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): string[] {
   const spawnSets = questSpawnSets(details, quest.id);
-  return spawnSets.objectives.concat(spawnSets.givers).some(function leadsInside(spawns) {
-    return isOnlyInside(details, quest, spawns, isInside);
+  return spawnSets.objectives.concat(spawnSets.givers).flatMap(function zonesInside(spawns) {
+    return zonesOnlyInside(details, quest, spawns, isInside);
   });
 }
 
-export function isHandedInInside(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): boolean {
-  return isOnlyInside(details, quest, giverSpawns(details, quest.id, QUEST_FIELDS.finishedBy), isInside);
+export function zonesHandedInInside(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): string[] {
+  return zonesOnlyInside(details, quest, giverSpawns(details, quest.id, QUEST_FIELDS.finishedBy), isInside);
 }
 
 function prerequisitesOf(reader: QuestieReader, questId: number): QuestPrerequisites {

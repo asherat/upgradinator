@@ -10,7 +10,7 @@ import { ownedItems } from "./enchants.ts";
 import { questLogQuests } from "./quest-access.ts";
 import { isReputationWithinReach, meetsReputation } from "./reputations.ts";
 import { cheapestCost, isFreeSource, sourceCost } from "./source-costs.ts";
-import { dungeonEntryLevel, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isQuestOrDrop, isWithinGoldLimit, itemDungeons, obtainableSources, onlySkippedDungeons, sourcesForCharacter, unmetNeed, withAnySuffix } from "./sources.ts";
+import { dungeonEntryLevel, dungeonsNeeded, earliestSourceLevel, equippedItemIds, hasKnownSource, hasNoSourceLeft, hasOwnProfessionCraft, isOnlyCopy, isOwnedSource, isBuyableOnAuctionHouse, isEasySource, isGroupQuest, isQuestOrDrop, isWithinGoldLimit, obtainableSources, onlySkippedDungeons, sourcesForCharacter, unmetNeed, withAnySuffix } from "./sources.ts";
 import type { BlockList, Candidate, Character, FolderData, GuideZone, Item, ItemSource, PairedUpgradeOptions, RouteLeg, SlotDefinition, Snapshot, SourceType, UnmetNeed, UpgradeOptions, Weights } from "./types.ts";
 
 type QuickerPass = "easy-now" | "easy-soon" | "own-profession" | "usable-now";
@@ -1214,7 +1214,7 @@ export function isUpgradeForAnySpec(item: Item, character: Character, snapshot: 
 
 function pendingDungeonsOf(item: Item, pending: Set<string>, context: PathContext): string[] {
   const reached: string[] = [];
-  for (const dungeonName of itemDungeons(item, context.snapshot, context.character, context.folder)) {
+  for (const dungeonName of dungeonsNeeded(item, context.snapshot, context.character, context.folder)) {
     if (pending.has(dungeonName)) {
       reached.push(dungeonName);
     }

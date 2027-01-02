@@ -856,7 +856,7 @@ test("Refresh keeps an item hidden while its enchant makes it worth buying, whic
   useEnchants();
   snapshot.equipment = { BACK: sampleItem({ id: 64, name: "Worn Cloak", slot: "CLOAK", stats: { AGILITY: 11 } }) };
   useRecipes([Object.assign(trainerRecipe(101, "Enchanting"), { reagents: [[DUST, 1]] })]);
-  state.tsm = tsmPrices({ prices: { 60: listed(100), [DUST]: listed(100) } });
+  state.tsm = tsmPrices({ scope: "Horde", prices: { 60: listed(100), [DUST]: listed(100) } });
   assert.deepEqual(pruneNotInterested(character, snapshot), { items: [], dungeons: [] });
   chooseGearList("buys");
   try {

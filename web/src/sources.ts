@@ -5,7 +5,8 @@ import { itemUsableLevel } from "./item-levels.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { ownedCopies, ownedSources } from "./owned-gear.ts";
 import { COPPER_PER_GOLD, discountedVendorPrice, factionLetterOf, isGoldVendor, isListed, unitCost } from "./prices.ts";
-import { isEliteQuest, isOtherClassQuest, isQuestForCharacter, isReadyToHandIn, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
+import { dungeonStepsLeft, isEliteQuest, isOtherClassQuest, isQuestForCharacter, isReadyToHandIn, needsGroup, questieQuest, questieQuestsForCharacter, questLogQuests, questPickUpLevel, unmetQuestNeed } from "./quest-access.ts";
+import type { DungeonStep } from "./quest-access.ts";
 import { questSpawnSets } from "./questie.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { dungeonForArea, dungeonOfSource, dungeonPartsForArea, dungeonStartLevel, guideZone, partOfCreature, questParts } from "./route.ts";
@@ -55,7 +56,7 @@ function characterSources(item: Item, snapshot: Snapshot, character: Character, 
   let sources = entries.get(item.id);
   if (sources === undefined) {
     const all = collectSourcesForCharacter(item, snapshot, character, folder);
-    sources = { all: all, obtainable: withoutSkippedDungeons(all, character).filter(isObtainableSource) };
+    sources = { all: all, obtainable: withoutSkippedDungeons(all, snapshot, character, folder).filter(isObtainableSource) };
     entries.set(item.id, sources);
   }
   return sources;
@@ -293,19 +294,52 @@ function skippedDungeons(character: Character): string[] {
   return character.skippedDungeons || [];
 }
 
-function isFromSkippedDungeon(source: ItemSource, character: Character): boolean {
-  const dungeon = dungeonOfSource(source);
-  return dungeon !== null && skippedDungeons(character).indexOf(dungeon.name) !== -1;
+function dungeonOfStep(step: DungeonStep, questie: QuestieDetails): string {
+  const parts = dungeonPartsForArea(step.areas[0]);
+  if (parts.length < 2) {
+    return parts[0].name;
+  }
+  return questParts(parts, questSpawnSets(questie, step.questId)).doneIn.name;
 }
 
-function withoutSkippedDungeons(sources: ItemSource[], character: Character): ItemSource[] {
+function chainDungeons(source: ItemSource, snapshot: Snapshot, folder: FolderData): string[] {
+  const questie = folder.questie;
+  if (source.type !== "quest" || source.questId === undefined || questie === null) {
+    return [];
+  }
+  return dungeonStepsLeft(questie, source.questId, snapshot).map(function dungeonName(step) {
+    return dungeonOfStep(step, questie);
+  });
+}
+
+function dungeonsNeededFor(source: ItemSource, snapshot: Snapshot, folder: FolderData): string[] {
+  const dungeon = dungeonOfSource(source);
+  if (dungeon === null) {
+    return chainDungeons(source, snapshot, folder);
+  }
+  return [dungeon.name].concat(chainDungeons(source, snapshot, folder));
+}
+
+export function dungeonsNeeded(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Set<string> {
+  return new Set(gettableSources(item, snapshot, character, folder).filter(isQuestOrDrop).flatMap(function neededFor(source) {
+    return dungeonsNeededFor(source, snapshot, folder);
+  }));
+}
+
+function withoutSkippedDungeons(sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
+  const skipped = skippedDungeons(character);
+  if (skipped.length === 0) {
+    return sources;
+  }
   return sources.filter(function isNotSkipped(source) {
-    return !isFromSkippedDungeon(source, character);
+    return !dungeonsNeededFor(source, snapshot, folder).some(function isSkipped(dungeonName) {
+      return skipped.indexOf(dungeonName) !== -1;
+    });
   });
 }
 
 export function unskippedSources(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ItemSource[] {
-  return withoutSkippedDungeons(sourcesForCharacter(item, snapshot, character, folder), character);
+  return withoutSkippedDungeons(sourcesForCharacter(item, snapshot, character, folder), snapshot, character, folder);
 }
 
 export function isOwnedSource(source: ItemSource): boolean {
