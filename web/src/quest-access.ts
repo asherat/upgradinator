@@ -210,7 +210,8 @@ export function characterChainSteps(questie: QuestieDetails | null, questId: num
   if (questie === null || !isQuestieConnected(questie)) {
     return [];
   }
-  return questChain(questie, questId, factionLetterOf(snapshot.factionType)).filter(function isForCharacter(step) {
+  const chain: ChainStep[] = questChain(questie, questId, factionLetterOf(snapshot.factionType));
+  return chain.filter(function isForCharacter(step) {
     return questSuitsCharacter(step, snapshot);
   });
 }
@@ -249,11 +250,14 @@ export interface DungeonStep {
 }
 
 export function dungeonStepsLeft(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): DungeonStep[] {
-  return stepsLeft(questie, questId, snapshot).map(function areasOfStep(step) {
-    return { questId: step.id, areas: dungeonAreasOf(questie as QuestieDetails, step, snapshot) };
-  }).filter(function leadsInside(step) {
-    return step.areas.length > 0;
-  });
+  const inside: DungeonStep[] = [];
+  for (const step of stepsLeft(questie, questId, snapshot)) {
+    const areas = dungeonAreasOf(questie as QuestieDetails, step, snapshot);
+    if (areas.length > 0) {
+      inside.push({ questId: step.id, areas: areas });
+    }
+  }
+  return inside;
 }
 
 export function needsGroup(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): boolean {
