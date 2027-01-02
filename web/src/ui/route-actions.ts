@@ -2,7 +2,7 @@ import "../legacy.ts";
 import { chooseZone, fillEmptyLevels, removeLeg, resolveGap, startNextZoneEarlier, updateLegEnd } from "../route.ts";
 import type { GapResolution } from "../route.ts";
 import type { Character, Snapshot } from "../types.ts";
-import { routeEditor, saveSettings, selectedPlayer } from "../state.ts";
+import { routeEditor, saveSettings, selectedPlayer, setStatus } from "../state.ts";
 import { redrawPage } from "./page-redraw.ts";
 
 function withCharacter(change: (character: Character, snapshot: Snapshot) => void): void {
@@ -61,6 +61,9 @@ export function startEarlier(index: number): void {
 
 export function changeLegEnd(index: number, value: string): void {
   withCharacter(function changeTheEnd(character, snapshot) {
-    updateLegEnd(character, snapshot, index, value);
+    const removedZones = updateLegEnd(character, snapshot, index, value);
+    if (removedZones.length > 0) {
+      setStatus("Removed from your path, since you now level past it: " + removedZones.join(" and ") + ".", "success");
+    }
   });
 }

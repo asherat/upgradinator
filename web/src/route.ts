@@ -449,18 +449,22 @@ export function resolveGap(character: Character, snapshot: Snapshot, gap: Pendin
   }
 }
 
-export function updateLegEnd(character: Character, snapshot: Snapshot, index: number, value: string): void {
+export function updateLegEnd(character: Character, snapshot: Snapshot, index: number, value: string): string[] {
   const route = characterRoute(character);
   const legs = routeLegs(character, snapshot);
-  const level = Math.max(legs[index].fromLevel + 1, Math.min(MAX_CHARACTER_LEVEL, Number(value) || legs[index].toLevel));
+  const level = Math.max(legs[index].fromLevel + 1, Math.min(MAX_CHARACTER_LEVEL, Math.floor(Number(value)) || legs[index].toLevel));
   route.legs[index].toLevel = level;
   const kept = route.legs.slice(0, index + 1);
+  const removedZones: string[] = [];
   for (const leg of route.legs.slice(index + 1)) {
     if (leg.toLevel > level) {
       kept.push(leg);
+    } else if (leg.zone !== null) {
+      removedZones.push(leg.zone);
     }
   }
   route.legs = kept;
+  return removedZones;
 }
 
 export function isEmptyLeg(leg: SavedLeg | RouteLeg | undefined): boolean {
@@ -557,7 +561,14 @@ export function dropFinishedZones(character: Character, snapshot: Snapshot): str
 
 export function fillEmptyLevels(character: Character, index: number, zoneName: string): void {
   const route = characterRoute(character);
-  route.legs[index] = { zone: zoneName, toLevel: route.legs[index].toLevel };
+  const toLevel = route.legs[index].toLevel;
+  const previous = route.legs[index - 1];
+  if (previous !== undefined && previous.zone === zoneName) {
+    previous.toLevel = toLevel;
+    route.legs.splice(index, 1);
+    return;
+  }
+  route.legs[index] = { zone: zoneName, toLevel: toLevel };
 }
 
 export function startNextZoneEarlier(character: Character, index: number): void {
