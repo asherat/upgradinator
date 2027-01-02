@@ -196,6 +196,7 @@ const isSavedGuide = shapeOf<SavedGuide>({
   boughtAt: optional(isTimes),
   materialChoices: optional(recordOf(isText)),
   stepRoutes: optional(recordOf(recordOf(isText))),
+  boughtReadyMade: optional(isNumberList),
   ignoredCharacters: optional(isTextList)
 });
 

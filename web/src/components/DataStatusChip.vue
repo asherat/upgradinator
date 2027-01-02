@@ -2,6 +2,8 @@
 import { computed } from "vue";
 import { dataStatusView } from "../ui/missing-data.ts";
 
+defineProps<{ chipOnly?: boolean }>();
+
 const status = computed(function statusView() {
   return dataStatusView(Date.now());
 });
@@ -9,5 +11,5 @@ const status = computed(function statusView() {
 
 <template>
   <p v-if="status.isChip" class="page-data-status"><span class="data-chip" :class="{ 'is-stale': status.isStale }">{{ status.text }}</span></p>
-  <p v-else-if="status.text" class="muted page-data-status">{{ status.text }}</p>
+  <p v-else-if="status.text && !chipOnly" class="muted page-data-status">{{ status.text }}</p>
 </template>

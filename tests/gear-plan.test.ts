@@ -276,15 +276,25 @@ test("the plan buys gear from a vendor unless the auction house is more than 15%
   const cheapOnAuction = sampleItem({ id: 32, name: "Cheap Cloak", slot: "CLOAK", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
   const nearlyVendorPrice = sampleItem({ id: 33, name: "Fair Belt", slot: "WAIST", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
   const { character, snapshot, state } = resetPlanner([cheapOnAuction, nearlyVendorPrice]);
-  state.tsm = tsmPrices({ prices: { 32: { buyNow: 20000, listed: 4, usual: 20000 }, 33: { buyNow: 45000, listed: 4, usual: 45000 } } });
+  state.tsm = tsmPrices({ prices: { 32: { buyNow: 42000, listed: 4, usual: 42000 }, 33: { buyNow: 43000, listed: 4, usual: 43000 } } });
   togglePick("BACK", cheapOnAuction);
   togglePick("WAIST", nearlyVendorPrice);
   const groups = planGroups(character, snapshot);
   assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Orgrimmar"]);
   assert.equal(groups[0].entries[0].item.name, "Cheap Cloak");
-  assert.equal(groups[0].entries[0].price, 20000);
+  assert.equal(groups[0].entries[0].price, 42000);
   assert.equal(groups[1].entries[0].item.name, "Fair Belt");
   assert.equal(groups[1].entries[0].price, 50000);
+});
+
+test("a dungeon comes right after the zone it's in, whatever their names", function ordersDungeonAfterZone() {
+  const belt = sampleItem({ id: 41, name: "Field Belt", slot: "WAIST", sources: [{ type: "quest", questId: 101, quest: "Field Quest", zone: "Westfall" }] });
+  const boots = sampleItem({ id: 42, name: "Mine Boots", slot: "FEET", sources: [{ type: "drop", npcId: 5, npc: "Mine Boss", zone: "The Deadmines" }] });
+  const { character, snapshot } = resetPlanner([belt, boots], { route: { startLevel: 15, legs: [{ zone: "Westfall", toLevel: 22 }] } });
+  snapshot.level = 15;
+  togglePick("FEET", boots);
+  togglePick("WAIST", belt);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Westfall (15–22)", "The Deadmines (dungeon in Westfall)"]);
 });
 
 test("gear several vendors sell for the same price is filed with the one on the path", function filesVendorOnPath() {
@@ -963,7 +973,7 @@ test("a random-suffix pick is filed like any auction house pick, whatever its st
 });
 
 test("a random-suffix pick that binds when picked up is still no longer obtainable once nothing gives it", function marksBoundSuffixPick() {
-  assert.deepEqual(plannedPlace({ binding: "ON_ACQUIRE" }, MONKEY, function forSale(state) { listAt(state, 4500); }), { title: "Other", kind: "unknown", price: null, note: "No longer obtainable", isMarked: true });
+  assert.deepEqual(plannedPlace({ binding: "ON_ACQUIRE" }, MONKEY, function forSale(state) { listAt(state, 4500); state.questie = questieDetails({}); }), { title: "Other", kind: "unknown", price: null, note: "No longer obtainable", isMarked: true });
 });
 
 test("the page ranks the list the switch shows: buying lists gear only the auction house sells for its price", function ranksShownList() {

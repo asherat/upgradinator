@@ -14,7 +14,7 @@ import type { StepPlans, StepRoutes } from "./profession-step-materials.ts";
 import { mergeSameCraftSteps, partLeft, planMaterials, planSteps } from "./profession-plan.ts";
 import type { CrafterContext, PlannedStep, StepMoneyBack } from "./profession-plan.ts";
 import { altCraftsOf, characterTallies } from "./profession-tallies.ts";
-import { agreeingRoutes, isOpenStep, mergedRoutes, routeCount, stepRoutesOf } from "./profession-material-tree.ts";
+import { agreeingRoutes, boughtReadyMadeOf, isOpenStep, mergedRoutes, routeCount, stepRoutesOf } from "./profession-material-tree.ts";
 import type { AltCraft, CharacterTally, MailedPattern } from "./profession-tallies.ts";
 
 export interface PlannedLesson extends GuideLesson {
@@ -461,8 +461,14 @@ export function recipesStillCrafted(stages: PlannedStage[]): Set<number> {
   return recipeIds;
 }
 
-export function materialRoutes(saved: SavedGuide, context: CrafterContext, supply: Supply): StepRoutes {
-  return stepRoutesOf(planSteps(saved, context, supply).steps, context, saved.guide.profession, supply);
+export interface MaterialWays {
+  stepRoutes: StepRoutes;
+  boughtReadyMade: number[];
+}
+
+export function materialWays(saved: SavedGuide, context: CrafterContext, supply: Supply): MaterialWays {
+  const steps = planSteps(saved, context, supply).steps;
+  return { stepRoutes: stepRoutesOf(steps, context, saved.guide.profession, supply), boughtReadyMade: boughtReadyMadeOf(steps, supply) };
 }
 
 interface PricedPlan {

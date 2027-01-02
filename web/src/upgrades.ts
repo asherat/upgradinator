@@ -242,9 +242,9 @@ export function isOffPath(item: Item, snapshot: Snapshot, character: Character, 
   return countsOnlyPathSources(character) && routeAvailability(item, snapshot, character, folder) === null;
 }
 
-function noSourceProblem(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ReachProblem {
+function noSourceProblem(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): ReachProblem | null {
   const need = unmetNeed(item, snapshot, character, folder);
-  if (need !== null) {
+  if (need !== null || folder.questie === null) {
     return need;
   }
   return { kind: "no-source" };

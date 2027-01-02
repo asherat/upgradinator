@@ -208,6 +208,7 @@ export interface SavedGuide {
   boughtAt?: Record<string, number>;
   materialChoices?: Record<string, MaterialSource>;
   stepRoutes?: StepRoutes;
+  boughtReadyMade?: number[];
   ignoredCharacters?: string[];
 }
 

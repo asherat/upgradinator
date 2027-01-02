@@ -1778,6 +1778,8 @@ test("a pick with no way left to get it, like a finished quest's bound reward, i
   assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state), []);
   snapshot.completedQuestIds = [996];
   forgetAllEntries();
+  assert.equal(reachProblem(helm, snapshot, character, state), null, "without Questie nobody knows what else gives it");
+  state.questie = questieDetails({});
   assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "no-source" });
   assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state).map(candidateName), ["Quest Helm"]);
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");

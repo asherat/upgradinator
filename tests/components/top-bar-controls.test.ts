@@ -102,23 +102,22 @@ test("choosing another character selects it", async function choosesCharacter() 
   expect(calls.clicks).toEqual([]);
 });
 
-test("Refresh reads the folder again, and can't be clicked while a read is running", async function refresh() {
+test("Refresh reads the folder again, and says it's busy while a read is running", async function refresh() {
   showTwoCharacters();
   const view = controls();
   const button = view.find("#refresh-button");
   expect(button.text()).toBe("Refresh");
   expect(button.classes()).toContain("primary");
-  expect(button.attributes("disabled")).toBeUndefined();
+  expect(button.attributes("aria-disabled")).toBeUndefined();
   await button.trigger("click");
   expect(calls.clicks).toEqual(["refresh"]);
   isReading.value = true;
   await view.vm.$nextTick();
-  expect(button.attributes("disabled")).toBeDefined();
-  await button.trigger("click");
-  expect(calls.clicks).toEqual(["refresh"]);
+  expect(button.attributes("aria-disabled")).toBe("true");
+  expect(button.attributes("disabled"), "a disabled button would lose the keyboard's place").toBeUndefined();
   isReading.value = false;
   await view.vm.$nextTick();
-  expect(button.attributes("disabled")).toBeUndefined();
+  expect(button.attributes("aria-disabled")).toBeUndefined();
 });
 
 test("Settings opens from the bar whether or not a folder is connected", async function settings() {

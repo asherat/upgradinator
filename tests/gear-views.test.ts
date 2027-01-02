@@ -88,7 +88,7 @@ test("the gear plan puts Craft all only under the craft group, adds up the cost 
   assert.equal(view.snapshot, state.snapshots[character.slug]);
   assert.equal(view.hasPicks, true);
   assert.deepEqual(view.groups.map(function brief(group) { return [group.title, group.showsCraftAll, group.craftAll, group.entries.length]; }), [["Craft", true, "crafting.html#items=14:1", 1], ["Tanaris", false, "crafting.html#items=14:1", 1]]);
-  assert.deepEqual(view.cost, { total: 5000, moneyWhenShort: 3000 });
+  assert.deepEqual(view.cost, { total: 5000, moneyWhenShort: 3000, hasUnpriced: false });
 });
 
 test("the play controls show nothing until the selected character has a save", function playControlsNeedSave() {
@@ -395,6 +395,7 @@ test("in either list a doll slot with a pick links only to a row that list has",
   const small = sampleItem({ id: 47, name: "Small Helm" });
   const gone = sampleItem({ id: 48, name: "Lost Boots", slot: "FEET", binding: "ON_ACQUIRE" });
   const { character, snapshot } = resetPlanner([small, gone]);
+  state.questie = questieDetails({});
   togglePick("HEAD", small);
   togglePick("FEET", gone);
   function linkOf(slotKey: string, options: UpgradeOptions | null): string | undefined {

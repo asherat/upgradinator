@@ -869,6 +869,7 @@ test("a random-suffix item you have counts as the suffix it has, or as its best 
 
 test("a pick counts with its own suffix, for sale or sold out, but not when nothing gives it", function countsSuffixPick() {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 23, 100, 200 * GOLD, { randomSuffixes: [SNAIL, MIGHT] })]);
+  player.state.questie = questieDetails({});
   assert.deepEqual(rowsFor(player), ["20 to 60: Item 1"], "too expensive");
   planPicks(player, "FEET", [{ itemId: 2, suffixName: SNAIL.name }]);
   assert.deepEqual(rowsFor(player), ["20 to 23: Item 1"]);

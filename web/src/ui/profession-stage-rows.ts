@@ -89,6 +89,9 @@ function lessonSource(guide: Guide, lesson: PatternLesson): RecipeSourceView {
   if (lesson.fromVendor) {
     return vendorPatternSource(recipe, lesson.teachingItemId);
   }
+  if (lesson.cost > 0) {
+    return { text: "On the auction house", lines: [] };
+  }
   return recipeSource(recipe, false);
 }
 
