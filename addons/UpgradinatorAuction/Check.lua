@@ -19,6 +19,7 @@ local function savedRow(options)
     itemCost = buy.itemCost,
     wornUntil = buy.wornUntil,
     worn = buy.worn,
+    anySuffix = buy.anySuffix,
     source = buy.source and buy.source.type,
     enchantId = buy.enchant and buy.enchant.enchantId,
     enchantCost = buy.enchant and buy.enchant.cost,

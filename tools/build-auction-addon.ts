@@ -16,8 +16,7 @@ const ZONE_DATA = ["FOREVER_NPC_ZONES", "FOREVER_ZONES"];
 const SEPARATOR = "|";
 
 interface Packing {
-  interfaces?: string[];
-  fields?: string[];
+  interfaces: string[];
   nested?: Record<string, string[]>;
 }
 
@@ -27,7 +26,7 @@ type Reads = Map<string, Set<string>>;
 const PACKED: Record<string, Packing> = {
   FOREVER_ITEMS: { interfaces: ["Item"], nested: { sources: ["ItemSource", "CraftSource"], weapon: ["WeaponStats"], randomSuffixes: ["RandomSuffix"] } },
   FOREVER_RECIPES: { interfaces: ["Recipe"] },
-  FOREVER_CRAFTING_ITEMS: { fields: ["name", "quality", "vendorPrice", "bindOnPickup"] }
+  FOREVER_CRAFTING_ITEMS: { interfaces: ["CraftingItemData"] }
 };
 const TEXT_FIELDS = ["name"];
 
@@ -99,7 +98,7 @@ function sharedText(parts: Map<string, number>, value: unknown): string {
 
 function packedText(name: string, source: unknown, packing: Packing, reads: Reads): string {
   const entries = entriesOf(source);
-  const fields = ["id"].concat((packing.fields || fieldsRead(packing.interfaces || [], reads)).filter(function isOther(field) {
+  const fields = ["id"].concat(fieldsRead(packing.interfaces, reads).filter(function isOther(field) {
     return field !== "id" && entries.some(function holdsField(entry) { return entry[field] !== undefined && entry[field] !== null; });
   }));
   const shared: Record<string, Map<string, number>> = {};
@@ -131,7 +130,7 @@ function packedText(name: string, source: unknown, packing: Packing, reads: Read
   const sharedLists = Object.keys(shared).map(function listText(field) {
     return field + "={" + Array.from(shared[field].keys()).join(",") + "}";
   });
-  return "part = {" + Array.from(parts.keys()).join(",\n") + "}\naddon.packed." + name + " = {fields=" + luaText(fields) + ",isList=" + Array.isArray(source) + ",shared={" + sharedLists.join(",\n") + "},rows={\n" + rows.join(",\n") + "}}";
+  return "part = {" + Array.from(parts.keys()).join(",\n") + "}\naddon.packed." + name + " = {fields=" + luaText(fields) + ",texts=" + luaText(TEXT_FIELDS) + ",isList=" + Array.isArray(source) + ",shared={" + sharedLists.join(",\n") + "},rows={\n" + rows.join(",\n") + "}}";
 }
 
 export function dataText(reads: Reads): string {

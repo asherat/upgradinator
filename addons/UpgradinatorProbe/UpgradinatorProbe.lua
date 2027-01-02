@@ -428,11 +428,7 @@ local function itemInfo(link)
   return called("GetItemInfo", link)
 end
 
-local function tooltipLines(slot)
-  if type(C_TooltipInfo) ~= "table" or type(C_TooltipInfo.GetInventoryItem) ~= "function" then
-    return "missing"
-  end
-  local data = C_TooltipInfo.GetInventoryItem("player", slot)
+local function linesOf(data)
   local lines = {}
   if type(data) ~= "table" or type(data.lines) ~= "table" then
     return lines
@@ -441,9 +437,16 @@ local function tooltipLines(slot)
     if index > TOOLTIP_LINES_LIMIT then
       break
     end
-    lines[index] = { left = line.leftText or false, right = line.rightText or false }
+    lines[index] = { left = plain(line.leftText) or false, right = plain(line.rightText) or false }
   end
   return lines
+end
+
+local function tooltipLines(slot)
+  if type(C_TooltipInfo) ~= "table" or type(C_TooltipInfo.GetInventoryItem) ~= "function" then
+    return "missing"
+  end
+  return linesOf(C_TooltipInfo.GetInventoryItem("player", slot))
 end
 
 local function wornItem(slot)
@@ -1284,6 +1287,7 @@ UpgradinatorProbeTools = {
   called = called,
   flat = flat,
   isSecret = isSecret,
+  linesOf = linesOf,
   modernItemStats = modernItemStats,
   plain = plain,
   resolved = resolved,

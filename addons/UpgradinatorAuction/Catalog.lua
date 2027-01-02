@@ -4,7 +4,6 @@ local CELL = "([^|]*)|"
 local ROW_ID = "^(%d+)|"
 
 local catalog = {}
-local rowsById = nil
 
 addon.catalog = catalog
 
@@ -15,8 +14,10 @@ local function cellValue(packed, field, text)
   if packed.shared[field] then
     return packed.shared[field][tonumber(text)]
   end
-  if field == "name" then
-    return text
+  for _, textField in ipairs(packed.texts) do
+    if field == textField then
+      return text
+    end
   end
   return tonumber(text)
 end
@@ -46,16 +47,6 @@ local function unpacked(packed)
   return entries
 end
 
-local function itemRows()
-  if rowsById == nil then
-    rowsById = {}
-    for _, row in ipairs(addon.packed.FOREVER_ITEMS.rows) do
-      rowsById[tonumber(string.match(row, ROW_ID))] = row
-    end
-  end
-  return rowsById
-end
-
 function catalog.load()
   for name, packed in pairs(addon.packed) do
     if name ~= "FOREVER_ITEMS" and addon.ruleData[name] == nil then
@@ -73,8 +64,8 @@ function catalog.itemIds()
       itemIds[#itemIds + 1] = itemId
     end
   end
-  for itemId in pairs(itemRows()) do
-    add(itemId)
+  for _, row in ipairs(addon.packed.FOREVER_ITEMS.rows) do
+    add(tonumber(string.match(row, ROW_ID)))
   end
   for itemId in pairs(addon.ruleData.FOREVER_CRAFTING_ITEMS) do
     add(itemId)

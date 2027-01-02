@@ -2,6 +2,7 @@ local tools = UpgradinatorProbeTools
 local called = tools.called
 local flat = tools.flat
 local isSecret = tools.isSecret
+local linesOf = tools.linesOf
 local plain = tools.plain
 local resolved = tools.resolved
 local safely = tools.safely
@@ -27,7 +28,6 @@ local LOAD_ITEMS_LIMIT = 300
 local LOAD_READ_DELAYS = { 1, 3, 5 }
 local SUFFIX_SAMPLES = 8
 local PLAIN_SAMPLES = 4
-local TOOLTIP_LINES_LIMIT = 30
 local WEAPON_CLASS = 2
 local ARMOR_CLASS = 4
 local MISCELLANEOUS = 0
@@ -100,20 +100,6 @@ end
 
 local function isRefused(value)
   return not isSecret(value) and not value
-end
-
-local function linesOf(data)
-  local lines = {}
-  if type(data) ~= "table" or type(data.lines) ~= "table" then
-    return lines
-  end
-  for index, line in ipairs(data.lines) do
-    if index > TOOLTIP_LINES_LIMIT then
-      break
-    end
-    lines[index] = { left = plain(line.leftText) or false, right = plain(line.rightText) or false }
-  end
-  return lines
 end
 
 local function unitFacts(unit)

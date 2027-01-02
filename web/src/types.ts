@@ -487,6 +487,15 @@ export interface EnchantItem {
   skill?: [string, number];
 }
 
+export interface CraftingItemData {
+  name: string;
+  quality: string;
+  icon: number | null;
+  vendorPrice?: number;
+  bindOnPickup?: boolean;
+  teachesRank?: [number, number];
+}
+
 export interface EnchantData {
   effects: Record<string, EnchantEffect>;
   recipes: Record<string, [number, number]>;

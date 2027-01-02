@@ -246,7 +246,7 @@ local function addSpecs(choices)
   local specs = rules:talentSpecsOf(selected.snapshot)
   for _, spec in ipairs(specs) do
     if #specs > 1 then
-      choices[#choices + 1] = { label = rules:specLabel(spec), field = "spec", value = spec, isChosen = rules:chosenTalentSpec(selected.character, selected.snapshot) == spec }
+      choices[#choices + 1] = { label = rules:specLabel(rules:inFeralForm(selected.character, spec)), field = "spec", value = spec, isChosen = rules:chosenTalentSpec(selected.character, selected.snapshot) == spec }
     end
   end
   if rules:hasFeralSpec(selected.snapshot) then
@@ -357,7 +357,6 @@ local function addOtherEnchanters()
     end
   end
   box:SetScript("OnClick", toggled)
-  window.otherEnchanters = box
 end
 
 local function addList()

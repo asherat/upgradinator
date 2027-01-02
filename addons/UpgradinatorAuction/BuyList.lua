@@ -21,7 +21,8 @@ local function readVendors()
 end
 
 function buyList.load()
-  local held = addon.characters.itemIds()
+  local saved, inventory = addon.characters.saved()
+  local held = addon.characters.itemIds(saved, inventory)
   addon.catalog.load()
   local known = readPrices()
   local function isWanted(itemId)
@@ -29,8 +30,7 @@ function buyList.load()
   end
   addon.catalog.useItems(isWanted)
   addon.rules:forgetAllEntries()
-  local players, inventory = addon.characters.read()
-  return { players = players, folder = { tsm = known, inventory = inventory, questie = readVendors() } }
+  return { players = addon.characters.players(saved), folder = { tsm = known, inventory = inventory, questie = readVendors() } }
 end
 
 function buyList.options(loaded, player, usesOtherEnchanters)
@@ -130,9 +130,7 @@ local function gainText(player, options)
   if candidate.gain <= 0 then
     return "", candidate.gain .. " " .. unit
   end
-  local weights = rules:characterWeights(player.character, player.snapshot)
-  local baseline = rules:shareBaseline(options.slotDefinition, player.snapshot, rules:isTwoHanded(candidate.item), weights)
-  local share = math.floor(rules:slotShare(candidate.gain, baseline) * 100 + 0.5)
+  local share = math.floor(rules:gainShare(candidate, player.character, player.snapshot, options.slotDefinition) + 0.5)
   return "+" .. share .. "%", "+" .. candidate.gain .. " " .. unit
 end
 

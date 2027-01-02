@@ -1,4 +1,4 @@
-import { runPublicScript } from "./helpers/globals.ts";
+import { loadGearData } from "./helpers/gear-data.ts";
 import { resetPlanner } from "./helpers/realm.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -7,7 +7,6 @@ import type { LuaEngine } from "wasmoon";
 import { luaText } from "../tools/lua-text.ts";
 import { gearRules } from "../tools/rules-to-lua.ts";
 import { plannedBuys } from "../web/src/buy-and-enchant.ts";
-import { itemsInGame } from "../web/src/item-catalog.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import type { ItemPrice } from "../web/src/price-source.ts";
 import { canUseItem, characterWeights, itemScore, slotsForItem } from "../web/src/scoring.ts";
@@ -18,8 +17,6 @@ interface Player {
   snapshot: Snapshot;
 }
 
-const DATA_SCRIPTS = ["items", "item-scan", "later-items", "item-effects", "item-limits", "enchants", "recipes", "crafting-items", "recipe-levels", "quests", "training-costs", "favor-items", "vendor-stock", "vendor-reputations"];
-const WINDOW_NAMES = ["GAME_RULES", "ZONE_GUIDE", "FOREVER_DUNGEONS", "FOREVER_RACE_BITS", "FOREVER_ITEMS", "FOREVER_ITEM_SCAN", "FOREVER_LATER_ITEMS", "FOREVER_ITEM_EFFECTS", "FOREVER_ITEM_LIMITS", "FOREVER_ENCHANTS", "FOREVER_RECIPES", "FOREVER_CRAFTING_ITEMS", "FOREVER_RECIPE_LEVELS", "FOREVER_RECIPE_NAMES", "FOREVER_TRAINING_COSTS", "FOREVER_FAVOR_ITEMS", "FOREVER_VENDOR_LIMITS", "FOREVER_VENDOR_REPUTATIONS", "FOREVER_ELITE_QUEST_IDS"];
 const ITEMS_KEPT_ONE_IN = 8;
 const LEVELS = [14, 47];
 const SCORED_ITEMS = 150;
@@ -199,21 +196,20 @@ async function fromLua(expression: string): Promise<string> {
 }
 
 function keepSomeItems(): void {
-  window.FOREVER_ITEMS = itemsInGame(window.FOREVER_ITEMS, window.FOREVER_ITEM_SCAN, window.FOREVER_LATER_ITEMS).filter(function isKept(item) {
+  window.FOREVER_ITEMS = window.FOREVER_ITEMS.filter(function isKept(item) {
     return item.id % ITEMS_KEPT_ONE_IN === 0;
   });
 }
 
 before(async function translateAndLoad() {
   resetPlanner();
-  for (const name of DATA_SCRIPTS) {
-    runPublicScript("data/" + name + ".js");
-  }
+  loadGearData();
   keepSomeItems();
   folder = madeUpPrices();
+  const rules = gearRules();
   lua = await new LuaFactory().createEngine();
-  await lua.doString("addon = {}\nlocal function load(...)\n" + gearRules().lua + "\nend\nload('Upgradinator', addon)");
-  for (const name of WINDOW_NAMES) {
+  await lua.doString("addon = {}\nlocal function load(...)\n" + rules.lua + "\nend\nload('Upgradinator', addon)");
+  for (const name of rules.reads.get("Window")!) {
     const value = (window as unknown as Record<string, unknown>)[name];
     assert.notEqual(value, undefined, name + " isn't loaded");
     await lua.doString("addon.ruleData." + name + " = " + luaText(value));

@@ -1,6 +1,6 @@
 import "../legacy.ts";
 import { dungeonOfSource, pathPlace, routeLegs } from "../route.ts";
-import { activeSpec, characterWeights, countedEffects, effectValue, isPercentStat, isTwoHanded, mainHandSwing, replacedItems, shareBaseline, slotShare, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
+import { activeSpec, characterWeights, countedEffects, effectValue, gainShare, isPercentStat, mainHandSwing, replacedItems, specPreset, untrainedWeaponSkill, weaponDamageWeight } from "../scoring.ts";
 import type { WornItem } from "../scoring.ts";
 import { isLevelEstimated, itemUsableLevel } from "../item-levels.ts";
 import { meetsReputation, reputationNeedText, reputationRequirementText, unmetLearningReputation } from "../reputations.ts";
@@ -309,16 +309,15 @@ export interface GainView {
   className: string;
 }
 
-function gainShare(candidate: Candidate, character: Character, slotDefinition: SlotDefinition): number {
-  const snapshot = snapshotOf(character) as Snapshot;
-  const baseline = shareBaseline(slotDefinition, snapshot, isTwoHanded(candidate.item), characterWeights(character, snapshot));
-  return slotShare(candidate.gain, baseline) * 100;
+function shareText(candidate: Candidate, character: Character, slotDefinition: SlotDefinition, lowest: number): string {
+  const share = gainShare(candidate, character, snapshotOf(character) as Snapshot, slotDefinition);
+  return "+" + Math.max(lowest, Math.round(share)) + "%";
 }
 
 export function gainView(candidate: Candidate, character: Character, slotDefinition: SlotDefinition): GainView {
   const unit = specPreset(activeSpec(character, snapshotOf(character) as Snapshot)).unit;
   if (candidate.gain > 0) {
-    return { share: "+" + Math.round(gainShare(candidate, character, slotDefinition)) + "%", amount: "+" + candidate.gain + " " + unit, className: "upgrade-gain gain-positive" };
+    return { share: shareText(candidate, character, slotDefinition, 0), amount: "+" + candidate.gain + " " + unit, className: "upgrade-gain gain-positive" };
   }
   if (candidate.gain < 0) {
     return { share: "", amount: candidate.gain + " " + unit, className: "upgrade-gain gain-negative" };
@@ -330,7 +329,7 @@ export function slotGainBadge(candidate: Candidate, character: Character, slotDe
   if (candidate.gain <= 0) {
     return "";
   }
-  return "+" + Math.max(1, Math.round(gainShare(candidate, character, slotDefinition))) + "%";
+  return shareText(candidate, character, slotDefinition, 1);
 }
 
 function questLogBadge(candidate: Candidate): { className: string; text: string } | null {
