@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import "../legacy.ts";
 import { buysForAnySpec } from "../buy-hidden.ts";
+import { sourceStatus } from "../folder-data.ts";
 import { itemById, itemName } from "../item-catalog.ts";
 import type { Character, Item, Snapshot } from "../types.ts";
 import { dungeonsWithUpgrades, upgradesForAnySpec } from "../upgrades.ts";
@@ -133,8 +134,19 @@ function hiddenItems(character: Character): Item[] {
   return items;
 }
 
+function areOnlyPricesUnread(): boolean {
+  return ["found", "missing"].indexOf(sourceStatus("tsm")) === -1;
+}
+
+function itemIdOf(item: Item): number {
+  return item.id;
+}
+
 function hiddenStillListed(character: Character, snapshot: Snapshot): Set<number> {
   const items = hiddenItems(character);
+  if (areOnlyPricesUnread()) {
+    return new Set(items.map(itemIdOf));
+  }
   const lookaheadLevels = Number(state.settings.lookaheadLevels);
   return new Set([...upgradesForAnySpec(items, character, snapshot, lookaheadLevels, state), ...buysForAnySpec(items, character, snapshot, state)]);
 }

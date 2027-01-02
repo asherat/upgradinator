@@ -436,7 +436,7 @@ export function gearPlanView(): GearPlanView | null {
 }
 
 export function pruneGearPlan(character: Character, snapshot: Snapshot): string[] {
-  const removedNames = prunePlans(character, snapshot, state, state.settings.usesOtherEnchanters);
+  const removedNames = prunePlans(character, snapshot, state, Number(state.settings.lookaheadLevels), state.settings.usesOtherEnchanters);
   saveSettings();
   return removedNames;
 }

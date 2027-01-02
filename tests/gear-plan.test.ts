@@ -680,7 +680,7 @@ test("the plan adds up what its picks cost to buy, and gives the character's gol
   assert.equal(planCost([{ key: "zone", title: "Tanaris", entries: [entryPricedAt(null)] }], snapshotWithMoney(1)), null);
 });
 
-test("behind a worn two-hander, Refresh keeps a one-hander and off hand pair while together they beat it, and drops a lone off hand", function keepsWeaponPair() {
+test("behind a worn two-hander, Refresh keeps a one-hander and off hand pair while together they beat it, and drops one left alone when the list has no partner for it", function keepsWeaponPair() {
   const sword = sampleItem({ id: 310, name: "Plain Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", stats: { STAMINA: 12 } });
   const shield = sampleItem({ id: 311, name: "Plain Shield", slot: "SHIELD", itemSubclass: "Shield", stats: { STAMINA: 15 } });
   const { character, snapshot } = resetPlanner([sword, shield]);
@@ -694,6 +694,39 @@ test("behind a worn two-hander, Refresh keeps a one-hander and off hand pair whi
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Sword"]);
   togglePick("OFF_HAND", shield);
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Shield"]);
+});
+
+test("behind a worn two-hander, Refresh keeps a lone one-hander or off hand while the list still suggests its partner", function keepsLonePairPart() {
+  const sword = sampleItem({ id: 310, name: "Plain Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", stats: { STAMINA: 12 }, sources: [{ type: "quest", questId: 310, quest: "A Sword", zone: "Tanaris" }] });
+  const shield = sampleItem({ id: 311, name: "Plain Shield", slot: "SHIELD", itemSubclass: "Shield", stats: { STAMINA: 15 }, sources: [{ type: "quest", questId: 311, quest: "A Shield", zone: "Tanaris" }] });
+  const { character, snapshot } = resetPlanner([sword, shield]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-protection"];
+  snapshot.equipment.MAIN_HAND = sampleItem({ id: 312, name: "Worn Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 20 } });
+  togglePick("MAIN_HAND", sword);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  removePick("MAIN_HAND", sword);
+  togglePick("OFF_HAND", shield);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  snapshot.equipment.MAIN_HAND = sampleItem({ id: 313, name: "Better Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 30 } });
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Shield"]);
+});
+
+test("of two planned copies, wearing one drops only the pick for that hand", function countsWornCopiesOnce() {
+  const dagger = sampleItem({ id: 320, name: "Twin Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", stats: { AGILITY: 12 } });
+  const { character, snapshot } = resetPlanner([dagger]);
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  togglePick("MAIN_HAND", dagger);
+  togglePick("OFF_HAND", dagger);
+  snapshot.equipment.OFF_HAND = dagger;
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"]);
+  assert.deepEqual(Object.keys((character.plans || {})["rogue-combat"]), ["MAIN_HAND"]);
+  snapshot.equipment.MAIN_HAND = dagger;
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"]);
+  togglePick("MAIN_HAND", dagger);
+  snapshot.equipment = { OFF_HAND: dagger };
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"], "one planned copy worn in the other hand is done");
 });
 
 test("a quest pick whose quest asks for items you buy adds their price to the plan's cost, so the red coin counts it", function addsQuestMaterialsToPlanCost() {
@@ -1383,8 +1416,8 @@ test("after a respec, the old spec's plan keeps the picks its talents made bette
   const { character, snapshot, state } = resetPlanner([wornBoots, cleverBoots]);
   Object.assign(snapshot, { className: "Shaman", level: 50, equipment: { FEET: wornBoots }, talentSpecs: ["shaman-elemental"], talentPoints: [{ Elemental: 41 }] });
   character.plans = { "shaman-enhancement": { FEET: [{ itemId: 962 }] } };
-  assert.deepEqual(prunePlans(character, snapshot, state, true), []);
+  assert.deepEqual(prunePlans(character, snapshot, state, 3, true), []);
   assert.deepEqual(character.plans["shaman-enhancement"], { FEET: [{ itemId: 962 }] });
   Object.assign(snapshot, { talentSpecs: ["shaman-enhancement"], talentPoints: [{ Enhancement: 5 }] });
-  assert.deepEqual(prunePlans(character, snapshot, state, true), [cleverBoots.name]);
+  assert.deepEqual(prunePlans(character, snapshot, state, 3, true), [cleverBoots.name]);
 });

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resetPlanner } from "./helpers/realm.ts";
-import { questieDetails, questieItem, sampleItem } from "./helpers/fixtures.ts";
+import { questieDetails, questieItem, sampleItem, tsmPrices } from "./helpers/fixtures.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
 import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
@@ -129,6 +129,20 @@ test("Refresh drops hidden items that are no longer upgrades or no longer exist,
   assert.deepEqual(removed, { items: ["Swift Boots", "item 999"], dungeons: [] });
   assert.deepEqual(character.hiddenItemIds, [100]);
   assert.deepEqual(savedCharacterField("hiddenItemIds"), [100]);
+});
+
+test("hidden items stay hidden while TSM's prices can't be read, and are judged again once they can", function keepsHiddenWithoutPrices() {
+  const boots = sampleItem({ id: 101, name: "Swift Boots", slot: "FEET", stats: { AGILITY: 15 } });
+  const { character, snapshot, state: planner } = resetPlanner([boots], { hiddenItemIds: [101, 999] });
+  planner.tsm = tsmPrices({ isEmpty: true });
+  assert.deepEqual(pruneNotInterested(character, snapshot), { items: ["item 999"], dungeons: [] });
+  planner.tsm = null;
+  planner.folderErrors = { tsm: "can't be read" };
+  assert.deepEqual(pruneNotInterested(character, snapshot).items, []);
+  planner.folderErrors = {};
+  planner.tsm = tsmPrices({ scope: "Horde" });
+  snapshot.equipment.FEET = sampleItem({ id: 102, name: "Better Boots", slot: "FEET", stats: { AGILITY: 20 } });
+  assert.deepEqual(pruneNotInterested(character, snapshot).items, ["Swift Boots"]);
 });
 
 test("without Questie, a small upgrade that may drop on the path stays hidden, and one too small for the path doesn't", function keepsSmallUpgradesWithoutQuestie() {
