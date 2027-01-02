@@ -350,11 +350,42 @@ export function slotSearch(slotDefinition: SlotDefinition, snapshot: Snapshot, c
   return slotSearchIn(pathContext(snapshot, character, folder), slotDefinition, lookaheadLevels, NO_WEAPON_PARTNERS, specScale(character, snapshot, specKey));
 }
 
+function suffixNameOf(item: Item): string {
+  return item.suffix?.name || "";
+}
+
+function wornCopies(search: SlotSearch, item: Item): Item[] {
+  return Object.values(search.snapshot.equipment).filter(function isThisItem(worn): worn is Item {
+    return worn !== undefined && worn.id === item.id;
+  });
+}
+
+function hasSpareWithOtherSuffix(search: SlotSearch, item: Item): boolean {
+  if (ownedItems(item, search.snapshot, search.character, search.folder).length === 0) {
+    return false;
+  }
+  return !wornCopies(search, item).map(suffixNameOf).includes(suffixNameOf(searchVariant(search, item)));
+}
+
+function isSecondForOffHand(search: SlotSearch, item: Item): boolean {
+  return search.slotDefinition.key === "OFF_HAND" && search.snapshot.equipment.OFF_HAND?.id !== item.id;
+}
+
+function isAlreadyWorn(search: SlotSearch, item: Item): boolean {
+  if (!search.equippedIds.has(item.id)) {
+    return false;
+  }
+  if (isSecondForOffHand(search, item)) {
+    return isWornOnce(item);
+  }
+  return !hasSpareWithOtherSuffix(search, item);
+}
+
 export function wearRejection(search: SlotSearch, item: Item): Rejection | null {
   if (search.itemTypes.indexOf(item.slot) === -1) {
     return "other-slot";
   }
-  if (search.equippedIds.has(item.id)) {
+  if (isAlreadyWorn(search, item)) {
     return "worn";
   }
   if (isLimitWorn(item, search.slotDefinition, search.snapshot)) {
@@ -1041,13 +1072,19 @@ function isOneHanded(candidate: Candidate): boolean {
   return !isTwoHanded(candidate.item);
 }
 
+function withoutWornMainHand(offHands: Candidate[], snapshot: Snapshot): Candidate[] {
+  return offHands.filter(function isOtherWeapon(offHand) {
+    return offHand.item.id !== snapshot.equipment.MAIN_HAND?.id;
+  });
+}
+
 function weaponOptions(ranking: RankingRun, slots: WeaponSlots, mainCandidates: Candidate[]): WeaponOptions {
   const blocked = emptyBlockList();
   const main = optionsAmong(slots.mainHand, mainCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder);
   let offCandidates = slots.offCandidates;
   if (main !== null) {
     blockMainHandPicks(main, ranking.snapshot, ranking.character, blocked, ranking.folder);
-    offCandidates = offHandsBeside(picksOf(main), offCandidates, slots.offSearch);
+    offCandidates = offHandsBeside(picksOf(main), withoutWornMainHand(offCandidates, ranking.snapshot), slots.offSearch);
   }
   return { main: main, off: optionsAmong(slots.offHand, offCandidates, ranking.snapshot, ranking.character, blocked, ranking.folder) };
 }

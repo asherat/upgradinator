@@ -350,6 +350,47 @@ test("a weapon goes in the off hand only from the level the class learns to dual
   assert.deepEqual(offHandsAt("Shaman", "shaman-enhancement", 60), [], "shamans never learn it");
 });
 
+test("a second copy of the worn main hand is suggested for the off hand, unless only one can be worn or the main hand gets better", function suggestsSecondCopy() {
+  const dagger = sampleItem({ id: 73, name: "Good Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40, speed: 2 }, sources: [{ type: "drop", npcId: 73, npc: "Dagger Boss", zone: "Tanaris" }] });
+  const better = sampleItem({ id: 74, name: "Better Dagger", slot: "WEAPONMAINHAND", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 60, speed: 2 }, sources: [questSource(974, "Dagger Quest", "Tanaris")] });
+  const weak = sampleItem({ id: 75, name: "Weak Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 10, speed: 2 } });
+  function offHandBeside(items: Item[], offHand: Item): string | undefined {
+    const { character, snapshot, state } = resetPlanner(items, { playstyle: "questing" });
+    snapshot.className = "Rogue";
+    snapshot.talentSpecs = ["rogue-combat"];
+    snapshot.equipment = { MAIN_HAND: dagger, OFF_HAND: offHand };
+    return rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot.OFF_HAND?.best.item.name;
+  }
+  assert.equal(offHandBeside([dagger, weak], weak), "Good Dagger");
+  assert.equal(offHandBeside([dagger, weak], dagger), undefined, "both hands have it");
+  assert.equal(offHandBeside([dagger, weak, better], weak), undefined, "the one you take off moves over");
+  const limits = window.FOREVER_ITEM_LIMITS;
+  window.FOREVER_ITEM_LIMITS = { categories: {}, unique: [73] };
+  assert.equal(offHandBeside([dagger, weak], weak), undefined, "only one can be worn");
+  window.FOREVER_ITEM_LIMITS = limits;
+});
+
+test("a worn item with a better random suffix in your bags is suggested, one to buy or with the same suffix isn't", function suggestsBetterSpare() {
+  const tiger = { bonusId: 901, name: "of the Tiger", stats: { AGILITY: 20 } };
+  const owl = { bonusId: 902, name: "of the Owl", stats: { INTELLECT: 20 } };
+  const helmet = sampleItem({ id: 76, name: "Plain Helmet", randomSuffixes: [tiger, owl] });
+  const { character, snapshot, state } = resetPlanner([helmet], { playstyle: "questing" });
+  snapshot.faction = "Horde";
+  function holdInBags(bonusId: number): void {
+    state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 76: 1 }, gearCopies: { bags: { 76: [{ bonusIds: [bonusId], enchantId: 0 }] } } })]);
+  }
+  function ranked(): string[] {
+    return rankedCandidatesForSlot(slotOf("HEAD"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName);
+  }
+  state.tsm = tsmPrices({ prices: { 76: auction(100) } });
+  snapshot.equipment.HEAD = itemWithSuffix(helmet, owl);
+  assert.deepEqual(ranked(), [], "one to buy");
+  holdInBags(tiger.bonusId);
+  assert.deepEqual(ranked(), ["Plain Helmet of the Tiger"]);
+  holdInBags(owl.bonusId);
+  assert.deepEqual(ranked(), [], "the same suffix");
+});
+
 test("rogues use one-handed axes, and no two-handed ones", function roguesUseAxes() {
   const { snapshot, state } = resetPlanner();
   snapshot.className = "Rogue";

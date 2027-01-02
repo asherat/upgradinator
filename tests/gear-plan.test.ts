@@ -724,9 +724,22 @@ test("of two planned copies, wearing one drops only the pick for that hand", fun
   assert.deepEqual(Object.keys((character.plans || {})["rogue-combat"]), ["MAIN_HAND"]);
   snapshot.equipment.MAIN_HAND = dagger;
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"]);
+  snapshot.equipment = {};
   togglePick("MAIN_HAND", dagger);
   snapshot.equipment = { OFF_HAND: dagger };
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"], "one planned copy worn in the other hand is done");
+});
+
+test("a second copy picked for the off hand stays until the off hand has it", function keepsSecondCopy() {
+  const dagger = sampleItem({ id: 320, name: "Twin Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", stats: { AGILITY: 12 } });
+  const { character, snapshot } = resetPlanner([dagger]);
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  snapshot.equipment.MAIN_HAND = dagger;
+  togglePick("OFF_HAND", dagger);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  snapshot.equipment.OFF_HAND = dagger;
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"]);
 });
 
 test("a quest pick whose quest asks for items you buy adds their price to the plan's cost, so the red coin counts it", function addsQuestMaterialsToPlanCost() {

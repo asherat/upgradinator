@@ -2,7 +2,7 @@ import "./legacy.ts";
 import { isLimitWorn } from "./item-limits.ts";
 import { HANDS, settledPicks } from "./plan-copies.ts";
 import type { PlanOwner, SettledPick } from "./plan-copies.ts";
-import { addPick, holdsPick, isSamePick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
+import { addPick, holdsPick, isWornAs, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
 import type { PlannedPick, SpecPlans } from "./plan-picks.ts";
 import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
@@ -59,8 +59,8 @@ interface PruneContext extends PlanOwner {
 function wornPicksOf(picks: PlannedPick[], snapshot: Snapshot): Set<PlanPick> {
   const worn = new Set<PlanPick>();
   for (const [slotKey, item] of Object.entries(snapshot.equipment)) {
-    const ofItem = picks.filter(function isThisItem({ pick }) {
-      return item !== undefined && !worn.has(pick) && pick.itemId === item.id && (!pick.suffixName || isSamePick(pick, item));
+    const ofItem = picks.filter(function isThisItem({ pick, slotDefinition }) {
+      return item !== undefined && !worn.has(pick) && isWornAs(pick, item) && (!pick.secondCopy || slotDefinition.key === slotKey);
     });
     const planned = ofItem.find(function isInThisSlot(other) {
       return other.slotDefinition.key === slotKey;

@@ -42,6 +42,9 @@ function withoutBadValues(pick: Record<string, unknown>): Record<string, unknown
   if (pick.toBuy !== undefined && pick.toBuy !== true) {
     delete pick.toBuy;
   }
+  if (pick.secondCopy !== undefined && pick.secondCopy !== true) {
+    delete pick.secondCopy;
+  }
   return pick;
 }
 
