@@ -9,7 +9,8 @@ import { dropPricesOfAnotherScope } from "../web/src/ui/folder-actions.ts";
 import { useFolderScope } from "../web/src/folder-data.ts";
 import { WOW_FOLDER } from "../web/src/wow-folder.ts";
 import { tsmPrices } from "./helpers/fixtures.ts";
-import { addonInventory, charactersFromSaves, rememberAddonCharacters } from "../web/src/addon.ts";
+import { addonInventory, rememberAddonCharacters } from "../web/src/addon.ts";
+import { charactersFromSaves } from "../web/src/addon-save.ts";
 
 test("settings another tab saved are taken over and the page redraws, keeping this tab's character", function takesOtherTabSettings() {
   resetPlanner();

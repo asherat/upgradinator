@@ -4,15 +4,16 @@ import { characterSpecs, specLabel } from "../scoring.ts";
 import { validatedSettings } from "../settings.ts";
 import { sourceStatus } from "../folder-data.ts";
 import type { DataSource, SourceStatus } from "../folder-data.ts";
-import { addonCharacterFor, addonSnapshot, shownAddonCharacters } from "../addon.ts";
-import type { AddonCharacter } from "../addon.ts";
+import { addonCharacterFor, shownAddonCharacters } from "../addon.ts";
+import { addonSnapshot } from "../addon-save.ts";
+import type { AddonCharacter } from "../addon-save.ts";
 import { adoptSettings, findCharacter, listedCharacters, saveSettings, setStatus, snapshotOf, state } from "../state.ts";
 import type { FolderSource } from "../state.ts";
 import type { Character, Settings, Snapshot } from "../types.ts";
 import { shortDateTime } from "../dates.ts";
 import { redrawPage } from "./page-redraw.ts";
 import { followCharacterChange } from "./folder-actions.ts";
-import { auctionHouseName } from "./missing-data.ts";
+import { auctionHouseName, EMPTY_PRICE_FILE_ADVICE } from "./missing-data.ts";
 import { FOLDER_REFUSALS, isWrongFolder } from "./folder-picker.ts";
 
 const SETTINGS_TABS = [
@@ -239,6 +240,9 @@ function tsmStatusText(status: SourceStatus): string {
   }
   if (status === "unreadable") {
     return "TSM prices: couldn't read them (" + readErrorOf("tsm") + ").";
+  }
+  if (status === "empty") {
+    return "TSM prices: the price file is empty. " + EMPTY_PRICE_FILE_ADVICE + ".";
   }
   if (status === "no-scope") {
     return "TSM prices: none for " + auctionHouseName() + " yet. Add it in the TSM desktop app and let it sync.";

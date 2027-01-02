@@ -4,7 +4,7 @@ import { armorTrainingLevel, armorTypeOf, isAccessory, levelWorn } from "./item-
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import { hasSkill } from "./quest-access.ts";
 import { itemFaction } from "./sources.ts";
-import type { AttackSpeed, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, SpecPreset, Stats, TalentGroup, TalentHit, TalentPlace, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
+import type { AttackSpeed, Candidate, Character, CountedEffect, EffectValue, FolderData, Item, Swing, Proficiencies, RandomSuffix, SlotDefinition, Snapshot, SpecPreset, Stats, TalentGroup, TalentHit, TalentPlace, TalentSpecializations, TalentTreePoints, WeaponSkill, Weights } from "./types.ts";
 
 interface SpecGroup {
   specKey: string;
@@ -433,8 +433,10 @@ export function countedEffects(item: Item): Record<string, CountedEffect> {
 const SECONDS_PER_MINUTE = 60;
 const MANA_REGENERATION_SECONDS = 5;
 
+const DECIMAL_ERROR = 0.000001;
+
 export function oneDecimal(value: number): number {
-  return Math.round(value * 10) / 10;
+  return Math.round(value * 10 + DECIMAL_ERROR) / 10;
 }
 
 function weaponSwing(item: Item | null | undefined): Swing {
@@ -838,8 +840,6 @@ export function slotDefinitionByKey(slotKey: string): SlotDefinition | null {
 
 const WORTHWHILE_SLOT_SHARE = 0.05;
 const FREE_ON_PATH_SLOT_SHARE = 0.025;
-const DECIMAL_ERROR = 0.000001;
-
 export function slotShare(gain: number, baseline: number): number {
   if (baseline <= 0) {
     return 1;
@@ -918,6 +918,11 @@ export function shareBaseline(slotDefinition: SlotDefinition, snapshot: Snapshot
     return itemScore(snapshot.equipment.MAIN_HAND, weights, "MAIN_HAND");
   }
   return slotBaseline(slotDefinition, snapshot, twoHanded, weights);
+}
+
+export function gainShare(candidate: Candidate, character: Character, snapshot: Snapshot, slotDefinition: SlotDefinition): number {
+  const baseline = shareBaseline(slotDefinition, snapshot, isTwoHanded(candidate.item), characterWeights(character, snapshot));
+  return slotShare(candidate.gain, baseline) * 100;
 }
 
 export function slotsForItem(item: Item, snapshot: Snapshot): SlotDefinition[] {

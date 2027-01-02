@@ -1,5 +1,5 @@
 import { reactive, shallowRef } from "vue";
-import type { AddonCharacter } from "./addon.ts";
+import type { AddonCharacter } from "./addon-save.ts";
 import type { Inventory } from "./crafting-plan.ts";
 import type { QuestieDetails } from "./questie.ts";
 import { renameSplitDungeons } from "./route.ts";

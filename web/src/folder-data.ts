@@ -1,5 +1,6 @@
 import "./legacy.ts";
-import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, readAddonSaves, rememberAddonCharacters, shownAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import { ADDON_FOLDER, ADDON_SAVED_VARIABLES_FILE, addonInventory, applyAddonCharacters, installedAddonVersion, rememberAddonCharacters, shownAddonCharacters, withEarlierCharacters } from "./addon.ts";
+import { readAddonSaves } from "./addon-save.ts";
 import { buildQuestieDetails, parseDungeonEntrances, QUESTIE_FILES, withDungeonAreas } from "./questie.ts";
 import { state } from "./state.ts";
 import type { AddonFiles, AuctionPrices, PriceSource } from "./price-source.ts";
@@ -197,7 +198,7 @@ async function readFolderSource(source: FolderSource, reader: FolderReader, plac
 
 export type DataSource = "addon" | "inventory" | "questie" | "tsm";
 
-export type SourceStatus = "found" | "missing" | "unreadable" | "no-scope";
+export type SourceStatus = "found" | "missing" | "unreadable" | "empty" | "no-scope";
 
 function hasData(source: DataSource): boolean {
   if (source === "addon") {
@@ -219,11 +220,21 @@ function failedToRead(source: DataSource): boolean {
   return state.folderErrors[source] !== undefined;
 }
 
+function pricesStatus(prices: AuctionPrices): SourceStatus {
+  if (prices.isEmpty) {
+    return "empty";
+  }
+  if (prices.scope === null) {
+    return "no-scope";
+  }
+  return "found";
+}
+
 export function sourceStatus(source: DataSource): SourceStatus {
+  if (source === "tsm" && state.tsm !== null) {
+    return pricesStatus(state.tsm);
+  }
   if (hasData(source)) {
-    if (source === "tsm" && state.tsm !== null && state.tsm.scope === null) {
-      return "no-scope";
-    }
     return "found";
   }
   if (failedToRead(source)) {

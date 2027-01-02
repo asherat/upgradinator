@@ -4,6 +4,8 @@ import { wowClient } from "./helpers/wow.ts";
 import type { WowClient } from "./helpers/wow.ts";
 
 const PROBE = "addons/UpgradinatorProbe/UpgradinatorProbe.lua";
+const UPGRADE_CHECKS = "addons/UpgradinatorProbe/UpgradeChecks.lua";
+const CHECKS = "UpgradinatorProbeDB.upgradeChecks";
 const SAVED = "UpgradinatorProbeDB.characters[\"Testa Hero\"]";
 
 async function loggedInProbe(setup: string): Promise<WowClient> {
@@ -14,9 +16,50 @@ async function loggedInProbe(setup: string): Promise<WowClient> {
   return wow;
 }
 
+const OTHER_PLAYER = [
+  "menuEntries = {}; menuHandlers = {}; Menu = {}",
+  "function Menu.ModifyMenu(tag, handler) menuHandlers[tag] = handler end",
+  "rootMenu = {}; function rootMenu:CreateButton(label, onClick) menuEntries[#menuEntries + 1] = { label = label, onClick = onClick } end",
+  "canInspect = true; function CanInspect() return canInspect end",
+  "function UnitIsPlayer() return true end; function UnitInParty() return false end; function CheckInteractDistance() return true end; function InCombatLockdown() return false end",
+  "inspectRequests = 0; function NotifyInspect() inspectRequests = inspectRequests + 1 end",
+  "function C_Item.GetItemStats(link) return { ITEM_MOD_STAMINA_SHORT = #link } end",
+  "player.links[5] = \"item:10::\"; player.links[19] = \"item:11::\"",
+  "Constants = { TraitConsts = { INSPECT_TRAIT_CONFIG_ID = -1 } }",
+  "C_Traits = {}; function C_Traits.GetConfigInfo(configId) return { treeIDs = { 7 } } end",
+  "function C_Traits.GetTreeNodes() return { 1, 2 } end; function C_Traits.GetTreeCurrencyInfo() return {} end",
+  "function C_Traits.GetNodeInfo(_, nodeId) return { ranksPurchased = nodeId, posX = 2000 + 7000 * (nodeId - 1), entryIDs = {} } end"
+].join("\n");
+
+const AUCTION_HOUSE = [
+  "function debugprofilestop() return 0 end",
+  "Enum.AuctionHouseFilter = { UncommonQuality = 6 }; Enum.AuctionHouseSortOrder = { Buyout = 4 }",
+  "function C_Item.GetItemInfoInstant(itemId) return itemId, \"Armor\", \"Mail\", \"INVTYPE_CHEST\", 1, 4, 3 end",
+  "function C_Item.GetItemStats(link) return { ITEM_MOD_STAMINA_SHORT = #link } end",
+  "function C_Item.RequestLoadItemDataByID() end",
+  "C_AuctionHouse = {}; browseQueries = {}; morePages = 0; isFull = false; isReady = true",
+  "function C_AuctionHouse.IsThrottledMessageSystemReady() return isReady end",
+  "function C_AuctionHouse.HasFullBrowseResults() return isFull end",
+  "function C_AuctionHouse.SendBrowseQuery(query) browseQueries[#browseQueries + 1] = query; isFull = false; C_Timer.After(0.2, function() fireEvent(\"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED\") end) end",
+  "function C_AuctionHouse.RequestMoreBrowseResults() morePages = morePages + 1; C_Timer.After(0.2, function() isFull = true; fireEvent(\"AUCTION_HOUSE_BROWSE_RESULTS_ADDED\") end) end",
+  "function C_AuctionHouse.GetBrowseResults() return { { itemKey = { itemID = 20, itemSuffix = 14300, itemLevel = 15 }, minPrice = 500 }, { itemKey = { itemID = 21, itemSuffix = 0, itemLevel = 16 }, minPrice = 900 } } end",
+  "function C_AuctionHouse.GetItemKeyInfo(key) return { itemName = \"Item \" .. key.itemID } end",
+  "function C_AuctionHouse.SendSearchQuery(key) if key.itemID == 20 then C_Timer.After(0.2, function() fireEvent(\"ITEM_SEARCH_RESULTS_UPDATED\", key) end) end end",
+  "function C_AuctionHouse.GetItemSearchResultInfo(key) return { itemLink = \"item:\" .. key.itemID .. \"::::::::15:::::1:12718\", buyoutAmount = 500 } end"
+].join("\n");
+
+async function loggedInChecks(setup: string): Promise<WowClient> {
+  const wow = await wowClient();
+  await wow.run(setup);
+  await wow.load(PROBE);
+  await wow.load(UPGRADE_CHECKS);
+  await wow.run("fireEvent(\"PLAYER_LOGIN\"); fireEvent(\"PLAYER_ENTERING_WORLD\"); advanceTime(20)");
+  return wow;
+}
+
 test("the probe collects at login without errors and records missing calls as missing", async function probeCollectsAtLogin() {
   const wow = await loggedInProbe("");
-  assert.equal(await wow.run("return UpgradinatorProbeDB.probeVersion"), "0.10.0");
+  assert.equal(await wow.run("return UpgradinatorProbeDB.probeVersion"), "0.11.0");
   assert.equal(await wow.run("return " + SAVED + ".race.unitRace[1]"), "Tauren");
   assert.equal(await wow.run("return " + SAVED + ".merchantsFavor"), "missing");
   assert.equal(await wow.run("return " + SAVED + ".gameRules.rules.PvPRuleset.value"), 1);
@@ -86,5 +129,75 @@ test("the probe reads hit again after a talent group switch and keeps only gear 
   await wow.run("fireEvent(\"ACTIVE_TALENT_GROUP_CHANGED\"); advanceTime(6)");
   assert.equal(await wow.run("return " + SAVED + ".talentEvents[1].event"), "ACTIVE_TALENT_GROUP_CHANGED");
   assert.equal(await wow.run("return " + SAVED + ".talentEventsLater[1].event"), "ACTIVE_TALENT_GROUP_CHANGED");
+  wow.close();
+});
+
+test("the probe reads another player's gear and talents from the right-click menu", async function probeInspectsFromMenu() {
+  const wow = await loggedInChecks(OTHER_PLAYER);
+  await wow.run("menuHandlers.MENU_UNIT_PLAYER(nil, rootMenu, { unit = \"target\", which = \"PLAYER\" }); menuEntries[1].onClick()");
+  assert.equal(await wow.run("return inspectRequests"), 1);
+  await wow.run("fireEvent(\"INSPECT_READY\", \"Player-1234-FFFFFFFF\"); advanceTime(1)");
+  assert.equal(await wow.run("return #" + CHECKS + ".inspects[1].reads"), 0);
+  await wow.run("fireEvent(\"INSPECT_READY\", player.guid); advanceTime(6)");
+  assert.equal(await wow.run("return #" + CHECKS + ".inspects[1].reads"), 3);
+  assert.equal(await wow.run("return " + CHECKS + ".inspects[1].source"), "MENU_UNIT_PLAYER");
+  assert.equal(await wow.run("return " + CHECKS + ".inspects[1].facts.inParty[2]"), false);
+  assert.equal(await wow.run("return " + CHECKS + ".inspects[1].reads[1].gear[5].link"), "item:10::");
+  assert.equal(await wow.run("return table.concat(" + CHECKS + ".inspects[1].reads[3].talents.points, \"/\")"), "1/0/2");
+  assert.ok(wow.printed().some(function saysWhatItRead(line) {
+    return line.includes("read 1 worn items, talents 1/0/2");
+  }));
+  assert.equal(await wow.run("return " + CHECKS + ".problems"), null);
+  wow.close();
+});
+
+test("the probe says so when a player can't be inspected, gives no answer or has no unit in the menu", async function probeSaysInspectFailed() {
+  const wow = await loggedInChecks(OTHER_PLAYER);
+  await wow.run("canInspect = false; SlashCmdList.UPGRADINATORPROBE(\" Inspect \")");
+  assert.equal(await wow.run("return inspectRequests"), 0);
+  await wow.run("canInspect = true; SlashCmdList.UPGRADINATORPROBE(\"inspect\"); advanceTime(6)");
+  assert.equal(await wow.run("return " + CHECKS + ".inspects[2].timedOut"), true);
+  await wow.run("menuHandlers.MENU_UNIT_FRIEND(nil, rootMenu, { which = \"FRIEND\" }); menuEntries[1].onClick()");
+  assert.equal(await wow.run("return " + CHECKS + ".menuClicksWithoutUnit[1].tag"), "MENU_UNIT_FRIEND");
+  wow.close();
+});
+
+test("the probe notes a value the game keeps secret instead of failing on it", async function probeNotesSecrets() {
+  const wow = await loggedInChecks(OTHER_PLAYER + "\nfunction issecretvalue(value) return value == \"item:10::\" end");
+  await wow.run("SlashCmdList.UPGRADINATORPROBE(\"inspect\"); fireEvent(\"INSPECT_READY\", player.guid); advanceTime(6)");
+  assert.equal(await wow.run("return " + CHECKS + ".inspects[1].reads[1].gear[5].link"), "secret");
+  assert.equal(await wow.run("return " + CHECKS + ".problems"), null);
+  wow.close();
+});
+
+test("the probe times three filtered searches and compares an item's stats by key and by listing", async function probeChecksAuctionHouse() {
+  const wow = await loggedInChecks(AUCTION_HOUSE);
+  await wow.run("SlashCmdList.UPGRADINATORPROBE(\"ah\")");
+  assert.equal(await wow.run("return #browseQueries"), 0);
+  await wow.run("fireEvent(\"AUCTION_HOUSE_SHOW\"); SlashCmdList.UPGRADINATORPROBE(\"ah\"); advanceTime(30)");
+  assert.equal(await wow.run("return #browseQueries"), 3);
+  assert.equal(await wow.run("return morePages"), 3);
+  assert.equal(await wow.run("return browseQueries[1].filters[1] .. \" \" .. browseQueries[1].itemClassFilters[1].subClassID"), "6 3");
+  const entry = CHECKS + ".auctionChecks[1]";
+  assert.equal(await wow.run("return " + entry + ".finished"), true);
+  assert.equal(await wow.run("return " + entry + ".browses[1].found.withSuffix"), 1);
+  assert.equal(await wow.run("return " + entry + ".browses[1].found.kinds[\"INVTYPE_CHEST 4/3\"]"), 2);
+  assert.equal(await wow.run("return " + entry + ".itemsToLoad"), 2);
+  assert.equal(await wow.run("return #" + entry + ".loading"), 4);
+  assert.equal(await wow.run("return #" + entry + ".samples"), 2);
+  assert.equal(await wow.run("return " + entry + ".samples[1].listing.itemLink"), "item:20::::::::15:::::1:12718");
+  assert.equal(await wow.run("return " + entry + ".samples[1].later.info[2].itemName"), "Item 20");
+  assert.equal(await wow.run("return " + entry + ".samples[2].timedOut"), true);
+  assert.equal(await wow.run("return " + CHECKS + ".problems"), null);
+  wow.close();
+});
+
+test("the probe's auction house check stops when the auction house closes or stays busy", async function probeStopsAuctionCheck() {
+  const wow = await loggedInChecks(AUCTION_HOUSE);
+  await wow.run("fireEvent(\"AUCTION_HOUSE_SHOW\"); SlashCmdList.UPGRADINATORPROBE(\"ah\"); fireEvent(\"AUCTION_HOUSE_CLOSED\"); advanceTime(30)");
+  assert.equal(await wow.run("return " + CHECKS + ".auctionChecks[1].stopped"), "the auction house closed");
+  await wow.run("isReady = false; fireEvent(\"AUCTION_HOUSE_SHOW\"); SlashCmdList.UPGRADINATORPROBE(\"ah\"); advanceTime(30)");
+  assert.equal(await wow.run("return " + CHECKS + ".auctionChecks[2].stopped"), "the auction house stayed busy");
+  assert.equal(await wow.run("return #browseQueries"), 1);
   wow.close();
 });

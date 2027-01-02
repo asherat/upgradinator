@@ -8,7 +8,7 @@ import { connectFolder, disconnectFolder, refreshFolderData } from "../web/src/u
 import { useGearFolderPage } from "../web/src/ui/top-bar.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { reportPageError } from "../web/src/ui/page-errors.ts";
-import type { AddonCharacter } from "../web/src/addon.ts";
+import type { AddonCharacter } from "../web/src/addon-save.ts";
 
 function stepSummary(): string[][] {
   return setupStepsView().steps.map(function summaryOf(step) {

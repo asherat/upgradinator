@@ -4,7 +4,7 @@ import { resetPlanner } from "./helpers/realm.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
 import { allowsRace, buildQuestieDetails } from "../web/src/questie.ts";
 import { auction, candidateOf, inventoryCharacter, inventoryOf, listed, questieDetails, questieItem, sampleItem, slotOf, trainerRecipe, tsmPrices, useRecipes } from "./helpers/fixtures.ts";
-import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, specPreset, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
+import { activeSpec, bestArmorType, bestOwnedVariant, bestSuffixVariant, canUseItem, characterWeights, detectOffTalentSpecs, detectTalentHit, detectTalentSpecs, exactSlotGain, isWorthwhileGain, itemScore, itemWithSuffix, oneDecimal, specPreset, suitsSpec, weightsForSpec } from "../web/src/scoring.ts";
 import { gearQuestieItemIds, itemById, itemsInGame } from "../web/src/item-catalog.ts";
 import { isLevelEstimated, itemUsableLevel } from "../web/src/item-levels.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
@@ -68,6 +68,12 @@ test("plain attack power on an item counts as ranged attack power too", function
   assert.equal(itemScore(sampleItem({ stats: { ATTACK_POWER: 20 } }), weights, "HEAD"), 20);
   assert.equal(itemScore(sampleItem({ stats: { ATTACK_POWER: 20, RANGED_ATTACK_POWER: 20 } }), weights, "HEAD"), 20);
   assert.equal(itemScore(sampleItem({ stats: { ATTACK_POWER: 20 } }), { AGILITY: 2 }, "HEAD"), 0);
+});
+
+test("a score rounds the same way in whatever order its stats add up", function roundsTheSameInAnyOrder() {
+  assert.equal(oneDecimal(6.125 * 10), 61.3);
+  assert.equal(oneDecimal(61.249999999999986), 61.3);
+  assert.equal(oneDecimal(61.2499), 61.2);
 });
 
 test("a random-suffix item is scored as its best suffix", function scoresBestSuffix() {

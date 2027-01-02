@@ -52,7 +52,9 @@ test("a new Forever version also sets the interface of every developer addon, ke
     return name !== "Upgradinator";
   });
   assert.deepEqual(DEV_ADDON_TOCS.map(function relativeOf(tocPath) { return path.relative(ROOT, tocPath); }).sort(), devAddons.map(function tocOf(name) { return path.join("addons", name, name + ".toc"); }).sort());
+  const workflow = readFileSync(path.join(ROOT, ".github", "workflows", "data-refresh.yml"), "utf8");
   for (const tocPath of DEV_ADDON_TOCS) {
+    assert.ok(workflow.includes(" " + path.relative(ROOT, tocPath).replaceAll("\\", "/") + " "), "the refresh doesn't commit " + path.basename(tocPath));
     const toc = readFileSync(tocPath, "utf8");
     const updated = withInterface(toc, 16100);
     assert.equal(tocInterface(updated), 16100);

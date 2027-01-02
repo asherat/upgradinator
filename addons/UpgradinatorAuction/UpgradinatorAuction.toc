@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Upgradinator: Auction house
+## Notes: Development only. Shows the website's Buy and enchant list in game, with TradeSkillMaster's prices and Questie's vendors: /upbuy
+## Author: Asherat
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## Dependencies: Upgradinator
+## OptionalDeps: TradeSkillMaster, QuestieDB
+## SavedVariables: UpgradinatorAuctionDB
+
+Rules.lua
+Data.lua
+Slices.lua
+Catalog.lua
+Prices.lua
+Vendors.lua
+Characters.lua
+BuyList.lua
+Check.lua
+Window.lua

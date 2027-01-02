@@ -16,7 +16,7 @@ const NON_DISENCHANTABLE_PLACE: FilePlace = { addonName: "TradeSkillMaster", fil
 
 export const TSM_FILE_PLACES: FilePlace[] = PRICE_PLACES.concat(DISENCHANT_PLACE, NON_DISENCHANTABLE_PLACE);
 
-type TsmPriceRow = Record<string, number>;
+export type TsmPriceRow = Record<string, number>;
 
 interface TsmPriceSet {
   setName: string;
@@ -165,7 +165,7 @@ function regionSaleField(sets: TsmPriceSet[], field: string, limit: number, scal
   return values;
 }
 
-function itemPrice(row: TsmPriceRow): ItemPrice | null {
+export function itemPrice(row: TsmPriceRow): ItemPrice | null {
   const price: ItemPrice = { buyNow: 0, listed: 0, usual: row.marketValue || row.marketValueRecent || 0 };
   if (row.minBuyout && row.numAuctions) {
     price.buyNow = row.minBuyout;
@@ -200,7 +200,7 @@ function mergePrices(sets: TsmPriceSet[], localScope: string | null): AuctionPri
       rows[itemId] = Object.assign(rows[itemId] || {}, set.rows[itemId]);
     }
   }
-  return { prices: itemPrices(rows), scope: localScope, downloadedAt: newestDownload, saleRates: regionSaleField(sets, SALE_RATE_FIELD, 1, SALE_RATE_SCALE), soldPerDay: regionSaleField(sets, SOLD_PER_DAY_FIELD, Infinity, SALE_RATE_SCALE), salePrices: regionSaleField(sets, SALE_PRICE_FIELD, Infinity, 1) };
+  return { prices: itemPrices(rows), isEmpty: sets.length === 0, scope: localScope, downloadedAt: newestDownload, saleRates: regionSaleField(sets, SALE_RATE_FIELD, 1, SALE_RATE_SCALE), soldPerDay: regionSaleField(sets, SOLD_PER_DAY_FIELD, Infinity, SALE_RATE_SCALE), salePrices: regionSaleField(sets, SALE_PRICE_FIELD, Infinity, 1) };
 }
 
 function foreverDisenchantText(text: string): string {
