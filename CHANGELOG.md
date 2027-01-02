@@ -2,6 +2,11 @@
 
 Versions follow `vX.Y.Z` tags on `main`; the live site shows the current version in its header.
 
+## v1.1.2 — 2027-01-02
+
+- When TradeSkillMaster's price file is empty, as it can be right after you update its addon, the pages and Settings say so and tell you to restart the TSM desktop app.
+- Item scores that fall exactly between two tenths always round up, so a few change by 0.1.
+
 ## v1.1.1 — 2027-01-01
 
 - Prices work again after the TradeSkillMaster update of 1 January (4.15.16), which moved its price file. Older versions of TradeSkillMaster keep working.

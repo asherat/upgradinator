@@ -92,16 +92,6 @@ function hasPriceScope(): boolean {
   return scope.ruleset !== "" && scope.faction !== "";
 }
 
-function noPricesHereNotice(status: SourceStatus): MissingDataNotice | null {
-  if (!hasPriceScope()) {
-    return null;
-  }
-  if (status === "empty") {
-    return priceNotice("price-file", "TSM's price file is empty.", " " + EMPTY_PRICE_FILE_ADVICE + ", then press Refresh.");
-  }
-  return priceNotice("price-scope", "No prices for " + auctionHouseName() + " yet.", " Add it in the TSM desktop app and let it sync, then press Refresh.");
-}
-
 function pricesNotice(status: SourceStatus): MissingDataNotice | null {
   if (status === "unreadable") {
     return priceNotice("prices", "Auction house prices couldn't be read.", " Let the TSM desktop app sync again, then press Refresh.");
@@ -109,8 +99,14 @@ function pricesNotice(status: SourceStatus): MissingDataNotice | null {
   if (status === "missing") {
     return noPricesNotice();
   }
-  if (status === "empty" || status === "no-scope") {
-    return noPricesHereNotice(status);
+  if (!hasPriceScope()) {
+    return null;
+  }
+  if (status === "empty") {
+    return priceNotice("price-file", "TSM's price file is empty.", " " + EMPTY_PRICE_FILE_ADVICE + ", then press Refresh.");
+  }
+  if (status === "no-scope") {
+    return priceNotice("price-scope", "No prices for " + auctionHouseName() + " yet.", " Add it in the TSM desktop app and let it sync, then press Refresh.");
   }
   return null;
 }

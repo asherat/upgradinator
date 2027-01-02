@@ -7,37 +7,41 @@ local characters = {}
 
 addon.characters = characters
 
-local function addKeys(wanted, held)
-  for itemId in pairs(held or {}) do
-    wanted[itemId] = true
-  end
+local function isShown()
+  return true
 end
 
-local function addRecord(wanted, record)
-  for _, link in pairs(record.equipment or {}) do
+local function addWorn(wanted, saved)
+  for _, link in pairs(saved.record.equipment or {}) do
     local itemId = tonumber(string.match(link, LINKED_ITEM))
     if itemId then
       wanted[itemId] = true
     end
   end
+end
+
+local function addHeld(wanted, holder)
   for _, field in ipairs(HOLDING_FIELDS) do
-    addKeys(wanted, record[field])
-  end
-  for _, letter in ipairs(record.sentMail or {}) do
-    addKeys(wanted, letter.items)
+    for itemId in pairs(holder[field] or {}) do
+      wanted[tonumber(itemId)] = true
+    end
   end
 end
 
-function characters.itemIds()
+function characters.saved()
+  local saved = addon.rules:savedCharacters(UpgradinatorDB, UpgradinatorDB.addonVersion or "")
+  return saved, addon.rules:inventoryOf(saved, isShown)
+end
+
+function characters.itemIds(saved, inventory)
   local wanted = {}
-  for _, record in pairs(UpgradinatorDB.characters) do
-    addRecord(wanted, record)
+  for _, character in ipairs(saved) do
+    addWorn(wanted, character)
+  end
+  for _, holder in pairs(inventory and inventory.characters or {}) do
+    addHeld(wanted, holder)
   end
   return wanted
-end
-
-local function isShown()
-  return true
 end
 
 local function playerOf(saved)
@@ -79,11 +83,10 @@ local function besideCurrent(players)
   return beside
 end
 
-function characters.read()
-  local saved = addon.rules:savedCharacters(UpgradinatorDB, UpgradinatorDB.addonVersion or "")
+function characters.players(saved)
   local players = {}
   for index, character in ipairs(saved) do
     players[index] = playerOf(character)
   end
-  return besideCurrent(players), addon.rules:inventoryOf(saved, isShown)
+  return besideCurrent(players)
 end

@@ -33,7 +33,6 @@ type Rewrite = (node: ts.Node, rewriting: Rewriting) => ts.Node | null;
 
 const SOURCE_FOLDER = path.join(import.meta.dirname, "..", "web", "src").replaceAll("\\", "/") + "/";
 const SUPPORT_FILE = path.join(import.meta.dirname, "rules-support.lua");
-const USAGE = "Usage: node tools/rules-to-lua.ts <Lua file to write>";
 const ENTRY_FILE = "rules-entry.ts";
 const SUPPORT_TYPES_FILE = "rules-support.d.ts";
 const LEFT_OUT_FILE = "questie.ts";
@@ -44,7 +43,8 @@ const RULE_ENTRIES: Record<string, string[]> = {
   "item-catalog.ts": ["itemById"],
   "keyed-cache.ts": ["forgetAllEntries"],
   "prices.ts": ["formatMoney", "roundedMoney"],
-  "scoring.ts": ["activeSpec", "canUseItem", "characterPlaystyle", "characterWeights", "chosenTalentSpec", "hasFeralSpec", "isPvpRuleset", "isTwoHanded", "itemScore", "shareBaseline", "slotShare", "slotsForItem", "specLabel", "specPreset", "talentSpecsOf"]
+  "scoring.ts": ["activeSpec", "canUseItem", "characterPlaystyle", "characterWeights", "chosenTalentSpec", "gainShare", "hasFeralSpec", "inFeralForm", "isPvpRuleset", "itemScore", "specLabel", "specPreset", "talentSpecsOf"],
+  "tsm.ts": ["itemPrice"]
 };
 
 const HAND_TRANSLATIONS: HandTranslation[] = [
@@ -89,10 +89,6 @@ const SUPPORT_TYPES = [
   "declare function entriesOf<T>(this: void, source: Record<string, T>): [string, T][];",
   "declare function asNumber(this: void, value: unknown): number;",
   "declare function asText(this: void, value: unknown): string;",
-  "declare function asNumberOfEach(value: unknown): number;",
-  "declare function asTextOfEach(value: unknown): string;",
-  "declare function truthOfEach(value: unknown): boolean;",
-  "declare function identityText(this: void, value: unknown): string;",
   "declare function bitAnd(this: void, first: number, second: number): number;",
   "declare function assignOver<T, S>(this: void, target: T, source: S, cleared: string[]): T & S;",
   "declare function pushAll(this: void, list: any, added: any): void;",
@@ -112,11 +108,10 @@ const UNTRANSLATED_METHOD = /:(at|charAt|concat|endsWith|every|filter|find|findI
 const WHOLE_NUMBER = /^(0|[1-9]\d*)$/;
 
 const CONVERSIONS: Record<string, string> = { Number: "asNumber", String: "asText", Boolean: "truth" };
-const CONVERSIONS_OF_EACH: Record<string, string> = { Number: "asNumberOfEach", String: "asTextOfEach", Boolean: "truthOfEach" };
 const SUPPORTED_CALLS: Record<string, string> = Object.assign({
-  "Object.keys": "keysOf", "Object.values": "valuesOf", "Object.entries": "entriesOf", "JSON.stringify": "identityText"
+  "Object.keys": "keysOf", "Object.values": "valuesOf", "Object.entries": "entriesOf"
 }, CONVERSIONS);
-const UNSUPPORTED_METHODS = ["localeCompare", "toLocaleString", "normalize", "codePointAt", "matchAll", "parse"];
+const UNSUPPORTED_METHODS = ["localeCompare", "toLocaleString", "normalize", "codePointAt", "matchAll", "parse", "stringify"];
 const OTHER_BIT_OPERATORS = [ts.SyntaxKind.BarToken, ts.SyntaxKind.CaretToken, ts.SyntaxKind.LessThanLessThanToken, ts.SyntaxKind.GreaterThanGreaterThanToken, ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken];
 
 const TRANSLATED_SORT = [
@@ -369,19 +364,12 @@ function rewritePushOfList(node: ts.Node, rewriting: Rewriting): ts.Node | null 
   return call("pushAll", [visited(node.expression.expression, rewriting), visited((node.arguments[0] as ts.SpreadElement).expression, rewriting)]);
 }
 
-function visitedArgument(argument: ts.Expression, rewriting: Rewriting): ts.Expression {
-  if (ts.isIdentifier(argument) && CONVERSIONS_OF_EACH[argument.text] !== undefined) {
-    return ts.factory.createIdentifier(CONVERSIONS_OF_EACH[argument.text]);
-  }
-  return visited(argument, rewriting);
-}
-
 function rewriteCall(node: ts.Node, rewriting: Rewriting): ts.Node | null {
   if (!ts.isCallExpression(node)) {
     return null;
   }
   const callArguments = node.arguments.map(function argumentOf(argument) {
-    return visitedArgument(argument, rewriting);
+    return visited(argument, rewriting);
   });
   const supported = SUPPORTED_CALLS[node.expression.getText()];
   if (supported !== undefined) {
@@ -464,7 +452,16 @@ function hidesSupport(node: ts.Node): boolean {
   return node.name !== undefined && ts.isIdentifier(node.name) && SUPPORT_NAMES.indexOf(node.name.text) !== -1;
 }
 
+function isConversionOfEach(node: ts.Node): boolean {
+  return ts.isCallExpression(node) && node.arguments.some(function isConversion(argument) {
+    return ts.isIdentifier(argument) && CONVERSIONS[argument.text] !== undefined;
+  });
+}
+
 function noteProblem(node: ts.Node, rewriting: Rewriting): void {
+  if (isConversionOfEach(node)) {
+    rewriting.problems.push(placeOf(node) + " passes Number, String or Boolean itself; pass a function that calls it");
+  }
   if (hidesSupport(node)) {
     rewriting.problems.push(placeOf(node) + " uses the name of a function in rules-support.lua");
   }
@@ -729,19 +726,4 @@ function luaOf(rules: Rules): string {
 export function gearRules(): GearRules {
   const rules = neededRules();
   return { lua: luaOf(rules), reads: readsOf(rules) };
-}
-
-function main(): void {
-  const target = process.argv[2];
-  if (!target) {
-    console.error(USAGE);
-    process.exitCode = 1;
-    return;
-  }
-  fs.writeFileSync(target, gearRules().lua);
-  console.log("Wrote " + target);
-}
-
-if (import.meta.main) {
-  main();
 }

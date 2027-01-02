@@ -16,7 +16,7 @@ const NON_DISENCHANTABLE_PLACE: FilePlace = { addonName: "TradeSkillMaster", fil
 
 export const TSM_FILE_PLACES: FilePlace[] = PRICE_PLACES.concat(DISENCHANT_PLACE, NON_DISENCHANTABLE_PLACE);
 
-type TsmPriceRow = Record<string, number>;
+export type TsmPriceRow = Record<string, number>;
 
 interface TsmPriceSet {
   setName: string;
@@ -165,7 +165,7 @@ function regionSaleField(sets: TsmPriceSet[], field: string, limit: number, scal
   return values;
 }
 
-function itemPrice(row: TsmPriceRow): ItemPrice | null {
+export function itemPrice(row: TsmPriceRow): ItemPrice | null {
   const price: ItemPrice = { buyNow: 0, listed: 0, usual: row.marketValue || row.marketValueRecent || 0 };
   if (row.minBuyout && row.numAuctions) {
     price.buyNow = row.minBuyout;

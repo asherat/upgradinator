@@ -1,4 +1,4 @@
-import { runPublicScript } from "./helpers/globals.ts";
+import { loadGearData } from "./helpers/gear-data.ts";
 import { resetPlanner } from "./helpers/realm.ts";
 import { questieDetails, questieItem, tsmPrices } from "./helpers/fixtures.ts";
 import { wowClient } from "./helpers/wow.ts";
@@ -11,11 +11,12 @@ import { luaText } from "../tools/lua-text.ts";
 import { addonSnapshot, inventoryOf, savedCharacters } from "../web/src/addon-save.ts";
 import type { AddonCharacter } from "../web/src/addon-save.ts";
 import { plannedBuys } from "../web/src/buy-and-enchant.ts";
-import { itemsInGame } from "../web/src/item-catalog.ts";
 import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { parseLuaValue, tableOf } from "../web/src/lua.ts";
 import type { ItemPrice } from "../web/src/price-source.ts";
 import { talentSpecsOf } from "../web/src/scoring.ts";
+import { itemPrice } from "../web/src/tsm.ts";
+import type { TsmPriceRow } from "../web/src/tsm.ts";
 import type { Character, FolderData, ItemSource, QuestieItemDetail, Snapshot, UpgradeOptions } from "../web/src/types.ts";
 
 interface Row {
@@ -32,7 +33,6 @@ interface List {
   rows: Row[];
 }
 
-const DATA_SCRIPTS = ["items", "item-scan", "later-items", "item-effects", "item-limits", "enchants", "recipes", "crafting-items", "recipe-levels", "quests", "training-costs", "favor-items", "vendor-stock", "vendor-reputations", "zones", "npc-zones"];
 const ITEMS_PRICED_ONE_IN = 5;
 const DOWNLOADED_AT = 1796000000;
 const DUROTAR = 14;
@@ -49,11 +49,11 @@ UpgradinatorDB.characters["Juniper-Fenwick"] = { level = 20, character = { name 
 const ADDONS_IN_GAME = `
 TSM_API = {}
 
-local PRICE_FIELDS = { DBMinBuyout = "buyNow", DBNumAuctions = "listed", DBMarket = "usual", DBRecent = "usual" }
+local PRICE_FIELDS = { DBMinBuyout = "minBuyout", DBNumAuctions = "numAuctions", DBMarket = "marketValue", DBRecent = "marketValueRecent" }
 
 function TSM_API.GetCustomPriceValue(key, itemString)
-  local price = madeUpPrices[tonumber(string.match(itemString, "^i:(%d+)$"))]
-  local value = price and price[PRICE_FIELDS[key]]
+  local row = madeUpRows[tonumber(string.match(itemString, "^i:(%d+)$"))]
+  local value = row and row[PRICE_FIELDS[key]]
   if value and value > 0 then
     return value
   end
@@ -110,7 +110,7 @@ end
 `;
 
 let client: WowClient;
-let prices: Record<string, ItemPrice>;
+let rows: Record<string, TsmPriceRow>;
 const soldBy: Record<string, number[]> = {};
 const droppedBy: Record<string, number[]> = {};
 
@@ -122,12 +122,22 @@ function tradedItemIds(): number[] {
   return Object.keys(window.FOREVER_CRAFTING_ITEMS).map(Number).concat(window.FOREVER_ITEMS.map(function idOf(item) { return item.id; }), patternIds());
 }
 
-function madeUpPrices(): Record<string, ItemPrice> {
-  const made: Record<string, ItemPrice> = {};
+function madeUpRow(itemId: number): TsmPriceRow {
+  const price = 100 + (itemId * 7919) % 30000;
+  if (itemId % 11 === 0) {
+    return { minBuyout: price, marketValue: Math.round(price * 1.2) };
+  }
+  if (itemId % 2 === 0) {
+    return { minBuyout: price, numAuctions: 1 + itemId % 9, marketValue: Math.round(price * 1.2), marketValueRecent: price * 3 };
+  }
+  return { minBuyout: price, numAuctions: 1 + itemId % 9, marketValueRecent: Math.round(price * 1.2) };
+}
+
+function madeUpRows(): Record<string, TsmPriceRow> {
+  const made: Record<string, TsmPriceRow> = {};
   for (const itemId of tradedItemIds()) {
     if (itemId % ITEMS_PRICED_ONE_IN === 0 || window.FOREVER_CRAFTING_ITEMS[itemId]) {
-      const price = 100 + (itemId * 7919) % 30000;
-      made[itemId] = { buyNow: price, usual: Math.round(price * 1.2), listed: 1 + itemId % 9 };
+      made[itemId] = madeUpRow(itemId);
     }
   }
   return made;
@@ -197,15 +207,12 @@ async function chosen(): Promise<string> {
 
 before(async function startGame() {
   resetPlanner();
-  for (const name of DATA_SCRIPTS) {
-    runPublicScript("data/" + name + ".js");
-  }
-  window.FOREVER_ITEMS = itemsInGame(window.FOREVER_ITEMS, window.FOREVER_ITEM_SCAN, window.FOREVER_LATER_ITEMS);
-  prices = madeUpPrices();
+  loadGearData();
+  rows = madeUpRows();
   makeUpVendors();
   client = await wowClient();
   await client.run(FAKE_WINDOWS);
-  await client.run("updatedAt = " + DOWNLOADED_AT + " madeUpPrices = " + luaText(prices) + " soldBy = " + luaText(soldBy) + " droppedBy = " + luaText(droppedBy) + " vendorNpcs = " + luaText(VENDORS));
+  await client.run("updatedAt = " + DOWNLOADED_AT + " madeUpRows = " + luaText(rows) + " soldBy = " + luaText(soldBy) + " droppedBy = " + luaText(droppedBy) + " vendorNpcs = " + luaText(VENDORS));
   await client.run(ADDONS_IN_GAME);
   await openSaves();
   await loadAddon();
@@ -219,7 +226,7 @@ function siteRow(options: UpgradeOptions): Row {
   const item = options.best.item;
   const buy = options.best.buy!;
   return {
-    slot: options.slotDefinition.key, itemId: item.id, suffix: item.suffix?.name, level: options.best.availableLevel, gain: options.best.gain, itemCost: buy.itemCost, wornUntil: buy.wornUntil, worn: buy.worn,
+    slot: options.slotDefinition.key, itemId: item.id, suffix: item.suffix?.name, level: options.best.availableLevel, gain: options.best.gain, itemCost: buy.itemCost, wornUntil: buy.wornUntil, worn: buy.worn, anySuffix: buy.anySuffix,
     source: buy.source?.type, enchantId: buy.enchant?.enchantId, enchantCost: buy.enchant?.cost, maker: buy.enchant?.maker.kind
   };
 }
@@ -236,9 +243,15 @@ function comparable(row: Row): string {
   }).join(" ");
 }
 
+function sitePrices(): Record<string, ItemPrice> {
+  return Object.fromEntries(Object.entries(rows).map(function asPrice(entry): [string, ItemPrice] {
+    return [entry[0], itemPrice(entry[1])!];
+  }));
+}
+
 function siteFolder(saved: AddonCharacter[]): FolderData {
   const inventory = inventoryOf(saved, function isShown() { return true; });
-  return { questie: questieDetails({ items: questieItems() }), tsm: tsmPrices({ prices: prices }), inventory: inventory };
+  return { questie: questieDetails({ items: questieItems() }), tsm: tsmPrices({ prices: sitePrices() }), inventory: inventory };
 }
 
 test("the addon in game gives the website's list for every character, spec and choice", async function sameLists() {
@@ -258,7 +271,7 @@ test("the addon in game gives the website's list for every character, spec and c
     return count + 4 * talentSpecsOf(snapshots.get(slug)!.snapshot).length;
   }, 0);
   assert.equal(lists.length, expectedLists);
-  let rows = 0;
+  let rowCount = 0;
   let fromVendors = 0;
   for (const list of lists) {
     const player = snapshots.get(list.slug)!;
@@ -266,23 +279,24 @@ test("the addon in game gives the website's list for every character, spec and c
     forgetAllEntries();
     const expected = (plannedBuys(player.snapshot, character, folder, list.usesOtherEnchanters).allOptions as UpgradeOptions[]).map(siteRow);
     assert.deepEqual(Object.values(list.rows).map(comparable), expected.map(comparable), [list.slug, list.spec, list.playstyle, list.usesOtherEnchanters].join(" "));
-    rows += expected.length;
+    rowCount += expected.length;
     fromVendors += expected.filter(function isVendor(row) { return row.source === "vendor"; }).length;
   }
-  assert.ok(rows > 40, "only " + rows + " rows compared");
+  assert.ok(rowCount > 40, "only " + rowCount + " rows compared");
   assert.ok(fromVendors > 0, "no row is sold by a vendor");
 });
 
 test("a check that fails or is cut off says so in the save", async function checkRecordsProblems() {
   await client.run("workingRun = auctionAddon.check.run auctionAddon.check.run = function() error('no such list') end");
   await type("check");
-  await client.run("problem = UpgradinatorAuctionDB.problem auctionAddon.check.run = workingRun");
+  await client.run("problem = UpgradinatorAuctionDB.problem auctionAddon.check.run = function() return { lists = {} } end");
   assert.match(client.get<string>("problem"), /no such list/);
   assert.match(client.printed().join("\n"), /The check failed: .*no such list/);
   await client.run("SlashCmdList.UPGRADINATORAUCTION('check') problem = UpgradinatorAuctionDB.problem");
   assert.equal(client.get<string>("problem"), "unfinished");
   await client.run("SlashCmdList.UPGRADINATORAUCTION('') advanceTime(1)");
-  assert.match(client.printed().at(-2) + client.printed().at(-1)!, /Still working out every list.*Saved \d+ lists/);
+  assert.match(client.printed().at(-2) + client.printed().at(-1)!, /Still working out every list.*Saved 0 lists/);
+  await client.run("auctionAddon.check.run = workingRun");
 });
 
 test("the window lists what to buy for the character you play, and for others of the same faction and ruleset", async function windowShowsLists() {

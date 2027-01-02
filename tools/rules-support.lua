@@ -101,29 +101,6 @@ local function asText(value)
   return plainText(value)
 end
 
-local function asNumberOfEach(_, value)
-  return asNumber(value)
-end
-
-local function asTextOfEach(_, value)
-  return asText(value)
-end
-
-local function truthOfEach(_, value)
-  return truth(value)
-end
-
-local function identityText(value)
-  if type(value) ~= "table" then
-    return plainText(value)
-  end
-  local parts = {}
-  for _, key in ipairs(sortedKeys(value)) do
-    parts[#parts + 1] = plainText(key) .. "=" .. identityText(value[key])
-  end
-  return "{" .. table.concat(parts, ",") .. "}"
-end
-
 local function bitAnd(first, second)
   local result = 0
   local bit = 1
