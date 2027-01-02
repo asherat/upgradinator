@@ -795,23 +795,24 @@ function zonesOfSpawns(details: QuestieDetails, quest: QuestieQuest, spawns: Que
   }));
 }
 
-function zonesOnlyInside(details: QuestieDetails, quest: QuestieQuest, spawns: QuestSpawns, isInside: (zone: string) => boolean): string[] {
-  const zones = zonesOfSpawns(details, quest, spawns);
-  if (zones.every(isInside)) {
-    return zones;
+function zonesOnlyInside(details: QuestieDetails, quest: QuestieQuest, spawnSets: QuestSpawns[], isInside: (zone: string) => boolean): string[][] {
+  const inside: string[][] = [];
+  for (const spawns of spawnSets) {
+    const zones = zonesOfSpawns(details, quest, spawns);
+    if (zones.length > 0 && zones.every(isInside)) {
+      inside.push(zones);
+    }
   }
-  return [];
+  return inside;
 }
 
-export function zonesLedInto(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): string[] {
+export function zonesLedInto(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): string[][] {
   const spawnSets = questSpawnSets(details, quest.id);
-  return spawnSets.objectives.concat(spawnSets.givers).flatMap(function zonesInside(spawns) {
-    return zonesOnlyInside(details, quest, spawns, isInside);
-  });
+  return zonesOnlyInside(details, quest, spawnSets.objectives.concat(spawnSets.givers), isInside);
 }
 
-export function zonesHandedInInside(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): string[] {
-  return zonesOnlyInside(details, quest, giverSpawns(details, quest.id, QUEST_FIELDS.finishedBy), isInside);
+export function zonesHandedInInside(details: QuestieDetails, quest: QuestieQuest, isInside: (zone: string) => boolean): string[][] {
+  return zonesOnlyInside(details, quest, [giverSpawns(details, quest.id, QUEST_FIELDS.finishedBy)], isInside);
 }
 
 function prerequisitesOf(reader: QuestieReader, questId: number): QuestPrerequisites {

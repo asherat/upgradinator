@@ -226,7 +226,7 @@ export function isReadyToHandIn(questId: number, snapshot: Snapshot): boolean {
   });
 }
 
-function dungeonAreasOf(questie: QuestieDetails, step: ChainStep, snapshot: Snapshot): string[] {
+function dungeonAreasOf(questie: QuestieDetails, step: ChainStep, snapshot: Snapshot): string[][] {
   if (isReadyToHandIn(step.id, snapshot)) {
     return zonesHandedInInside(questie, step, isInDungeon);
   }
@@ -246,7 +246,7 @@ function stepsLeft(questie: QuestieDetails | null, questId: number, snapshot: Sn
 
 export interface DungeonStep {
   questId: number;
-  areas: string[];
+  areas: string[][];
 }
 
 export function dungeonStepsLeft(questie: QuestieDetails | null, questId: number, snapshot: Snapshot): DungeonStep[] {

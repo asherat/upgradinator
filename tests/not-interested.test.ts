@@ -6,8 +6,10 @@ import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { STORAGE_KEYS, readStorage, state } from "../web/src/state.ts";
 import { canUndoHide, hideItem, lastHidden, pruneNotInterested, restoreDungeon, restoreItem, skipDungeon, undoLastHide } from "../web/src/ui/not-interested.ts";
 import { buildToc, encodeBase64, tocLine } from "./helpers/cbor.ts";
+import type { CborValue } from "./helpers/cbor.ts";
 import { buildQuestieDetails } from "../web/src/questie.ts";
 import { obtainableSources } from "../web/src/sources.ts";
+import { reachProblem } from "../web/src/upgrades.ts";
 import { usePageRedraw } from "../web/src/ui/page-redraw.ts";
 import { render } from "../web/src/gear.ts";
 import type { Character, Item, ItemSource, Settings, UpgradeOptions } from "../web/src/types.ts";
@@ -199,4 +201,40 @@ test("skipping a dungeon leaves out a quest outside whose chain still goes into 
   assert.equal(obtainableSources(helm, pastDungeon, character, planner).length, 1, "the part inside is done");
   character.skippedDungeons = [];
   assert.equal(obtainableSources(helm, snapshot, character, planner).length, 1);
+});
+
+function dungeonQuestPlanner(objectives: CborValue, itemDrops: Record<number, number[]>): { item: Item; planner: ReturnType<typeof resetPlanner> } {
+  window.FOREVER_DUNGEONS = [{ name: "Zul'Farrak", minLevel: 42, areas: ["Zul'Farrak"], questIds: [] }, { name: "Uldaman", minLevel: 41, areas: ["Uldaman"], questIds: [] }];
+  const item = sampleItem({ id: 110, name: "Two Dungeon Helm", stats: { AGILITY: 30 }, sources: [{ type: "quest", questId: 50, quest: "Two Dungeons", zone: "Tanaris" }] });
+  const planner = resetPlanner([item]);
+  const drops = Object.entries(itemDrops).map(function dropLine([itemId, creatureIds]) {
+    return tocLine("Item-" + itemId + "-2", encodeBase64(creatureIds));
+  });
+  planner.state.questie = buildQuestieDetails(buildToc([
+    tocLine("Npc-10-S", encodeBase64({ 1: "Outside Giver", 9: 440 })),
+    tocLine("Npc-11-S", encodeBase64({ 1: "First Boss", 9: 1176 })),
+    tocLine("Npc-12-S", encodeBase64({ 1: "Second Boss", 9: 1337 })),
+    tocLine("Quest-50-S", encodeBase64({ 1: "Two Dungeons", 4: 40, 5: 44, 17: 440 })),
+    tocLine("Quest-50-2", encodeBase64([[10]])),
+    tocLine("Quest-50-3", encodeBase64([[10]])),
+    tocLine("Quest-50-10", encodeBase64(objectives))
+  ].concat(drops)), [], { 440: "Tanaris", 1176: "Zul'Farrak", 1337: "Uldaman" }, [50]);
+  return { item: item, planner: planner };
+}
+
+test("a quest that needs two dungeons is left out when either is skipped, and the reason names the skipped one", function needsBothDungeons() {
+  const { item, planner } = dungeonQuestPlanner([[[11, ""], [12, ""]]], {});
+  for (const dungeonName of ["Zul'Farrak", "Uldaman"]) {
+    planner.character.skippedDungeons = [dungeonName];
+    assert.deepEqual(obtainableSources(item, planner.snapshot, planner.character, planner.state), []);
+    assert.deepEqual(reachProblem(item, planner.snapshot, planner.character, planner.state), { kind: "skipped", dungeons: [dungeonName] });
+  }
+});
+
+test("a quest item that drops in two dungeons is left out only when both are skipped", function needsEitherDungeon() {
+  const { item, planner } = dungeonQuestPlanner({ 3: [[200, ""]] }, { 200: [11, 12] });
+  planner.character.skippedDungeons = ["Zul'Farrak"];
+  assert.equal(obtainableSources(item, planner.snapshot, planner.character, planner.state).length, 1);
+  planner.character.skippedDungeons = ["Zul'Farrak", "Uldaman"];
+  assert.deepEqual(reachProblem(item, planner.snapshot, planner.character, planner.state), { kind: "skipped", dungeons: ["Zul'Farrak", "Uldaman"] });
 });

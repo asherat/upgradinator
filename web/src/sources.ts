@@ -294,35 +294,56 @@ function skippedDungeons(character: Character): string[] {
   return character.skippedDungeons || [];
 }
 
-function dungeonOfStep(step: DungeonStep, questie: QuestieDetails): string {
-  const parts = dungeonPartsForArea(step.areas[0]);
+function dungeonOfArea(area: string, questId: number, questie: QuestieDetails): string {
+  const parts = dungeonPartsForArea(area);
   if (parts.length < 2) {
     return parts[0].name;
   }
-  return questParts(parts, questSpawnSets(questie, step.questId)).doneIn.name;
+  return questParts(parts, questSpawnSets(questie, questId)).doneIn.name;
 }
 
-function chainDungeons(source: ItemSource, snapshot: Snapshot, folder: FolderData): string[] {
+function dungeonChoicesOf(step: DungeonStep, questie: QuestieDetails): string[][] {
+  return step.areas.map(function dungeonsForOne(areas) {
+    return areas.map(function dungeonName(area) {
+      return dungeonOfArea(area, step.questId, questie);
+    });
+  });
+}
+
+function chainDungeons(source: ItemSource, snapshot: Snapshot, folder: FolderData): string[][] {
   const questie = folder.questie;
   if (source.type !== "quest" || source.questId === undefined || questie === null) {
     return [];
   }
-  return dungeonStepsLeft(questie, source.questId, snapshot).map(function dungeonName(step) {
-    return dungeonOfStep(step, questie);
+  return dungeonStepsLeft(questie, source.questId, snapshot).flatMap(function choicesOfStep(step) {
+    return dungeonChoicesOf(step, questie);
   });
 }
 
-function dungeonsNeededFor(source: ItemSource, snapshot: Snapshot, folder: FolderData): string[] {
+function dungeonsNeededFor(source: ItemSource, snapshot: Snapshot, folder: FolderData): string[][] {
   const dungeon = dungeonOfSource(source);
   if (dungeon === null) {
     return chainDungeons(source, snapshot, folder);
   }
-  return [dungeon.name].concat(chainDungeons(source, snapshot, folder));
+  return [[dungeon.name]].concat(chainDungeons(source, snapshot, folder));
+}
+
+function skippedNeeds(source: ItemSource, skipped: string[], snapshot: Snapshot, folder: FolderData): string[] {
+  const blocking: string[] = [];
+  for (const choices of dungeonsNeededFor(source, snapshot, folder)) {
+    const left = choices.filter(function isNotSkipped(dungeonName) {
+      return skipped.indexOf(dungeonName) === -1;
+    });
+    if (left.length === 0) {
+      blocking.push(...choices);
+    }
+  }
+  return blocking;
 }
 
 export function dungeonsNeeded(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): Set<string> {
   return new Set(gettableSources(item, snapshot, character, folder).filter(isQuestOrDrop).flatMap(function neededFor(source) {
-    return dungeonsNeededFor(source, snapshot, folder);
+    return dungeonsNeededFor(source, snapshot, folder).flat();
   }));
 }
 
@@ -332,9 +353,7 @@ function withoutSkippedDungeons(sources: ItemSource[], snapshot: Snapshot, chara
     return sources;
   }
   return sources.filter(function isNotSkipped(source) {
-    return !dungeonsNeededFor(source, snapshot, folder).some(function isSkipped(dungeonName) {
-      return skipped.indexOf(dungeonName) !== -1;
-    });
+    return skippedNeeds(source, skipped, snapshot, folder).length === 0;
   });
 }
 
@@ -376,19 +395,14 @@ export function questsThenDrops(sources: ItemSource[]): ItemSource[] {
   return ordered;
 }
 
-function skippedDungeonOf(source: ItemSource): string {
-  const dungeon = dungeonOfSource(source);
-  if (dungeon === null) {
-    return "";
-  }
-  return dungeon.name;
-}
-
 export function onlySkippedDungeons(item: Item, snapshot: Snapshot, character: Character, folder: FolderData): string[] {
   if (isBuyableOnAuctionHouse(item, character, folder) || obtainableSources(item, snapshot, character, folder).length > 0) {
     return [];
   }
-  return Array.from(new Set(gettableSources(item, snapshot, character, folder).map(skippedDungeonOf)));
+  const skipped = skippedDungeons(character);
+  return Array.from(new Set(gettableSources(item, snapshot, character, folder).flatMap(function needsOf(source) {
+    return skippedNeeds(source, skipped, snapshot, folder);
+  })));
 }
 
 function goldLimitInCopper(character: Character): number | null {
