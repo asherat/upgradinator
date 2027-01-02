@@ -148,11 +148,12 @@ export function perksText(character: Character | null): string {
   return perks.join(" · ");
 }
 
-function targetSkill(saved: SavedGuide | null, from: number): number {
+function targetSkill(character: Character | null, profession: string, from: number): number {
+  const saved = savedGuide(character, profession);
   if (saved !== null && saved.guide.to > from) {
     return saved.guide.to;
   }
-  return skillRankAt(from).to;
+  return Math.min(MAX_SKILL, Math.max(skillRankAt(from).to, trainedSkillCap(character, profession)));
 }
 
 function startingSkill(character: Character | null, profession: string): number {
@@ -162,7 +163,7 @@ function startingSkill(character: Character | null, profession: string): number 
 export function chooseProfession(profession: string): void {
   guideForm.profession = profession;
   guideForm.from = startingSkill(selectedCharacter(), profession);
-  guideForm.to = targetSkill(savedGuide(selectedCharacter(), profession), guideForm.from);
+  guideForm.to = targetSkill(selectedCharacter(), profession, guideForm.from);
 }
 
 export function boughtKey(rank: SkillRank, itemId: number): string {
@@ -195,7 +196,7 @@ export function refreshGuideForm(): void {
   }
   guideForm.from = startingSkill(character, guideForm.profession);
   if (guideForm.to <= guideForm.from) {
-    guideForm.to = targetSkill(savedGuide(character, guideForm.profession), guideForm.from);
+    guideForm.to = targetSkill(character, guideForm.profession, guideForm.from);
   }
 }
 
