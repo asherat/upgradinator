@@ -10,7 +10,7 @@ import { redrawBuys } from "./gear-view.ts";
 import { settledPick, settledPicks } from "../plan-copies.ts";
 import type { PlanOwner } from "../plan-copies.ts";
 import type { PlannedEnchant } from "../plan-enchants.ts";
-import { addPick, holdsPick, isSamePick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "../plan-picks.ts";
+import { addPick, holdsPick, isSamePick, isVersionOfPick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "../plan-picks.ts";
 import type { SpecPlans } from "../plan-picks.ts";
 import { placement } from "../plan-placement.ts";
 import { prunePlans } from "../plan-pruning.ts";
@@ -40,6 +40,7 @@ export interface PlanGroup {
 export interface PlanCost {
   total: number;
   moneyWhenShort: number | null;
+  hasUnpriced: boolean;
 }
 
 function enchantCost(entry: PlanEntry): number {
@@ -57,12 +58,16 @@ function addGroupPrices(total: number, group: PlanGroup): number {
   return group.entries.reduce(addEntryPrice, total);
 }
 
+function isUnpriced(entry: PlanEntry): boolean {
+  return entry.kind === "craft" && entry.price === null;
+}
+
 export function planCost(groups: PlanGroup[], snapshot: Snapshot): PlanCost | null {
   const total = groups.reduce(addGroupPrices, 0);
   if (total <= 0) {
     return null;
   }
-  return { total: total, moneyWhenShort: moneyWhenShort(total, snapshot.money) };
+  return { total: total, moneyWhenShort: moneyWhenShort(total, snapshot.money), hasUnpriced: groups.some(function holdsUnpriced(group) { return group.entries.some(isUnpriced); }) };
 }
 
 function planSpec(character: Character): string | null {
@@ -131,6 +136,20 @@ function pickOfCandidate(candidate: Candidate): PlanPick {
   return pick;
 }
 
+function isForSecondCopy(character: Character, slotKey: string, pick: PlanPick): boolean {
+  const equipment = snapshotOf(character)?.equipment || {};
+  return Object.entries(equipment).some(function isWornElsewhere([wornKey, worn]) {
+    return worn !== undefined && wornKey !== slotKey && isVersionOfPick(pick, worn);
+  });
+}
+
+function newPick(character: Character, slotKey: string, pick: PlanPick): PlanPick {
+  if (isForSecondCopy(character, slotKey, pick)) {
+    pick.secondCopy = true;
+  }
+  return pick;
+}
+
 function slotOfPick(character: Character, slotKey: string, item: Item): string {
   const plan = characterPlan(character);
   return pairKeys(slotKey).find(function holdsIt(key) {
@@ -161,10 +180,14 @@ export function lacksEnchant(character: Character, slotKey: string, candidate: C
 
 function withEnchantOf(picks: PlanPick[], candidate: Candidate): PlanPick[] {
   return picks.map(function enchantedPick(pick) {
-    if (isSamePick(pick, candidate.item)) {
-      return pickOfCandidate(candidate);
+    if (!isSamePick(pick, candidate.item)) {
+      return pick;
     }
-    return pick;
+    const enchanted = pickOfCandidate(candidate);
+    if (pick.secondCopy) {
+      enchanted.secondCopy = true;
+    }
+    return enchanted;
   });
 }
 
@@ -215,7 +238,7 @@ export function addBestUpgrades(): void {
   for (const part of pickableParts()) {
     const slotKey = part.slotDefinition.key;
     if (!isPicked(character, slotKey, part.best.item)) {
-      addPick(plan, slotKey, pickOfCandidate(part.best));
+      addPick(plan, slotKey, newPick(character, slotKey, pickOfCandidate(part.best)));
     }
   }
   emptiedPlan.value = null;
@@ -268,7 +291,7 @@ function changePick(character: Character, slotKey: string, item: Item, pick: Pla
     changePicks(character, pickedKey, withoutItem(picks, item));
     return;
   }
-  changePicks(character, pickedKey, picks.concat([pick]));
+  changePicks(character, pickedKey, picks.concat([newPick(character, pickedKey, pick)]));
 }
 
 export function togglePick(slotKey: string, item: Item): void {
@@ -436,7 +459,7 @@ export function gearPlanView(): GearPlanView | null {
 }
 
 export function pruneGearPlan(character: Character, snapshot: Snapshot): string[] {
-  const removedNames = prunePlans(character, snapshot, state, state.settings.usesOtherEnchanters);
+  const removedNames = prunePlans(character, snapshot, state, Number(state.settings.lookaheadLevels), state.settings.usesOtherEnchanters);
   saveSettings();
   return removedNames;
 }

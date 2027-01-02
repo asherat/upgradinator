@@ -23,6 +23,10 @@ export function isSamePick(pick: PlanPick, item: Item): boolean {
   return pick.itemId === item.id && (pick.suffixName || "") === ((item.suffix && item.suffix.name) || "");
 }
 
+export function isVersionOfPick(pick: PlanPick, item: Item): boolean {
+  return pick.itemId === item.id && (!pick.suffixName || isSamePick(pick, item));
+}
+
 export function holdsPick(plan: StoredPlan, slotKey: string, item: Item): boolean {
   return slotPicks(plan, slotKey).some(function matches(pick) {
     return isSamePick(pick, item);

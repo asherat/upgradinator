@@ -13,7 +13,7 @@ import { skipDungeon } from "./not-interested.ts";
 import { auctionOnlyText, comparisonTooltip, gainView, goldShortOf, missingReputationText, offPathProblem, optionSubtitle, patternReputationText, reachProblemText, routeBadge, rowPrices, setBreakText, weaponTrainingText } from "./upgrade-card.ts";
 import type { GainView, OptionKind, RowPrice } from "./upgrade-card.ts";
 import type { Tooltip } from "./tooltip.ts";
-import { freeSourceOnPath, isCountedDungeon, sourceOnPath } from "../upgrades.ts";
+import { freeSourceOnPath, isCountedDungeon, sourceOnPath, suffixNameOf } from "../upgrades.ts";
 import type { ReachProblem } from "../upgrades.ts";
 
 const MAX_SOURCES_SHOWN = 2;
@@ -90,13 +90,6 @@ function optionReachProblem(kind: OptionKind, item: Item, snapshot: Snapshot, ch
   return offPathProblem(item, snapshot, character);
 }
 
-function suffixNameOf(item: Item): string {
-  if (!item.suffix) {
-    return "";
-  }
-  return item.suffix.name;
-}
-
 function sourceRow(source: ItemSource, index: number): SourceRow {
   return { key: index, source: source };
 }
@@ -132,8 +125,20 @@ function countedFirst(sources: ItemSource[], item: Item, snapshot: Snapshot, cha
   });
 }
 
+function vendorPrices(sources: ItemSource[]): RowPrice[] {
+  const prices = sources.filter(function isSoldForGold(source) {
+    return source.type === "vendor" && Number(source.price) > 0;
+  }).map(function priceOf(source) {
+    return source.price as number;
+  });
+  if (prices.length === 0) {
+    return [];
+  }
+  return [{ key: "vendor", label: "Vendor", copper: Math.min(...prices), note: "", title: "What the vendor asks" }];
+}
+
 function optionPrices(candidate: Candidate, sources: ItemSource[], snapshot: Snapshot, character: Character): RowPrice[] {
-  return rowPrices(candidate.item, firstCraftSource(sources), snapshot, candidate.gain, specPreset(activeSpec(character, snapshot)).unit, questMaterialsPrice(candidate.item, snapshot, character, state));
+  return vendorPrices(sources).concat(rowPrices(candidate.item, firstCraftSource(sources), snapshot, candidate.gain, specPreset(activeSpec(character, snapshot)).unit, questMaterialsPrice(candidate.item, snapshot, character, state)));
 }
 
 export function goldShortText(money: number | null): string {

@@ -203,6 +203,18 @@ test("a recipe with a trainer fee is learned from a trainer, even when a pattern
   window.FOREVER_TRAINING_COSTS = undefined;
 });
 
+test("a rank learned with a quest names the quest and the giver of the character's own side", function rankQuest() {
+  const state = setUp();
+  window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {} };
+  assert.deepEqual(trainerSource("First Aid", "Artisan"), { text: "The quest Triage", lines: [] });
+  state.questie = questieFromToc([
+    tocLine("Npc-12920-S", encodeBase64({ 1: "Horde Doctor", 9: 17, 13: "H" })),
+    tocLine("Npc-12939-S", encodeBase64({ 1: "Alliance Doctor", 9: 17, 13: "A" }))
+  ], []);
+  assert.deepEqual(prefixes(trainerSource("First Aid", "Artisan")), ["Triage, from Horde Doctor in The Barrens"]);
+  assert.deepEqual(trainerSource("First Aid", "Expert"), { text: "Any First Aid trainer", lines: [] });
+});
+
 test("a rank learned from a book names the book and who sells it", function rankBook() {
   const state = setUp();
   window.FOREVER_TRAINING_COSTS = { recipes: {}, ranks: {}, rankTrainers: { Cooking: { Expert: [1] } }, rankBooks: { Cooking: { Expert: 16072 } } };

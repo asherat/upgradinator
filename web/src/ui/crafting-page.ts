@@ -359,7 +359,7 @@ export function inventoryHint(): string {
   if (!state.wowFolderConnected) {
     return "Connect your WoW folder to use what your characters have.";
   }
-  return "No character has saved their bags yet. Log in with the Upgradinator addon, then /reload in game and press Refresh.";
+  return "No character has saved their bags yet. Log in with the Upgradinator addon, then /reload in game.";
 }
 
 export function inventoryRows(): InventoryRow[] | null {

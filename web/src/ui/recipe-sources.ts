@@ -1,7 +1,7 @@
 import { toRaw } from "vue";
 import "../legacy.ts";
 import { craftingItem } from "../crafting-plan.ts";
-import { isTaughtByTrainer, patternOf, rankBookOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
+import { isTaughtByTrainer, patternOf, rankBookOf, rankQuestOf, rankTrainerIds, recipeTrainerIds } from "../profession-recipes.ts";
 import { patternReputation, reputationNeedText, unmetReputation } from "../reputations.ts";
 import { crafterReputations, ownFactionLetter } from "./price-scope.ts";
 import type { Holding, Recipe } from "../crafting-plan.ts";
@@ -13,7 +13,7 @@ import { isDropOfOwnSide } from "../sources.ts";
 import { state } from "../state.ts";
 import { trainersById } from "../questie.ts";
 import type { Trainer } from "../questie.ts";
-import type { ItemSource } from "../types.ts";
+import type { ItemSource, RankQuest } from "../types.ts";
 import { hasMap, mapTargetAttributes } from "./map-target.ts";
 import type { MapAttributes } from "./map-target.ts";
 
@@ -242,10 +242,22 @@ export function heldBookSource(heldBook: MailedPattern, crafterName: string): Re
   return { text: craftingItem(heldBook.itemId).name + " — " + heldBookPlace(heldBook.holding, crafterName), lines: [] };
 }
 
+function rankQuestSource(quest: RankQuest): RecipeSourceView {
+  const source = trainerLinesOr(trainersToVisit(quest.giverIds), "The quest " + quest.name);
+  for (const line of source.lines) {
+    line.prefix = quest.name + ", from ";
+  }
+  return source;
+}
+
 export function trainerSource(profession: string, rankName: string): RecipeSourceView {
   const book = rankBookOf(profession, rankName);
   if (book !== null) {
     return teachingItemSource(book, craftingItem(book).name);
+  }
+  const quest = rankQuestOf(profession, rankName);
+  if (quest !== null) {
+    return rankQuestSource(quest);
   }
   const npcIds = rankTrainerIds(profession, rankName);
   if (npcIds.length === 0) {

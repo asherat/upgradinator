@@ -2,11 +2,12 @@ import "./legacy.ts";
 import { isLimitWorn } from "./item-limits.ts";
 import { settledPicks } from "./plan-copies.ts";
 import type { PlanOwner, SettledPick } from "./plan-copies.ts";
-import { addPick, holdsPick, isSamePick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
-import type { SpecPlans } from "./plan-picks.ts";
-import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, weightsForSpec } from "./scoring.ts";
+import { addPick, holdsPick, isVersionOfPick, pickedItem, plannedPicks, setSlotPicks, slotPicks } from "./plan-picks.ts";
+import type { PlannedPick, SpecPlans } from "./plan-picks.ts";
+import { activeSpec, beatsWornItem, exactSlotGain, isKnownSpec, isTwoHanded, isWeaponSlot, NO_WEAPON_PARTNERS, pairKeys, partnerGainOf, slotDefinitionByKey, specWithoutTalents, talentSpecsOf, wearsTwoHander, weightsForSpec } from "./scoring.ts";
 import type { WeaponPartners } from "./scoring.ts";
 import type { Character, FolderData, Item, PlanPick, Snapshot } from "./types.ts";
+import { weaponPartners } from "./upgrades.ts";
 
 function itemAsOwned(pick: PlanPick, settled: SettledPick[]): Item | null {
   const found = settled.find(function isThisPick(other) {
@@ -28,26 +29,52 @@ function bestOneHandedPickGain(settled: SettledPick[], slotKey: string, owner: P
   return best;
 }
 
-function plannedPartners(settled: SettledPick[], owner: PlanOwner): WeaponPartners {
-  if (!isTwoHanded(owner.snapshot.equipment.MAIN_HAND)) {
+function higherGain(planned: number | null, suggested: number | null): number | null {
+  if (planned === null || suggested === null) {
+    return planned ?? suggested;
+  }
+  return Math.max(planned, suggested);
+}
+
+function isForOneHand(settled: SettledPick): boolean {
+  return isWeaponSlot(settled.planned.slotDefinition) && !isTwoHanded(settled.item);
+}
+
+function partnersToWear(settled: SettledPick[], specKey: string, lookaheadLevels: number, owner: PlanOwner): WeaponPartners {
+  if (!wearsTwoHander(owner.snapshot) || !settled.some(isForOneHand)) {
     return NO_WEAPON_PARTNERS;
   }
-  return { mainHand: Math.max(0, bestOneHandedPickGain(settled, "OFF_HAND", owner) || 0), offHand: bestOneHandedPickGain(settled, "MAIN_HAND", owner) };
+  const suggested = weaponPartners(owner.character, owner.snapshot, specKey, lookaheadLevels, owner.folder);
+  return {
+    mainHand: Math.max(0, bestOneHandedPickGain(settled, "OFF_HAND", owner) || 0, suggested.mainHand),
+    offHand: higherGain(bestOneHandedPickGain(settled, "MAIN_HAND", owner), suggested.offHand)
+  };
 }
 
 interface PruneContext extends PlanOwner {
   partners: WeaponPartners;
+  wornPicks: Set<PlanPick>;
 }
 
-function isWorn(pick: PlanPick, snapshot: Snapshot): boolean {
-  return Object.values(snapshot.equipment).some(function isThisPick(worn) {
-    return worn !== undefined && worn.id === pick.itemId && (!pick.suffixName || isSamePick(pick, worn));
-  });
+function wornPicksOf(picks: PlannedPick[], snapshot: Snapshot): Set<PlanPick> {
+  const worn = new Set<PlanPick>();
+  for (const [slotKey, item] of Object.entries(snapshot.equipment)) {
+    const ofItem = picks.filter(function isThisItem({ pick, slotDefinition }) {
+      return item !== undefined && !worn.has(pick) && isVersionOfPick(pick, item) && (!pick.secondCopy || slotDefinition.key === slotKey);
+    });
+    const planned = ofItem.find(function isInThisSlot(other) {
+      return other.slotDefinition.key === slotKey;
+    }) || ofItem[0];
+    if (planned !== undefined) {
+      worn.add(planned.pick);
+    }
+  }
+  return worn;
 }
 
 function keptSlot(slotKey: string, pick: PlanPick, item: Item, context: PruneContext): string | null {
   const slotDefinition = slotDefinitionByKey(slotKey);
-  if (isWorn(pick, context.snapshot) || slotDefinition === null) {
+  if (context.wornPicks.has(pick) || slotDefinition === null) {
     return null;
   }
   const partnerGain = partnerGainOf(slotDefinition, context.snapshot, item, context.partners);
@@ -103,15 +130,16 @@ function startFromPlanWithoutTalents(plans: SpecPlans, character: Character, sna
   }
 }
 
-export function prunePlans(character: Character, snapshot: Snapshot, folder: FolderData, usesOtherEnchanters: boolean): string[] {
+export function prunePlans(character: Character, snapshot: Snapshot, folder: FolderData, lookaheadLevels: number, usesOtherEnchanters: boolean): string[] {
   const plans: SpecPlans = character.plans || {};
   startFromPlanWithoutTalents(plans, character, snapshot);
   const removedNames: string[] = [];
   for (const specKey of Object.keys(plans).filter(isKnownSpec)) {
     const plan = plans[specKey];
     const owner: PlanOwner = { weights: weightsForSpec(character, snapshot, specKey), snapshot: snapshot, character: character, folder: folder, usesOtherEnchanters: usesOtherEnchanters };
-    const settled = settledPicks(plannedPicks(plan), owner);
-    const context: PruneContext = Object.assign({ partners: plannedPartners(settled, owner) }, owner);
+    const planned = plannedPicks(plan);
+    const settled = settledPicks(planned, owner);
+    const context: PruneContext = Object.assign({ partners: partnersToWear(settled, specKey, lookaheadLevels, owner), wornPicks: wornPicksOf(planned, snapshot) }, owner);
     const moved: MovedPick[] = [];
     for (const slotKey of Object.keys(plan)) {
       const kept: PlanPick[] = [];

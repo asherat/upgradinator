@@ -65,6 +65,9 @@ export function followCharacterChange(): void {
 }
 
 export async function refreshFolderData(): Promise<void> {
+  if (isReading.value) {
+    return;
+  }
   isReading.value = true;
   try {
     setStatus("Reading your WoW folder…", "info");

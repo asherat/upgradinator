@@ -363,6 +363,18 @@ test("market costs follow new auction prices without clearing anything", functio
   assert.equal(marketCost(LEATHER, currentSupply()), 300);
 });
 
+test("a craft is followed six recipes deep and no deeper", function stopsAtDepth() {
+  function chainOf(length: number): Recipe[] {
+    return Array.from(Array(length).keys()).map(function link(index): Recipe {
+      return { id: index + 1, profession: "Tailoring", itemId: 7000 + index, quantity: 1, reagents: [[7001 + index, 1]] };
+    });
+  }
+  setUp({ entries: [], recipes: chainOf(6), prices: { 7006: auction(10) } });
+  assert.equal(cheapestRecipeFor(7000, currentSupply())?.id, 1);
+  setUp({ entries: [], recipes: chainOf(7), prices: { 7007: auction(10) } });
+  assert.equal(cheapestRecipeFor(7000, currentSupply()), null);
+});
+
 test("the cheapest recipe follows new auction prices", function cheapestRecipeFollows() {
   const recipes: Recipe[] = [
     { id: 1, profession: "Leatherworking", itemId: ARMOR, quantity: 1, reagents: [[LEATHER, 4]] },
@@ -492,7 +504,7 @@ test("the crafting page asks for the WoW folder, or for a login with the addon w
   assert.equal(inventoryHint(), "", "Chrome's Allow notice says what to do");
   state.folderNeedsPermission = false;
   state.wowFolderConnected = true;
-  assert.equal(inventoryHint(), "No character has saved their bags yet. Log in with the Upgradinator addon, then /reload in game and press Refresh.");
+  assert.equal(inventoryHint(), "No character has saved their bags yet. Log in with the Upgradinator addon, then /reload in game.");
   state.inventory = inventoryOf([inventoryCharacter("Alt", { bags: { [LEATHER]: 1 } })]);
   assert.equal(inventoryHint(), "");
   state.wowFolderConnected = false;

@@ -1,8 +1,9 @@
 import { MADE_EARLIER, buyOffer, cheapestRecipeFor, collectNodes, isMadeByYourCrafter } from "./crafting-plan.ts";
-import type { CrafterLookup, Holding, Plan, Recipe, Supply } from "./crafting-plan.ts";
+import type { CrafterLookup, Holding, MaterialSource, Plan, Recipe, Supply } from "./crafting-plan.ts";
 import type { PrepTick, SavedGuide } from "./types.ts";
 import { heldValueOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
+import { hasPrices } from "./prices.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillRankAt, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem, toolsFirst } from "./profession-tools.ts";
@@ -491,6 +492,22 @@ function openStepsCost(steps: GuideStep[], progress: StepProgress): number {
   return total;
 }
 
+function routesToFollow(saved: SavedGuide, supply: Supply): StepRoutes {
+  const routes = saved.stepRoutes || {};
+  if (hasPrices(supply.tsm)) {
+    return routes;
+  }
+  const bought: Record<string, MaterialSource> = {};
+  for (const itemId of saved.boughtReadyMade || []) {
+    bought[itemId] = "ah";
+  }
+  const followed: StepRoutes = {};
+  for (const index of saved.guide.steps.keys()) {
+    followed[index] = Object.assign({}, bought, routes[index]);
+  }
+  return followed;
+}
+
 export function planMaterials(saved: SavedGuide, context: CrafterContext, supply: Supply, steps: GuideStep[], routes: StepRoutes, progress: StepProgress): MailedPlans {
   const craftCheck = stepCraftCheck(saved.guide.profession, context.knownRecipeIds, saved.guide.lessons, context.canCraft, unlearnedRecipesOf(saved), supply);
   function stockValue(itemId: number): number {
@@ -561,7 +578,7 @@ export function planSteps(saved: SavedGuide, context: CrafterContext, supply: Su
     }
     return withoutBoughtKept(saved, batchPart(step, first), context, supply);
   });
-  const planned = planMaterials(saved, context, supply, batched, saved.stepRoutes || {}, { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts, laterParts: laterParts });
+  const planned = planMaterials(saved, context, supply, batched, routesToFollow(saved, supply), { made: madeForSteps(saved, finished, context.inventoryAt || 0), finished: finished, doneParts: doneParts, laterParts: laterParts });
   steps.forEach(function attach(entry, index) {
     if (entry.done) {
       return;

@@ -1,5 +1,5 @@
 import { isBoughtTick } from "../profession-plan.ts";
-import { needsRankTraining, rankBookOf, recipeById, stepName } from "../profession-recipes.ts";
+import { needsRankTraining, rankBookOf, rankQuestOf, recipeById, stepName } from "../profession-recipes.ts";
 import type { SkillRank } from "../profession-recipes.ts";
 import { toolCategory } from "../profession-tools.ts";
 import type { Guide, GuideLesson } from "../profession-guide.ts";
@@ -88,6 +88,9 @@ function lessonSource(guide: Guide, lesson: PatternLesson): RecipeSourceView {
   }
   if (lesson.fromVendor) {
     return vendorPatternSource(recipe, lesson.teachingItemId);
+  }
+  if (lesson.cost > 0) {
+    return { text: "On the auction house", lines: [] };
   }
   return recipeSource(recipe, false);
 }
@@ -282,6 +285,10 @@ function trainingLine(rank: SkillRank, guide: Guide, trainedTo: number): string 
   }
   if (rankBookOf(guide.profession, rank.name) !== null) {
     return "First learn " + rank.name + " (from skill " + rank.trainFrom + ")";
+  }
+  const quest = rankQuestOf(guide.profession, rank.name);
+  if (quest !== null) {
+    return "First learn " + rank.name + " with a quest (from skill " + quest.skill + ", level " + rank.characterLevel + ")";
   }
   return "First train " + rank.name + " (from skill " + rank.trainFrom + ", level " + rank.characterLevel + ")";
 }

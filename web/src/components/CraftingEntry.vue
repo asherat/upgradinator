@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick } from "vue";
 import type { Plan } from "../crafting-plan.ts";
 import { changeQuantity, craftingEntryView, removeEntry, swapEntries } from "../ui/crafting-page.ts";
 import CraftingItemHover from "./CraftingItemHover.vue";
@@ -33,6 +33,16 @@ function quantityChanged(event: Event): void {
   field.value = view.value.quantity;
 }
 
+async function removed(event: Event): Promise<void> {
+  const buttons = Array.from(document.querySelectorAll<HTMLElement>(".crafting-entry-remove"));
+  const position = buttons.indexOf(event.currentTarget as HTMLElement);
+  removeEntry(props.index);
+  await nextTick();
+  const left = document.querySelectorAll<HTMLElement>(".crafting-entry-remove");
+  const next = left[Math.min(position, left.length - 1)] || document.getElementById("crafting-search");
+  next?.focus();
+}
+
 </script>
 
 <template>
@@ -41,7 +51,7 @@ function quantityChanged(event: Event): void {
       <h3 class="crafting-entry-title"><CraftingItemHover :item-id="plan.entry.itemId" /></h3>
       <input :id="view.quantityId" class="crafting-quantity" type="number" min="1" :value="view.quantity" aria-label="How many" @change="quantityChanged">
       <span v-if="view.moves.showsMoves" class="crafting-move"><button type="button" :disabled="view.moves.upDisabled" aria-label="Move up" @click="movedUp">↑</button><button type="button" :disabled="view.moves.downDisabled" aria-label="Move down" @click="movedDown">↓</button></span>
-      <button class="link" type="button" @click="removeEntry(index)">Remove</button>
+      <button class="link crafting-entry-remove" type="button" @click="removed">Remove</button>
     </div>
     <p v-if="view.isCrafted" class="crafting-verdict">{{ "Your plan costs " }}<MoneyOrUnknown :copper="plan.root.cost" :missing="plan.root.missingPrice" /><template v-if="view.verdict.isForSale">{{ " · ready-made " }}<MoneyAmount :copper="view.verdict.readyMade" /></template><template v-else>{{ ". Not for sale ready-made right now." }}</template><template v-if="view.verdict.hasSaving">{{ " · " }}<strong class="verdict-good">{{ "Crafting saves " }}<MoneyAmount :copper="view.verdict.saving" /></strong></template><template v-if="view.verdict.hasLoss">{{ " · " }}<strong class="verdict-bad">{{ "Buying it is cheaper by " }}<MoneyAmount :copper="view.verdict.loss" /></strong></template></p>
     <ul class="requirements">

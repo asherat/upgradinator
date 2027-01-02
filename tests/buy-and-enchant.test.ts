@@ -622,6 +622,14 @@ function weaponsOf(player: Player): string[] {
   });
 }
 
+test("weapons for the off hand are planned from the level the class learns to dual-wield", function plansOffHandLater() {
+  const player = dualWielder([weaponForSale(mace(1, 5, 20)), weaponForSale(mace(2, 5, 19))]);
+  player.snapshot.level = 5;
+  assert.deepEqual(weaponsOf(player), ["5 to 60: Item 1", "10 to 60: Item 1"]);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 1: 2 } })]);
+  assert.deepEqual(weaponsOf(player), ["5 to 60: Item 1", "10 to 60: Item 1"], "one you have waits too");
+});
+
 test("the one copy you have fits one hand, two copies fill both, and so do two of the same to buy", function countsCopies() {
   const player = dualWielder([weaponForSale(mace(1, 20, 20)), weaponForSale(mace(2, 20, 15))]);
   assert.deepEqual(weaponsOf(player), ["20 to 60: Item 1", "20 to 60: Item 1"]);
@@ -861,6 +869,7 @@ test("a random-suffix item you have counts as the suffix it has, or as its best 
 
 test("a pick counts with its own suffix, for sale or sold out, but not when nothing gives it", function countsSuffixPick() {
   const player = playerAt(20, [forSale(1, 20, 100, SILVER), forSale(2, 23, 100, 200 * GOLD, { randomSuffixes: [SNAIL, MIGHT] })]);
+  player.state.questie = questieDetails({});
   assert.deepEqual(rowsFor(player), ["20 to 60: Item 1"], "too expensive");
   planPicks(player, "FEET", [{ itemId: 2, suffixName: SNAIL.name }]);
   assert.deepEqual(rowsFor(player), ["20 to 23: Item 1"]);

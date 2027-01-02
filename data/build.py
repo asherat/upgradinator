@@ -70,7 +70,7 @@ DUNGEON_EXTRA_AREAS = {
     "Sunken Temple": ["The Temple of Atal'Hakkar"],
     "Excavation Site: Wetlands": ["Excavation Site"],
 }
-EXCLUDED_NAME_PATTERN = re.compile(r"^\[TMP\]|\bTEST\b|^QA|\[PH\]|Monster -|^Deprecated", re.IGNORECASE)
+EXCLUDED_NAME_PATTERN = re.compile(r"^\[TMP\]|\bTEST\b|^QA|\[PH\]|Monster -|^Deprecated|^Template Item$", re.IGNORECASE)
 FERAL_ATTACK_POWER_PATTERN = re.compile(r"\+(\d+) Attack Power in Cat, Bear, and Dire Bear forms only")
 BONUS_TYPE_STAT = "2"
 BONUS_TYPE_NAME_SUFFIX = "5"

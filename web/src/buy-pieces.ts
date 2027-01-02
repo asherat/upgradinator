@@ -3,7 +3,7 @@ import { isBoundWhenGot } from "./craft-access.ts";
 import { INVENTORY_PLACES } from "./crafting-plan.ts";
 import { ownedVariants, withoutEnchant } from "./enchants.ts";
 import type { OwnedVariant } from "./enchants.ts";
-import { itemUsableLevel } from "./item-levels.ts";
+import { usableLevelIn } from "./item-levels.ts";
 import { inventoryInScope, sourceOfEachCopy } from "./owned-gear.ts";
 import { isSamePick, pickedItem, slotPicks } from "./plan-picks.ts";
 import { bestSuffixVariant, gainOverBaseline, pairedSlotOf, pairKeys } from "./scoring.ts";
@@ -98,7 +98,7 @@ function versionOf(search: SlotSearch, copy: OwnedVariant): Item {
 
 function ownedPieces(search: SlotSearch, copies: OwnedVariant[]): Piece[] {
   return copies.map(function ownedPiece(copy): Piece {
-    return pieceOf(search, versionOf(search, copy), { holding: "owned", isBound: copy.isBound, itemCost: null, source: copy.source, copy: copy, level: itemUsableLevel(copy.item, search.snapshot, search.folder) });
+    return pieceOf(search, versionOf(search, copy), { holding: "owned", isBound: copy.isBound, itemCost: null, source: copy.source, copy: copy, level: usableLevelIn(search.slotDefinition, copy.item, search.snapshot, search.folder) });
   });
 }
 
@@ -107,7 +107,7 @@ function auctionPieces(search: SlotSearch, item: Item): Piece[] {
   if (buy === null) {
     return [];
   }
-  return [pieceOf(search, bestSuffixVariant(item, search.weights, search.slotDefinition.key), { holding: "auction", isBound: false, itemCost: buy.cost, source: buy.source, level: itemUsableLevel(item, search.snapshot, search.folder) })];
+  return [pieceOf(search, bestSuffixVariant(item, search.weights, search.slotDefinition.key), { holding: "auction", isBound: false, itemCost: buy.cost, source: buy.source, level: usableLevelIn(search.slotDefinition, item, search.snapshot, search.folder) })];
 }
 
 function searchesOf(search: SlotSearch): SlotSearch[] {

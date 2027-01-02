@@ -11,7 +11,7 @@ import { forgetAllEntries } from "../web/src/keyed-cache.ts";
 import { canTakeQuest, questLogQuests, completedQuests } from "../web/src/quest-access.ts";
 import { isReputationWithinReach, meetsReputation, reputationRequirementText } from "../web/src/reputations.ts";
 import { averageMaterialCost, cheapestCost, questMaterialsPrice } from "../web/src/source-costs.ts";
-import { earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isWithinGoldLimit, itemDungeons, itemFaction, obtainableSources, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
+import { dungeonsNeeded, earliestSourceLevel, hasKnownSource, isBuyableOnAuctionHouse, isEasySource, isWithinGoldLimit, itemFaction, obtainableSources, skippableDungeons, sourcesForCharacter, unskippedSources } from "../web/src/sources.ts";
 import { dropFinishedZones, isRouteActive } from "../web/src/route.ts";
 import { candidateVerdict, compareUpgradeOptions, emptyBlockList, isOffPath, isUpgradeForAnySpec, weaponPartners, offPathCandidates, pairedUpgradeOptions, quickerOption, rankEverySlot, rankedCandidatesForSlot, reachProblem, routeAvailability, upgradeOptions } from "../web/src/upgrades.ts";
 import { clampedLookahead, validatedSettings } from "../web/src/settings.ts";
@@ -331,6 +331,73 @@ test("a dual-wielder keeps half of hit past the cap, for the auto-attacks the of
   assert.ok(closeTo(exactSlotGain(slotOf("MAIN_HAND"), snapshot, staff, weights), 0));
 });
 
+test("a weapon goes in the off hand only from the level the class learns to dual-wield", function offHandWeaponsWait() {
+  const sword = sampleItem({ id: 72, name: "Spare Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", usableLevel: 5, requiredLevel: 5, weapon: { damagePerSecond: 20, speed: 2 }, sources: [questSource(972, "Sword Quest", "Durotar")] });
+  const { character, snapshot, state } = resetPlanner([sword], { playstyle: "questing" });
+  function offHandsAt(className: string, specKey: string, level: number): string[] {
+    snapshot.className = className;
+    snapshot.talentSpecs = [specKey];
+    snapshot.level = level;
+    return rankedCandidatesForSlot(slotOf("OFF_HAND"), snapshot, character, LOOKAHEAD_LEVELS, state).map(function nameAndLevel(candidate) {
+      return candidate.item.name + " " + candidate.availableLevel;
+    });
+  }
+  for (const [className, specKey, learnedAt] of [["Rogue", "rogue-combat", 10], ["Warrior", "warrior-fury", 20], ["Hunter", "hunter-survival", 20]] as [string, string, number][]) {
+    assert.deepEqual(offHandsAt(className, specKey, learnedAt - LOOKAHEAD_LEVELS - 1), [], className + " can't learn it soon");
+    assert.deepEqual(offHandsAt(className, specKey, learnedAt - LOOKAHEAD_LEVELS), ["Spare Sword " + learnedAt], className + " learns it within the look-ahead");
+    assert.deepEqual(offHandsAt(className, specKey, learnedAt), ["Spare Sword " + learnedAt]);
+  }
+  assert.deepEqual(offHandsAt("Shaman", "shaman-enhancement", 60), [], "shamans never learn it");
+});
+
+test("a second copy of the worn main hand is suggested for the off hand, unless only one can be worn or the main hand gets better", function suggestsSecondCopy() {
+  const dagger = sampleItem({ id: 73, name: "Good Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 40, speed: 2 }, sources: [{ type: "drop", npcId: 73, npc: "Dagger Boss", zone: "Tanaris" }] });
+  const better = sampleItem({ id: 74, name: "Better Dagger", slot: "WEAPONMAINHAND", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 60, speed: 2 }, sources: [questSource(974, "Dagger Quest", "Tanaris")] });
+  const weak = sampleItem({ id: 75, name: "Weak Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", weapon: { damagePerSecond: 10, speed: 2 } });
+  function offHandBeside(items: Item[], offHand: Item): string | undefined {
+    const { character, snapshot, state } = resetPlanner(items, { playstyle: "questing" });
+    snapshot.className = "Rogue";
+    snapshot.talentSpecs = ["rogue-combat"];
+    snapshot.equipment = { MAIN_HAND: dagger, OFF_HAND: offHand };
+    return rankEverySlot(snapshot, character, LOOKAHEAD_LEVELS, state).optionsBySlot.OFF_HAND?.best.item.name;
+  }
+  assert.equal(offHandBeside([dagger, weak], weak), "Good Dagger");
+  assert.equal(offHandBeside([dagger, weak], dagger), undefined, "both hands have it");
+  assert.equal(offHandBeside([dagger, weak, better], weak), undefined, "the one you take off moves over");
+  const limits = window.FOREVER_ITEM_LIMITS;
+  window.FOREVER_ITEM_LIMITS = { categories: {}, unique: [73] };
+  assert.equal(offHandBeside([dagger, weak], weak), undefined, "only one can be worn");
+  window.FOREVER_ITEM_LIMITS = limits;
+});
+
+test("a worn item with a better random suffix in your bags is suggested, one to buy or with the same suffix isn't", function suggestsBetterSpare() {
+  const tiger = { bonusId: 901, name: "of the Tiger", stats: { AGILITY: 20 } };
+  const owl = { bonusId: 902, name: "of the Owl", stats: { INTELLECT: 20 } };
+  const helmet = sampleItem({ id: 76, name: "Plain Helmet", randomSuffixes: [tiger, owl] });
+  const { character, snapshot, state } = resetPlanner([helmet], { playstyle: "questing" });
+  snapshot.faction = "Horde";
+  function holdInBags(bonusId: number): void {
+    state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 76: 1 }, gearCopies: { bags: { 76: [{ bonusIds: [bonusId], enchantId: 0 }] } } })]);
+  }
+  function ranked(): string[] {
+    return rankedCandidatesForSlot(slotOf("HEAD"), snapshot, character, LOOKAHEAD_LEVELS, state).map(candidateName);
+  }
+  state.tsm = tsmPrices({ prices: { 76: auction(100) } });
+  snapshot.equipment.HEAD = itemWithSuffix(helmet, owl);
+  assert.deepEqual(ranked(), [], "one to buy");
+  holdInBags(tiger.bonusId);
+  assert.deepEqual(ranked(), ["Plain Helmet of the Tiger"]);
+  holdInBags(owl.bonusId);
+  assert.deepEqual(ranked(), [], "the same suffix");
+});
+
+test("rogues use one-handed axes, and no two-handed ones", function roguesUseAxes() {
+  const { snapshot, state } = resetPlanner();
+  snapshot.className = "Rogue";
+  assert.equal(canUseItem(sampleItem({ slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Axe" }), snapshot, state), true);
+  assert.equal(canUseItem(sampleItem({ slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Axe" }), snapshot, state), false);
+});
+
 test("the ranking leaves out hit past the cap", function rankingLeavesOutHitPastTheCap() {
   const hitGloves = sampleItem({ id: 70, name: "Hit Gloves", slot: "HAND", stats: { HIT_RATING: 20 }, sources: [questSource(970, "Glove Quest", "Tanaris")] });
   const agileGloves = sampleItem({ id: 71, name: "Agile Gloves", slot: "HAND", stats: { AGILITY: 5 }, sources: [questSource(971, "Other Glove Quest", "Tanaris")] });
@@ -495,7 +562,7 @@ test("a skipped dungeon's drops stop counting", function skippedDungeonStopsCoun
   assert.equal(hasKnownSource(item, snapshot, character, state), true);
   character.skippedDungeons = ["Zul'Farrak"];
   assert.equal(hasKnownSource(item, snapshot, character, state), false);
-  assert.ok(itemDungeons(item, snapshot, character, state).has("Zul'Farrak"));
+  assert.ok(dungeonsNeeded(item, snapshot, character, state).has("Zul'Farrak"));
 });
 
 test("a dungeon only the other side can enter gives nothing", function otherSidesDungeonGivesNothing() {
@@ -1711,6 +1778,8 @@ test("a pick with no way left to get it, like a finished quest's bound reward, i
   assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state), []);
   snapshot.completedQuestIds = [996];
   forgetAllEntries();
+  assert.equal(reachProblem(helm, snapshot, character, state), null, "without Questie nobody knows what else gives it");
+  state.questie = questieDetails({});
   assert.deepEqual(reachProblem(helm, snapshot, character, state), { kind: "no-source" });
   assert.deepEqual(offPathCandidates(head, snapshot, character, [helm], state).map(candidateName), ["Quest Helm"]);
   assert.equal(offPathText(helm, snapshot, character), "No longer obtainable");

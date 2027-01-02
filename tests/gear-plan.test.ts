@@ -276,15 +276,37 @@ test("the plan buys gear from a vendor unless the auction house is more than 15%
   const cheapOnAuction = sampleItem({ id: 32, name: "Cheap Cloak", slot: "CLOAK", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
   const nearlyVendorPrice = sampleItem({ id: 33, name: "Fair Belt", slot: "WAIST", sources: [{ type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 50000 }] });
   const { character, snapshot, state } = resetPlanner([cheapOnAuction, nearlyVendorPrice]);
-  state.tsm = tsmPrices({ prices: { 32: { buyNow: 20000, listed: 4, usual: 20000 }, 33: { buyNow: 45000, listed: 4, usual: 45000 } } });
+  state.tsm = tsmPrices({ prices: { 32: { buyNow: 42000, listed: 4, usual: 42000 }, 33: { buyNow: 43000, listed: 4, usual: 43000 } } });
   togglePick("BACK", cheapOnAuction);
   togglePick("WAIST", nearlyVendorPrice);
   const groups = planGroups(character, snapshot);
   assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Buy on the auction house", "Orgrimmar"]);
   assert.equal(groups[0].entries[0].item.name, "Cheap Cloak");
-  assert.equal(groups[0].entries[0].price, 20000);
+  assert.equal(groups[0].entries[0].price, 42000);
   assert.equal(groups[1].entries[0].item.name, "Fair Belt");
   assert.equal(groups[1].entries[0].price, 50000);
+});
+
+test("a dungeon comes right after the zone it's in, whatever their names", function ordersDungeonAfterZone() {
+  const belt = sampleItem({ id: 41, name: "Field Belt", slot: "WAIST", sources: [{ type: "quest", questId: 101, quest: "Field Quest", zone: "Westfall" }] });
+  const boots = sampleItem({ id: 42, name: "Mine Boots", slot: "FEET", sources: [{ type: "drop", npcId: 5, npc: "Mine Boss", zone: "The Deadmines" }] });
+  const { character, snapshot } = resetPlanner([belt, boots], { route: { startLevel: 15, legs: [{ zone: "Westfall", toLevel: 22 }] } });
+  snapshot.level = 15;
+  togglePick("FEET", boots);
+  togglePick("WAIST", belt);
+  assert.deepEqual(planGroups(character, snapshot).map(function titleOf(group) { return group.title; }), ["Westfall (15–22)", "The Deadmines (dungeon in Westfall)"]);
+});
+
+test("gear several vendors sell for the same price is filed with the one on the path", function filesVendorOnPath() {
+  const cloak = sampleItem({ id: 32, name: "Trail Cloak", slot: "CLOAK", sources: [
+    { type: "vendor", npcId: 8, npc: "Far Tailor", zone: "Winterspring", price: 50000 },
+    { type: "vendor", npcId: 9, npc: "Near Tailor", zone: "Tanaris", price: 50000 }
+  ] });
+  const { character, snapshot } = resetPlanner([cloak], { route: { startLevel: 1, legs: [{ zone: "Tanaris", toLevel: 60 }] } });
+  togglePick("BACK", cloak);
+  const entry = planGroups(character, snapshot)[0].entries[0];
+  assert.equal(planGroups(character, snapshot)[0].title.indexOf("Winterspring"), -1);
+  assert.equal(entry.source?.npc, "Near Tailor");
 });
 
 test("a quest or drop with no known place is filed under Other with its name, and only an item with no source at all has no known way", function filesPlacelessSource() {
@@ -341,6 +363,7 @@ test("the plan crafts gear unless the auction house is more than 15% cheaper tha
   assert.deepEqual(groups[0].entries.map(nameOfEntry), ["Cheap Belt"]);
   assert.deepEqual(groups[1].entries.map(nameOfEntry), ["Fair Belt", "Unpriced Belt"]);
   assert.equal(planCost(groups, snapshot)?.total, 38000);
+  assert.equal(planCost(groups, snapshot)?.hasUnpriced, true);
 });
 
 test("Refresh drops picks you equipped or outgrew", function dropsEquippedPicks() {
@@ -673,14 +696,14 @@ test("the plan adds up what its picks cost to buy, and gives the character's gol
     { key: "auction", title: "Buy", entries: [entryPricedAt(940000), entryPricedAt(307090)] },
     { key: "zone", title: "Tanaris", entries: [entryPricedAt(null), entryPricedAt(27818)] }
   ];
-  assert.deepEqual(planCost(groups, snapshotWithMoney(336831)), { total: 1274908, moneyWhenShort: 336831 });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(1274908)), { total: 1274908, moneyWhenShort: null });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(2000000)), { total: 1274908, moneyWhenShort: null });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, moneyWhenShort: null });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(336831)), { total: 1274908, moneyWhenShort: 336831, hasUnpriced: false });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(1274908)), { total: 1274908, moneyWhenShort: null, hasUnpriced: false });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(2000000)), { total: 1274908, moneyWhenShort: null, hasUnpriced: false });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, moneyWhenShort: null, hasUnpriced: false });
   assert.equal(planCost([{ key: "zone", title: "Tanaris", entries: [entryPricedAt(null)] }], snapshotWithMoney(1)), null);
 });
 
-test("behind a worn two-hander, Refresh keeps a one-hander and off hand pair while together they beat it, and drops a lone off hand", function keepsWeaponPair() {
+test("behind a worn two-hander, Refresh keeps a one-hander and off hand pair while together they beat it, and drops one left alone when the list has no partner for it", function keepsWeaponPair() {
   const sword = sampleItem({ id: 310, name: "Plain Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", stats: { STAMINA: 12 } });
   const shield = sampleItem({ id: 311, name: "Plain Shield", slot: "SHIELD", itemSubclass: "Shield", stats: { STAMINA: 15 } });
   const { character, snapshot } = resetPlanner([sword, shield]);
@@ -694,6 +717,52 @@ test("behind a worn two-hander, Refresh keeps a one-hander and off hand pair whi
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Sword"]);
   togglePick("OFF_HAND", shield);
   assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Shield"]);
+});
+
+test("behind a worn two-hander, Refresh keeps a lone one-hander or off hand while the list still suggests its partner", function keepsLonePairPart() {
+  const sword = sampleItem({ id: 310, name: "Plain Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", stats: { STAMINA: 12 }, sources: [{ type: "quest", questId: 310, quest: "A Sword", zone: "Tanaris" }] });
+  const shield = sampleItem({ id: 311, name: "Plain Shield", slot: "SHIELD", itemSubclass: "Shield", stats: { STAMINA: 15 }, sources: [{ type: "quest", questId: 311, quest: "A Shield", zone: "Tanaris" }] });
+  const { character, snapshot } = resetPlanner([sword, shield]);
+  snapshot.className = "Paladin";
+  snapshot.talentSpecs = ["paladin-protection"];
+  snapshot.equipment.MAIN_HAND = sampleItem({ id: 312, name: "Worn Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 20 } });
+  togglePick("MAIN_HAND", sword);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  removePick("MAIN_HAND", sword);
+  togglePick("OFF_HAND", shield);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  snapshot.equipment.MAIN_HAND = sampleItem({ id: 313, name: "Better Maul", slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Mace", stats: { STAMINA: 30 } });
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Plain Shield"]);
+});
+
+test("of two planned copies, wearing one drops only the pick for that hand", function countsWornCopiesOnce() {
+  const dagger = sampleItem({ id: 320, name: "Twin Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", stats: { AGILITY: 12 } });
+  const { character, snapshot } = resetPlanner([dagger]);
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  togglePick("MAIN_HAND", dagger);
+  togglePick("OFF_HAND", dagger);
+  snapshot.equipment.OFF_HAND = dagger;
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"]);
+  assert.deepEqual(Object.keys((character.plans || {})["rogue-combat"]), ["MAIN_HAND"]);
+  snapshot.equipment.MAIN_HAND = dagger;
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"]);
+  snapshot.equipment = {};
+  togglePick("MAIN_HAND", dagger);
+  snapshot.equipment = { OFF_HAND: dagger };
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"], "one planned copy worn in the other hand is done");
+});
+
+test("a second copy picked for the off hand stays until the off hand has it", function keepsSecondCopy() {
+  const dagger = sampleItem({ id: 320, name: "Twin Dagger", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Dagger", stats: { AGILITY: 12 } });
+  const { character, snapshot } = resetPlanner([dagger]);
+  snapshot.className = "Rogue";
+  snapshot.talentSpecs = ["rogue-combat"];
+  snapshot.equipment.MAIN_HAND = dagger;
+  togglePick("OFF_HAND", dagger);
+  assert.deepEqual(pruneGearPlan(character, snapshot), []);
+  snapshot.equipment.OFF_HAND = dagger;
+  assert.deepEqual(pruneGearPlan(character, snapshot), ["Twin Dagger"]);
 });
 
 test("a quest pick whose quest asks for items you buy adds their price to the plan's cost, so the red coin counts it", function addsQuestMaterialsToPlanCost() {
@@ -716,9 +785,9 @@ test("a quest pick whose quest asks for items you buy adds their price to the pl
   const groups = planGroups(character, snapshot);
   assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Eastern Plaguelands"]);
   assert.deepEqual(groups[0].entries.map(function priceOf(entry) { return [entry.item.name, entry.kind, entry.price]; }), [["Plague Cap", "quest", 160000], ["Plague Hood", "quest", null]]);
-  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: null });
+  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: null, hasUnpriced: false });
   snapshot.money = 100000;
-  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: 100000 });
+  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: 100000, hasUnpriced: false });
 });
 
 test("a pick from a dungeon on your path goes under its leg even when it doesn't come free, so the dungeon is listed once", function filesDungeonUnderItsLeg() {
@@ -904,7 +973,7 @@ test("a random-suffix pick is filed like any auction house pick, whatever its st
 });
 
 test("a random-suffix pick that binds when picked up is still no longer obtainable once nothing gives it", function marksBoundSuffixPick() {
-  assert.deepEqual(plannedPlace({ binding: "ON_ACQUIRE" }, MONKEY, function forSale(state) { listAt(state, 4500); }), { title: "Other", kind: "unknown", price: null, note: "No longer obtainable", isMarked: true });
+  assert.deepEqual(plannedPlace({ binding: "ON_ACQUIRE" }, MONKEY, function forSale(state) { listAt(state, 4500); state.questie = questieDetails({}); }), { title: "Other", kind: "unknown", price: null, note: "No longer obtainable", isMarked: true });
 });
 
 test("the page ranks the list the switch shows: buying lists gear only the auction house sells for its price", function ranksShownList() {
@@ -1383,8 +1452,8 @@ test("after a respec, the old spec's plan keeps the picks its talents made bette
   const { character, snapshot, state } = resetPlanner([wornBoots, cleverBoots]);
   Object.assign(snapshot, { className: "Shaman", level: 50, equipment: { FEET: wornBoots }, talentSpecs: ["shaman-elemental"], talentPoints: [{ Elemental: 41 }] });
   character.plans = { "shaman-enhancement": { FEET: [{ itemId: 962 }] } };
-  assert.deepEqual(prunePlans(character, snapshot, state, true), []);
+  assert.deepEqual(prunePlans(character, snapshot, state, 3, true), []);
   assert.deepEqual(character.plans["shaman-enhancement"], { FEET: [{ itemId: 962 }] });
   Object.assign(snapshot, { talentSpecs: ["shaman-enhancement"], talentPoints: [{ Enhancement: 5 }] });
-  assert.deepEqual(prunePlans(character, snapshot, state, true), [cleverBoots.name]);
+  assert.deepEqual(prunePlans(character, snapshot, state, 3, true), [cleverBoots.name]);
 });
