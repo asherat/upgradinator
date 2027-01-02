@@ -96,6 +96,9 @@ test("the profession form aims for the end of a rank the character already train
   snapshot.professions[0].maxSkillPoints = 150;
   chooseProfession("Engineering");
   assert.equal(guideForm.to, 150);
+  snapshot.professions[0].maxSkillPoints = 165;
+  chooseProfession("Engineering");
+  assert.equal(guideForm.to, 150, "a race's bonus doesn't move the end of a rank");
 });
 
 test("Refresh moves the from skill up to the character's new skill and keeps the target", function refreshMovesFrom() {
