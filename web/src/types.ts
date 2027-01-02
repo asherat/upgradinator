@@ -239,7 +239,7 @@ export interface Proficiencies {
   oneHand: string[];
   twoHand: string[];
   ranged: string[];
-  dualWield: boolean;
+  dualWieldFromLevel?: number;
 }
 
 interface SpecDefinition {

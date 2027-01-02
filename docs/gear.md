@@ -46,5 +46,6 @@
 - Gear in this character's bags, bank or mail shows as "You have it". So does gear another character of yours on the same side holds in its bags or bank, if it isn't bound: it says to mail it. A random-suffix item you have is rated as the suffix you have.
 - A pick from Buy and enchant shows its enchant and who can make it, and the enchant's price counts in the total, until an item you have carries it. On an item already in your plan without its enchant, + adds the enchant. The pick goes where this list found it cheapest, usually the auction house.
 - A weapon of a type you haven't trained yet says "Train … first": a weapon master teaches it.
+- Weapons for the off hand show from the level your class learns to dual-wield: 10 for rogues, 20 for warriors and hunters.
 - Picks you've equipped or outgrown drop off by themselves. A ring or trinket stays while it beats either of the two you wear. A pick you can no longer reach (off your path, in a dungeon you skipped, a reputation too far away, a craft or quest that needs a profession, skill or reputation you don't have yet, or nowhere left to get it, like the reward of a quest you've done) stays, marked in red, until you remove it.
 - Hover a place to see it on the game's map, and click a quest giver's coordinates to copy a `/way` command. "Craft all" opens your crafted picks in the [crafting tool](crafting.md).

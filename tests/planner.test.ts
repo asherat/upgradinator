@@ -331,6 +331,32 @@ test("a dual-wielder keeps half of hit past the cap, for the auto-attacks the of
   assert.ok(closeTo(exactSlotGain(slotOf("MAIN_HAND"), snapshot, staff, weights), 0));
 });
 
+test("a weapon goes in the off hand only from the level the class learns to dual-wield", function offHandWeaponsWait() {
+  const sword = sampleItem({ id: 72, name: "Spare Sword", slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Sword", usableLevel: 5, requiredLevel: 5, weapon: { damagePerSecond: 20, speed: 2 }, sources: [questSource(972, "Sword Quest", "Durotar")] });
+  const { character, snapshot, state } = resetPlanner([sword], { playstyle: "questing" });
+  function offHandsAt(className: string, specKey: string, level: number): string[] {
+    snapshot.className = className;
+    snapshot.talentSpecs = [specKey];
+    snapshot.level = level;
+    return rankedCandidatesForSlot(slotOf("OFF_HAND"), snapshot, character, LOOKAHEAD_LEVELS, state).map(function nameAndLevel(candidate) {
+      return candidate.item.name + " " + candidate.availableLevel;
+    });
+  }
+  for (const [className, specKey, learnedAt] of [["Rogue", "rogue-combat", 10], ["Warrior", "warrior-fury", 20], ["Hunter", "hunter-survival", 20]] as [string, string, number][]) {
+    assert.deepEqual(offHandsAt(className, specKey, learnedAt - LOOKAHEAD_LEVELS - 1), [], className + " can't learn it soon");
+    assert.deepEqual(offHandsAt(className, specKey, learnedAt - LOOKAHEAD_LEVELS), ["Spare Sword " + learnedAt], className + " learns it within the look-ahead");
+    assert.deepEqual(offHandsAt(className, specKey, learnedAt), ["Spare Sword " + learnedAt]);
+  }
+  assert.deepEqual(offHandsAt("Shaman", "shaman-enhancement", 60), [], "shamans never learn it");
+});
+
+test("rogues use one-handed axes, and no two-handed ones", function roguesUseAxes() {
+  const { snapshot, state } = resetPlanner();
+  snapshot.className = "Rogue";
+  assert.equal(canUseItem(sampleItem({ slot: "WEAPON", itemClass: "Weapon", itemSubclass: "Axe" }), snapshot, state), true);
+  assert.equal(canUseItem(sampleItem({ slot: "TWOHWEAPON", itemClass: "Weapon", itemSubclass: "Axe" }), snapshot, state), false);
+});
+
 test("the ranking leaves out hit past the cap", function rankingLeavesOutHitPastTheCap() {
   const hitGloves = sampleItem({ id: 70, name: "Hit Gloves", slot: "HAND", stats: { HIT_RATING: 20 }, sources: [questSource(970, "Glove Quest", "Tanaris")] });
   const agileGloves = sampleItem({ id: 71, name: "Agile Gloves", slot: "HAND", stats: { AGILITY: 5 }, sources: [questSource(971, "Other Glove Quest", "Tanaris")] });

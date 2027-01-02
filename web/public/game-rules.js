@@ -26,8 +26,7 @@ window.GAME_RULES = {
       armor: ["Cloth", "Leather", "Miscellaneous", "Idol"],
       oneHand: ["Mace", "Dagger", "Fist Weapon"],
       twoHand: ["Staff", "Mace", "Polearm"],
-      ranged: [],
-      dualWield: false
+      ranged: []
     },
     "Warrior": {
       armor: ["Cloth", "Leather", "Mail", "Plate", "Shield", "Miscellaneous"],
@@ -35,15 +34,14 @@ window.GAME_RULES = {
       oneHand: ["Axe", "Sword", "Mace", "Dagger", "Fist Weapon"],
       twoHand: ["Axe", "Sword", "Mace", "Polearm", "Staff"],
       ranged: ["Bow", "Gun", "Crossbow", "Thrown"],
-      dualWield: true
+      dualWieldFromLevel: 20
     },
     "Paladin": {
       armor: ["Cloth", "Leather", "Mail", "Plate", "Shield", "Libram", "Miscellaneous"],
       armorFromLevel: { Plate: 40 },
       oneHand: ["Axe", "Sword", "Mace"],
       twoHand: ["Axe", "Sword", "Mace", "Polearm"],
-      ranged: [],
-      dualWield: false
+      ranged: []
     },
     "Hunter": {
       armor: ["Cloth", "Leather", "Mail", "Miscellaneous"],
@@ -51,43 +49,39 @@ window.GAME_RULES = {
       oneHand: ["Axe", "Sword", "Dagger", "Fist Weapon"],
       twoHand: ["Axe", "Sword", "Polearm", "Staff"],
       ranged: ["Bow", "Gun", "Crossbow"],
-      dualWield: true
+      dualWieldFromLevel: 20
     },
     "Rogue": {
       armor: ["Cloth", "Leather", "Miscellaneous"],
-      oneHand: ["Dagger", "Sword", "Mace", "Fist Weapon"],
+      oneHand: ["Dagger", "Axe", "Sword", "Mace", "Fist Weapon"],
       twoHand: [],
       ranged: ["Bow", "Gun", "Crossbow", "Thrown"],
-      dualWield: true
+      dualWieldFromLevel: 10
     },
     "Priest": {
       armor: ["Cloth", "Miscellaneous"],
       oneHand: ["Mace", "Dagger"],
       twoHand: ["Staff"],
-      ranged: ["Wand"],
-      dualWield: false
+      ranged: ["Wand"]
     },
     "Shaman": {
       armor: ["Cloth", "Leather", "Mail", "Shield", "Totem", "Miscellaneous"],
       armorFromLevel: { Mail: 40 },
       oneHand: ["Axe", "Mace", "Dagger", "Fist Weapon"],
       twoHand: ["Axe", "Mace", "Staff"],
-      ranged: [],
-      dualWield: false
+      ranged: []
     },
     "Mage": {
       armor: ["Cloth", "Miscellaneous"],
       oneHand: ["Sword", "Dagger"],
       twoHand: ["Staff"],
-      ranged: ["Wand"],
-      dualWield: false
+      ranged: ["Wand"]
     },
     "Warlock": {
       armor: ["Cloth", "Miscellaneous"],
       oneHand: ["Sword", "Dagger"],
       twoHand: ["Staff"],
-      ranged: ["Wand"],
-      dualWield: false
+      ranged: ["Wand"]
     }
   },
 

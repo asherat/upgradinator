@@ -622,6 +622,14 @@ function weaponsOf(player: Player): string[] {
   });
 }
 
+test("weapons for the off hand are planned from the level the class learns to dual-wield", function plansOffHandLater() {
+  const player = dualWielder([weaponForSale(mace(1, 5, 20)), weaponForSale(mace(2, 5, 19))]);
+  player.snapshot.level = 5;
+  assert.deepEqual(weaponsOf(player), ["5 to 60: Item 1", "10 to 60: Item 1"]);
+  player.state.inventory = inventoryOf([inventoryCharacter("Test Hero", { bags: { 1: 2 } })]);
+  assert.deepEqual(weaponsOf(player), ["5 to 60: Item 1", "10 to 60: Item 1"], "one you have waits too");
+});
+
 test("the one copy you have fits one hand, two copies fill both, and so do two of the same to buy", function countsCopies() {
   const player = dualWielder([weaponForSale(mace(1, 20, 20)), weaponForSale(mace(2, 20, 15))]);
   assert.deepEqual(weaponsOf(player), ["20 to 60: Item 1", "20 to 60: Item 1"]);

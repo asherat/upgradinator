@@ -5,7 +5,7 @@ import type { SlotGain, WeaponPartners } from "./scoring.ts";
 import { isLimitWorn, isWornOnce, pairKeyOf } from "./item-limits.ts";
 import { CREATURE_RANK } from "./questie.ts";
 import { itemById } from "./item-catalog.ts";
-import { itemUsableLevel } from "./item-levels.ts";
+import { itemUsableLevel, usableLevelIn } from "./item-levels.ts";
 import { ownedItems } from "./enchants.ts";
 import { questLogQuests } from "./quest-access.ts";
 import { isReputationWithinReach, meetsReputation } from "./reputations.ts";
@@ -280,7 +280,7 @@ export function offPathCandidates(slotDefinition: SlotDefinition, snapshot: Snap
   const candidates: Candidate[] = [];
   for (const item of plannedItems) {
     if (isOutOfReach(item, snapshot, character, folder)) {
-      candidates.push({ item: item, availableLevel: itemUsableLevel(item, snapshot, folder), routeLeg: null, gain: exactSlotGain(slotDefinition, snapshot, item, weights) });
+      candidates.push({ item: item, availableLevel: usableLevelIn(slotDefinition, item, snapshot, folder), routeLeg: null, gain: exactSlotGain(slotDefinition, snapshot, item, weights) });
     }
   }
   return candidates.sort(compareCandidates);
@@ -372,7 +372,7 @@ export function wearRejection(search: SlotSearch, item: Item): Rejection | null 
   if (!isReputationWithinReach(item, search.snapshot, search.folder)) {
     return "reputation";
   }
-  if (itemUsableLevel(item, search.snapshot, search.folder) > search.maximumLevel) {
+  if (usableLevelIn(search.slotDefinition, item, search.snapshot, search.folder) > search.maximumLevel) {
     return "beyond-look-ahead";
   }
   return null;
@@ -410,10 +410,15 @@ function valueRejection(search: SlotSearch, variant: Item, gain: number, baselin
 }
 
 export function whenAvailable(search: SlotSearch, item: Item, variant: Item): Availability | null {
+  const usableLevel = usableLevelIn(search.slotDefinition, item, search.snapshot, search.folder);
   if (search.routeActive || levelsInDungeons(search.character)) {
-    return availabilityOnPath(variant, search);
+    const onPath = availabilityOnPath(variant, search);
+    if (onPath !== null) {
+      onPath.level = Math.max(onPath.level, usableLevel);
+    }
+    return onPath;
   }
-  return { level: Math.max(itemUsableLevel(item, search.snapshot, search.folder), earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
+  return { level: Math.max(usableLevel, earliestSourceLevel(variant, search.snapshot, search.character, search.folder)), leg: null };
 }
 
 function isSameVariant(first: Item, second: Item): boolean {
