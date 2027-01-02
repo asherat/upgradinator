@@ -1101,8 +1101,10 @@ test("without prices a plan still buys the parts it bought when it was made, who
   Object.assign(saved, materialWays(saved, crafterContext(character, "Tailoring", 75, []), planSupply(saved.guide)));
   assert.deepEqual(saved.boughtReadyMade, [BOLT]);
   assert.deepEqual(boughtItems(saved, character), [BOLT]);
-  state.tsm = null;
-  assert.deepEqual(boughtItems(saved, character), [BOLT]);
+  for (const missing of [null, auctionHouse({}, { isEmpty: true, scope: null })]) {
+    state.tsm = missing;
+    assert.deepEqual(boughtItems(saved, character), [BOLT]);
+  }
 });
 
 test("a material you chose by hand wins over the way the plan saved", function clickWinsOverRoute() {

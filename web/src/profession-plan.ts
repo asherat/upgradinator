@@ -3,6 +3,7 @@ import type { CrafterLookup, Holding, MaterialSource, Plan, Recipe, Supply } fro
 import type { PrepTick, SavedGuide } from "./types.ts";
 import { heldValueOf } from "./money-back.ts";
 import type { MoneyBack } from "./money-back.ts";
+import { hasPrices } from "./prices.ts";
 import { anyRecipeById, givesAPointEveryCraft, recipeById, recipeLevels, skillRankAt, skillUpChance, workingOvertimeBonus } from "./profession-recipes.ts";
 import type { CraftCheck, RecipeLevels } from "./profession-recipes.ts";
 import { isToolItem, toolsFirst } from "./profession-tools.ts";
@@ -493,7 +494,7 @@ function openStepsCost(steps: GuideStep[], progress: StepProgress): number {
 
 function routesToFollow(saved: SavedGuide, supply: Supply): StepRoutes {
   const routes = saved.stepRoutes || {};
-  if (supply.tsm !== null) {
+  if (hasPrices(supply.tsm)) {
     return routes;
   }
   const bought: Record<string, MaterialSource> = {};
