@@ -134,6 +134,21 @@ function renameSplitLeg(leg: SavedLeg): void {
   }
 }
 
+function isSavedLeg(leg: SavedLeg | null): boolean {
+  return leg !== null && typeof leg === "object" && (leg.zone === null || typeof leg.zone === "string") && typeof leg.toLevel === "number" && (leg.removedZones === undefined || Array.isArray(leg.removedZones));
+}
+
+export function isSavedRoute(saved: unknown): boolean {
+  const route = saved as SavedRoute | null | undefined;
+  return Boolean(route) && Array.isArray(route?.legs) && route.legs.every(isSavedLeg) && (route.startLevel === null || route.startLevel === undefined || typeof route.startLevel === "number");
+}
+
+export function dropBrokenRoute(character: Character): void {
+  if (character.route !== undefined && !isSavedRoute(character.route)) {
+    delete character.route;
+  }
+}
+
 export function renameSplitDungeons(character: Character): void {
   if (Array.isArray(character.skippedDungeons)) {
     character.skippedDungeons = namesForPlaces(character.skippedDungeons);

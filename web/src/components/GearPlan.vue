@@ -23,7 +23,7 @@ const canUndoEmpty = computed(function emptiedRecently() {
       <button v-if="view.hasUpgrades" type="button" class="primary" @click="addBestUpgrades">Add the best upgrade for every slot</button>
     </template>
     <p v-if="view.cost" class="plan-cost">
-      <span>{{ "Buying it all: " }}<MoneyAmount :copper="view.cost.total" /></span>
+      <span>{{ "Buying it all: " }}<MoneyAmount :copper="view.cost.total" /><span v-if="view.cost.hasUnpriced" class="muted" title="Some crafts have materials without a price yet">{{ " + unpriced" }}</span></span>
       <GoldShort v-if="view.cost.moneyWhenShort !== null" :copper="view.cost.moneyWhenShort" />
     </p>
     <section v-for="group in view.groups" :key="group.key" class="plan-group">

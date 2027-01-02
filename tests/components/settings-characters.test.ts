@@ -62,3 +62,9 @@ test("with nobody hidden there is no Hidden list, and the last character shown h
   expect(view.findAll(".character-list").length).toBe(1);
   expect(view.find("button").exists()).toBe(false);
 });
+
+test("where characters come from is told only while there is none", function emptyListText() {
+  expect(characters().text()).not.toContain("Characters appear here");
+  Object.assign(list, { shown: [], hidden: [], canHide: false });
+  expect(characters().text()).toContain("Characters appear here");
+});

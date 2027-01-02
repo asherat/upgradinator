@@ -87,11 +87,18 @@ function zonePlacement(zoneName: string, source: ItemSource, snapshot: Snapshot,
   return { key: "place:" + zoneName, title: zoneName, order: ELSEWHERE_ORDER, sortName: zoneName, kind: source.type as PlanKind, source: source };
 }
 
-function vendorOrCraftPlacement(source: ItemSource, snapshot: Snapshot, character: Character): Placement {
+function vendorOnPath(vendor: ItemSource, sources: ItemSource[], snapshot: Snapshot, character: Character): ItemSource {
+  return sources.find(function sellsOnPath(source) {
+    return source.type === "vendor" && source.price === vendor.price && routeLegOfZone(character, snapshot, String(source.zone)) !== null;
+  }) || vendor;
+}
+
+function vendorOrCraftPlacement(source: ItemSource, sources: ItemSource[], snapshot: Snapshot, character: Character): Placement {
   if (source.type === "craft") {
     return { key: "craft", title: "Craft", order: CRAFT_ORDER, sortName: "Craft", kind: "craft", source: source };
   }
-  return zonePlacement(source.zone as string, source, snapshot, character);
+  const vendor = vendorOnPath(source, sources, snapshot, character);
+  return zonePlacement(vendor.zone as string, vendor, snapshot, character);
 }
 
 function routeLegOfZone(character: Character, snapshot: Snapshot, zoneName: string): RouteLeg | null {
@@ -167,7 +174,7 @@ function boughtPlacement(pick: PlanPick, item: Item, snapshot: Snapshot, charact
   if (buy.source === null) {
     return auctionPlacement();
   }
-  return vendorOrCraftPlacement(buy.source, snapshot, character);
+  return vendorOrCraftPlacement(buy.source, obtainableSources(item, snapshot, character, folder), snapshot, character);
 }
 
 export function placement(pick: PlanPick, pickedItem: Item, copy: OwnedVariant | null, snapshot: Snapshot, character: Character, folder: FolderData): Placement {
@@ -216,7 +223,7 @@ function classQuestPlacement(sources: ItemSource[], snapshot: Snapshot, characte
 function otherWayPlacement(item: Item, sources: ItemSource[], snapshot: Snapshot, character: Character, folder: FolderData): Placement | null {
   const otherWay = firstOfType(sources, "vendor") || firstCraftSource(sources);
   if (otherWay !== null && !isAuctionHouseMuchCheaper(item, otherWay, snapshot, character, folder)) {
-    return vendorOrCraftPlacement(otherWay, snapshot, character);
+    return vendorOrCraftPlacement(otherWay, sources, snapshot, character);
   }
   if (isBuyableOnAuctionHouse(item, character, folder)) {
     return auctionPlacement();

@@ -61,6 +61,19 @@ test("answers profession questions about a character's snapshot", function answe
   assert.equal(knowsRecipe(snapshot, "Alchemy", 2359), false);
 });
 
+test("a damaged path in storage is dropped and the rest of the settings loads", function dropsDamagedPath() {
+  resetPlanner();
+  const damaged = [{ startLevel: 50, legs: "gone" }, { legs: [null] }, { legs: [{ zone: "Tanaris", toLevel: "55" }] }, 7, null];
+  for (const route of damaged) {
+    const saved = { characters: [{ slug: "old-hero", displayName: "Old Hero", skippedDungeons: ["Maraudon"], route: route }], selectedCharacterSlug: "old-hero", lookaheadLevels: 3 };
+    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(saved));
+    loadState();
+    assert.equal(state.settings.characters[0].route, undefined, JSON.stringify(route));
+    assert.equal(state.settings.characters[0].displayName, "Old Hero");
+  }
+  localStorage.clear();
+});
+
 test("stored settings that skip or route through a split instance load with its parts' names", function renamesStoredInstances() {
   resetPlanner();
   const saved = { characters: [{ slug: "old-hero", displayName: "Old Hero", skippedDungeons: ["Blackrock Spire"], route: { startLevel: 50, legs: [{ zone: null, toLevel: 55, removedZones: ["Dire Maul"] }, { zone: "Dire Maul", toLevel: 58 }] } }], selectedCharacterSlug: "old-hero", lookaheadLevels: 3 };

@@ -1283,7 +1283,7 @@ test("a new plan from your skill plans with the Working Overtime rank the addon 
   assert.equal(tailoringGuide(character, "easy").guide.workingOvertimeRank, 3);
 });
 
-test("a rank your character has already trained costs nothing and gets no training line", async function skipsTrainedRank() {
+test("a rank your character has already trained costs nothing and gets no training line, and one a quest teaches names the quest's skill", async function skipsTrainedRank() {
   const character = setUp(Object.assign({}, LINEN_FROM_70_TO_80, { levels: { 1: [1, 300, 310, 320] }, trainingCosts: { recipes: {}, ranks: { Tailoring: { Artisan: 5000 } } } }));
   state.snapshots[character.slug].professions = [{ name: "Tailoring", skillPoints: 210, maxSkillPoints: 300, recipeIds: [1] }];
   guideForm.profession = "Tailoring";
@@ -1301,6 +1301,10 @@ test("a rank your character has already trained costs nothing and gets no traini
   assert.equal(planTotals(saved, 210, character).total, 20 * 10);
   state.snapshots[character.slug].professions[0].maxSkillPoints = 225;
   assert.deepEqual(stagesOf(), [["Expert 210 → 225", "", 150, 0], ["Artisan 225 → 230", "First train Artisan (from skill 200, level 35)", 5050, 1]]);
+  const rules = window.GAME_RULES;
+  window.GAME_RULES = Object.assign({}, rules, { rankQuests: { Tailoring: { Artisan: { name: "Old Stitches", skill: 225, giverIds: [] } } } });
+  assert.equal(stageRows(saved, 210, character)[1].training, "First learn Artisan with a quest (from skill 225, level 35)");
+  window.GAME_RULES = rules;
   const untrained = stageRows(saved, 225, character)[1];
   assert.deepEqual([untrained.requirements[0].met, untrained.stillToBuy], [false, 5050], "at 225 of 225 the rank is still to train");
 });

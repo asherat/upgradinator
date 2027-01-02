@@ -2,6 +2,7 @@ import "./legacy.ts";
 import { buyOneOffer, canBeCrafted } from "./crafting-plan.ts";
 import { entriesFor, keyedCache } from "./keyed-cache.ts";
 import type { Recipe, Supply } from "./crafting-plan.ts";
+import type { RankQuest } from "./types.ts";
 
 export type RecipeLevels = [number, number, number, number];
 export type RecipeColor = "orange" | "yellow" | "green" | "grey";
@@ -158,6 +159,10 @@ export function bySharedTrainer<Lesson extends { recipeId: number }>(lessons: Le
     }
   }
   return groups;
+}
+
+export function rankQuestOf(profession: string, rankName: string): RankQuest | null {
+  return (window.GAME_RULES.rankQuests[profession] || {})[rankName] || null;
 }
 
 export function rankBookOf(profession: string, rankName: string): number | null {

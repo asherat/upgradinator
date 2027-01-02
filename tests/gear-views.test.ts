@@ -489,6 +489,16 @@ test("an upgrade's prices are per unit of the active spec", function optionPrice
   assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper, price.title]; }), [["AH", 50000, "About 50s per attack power"]]);
 });
 
+test("an upgrade a vendor sells shows the vendor's lowest price, also without auction prices", function vendorPriceOnRow() {
+  const cloak = sampleItem({ id: 115, name: "Shop Legs", slot: "LEGS", sources: [
+    { type: "vendor", npcId: 8, npc: "Tailor", zone: "Orgrimmar", price: 60000 },
+    { type: "vendor", npcId: 9, npc: "Other Tailor", zone: "Tanaris", price: 50000 }
+  ] });
+  const { character, snapshot } = resetPlanner([cloak]);
+  const prices = upgradeOptionView("best", candidateOf(cloak, { gain: 10 }), character, snapshot, slotOf("LEGS")).prices;
+  assert.deepEqual(prices.map(function brief(price) { return [price.label, price.copper]; }), [["Vendor", 50000]]);
+});
+
 test("an upgrade that costs more than your gold says how much you have", function goldShortWarnings() {
   const ring = sampleItem({ id: 7552, name: "Falcon's Hook", slot: "FINGER" });
   const { character, snapshot } = resetPlanner([ring]);

@@ -228,6 +228,11 @@ window.GAME_RULES = {
   favorVendorIds: [248196, 248197, 248198, 248199, 248200, 248201, 248202, 256729, 256730, 256731, 256732, 256733, 256734, 256735],
   favorFactionIds: { HORDE: 2587, ALLIANCE: 2586 },
 
+  rankQuests: {
+    "Cooking": { "Artisan": { name: "Clamlette Surprise", skill: 225, giverIds: [8125] } },
+    "First Aid": { "Artisan": { name: "Triage", skill: 225, giverIds: [12920, 12939] } }
+  },
+
   replacedQuestIds: [
     8905, 8906, 8907, 8908, 8909, 8910, 8911, 8912, 8913, 8914, 8915, 8916, 8917, 8918, 8919, 8920,
     8926, 8927, 8931, 8932, 8933, 8934, 8935, 8936, 8937, 8938, 8939, 8940, 8941, 8942, 8943, 8944,

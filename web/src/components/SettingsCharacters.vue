@@ -24,5 +24,5 @@ const view = computed(function listView() {
       </SettingsCharacterRow>
     </div>
   </template>
-  <p class="muted">Characters appear here once you've played them with the Upgradinator addon.</p>
+  <p v-if="view.shown.length + view.hidden.length === 0" class="muted">Characters appear here once you've played them with the Upgradinator addon.</p>
 </template>

@@ -287,6 +287,18 @@ test("the plan buys gear from a vendor unless the auction house is more than 15%
   assert.equal(groups[1].entries[0].price, 50000);
 });
 
+test("gear several vendors sell for the same price is filed with the one on the path", function filesVendorOnPath() {
+  const cloak = sampleItem({ id: 32, name: "Trail Cloak", slot: "CLOAK", sources: [
+    { type: "vendor", npcId: 8, npc: "Far Tailor", zone: "Winterspring", price: 50000 },
+    { type: "vendor", npcId: 9, npc: "Near Tailor", zone: "Tanaris", price: 50000 }
+  ] });
+  const { character, snapshot } = resetPlanner([cloak], { route: { startLevel: 1, legs: [{ zone: "Tanaris", toLevel: 60 }] } });
+  togglePick("BACK", cloak);
+  const entry = planGroups(character, snapshot)[0].entries[0];
+  assert.equal(planGroups(character, snapshot)[0].title.indexOf("Winterspring"), -1);
+  assert.equal(entry.source?.npc, "Near Tailor");
+});
+
 test("a quest or drop with no known place is filed under Other with its name, and only an item with no source at all has no known way", function filesPlacelessSource() {
   const visor = sampleItem({ id: 37, name: "Quest Visor", slot: "HEAD", sources: [{ type: "quest", questId: 501, quest: "Voodoo Errand" }] });
   const windband = sampleItem({ id: 38, name: "Drop Band", slot: "WRIST", sources: [{ type: "drop", npcId: 502, npc: "Soul of the Dunes" }] });
@@ -341,6 +353,7 @@ test("the plan crafts gear unless the auction house is more than 15% cheaper tha
   assert.deepEqual(groups[0].entries.map(nameOfEntry), ["Cheap Belt"]);
   assert.deepEqual(groups[1].entries.map(nameOfEntry), ["Fair Belt", "Unpriced Belt"]);
   assert.equal(planCost(groups, snapshot)?.total, 38000);
+  assert.equal(planCost(groups, snapshot)?.hasUnpriced, true);
 });
 
 test("Refresh drops picks you equipped or outgrew", function dropsEquippedPicks() {
@@ -673,10 +686,10 @@ test("the plan adds up what its picks cost to buy, and gives the character's gol
     { key: "auction", title: "Buy", entries: [entryPricedAt(940000), entryPricedAt(307090)] },
     { key: "zone", title: "Tanaris", entries: [entryPricedAt(null), entryPricedAt(27818)] }
   ];
-  assert.deepEqual(planCost(groups, snapshotWithMoney(336831)), { total: 1274908, moneyWhenShort: 336831 });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(1274908)), { total: 1274908, moneyWhenShort: null });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(2000000)), { total: 1274908, moneyWhenShort: null });
-  assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, moneyWhenShort: null });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(336831)), { total: 1274908, moneyWhenShort: 336831, hasUnpriced: false });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(1274908)), { total: 1274908, moneyWhenShort: null, hasUnpriced: false });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(2000000)), { total: 1274908, moneyWhenShort: null, hasUnpriced: false });
+  assert.deepEqual(planCost(groups, snapshotWithMoney(undefined)), { total: 1274908, moneyWhenShort: null, hasUnpriced: false });
   assert.equal(planCost([{ key: "zone", title: "Tanaris", entries: [entryPricedAt(null)] }], snapshotWithMoney(1)), null);
 });
 
@@ -762,9 +775,9 @@ test("a quest pick whose quest asks for items you buy adds their price to the pl
   const groups = planGroups(character, snapshot);
   assert.deepEqual(groups.map(function titleOf(group) { return group.title; }), ["Eastern Plaguelands"]);
   assert.deepEqual(groups[0].entries.map(function priceOf(entry) { return [entry.item.name, entry.kind, entry.price]; }), [["Plague Cap", "quest", 160000], ["Plague Hood", "quest", null]]);
-  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: null });
+  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: null, hasUnpriced: false });
   snapshot.money = 100000;
-  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: 100000 });
+  assert.deepEqual(planCost(groups, snapshot), { total: 160000, moneyWhenShort: 100000, hasUnpriced: false });
 });
 
 test("a pick from a dungeon on your path goes under its leg even when it doesn't come free, so the dungeon is listed once", function filesDungeonUnderItsLeg() {

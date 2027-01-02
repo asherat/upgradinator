@@ -40,6 +40,7 @@ export interface PlanGroup {
 export interface PlanCost {
   total: number;
   moneyWhenShort: number | null;
+  hasUnpriced: boolean;
 }
 
 function enchantCost(entry: PlanEntry): number {
@@ -57,12 +58,16 @@ function addGroupPrices(total: number, group: PlanGroup): number {
   return group.entries.reduce(addEntryPrice, total);
 }
 
+function isUnpriced(entry: PlanEntry): boolean {
+  return entry.kind === "craft" && entry.price === null;
+}
+
 export function planCost(groups: PlanGroup[], snapshot: Snapshot): PlanCost | null {
   const total = groups.reduce(addGroupPrices, 0);
   if (total <= 0) {
     return null;
   }
-  return { total: total, moneyWhenShort: moneyWhenShort(total, snapshot.money) };
+  return { total: total, moneyWhenShort: moneyWhenShort(total, snapshot.money), hasUnpriced: groups.some(function holdsUnpriced(group) { return group.entries.some(isUnpriced); }) };
 }
 
 function planSpec(character: Character): string | null {

@@ -174,6 +174,12 @@ export interface Character {
 
 export type PlanPath = "easy" | "profit";
 
+export interface RankQuest {
+  name: string;
+  skill: number;
+  giverIds: number[];
+}
+
 export interface PlanPick {
   itemId: number;
   suffixName?: string;
@@ -297,6 +303,7 @@ export interface GameRules {
   unknownIconId: number;
   favorVendorIds: number[];
   favorFactionIds: Record<string, number>;
+  rankQuests: Record<string, Record<string, RankQuest>>;
   replacedQuestIds: number[];
   capitals: Record<string, string[]>;
   weaponSkills: WeaponSkill[];

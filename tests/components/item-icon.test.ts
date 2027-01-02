@@ -10,7 +10,7 @@ function gameRules(): GameRules {
     equipmentSlots: [], classProficiencies: {}, classSpecs: {}, specs: {},
     feralSpecs: { cat: "", bear: "" }, talentTreeOrder: {}, playstyles: {},
     defaultPlaystyle: "", pvpRuleset: "", rpRuleset: "", rpPvpRuleset: "", hardcoreRuleset: "", hardcorePvpRuleset: "", normalRuleset: "", talentPlaces: {}, specPresets: {},
-    statLabels: {}, unknownIconId: 134400, favorVendorIds: [], favorFactionIds: {}, replacedQuestIds: [], capitals: {}, weaponSkills: []
+    statLabels: {}, unknownIconId: 134400, favorVendorIds: [], favorFactionIds: {}, replacedQuestIds: [], capitals: {}, weaponSkills: [], rankQuests: {}
   };
 }
 
